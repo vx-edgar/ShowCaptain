@@ -140,7 +140,7 @@ class RemoteServer {
         let j; try { j = JSON.parse(body || '{}'); } catch (_) { return this._json(r, 400, { error: 'bad json' }); }
         if (typeof j.id !== 'string') return this._json(r, 400, { error: 'id required' });
         try {
-          const wo = j.wo && typeof j.wo === 'object' && ['play', 'pause', 'stop', 'seek'].includes(j.wo.act) ? { act: j.wo.act, tl: String(j.wo.tl ?? '').slice(0, 40), time: Math.max(0, Number(j.wo.time) || 0) } : null;
+          const wo = j.wo && typeof j.wo === 'object' && ['play', 'pause', 'stop', 'seek', 'view'].includes(j.wo.act) ? { act: j.wo.act, tl: String(j.wo.tl ?? '').slice(0, 40), time: Math.max(0, Number(j.wo.time) || 0) } : null;
           if (url.pathname === '/api/press') this.h.press && this.h.press(j.id, j.phase, wo);
           else this.h.slider && this.h.slider(j.id, Number(j.value), !!j.final);
           this._json(r, 202, { accepted: true });

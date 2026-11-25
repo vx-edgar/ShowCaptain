@@ -135,6 +135,14 @@ function assetName(show, ref) {
   }
   return '';
 }
+// a media file name anywhere in the cue ("video.mp4", "C:\\media\\loop.mov" -> "loop.mov"), for cues that carry no name of their own
+const MEDIA_EXT = /\.(mp4|mov|m4v|avi|mkv|mxf|webm|wmv|mpg|mpeg|hap|png|jpe?g|webp|gif|tiff?|bmp|exr|dpx|svg|psd|wav|mp3|aiff?|flac|ogg|aac|m4a|wo7|watch)$/i;
+function fileIn(o, depth = 0) {
+  if (typeof o === 'string') { const v = o.trim(); return MEDIA_EXT.test(v) ? v.split(/[\\/]/).pop() : ''; }
+  if (!o || typeof o !== 'object' || depth > 3) return '';
+  for (const v of Object.values(o)) { const r = fileIn(v, depth + 1); if (r) return r; }
+  return '';
+}
 const CTL = (s) => (typeof s !== 'string' ? '' : /run|play/i.test(s) ? 'run' : /pause|halt/i.test(s) ? 'pause' : /stop|kill/i.test(s) ? 'stop' : '');
 function normCue(show, id, c, layerIds, tlNames) {
   const f = Object.assign({}, isObj(c.data) ? c.data : {}, isObj(c.props) ? c.props : {}, isObj(c.properties) ? c.properties : {}, c);
@@ -149,8 +157,8 @@ function normCue(show, id, c, layerIds, tlNames) {
   let li = layerIds.indexOf(String(lay));
   if (li < 0 && num(lay) != null && layerIds.length === 0) li = num(lay);
   const target = f.timelineId ?? f.targetTimeline ?? f.target;
-  const name = str(f.name, f.label, f.title) || assetName(show, f.asset ?? f.assetId ?? f.media ?? f.mediaId ?? f.mediaAsset) ||
-    str(f.assetName, f.mediaName, f.fileName) || (ctl ? ({ run: 'Play', pause: 'Pause', stop: 'Stop' })[ctl] + (target != null && tlNames[String(target)] ? ' ' + tlNames[String(target)] : '') : '');
+  const name = str(f.name, f.label, f.title) || assetName(show, f.asset ?? f.assetId ?? f.media ?? f.mediaId ?? f.mediaAsset ?? f.source ?? f.content) ||
+    str(f.assetName, f.mediaName, f.fileName) || fileIn(f) || (ctl ? ({ run: 'Play', pause: 'Pause', stop: 'Stop' })[ctl] + (target != null && tlNames[String(target)] ? ' ' + tlNames[String(target)] : '') : '');
   return { id: String(id), name: name.slice(0, 120), start: Math.max(0, start), dur: dur && dur > 0 ? dur : 0, layer: li < 0 ? null : li, kind, ctl };
 }
 function normTimeline(show, id, t, fi, tlNames) {

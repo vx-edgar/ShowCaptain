@@ -43,6 +43,9 @@ each device keeps its own view. Uses the WATCHOUT 7 HTTP API on port 3019 (`/v0/
 whatever the WATCHOUT protocol choice in Devices. Code: `wo7.js` (main process), `renderer/wo-tl.js` (drawing, shared with `remote/index.html`).
 Dataton does not document the JSON fields; folders, always on top and autorun names are guessed. **Not yet tried on a real WATCHOUT system.**
 *Save WATCHOUT data…* in the pane's Properties saves what the director sends, to check the field names.
+**Timeline inspector** (＋ Timeline inspector) is its own Panel element: the eye in a WATCHOUT timeline list shows that timeline there
+(the inspectors on the same page; with no inspector the timeline opens inside the list as before). It remembers its timeline, shows cue names
+(the cue's name, else its media file name such as video.mp4), and has play / pause / stop and the draggable playhead. On the iPad too.
 Test: `xvfb-run -a npx electron --no-sandbox test/wo-timelines.js` (fake director on 127.0.0.1).
 
 ## Panel: Stream Deck (1.7.2)

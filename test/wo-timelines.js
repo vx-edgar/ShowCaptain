@@ -175,6 +175,19 @@ app.whenReady().then(async () => {
   if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'wo-view-pc.png'), (await mainWin().webContents.capturePage()).toPNG());
   await click('.fmon[data-id="m1"] [data-wa="back"]'); await sleep(200);
   check('back returns to the list', await q('.fmon[data-id="m1"] .wrow') === 4);
+  // ---- Timeline inspector: a separate element; the eye in the list now fills it
+  await run(`(() => { __sc.S.fire.items.push({ id: 'ti1', kind: 'tlinsp', label: 'Timeline inspector', color: '#e0503c', x: 8, y: 6, w: 10, h: 4, woDir: '', tl: '', fsz: 'M', hidden: false, enabled: true, page: __sc.S.fire.items[0].page }); __sc.renderFire(); })()`); await sleep(300);
+  check('inspector waits for an eye click', await q('.fmon[data-id="ti1"] .wtv') === 0 && /eye/.test(await run(`document.querySelector('.fmon[data-id="ti1"]').textContent`)));
+  await click('.fmon[data-id="m1"] .wrow[data-tl="2"] .weye'); await sleep(400);
+  check('eye shows the timeline in the Timeline inspector', await q('.fmon[data-id="ti1"] .wtv[data-tl="2"]') === 1);
+  check('the list stays a list', await q('.fmon[data-id="m1"] .wtv') === 0 && await q('.fmon[data-id="m1"] .wrow') === 4);
+  check('inspector has no back button', await q('.fmon[data-id="ti1"] [data-wa="back"]') === 0);
+  const names = await run(`[...document.querySelectorAll('.fmon[data-id="ti1"] .wcue.media span')].map((e) => e.textContent)`);
+  check('cues show their names (video file)', names.includes('Lines of life_v_1.mp4') && names.includes('Lines of life_1.mp4'), names);
+  await click('.fmon[data-id="ti1"] .wtvhead .wpp'); await sleep(500);
+  check('play from the Timeline inspector', got.filter((g) => g === 'play 2').length === 2, got.slice(-3));
+  check('inspector remembers its timeline', await run(`__sc.S.fire.items.find((i) => i.id === 'ti1').tl`) === '2');
+  if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'wo-inspector-pc.png'), (await mainWin().webContents.capturePage()).toPNG());
   // edit mode: inspector
   await run(`(() => { __sc.S.ui.fireEdit = true; __sc.renderFire(); })()`); await sleep(200);
   await click('.fmon[data-id="m1"]'); await sleep(300);
@@ -205,6 +218,10 @@ app.whenReady().then(async () => {
   await ipad.loadURL(`http://127.0.0.1:${PORT}/`); await sleep(2500);
   const ix = (js) => ipad.webContents.executeJavaScript(js);
   check('iPad draws the timeline list', await ix(`document.querySelectorAll('.fmon[data-id="m1"] .wrow').length`) === 4);
+  check('iPad draws the Timeline inspector', await ix(`document.querySelectorAll('.fmon[data-id="ti1"] .wtv[data-tl="2"] .wcue').length`) === 8);
+  await ix(`document.querySelector('.fmon[data-id="m1"] .wrow[data-tl="3"] .weye').click()`); await sleep(900);
+  check('iPad eye fills the Timeline inspector (PC and iPad)', await run(`__sc.S.fire.items.find((i) => i.id === 'ti1').tl`) === '3' && await ix(`document.querySelectorAll('.fmon[data-id="ti1"] .wtv[data-tl="3"]').length`) === 1);
+  await run(`(() => { __sc.S.fire.items = __sc.S.fire.items.filter((i) => i.id !== 'ti1'); __sc.renderFire(); })()`); await sleep(900);
   await ix(`document.querySelector('.fmon[data-id="m1"] .wrow[data-tl="2"] .weye').click()`); await sleep(300);
   check('iPad eye opens the timeline view', await ix(`document.querySelectorAll('.fmon[data-id="m1"] .wtv .wcue').length`) === 8);
   check('PC keeps its own view', await q('.fmon[data-id="m1"] .wtv') === 0);
