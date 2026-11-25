@@ -1,6 +1,7 @@
 # Builds the Windows app (portable .exe only; the installer is off until Edgar asks for it again) on GitHub's Windows machines.
-# TEST BUILDS ARE PANEL-ONLY by default (Edgar, 2026-11-25): TC Cue and TC Timeline are left out and the app opens in Panel.
-# For a full build: Actions tab > "Build Windows .exe" > Run workflow > pick "full". (Or change the default below to full.)
+# Edgar's build words: "build panel" / "build tc cue" / "build tc timeline" = a test build with only that view in it;
+# "build all" = the full app. Start one by hand: Actions tab > "Build Windows .exe" > Run workflow > pick panel, cue,
+# timeline or full. An automatic run (push / pull request) makes a Panel test build.
 # The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
 name: Build Windows .exe
 
@@ -10,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'panel = quick Panel-only test build, full = the whole app'
+        description: 'panel / cue / timeline = test build with only that view, full = the whole app'
         type: choice
-        options: [panel, full]
+        options: [panel, cue, timeline, full]
         default: panel
 
 concurrency:
@@ -47,9 +48,9 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build portable .exe (Panel-only test)
+      - name: Build portable .exe (${{ env.BUILD_TYPE }} only, test)
         if: env.BUILD_TYPE != 'full'
-        run: npx electron-builder --config build-panel.js --win portable --x64 --publish never
+        run: npx electron-builder --config build-${{ env.BUILD_TYPE }}.js --win portable --x64 --publish never
 
       - name: Build portable .exe (full app)
         if: env.BUILD_TYPE == 'full'

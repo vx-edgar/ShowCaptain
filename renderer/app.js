@@ -12,9 +12,9 @@
   // keeps firing the Panel's buttons, sliders and knobs. It runs no timecode, audio or MIDI of its own, never writes the
   // session (only the Panel's live state: toggle ON/OFF, slider values) and hands cue / transport actions to TC Cue.
   const ENGINE = new URLSearchParams(location.search).get('engine') === '1';
-  // Panel-only test build: TC Cue / TC Timeline are switched off, the window stays on the Panel (Fire) page.
-  const PANEL_ONLY = new URLSearchParams(location.search).get('only') === 'panel';
-  if (PANEL_ONLY) document.documentElement.classList.add('panel-only');
+  // One-view test build (Panel-only or TC Timeline-only): the other views are switched off and the window stays on its page.
+  const ONLY = new URLSearchParams(location.search).get('only') || '';
+  if (ONLY) document.documentElement.classList.add('only-' + ONLY);
 
   // ------------------------------------------------------------------ themes
   const THEME_PRESETS = {
@@ -2609,7 +2609,7 @@
   // The mini window pops up on minimise only in TC Timeline (and TC Cue), never in Panel
   function miniAutoCfg() { if (!ENGINE) window.native.miniConfig({ auto: !!S.ui.floatAuto && S.ui.page !== 'fire' }); }
   function setPage(name) {
-    S.ui.page = name === 'fire' || PANEL_ONLY ? 'fire' : 'main';
+    S.ui.page = ONLY === 'panel' ? 'fire' : ONLY === 'timeline' ? 'main' : name === 'fire' ? 'fire' : 'main';
     miniAutoCfg();
     document.body.dataset.page = S.ui.page;
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
@@ -5055,7 +5055,7 @@
   const running = () => document.body.dataset.state !== 'stopped';
   function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
   async function goView(v) {
-    if (PANEL_ONLY && v !== 'panel') return;
+    if (ONLY && v !== ONLY) return;
     if (v === 'home') return changeMode();
     if (v === 'timeline' || v === 'panel') { setPage(v === 'panel' ? 'fire' : 'main'); window.native.modeGo(v); return; }
     if (v === 'cue') {

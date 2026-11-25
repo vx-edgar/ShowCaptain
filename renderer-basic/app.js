@@ -8,6 +8,9 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RATES = TC.RATES;
+  // TC Cue-only test build: Panel / TC Timeline are switched off.
+  const ONLY = new URLSearchParams(location.search).get('only') || '';
+  if (ONLY) document.documentElement.classList.add('only-' + ONLY);
 
   // ------------------------------------------------------------------ themes
   const THEME_PRESETS = {
@@ -1532,6 +1535,7 @@
   // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
   async function goView(v) {
     if (v === 'cue') return;
+    if (ONLY) return;
     if (v === 'home') { saveNow(); window.native.changeMode(); return; }
     if (document.body.dataset.state !== 'stopped') {
       const c = await askChoice(v === 'panel' ? 'Switch to Panel' : 'Switch to TC Timeline', 'Timecode is running. Switching reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
