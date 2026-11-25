@@ -1,4 +1,4 @@
-# Show Captain 1.7.2 — source
+# Show Captain 1.7.3 — source
 
 Windows show-control app (Electron). One master clock drives every timecode output at once, with a cue list, a timeline with command markers, and a Fire page of buttons and sliders that can also run from a browser or iPad on the network.
 
@@ -99,6 +99,7 @@ The video switcher commands come from the makers' public protocol documents and 
 | 1.7.0 | Start screen with three views of one show: TC Cue, TC Timeline, Panel; shared session; instant TC Timeline ↔ Panel switch |
 | 1.7.1 | Panel: knobs (min–max or circular, optional centre button); button modes momentary / release / toggle |
 | 1.7.2 | Stream Deck on the Panel (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Panel items; Bitfocus Companion both ways (HTTP press by label, OSC presets); Panel pages and screen frame; video switchers (LivePremier, Zenith, Event Master, PixelHue, IDK MSD, IDK FDX-S); custom devices; Devices in four sections; Insert preset groups fold open / closed; every PJLink class 1 + 2 command as a preset |
+| 1.7.3 | First build with everything together: all 1.7.2 work plus Panel backgrounds, text and graphics with a Word-style font picker, grid density, macro button and element list, Monitor pane with WATCHOUT timelines and the Timeline inspector, PJLink network scan, Stream Deck picture scaling and knob acceleration, web remote fixes (works in TC Cue, Monitor on the iPad, full-window background), projects saved as .edg; portable .exe only |
 
 ## Files
 | File | Role |
