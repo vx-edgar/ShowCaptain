@@ -1,0 +1,162 @@
+'use strict';
+// Device status checks for the Panel's Monitor pane (runs in the main process).
+// For each device it answers three questions:
+//   net  - is the machine on the network?          (ping, or any answer on its control port)
+//   cmd  - is it ready to accept commands?          (its control port / service answers)
+//   fb   - does it send feedback?                   (it replied to a status query)
+// Each is true / false, or null when it can't be known (e.g. OSC over UDP never answers).
+const net = require('net');
+const http = require('http');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+
+const HOST_OK = /^[A-Za-z0-9][A-Za-z0-9.\-:_%]*$/;      // an IP or host name; never an option like "-t"
+
+function ping(host, ms) {
+  return new Promise((resolve) => {
+    const win = process.platform === 'win32';
+    const args = win ? ['-n', '1', '-w', String(ms), host] : ['-c', '1', '-W', String(Math.max(1, Math.round(ms / 1000))), host];
+    execFile('ping', args, { timeout: ms + 1500, windowsHide: true }, (err, stdout) => {
+      // Windows ping can exit 0 on "Destination host unreachable", so look for a real reply (it carries TTL=)
+      if (win) resolve(/TTL=/i.test(String(stdout || '')));
+      else resolve(!err);
+    });
+  });
+}
+
+// -> { state: 'open' | 'refused' | 'timeout' | 'error', reply: string, err }
+// `work(sock)` may write a query and resolve with the reply text once the port is open.
+function tcpProbe(host, port, ms, work) {
+  return new Promise((resolve) => {
+    const sock = net.connect({ host, port });
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; clearTimeout(t); try { sock.destroy(); } catch (_) { /* */ } resolve(r); };
+    const t = setTimeout(() => finish({ state: 'timeout', reply: '' }), ms);
+    sock.on('error', (e) => finish({ state: e && e.code === 'ECONNREFUSED' ? 'refused' : 'error', reply: '', err: e && e.code }));
+    sock.on('connect', () => {
+      if (!work) return finish({ state: 'open', reply: '' });
+      Promise.resolve(work(sock)).then((reply) => finish({ state: 'open', reply: reply || '' }), () => finish({ state: 'open', reply: '' }));
+    });
+  });
+}
+function readUntil(sock, ms, until) {
+  return new Promise((resolve) => {
+    let buf = '';
+    const end = () => { sock.removeListener('data', onData); clearTimeout(timer); resolve(buf); };
+    const timer = setTimeout(end, ms);
+    const onData = (d) => { buf += d.toString('latin1'); if (until && until(buf)) end(); };
+    sock.on('data', onData);
+  });
+}
+
+// -> { state: 'open' | 'refused' | 'timeout' | 'error', status, body }
+function httpProbe(host, port, path, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; resolve(r); } };
+    const req = http.request({ host, port, path, method: 'GET', timeout: ms, headers: { Accept: 'application/json, text/html' } }, (res) => {
+      let body = '';
+      res.on('data', (d) => { if (body.length < 2000) body += d.toString('utf8'); });
+      res.on('end', () => finish({ state: 'open', status: res.statusCode, body }));
+      res.on('error', () => finish({ state: 'open', status: res.statusCode, body }));
+    });
+    req.on('timeout', () => { req.destroy(); finish({ state: 'timeout' }); });
+    req.on('error', (e) => finish({ state: e && e.code === 'ECONNREFUSED' ? 'refused' : 'error', err: e && e.code }));
+    req.end();
+  });
+}
+const answered = (p) => p && (p.state === 'open' || p.state === 'refused');      // a refused port still proves the machine is up
+const json = (s) => { try { return JSON.parse(s); } catch (_) { return null; } };
+
+// ---- per-device checks: each returns { cmd, fb, detail, probe } (probe = the main port result, for "online")
+async function woDirector(d, ms) {
+  if (d.proto === 'http') {
+    const p = await httpProbe(d.ip, 3019, '/info', ms);
+    if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? 'WATCHOUT HTTP port 3019 closed. Turn on the WATCHOUT 7 protocol on the director' : 'no answer on HTTP port 3019' };
+    const ok = p.status < 400, j = json(p.body);
+    const ver = j && (j.version || j.productVersion || (j.product && j.product.version));
+    return { probe: p, cmd: ok, fb: true, detail: ok ? 'WATCHOUT HTTP API answering' + (ver ? ' · v' + ver : '') : 'HTTP API replied ' + p.status };
+  }
+  const p = await tcpProbe(d.ip, 3040, ms, async (sock) => { sock.write('authenticate 1\r\nping\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\n[\s\S]*\n/.test(b)); });
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? 'port 3040 closed. Turn on the WATCHOUT 6 protocol on the director' : 'no answer on port 3040' };
+  const txt = p.reply.trim();
+  if (!txt) return { probe: p, cmd: true, fb: false, detail: 'port 3040 open, but no reply to ping' };
+  const err = txt.split(/\r?\n/).find((l) => /Error/i.test(l));
+  if (err) return { probe: p, cmd: false, fb: true, detail: 'replied: ' + err.trim().slice(0, 80) };
+  const ready = /Ready\s+"?([^"\s]+)/i.exec(txt);
+  return { probe: p, cmd: true, fb: true, detail: 'WO6 protocol answering' + (ready ? ' · v' + ready[1] : '') };
+}
+async function woNode(d, ms) {
+  const p = await httpProbe(d.ip, 3017, '/', ms);
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? 'node service (port 3017) not running' : 'no answer on port 3017' };
+  return { probe: p, cmd: true, fb: true, detail: 'WATCHOUT node service answering' };
+}
+async function resolume(d, ms) {
+  // OSC input is UDP and never answers, so look for Resolume's web server (Preferences ▸ Web server) as proof it is running.
+  const p = await httpProbe(d.ip, d.webPort || 8080, '/api/v1/product', ms);
+  if (p.state === 'open' && p.status < 400) {
+    const j = json(p.body);
+    const name = j && [j.name, j.major != null ? `${j.major}.${j.minor}.${j.micro}` : ''].filter(Boolean).join(' ');
+    return { probe: p, cmd: true, fb: true, detail: (name || 'Resolume') + ' running · OSC port ' + d.port };
+  }
+  if (p.state === 'open') return { probe: p, cmd: null, fb: false, detail: `web server port ${d.webPort || 8080} replied ${p.status}; OSC can’t be confirmed` };
+  return { probe: p, cmd: null, fb: false, detail: `OSC (UDP ${d.port}) can’t be confirmed. Turn on Resolume’s web server (port ${d.webPort || 8080}) to see if it is running` };
+}
+async function hive(d, ms) {
+  const p = await httpProbe(d.ip, 80, '/', ms);
+  if (p.state === 'open') return { probe: p, cmd: true, fb: true, detail: 'Hive player answering · OSC port ' + d.port };
+  return { probe: p, cmd: null, fb: false, detail: p.state === 'refused' ? 'Hive web interface not answering; OSC can’t be confirmed' : 'no answer from the Hive web interface' };
+}
+const PJ_POWER = { 0: 'standby', 1: 'power on', 2: 'cooling down', 3: 'warming up' };
+const PJ_ERR = { ERR1: 'undefined command', ERR2: 'out of range', ERR3: 'unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
+async function pjlink(d, ms) {
+  const p = await tcpProbe(d.ip, d.port || 4352, ms, async (sock) => {
+    const greet = await readUntil(sock, Math.min(ms, 1500), (b) => /\r/.test(b));
+    const m = /PJLINK (0|1|ERRA)(?: ([0-9a-f]+))?/i.exec(greet);
+    if (!m) return 'NOGREET ' + greet.trim();
+    if (/ERRA/i.test(m[1])) return 'PJLINK ERRA';
+    let prefix = '';
+    if (m[1] === '1') {
+      if (!d.password) return 'NEEDPW';
+      prefix = crypto.createHash('md5').update(m[2] + d.password).digest('hex');
+    }
+    sock.write(prefix + '%1POWR ?\r');
+    return 'GREET ' + (await readUntil(sock, Math.min(ms, 1500), (b) => /\r/.test(b)));
+  });
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `PJLink port ${d.port || 4352} closed (network standby off, or PJLink disabled)` : `no answer on PJLink port ${d.port || 4352}` };
+  const r = p.reply.trim();
+  if (!r) return { probe: p, cmd: true, fb: false, detail: 'port open, but no PJLink greeting' };
+  if (/^NOGREET/.test(r)) return { probe: p, cmd: false, fb: false, detail: 'port open, but it is not a PJLink device' };
+  if (r === 'NEEDPW') return { probe: p, cmd: false, fb: true, detail: 'needs a PJLink password (set it in Devices)' };
+  if (/ERRA/i.test(r)) return { probe: p, cmd: false, fb: true, detail: 'wrong PJLink password' };
+  const body = r.replace(/^GREET\s*/, '').split('=').slice(1).join('=').trim();
+  if (!body) return { probe: p, cmd: true, fb: false, detail: 'PJLink greeting, but no reply to POWR ?' };
+  if (PJ_ERR[body]) return { probe: p, cmd: false, fb: true, detail: 'PJLink · ' + PJ_ERR[body] };
+  return { probe: p, cmd: true, fb: true, detail: 'PJLink · ' + (PJ_POWER[body] || 'power ' + body), power: PJ_POWER[body] || body };
+}
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink };
+
+// d = { key, kind, ip, port?, password?, proto?, webPort? }
+async function checkOne(d, ms) {
+  const t0 = Date.now();
+  const host = String((d && d.ip) || '').trim();
+  const base = { key: d && d.key, at: t0 };
+  if (!host) return Object.assign(base, { net: false, cmd: false, fb: false, detail: 'no IP address set (open Devices)' });
+  if (!HOST_OK.test(host)) return Object.assign(base, { net: false, cmd: false, fb: false, detail: 'not a valid IP address / host name' });
+  const fn = CHECKS[d.kind];
+  if (!fn) return Object.assign(base, { net: null, cmd: null, fb: null, detail: 'unknown device type' });
+  const [pinged, r] = await Promise.all([ping(host, ms), fn(Object.assign({}, d, { ip: host }), ms).catch((e) => ({ cmd: false, fb: false, detail: String((e && e.message) || e) }))]);
+  const isNet = pinged || answered(r.probe);
+  const out = Object.assign(base, { net: isNet, cmd: r.cmd, fb: r.fb, detail: r.detail, ms: Date.now() - t0 });
+  if (r.power) out.power = r.power;
+  if (!isNet) Object.assign(out, { cmd: false, fb: false, detail: 'not on the network (no ping, no answer)' });
+  return out;
+}
+
+async function checkDevices(list, timeoutMs) {
+  const ms = Math.min(5000, Math.max(500, Number(timeoutMs) || 1500));
+  const items = (Array.isArray(list) ? list : []).slice(0, 200);
+  return Promise.all(items.map((d) => checkOne(d, ms)));
+}
+
+module.exports = { checkDevices };

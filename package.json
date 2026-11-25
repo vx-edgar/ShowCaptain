@@ -1,21 +1,23 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
   "author": "Show Captain",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js",
+    "test": "node test/test-core.js && node test/test-monitor.js",
     "dist": "electron-builder --win portable nsis --x64",
     "pack": "electron-builder --win dir --x64",
-    "dist:mac": "electron-builder --mac zip --arm64 --x64"
+    "dist:mac": "electron-builder --mac zip --arm64 --x64",
+    "test:deck": "electron test/streamdeck-e2e.js --panel --sc-test"
   },
   "build": {
     "appId": "com.showcaptain.app",
     "productName": "Show Captain",
+    "npmRebuild": false,
     "directories": {
       "output": "dist"
     },
@@ -24,6 +26,8 @@
       "preload.js",
       "tc.js",
       "commands.js",
+      "monitor.js",
+      "streamdeck.js",
       "ntp.js",
       "remote.js",
       "remote/**/*",
@@ -79,5 +83,9 @@
   "devDependencies": {
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@elgato-stream-deck/core": "7.8.0",
+    "@elgato-stream-deck/node": "7.8.0"
   }
 }

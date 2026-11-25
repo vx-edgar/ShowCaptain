@@ -1,4 +1,4 @@
-# Show Captain 1.7.1 — source
+# Show Captain 1.7.2 — source
 
 Windows show-control app (Electron). One master clock drives every timecode output at once, with a cue list, a timeline with command markers, and a Fire page of buttons and sliders that can also run from a browser or iPad on the network.
 
@@ -16,6 +16,19 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 * **Buttons** have a mode: **Momentary** fires on press; **Release** fires when you let go (slide off to cancel); **Toggle** alternates an ON and an OFF value, sent in each command's value field (OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter such as POWR 1 / 0, TCP / UDP text, or `{value}` in an HTTP URL or body).
 * **Knobs** drive the same targets as faders. **Min–max** stops at the ends; **Circular** wraps round past the maximum. Optional **centre button** shows ↻ circular / ↔ min–max and switches between them when pressed. Drag up / down or scroll to turn (Shift = fine), double-click to reset.
 * All of it works on the iPad / browser remote too.
+
+## Panel: Stream Deck (1.7.2)
+Press **Stream Deck** on the Panel. Every Elgato model is supported: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, the 6 / 15 / 32 modules, and the ones with knobs and a touch strip (**Stream Deck +** and **+ XL**).
+* Plugged-in decks are detected within a couple of seconds (hot-plug). **＋ Add to Panel** puts a picture of the deck on the Panel (scale it from ½× to 4× with the corner handle or the Size buttons); you can also add any model's layout without the device and programme it ahead of time. A layout goes live on the first connected unit of that model, or on one unit picked by serial number.
+* In ✎ Edit mode click a key or knob in the picture to programme it. A **key** either runs its own commands (same editor as a Panel button: momentary / release / toggle, cues, WATCHOUT, Resolume, Hive, PJLink, OSC, TCP, UDP, HTTP, waits) or does the same as a button already on the Panel (same commands, toggle state and colour). A **knob** either drives its own target (OSC, WATCHOUT variable, Resolume or Hive parameter, like a Panel knob) or turns a Panel knob / fader; set how many clicks cover the full range. Pushing a knob, or tapping the touch strip above it, runs its *When pushed* commands or jumps back to the reset value.
+* Show Captain draws the keys itself (label, colour, ON / OFF for toggles, white while busy, green / red flash for the result, green bar while the linked cue plays), the touch strip (name, value and a bar per knob), the Studio's LED rings, and the timecode on the Neo's info bar. Brightness is in the Stream Deck pop-up.
+* Close the Elgato Stream Deck app while Show Captain drives a deck. A deck that another app holds is listed as *in use* with a **Retry** button.
+* In ▶ Show mode the picture works like the device: click keys, scroll or drag knobs.
+
+### Bitfocus Companion
+Untick *Show Captain drives the Stream Decks* when Companion should own the hardware. The two connect both ways:
+* **Companion → Show Captain**: turn on **Remote**; in Companion add a *Generic HTTP* connection and a POST action to `http://<PC>:8088/api/press` with header `x-sc: 1` (and `x-pin` if you set a PIN) and body `{"id":"Button 1"}`: the label or id of a Panel button or a Stream Deck key. Faders and knobs: `/api/slider` with `{"id":"…","value":0.5,"final":true}`. Each item's Properties show its exact body.
+* **Show Captain → Companion**: enable OSC in Companion (port 12321) and use the *Bitfocus Companion* presets in any command list: press, hold / release, rotate left / right, set button text, set a custom variable, rescan surfaces.
 
 ## Devices and media-server commands (TC Timeline and Panel)
 **Devices** (toolbar) holds every connection once, saved in the project. Commands and faders just pick an action and go to all ticked machines at the same time.
@@ -47,6 +60,7 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 | 1.6.0 | Devices panel (WATCHOUT directors, Resolume PCs, PJLink projectors, Hive queen); WATCHOUT / Resolume / Hive commands and presets; faders for WATCHOUT variables, Resolume and Hive parameters |
 | 1.7.0 | Start screen with three views of one show: TC Cue, TC Timeline, Panel; shared session; instant TC Timeline ↔ Panel switch |
 | 1.7.1 | Panel: knobs (min–max or circular, optional centre button); button modes momentary / release / toggle |
+| 1.7.2 | Stream Deck on the Panel (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Panel items; Bitfocus Companion both ways (HTTP press by label, OSC presets) |
 
 ## Files
 | File | Role |
@@ -56,11 +70,12 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 | `tc.js` | Timecode maths, LTC/MTC/Art-Net/OSC encoders |
 | `commands.js` | Marker/fire command runner (TCP, UDP, OSC, HTTP, PJLink, wait) |
 | `ntp.js` | SNTP client; regional pool from the PC's time zone |
-| `remote.js` + `remote/index.html` | LAN web server for the Fire page (default port 8088) |
+| `remote.js` + `remote/index.html` | LAN web server for the Fire page (default port 8088); also takes Companion / HTTP presses |
+| `streamdeck.js` | Stream Deck over USB: model layouts, hot-plug, key / strip images, input events (`@elgato-stream-deck/node`) |
 | `launcher/index.html` | Start screen: TC Cue / TC Timeline / Panel |
 | `renderer/` | TC Timeline + Panel UI (`app.js`), styles, LTC AudioWorklet, mini window (shared) |
 | `renderer-basic/` | TC Cue UI (from v1.1.0) |
-| `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC |
+| `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC. `test/streamdeck-e2e.js` — Stream Deck end-to-end in the real app with a simulated deck (`xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test` on Linux, `npm run test:deck` on Windows) |
 
 ## Build
 Needs Node.js 20+. Run `build.bat` (or `npm install && npm test && npm run dist`); the portable .exe and the installer land in `dist/`. `npm start` runs it without building.
