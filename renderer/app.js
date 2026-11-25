@@ -3135,17 +3135,16 @@
         ${pageSel}${vis}
         <div class="mk-head"><h2>Style</h2></div>
         <div class="grid2 wide-first">
-          <label>Font <input type="text" data-ff="font" list="fontList" value="${esc(it.font)}" placeholder="Theme font" spellcheck="false"></label>
+          <label>Font <button type="button" class="fontpick" data-fa="fontpick" title="Choose a font (type to search, ↑ ↓ to try them out)" style="font-family:${fontCss(it.font)}"><span>${esc(it.font || 'Theme font')}</span><i>▾</i></button></label>
           <label>Size <input type="number" min="6" max="400" data-ff="size" value="${it.size}"></label>
         </div>
-        <datalist id="fontList">${TEXT_FONTS.map((f) => `<option value="${esc(f)}"></option>`).join('')}</datalist>
         <div class="tstyle">
           <div class="seg tseg" role="group"><button data-tset="bold" class="tb${it.bold ? ' on' : ''}" title="Bold"><b>B</b></button><button data-tset="italic" class="ti${it.italic ? ' on' : ''}" title="Italic"><i>I</i></button></div>
           ${seg('align', [['left', '⯇', 'Align left'], ['center', '≡', 'Centre'], ['right', '⯈', 'Align right']])}
           ${seg('valign', [['top', '⤒', 'Top'], ['middle', '↕', 'Middle'], ['bottom', '⤓', 'Bottom']])}
         </div>
         <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
-        <p class="hint">Any font installed on this PC works: type its name. The iPad uses the same font if it has it, otherwise its own.</p>
+        <p class="hint">The font list shows every text font installed on this PC, each in its own face (symbol and icon fonts are left out). The iPad uses the same font if it has it, otherwise its own.</p>
         ${sizes}${tail}`;
     }
     const m = S.fire.media[it.media];
@@ -3159,6 +3158,108 @@
       <p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file.</p>
       ${sizes}${tail}`;
   }
+  // ---- font picker (like Word's): a scrolling list of the installed text fonts, each drawn in its own face.
+  // Type to search, ↑ ↓ / hover to try a font on the element, Enter or click to keep it, Esc to go back.
+  const SYMBOL_NAME = /wingding|webding|dingbat|symbol|marlett|mdl2|fluent icons|assets|emoji|\bicons?\b|bookshelf|reference specialty|mt extra|holo|opensymbol|zapf|fontawesome|font awesome|material/i;
+  let FONTS = null;                       // [family names], filled once
+  async function isSymbolFont(fd) {       // a font whose character map is the Windows "symbol" one (Wingdings, Webdings, Marlett …)
+    try {
+      const blob = await fd.blob(), u8 = async (a, b) => new DataView(await blob.slice(a, b).arrayBuffer());
+      let base = 0, h = await u8(0, 12);
+      if (h.getUint32(0) === 0x74746366) { base = (await u8(12, 16)).getUint32(0); h = await u8(base, base + 12); }     // 'ttcf' collection: first font
+      const n = h.getUint16(4), dir = await u8(base + 12, base + 12 + n * 16);
+      for (let i = 0; i < n; i++) {
+        if (dir.getUint32(i * 16) !== 0x636d6170) continue;                               // 'cmap'
+        const off = dir.getUint32(i * 16 + 8), head = await u8(off, off + 4), cnt = head.getUint16(2), rec = await u8(off + 4, off + 4 + cnt * 8);
+        let sym = false, uni = false;
+        for (let k = 0; k < cnt; k++) { const pl = rec.getUint16(k * 8), en = rec.getUint16(k * 8 + 2); if (pl === 3 && en === 0) sym = true; if ((pl === 3 && (en === 1 || en === 10)) || pl === 0) uni = true; }
+        return sym && !uni;
+      }
+    } catch (_) { /* unreadable: keep it */ }
+    return false;
+  }
+  async function loadFonts() {
+    if (FONTS) return FONTS;
+    let fams = [];
+    try {
+      if (window.queryLocalFonts) {
+        const by = new Map();
+        for (const f of await window.queryLocalFonts()) if (f.family && !by.has(f.family)) by.set(f.family, f);
+        let known = {}; try { known = JSON.parse(localStorage.getItem('sc-symfonts') || '{}'); } catch (_) { /* */ }
+        for (const [fam, fd] of by) {
+          if (SYMBOL_NAME.test(fam) || fam.startsWith('.') || fam.startsWith('@')) continue;
+          if (!(fam in known)) known[fam] = await isSymbolFont(fd);
+          if (!known[fam]) fams.push(fam);
+        }
+        try { localStorage.setItem('sc-symfonts', JSON.stringify(known)); } catch (_) { /* */ }
+      }
+    } catch (_) { fams = []; }
+    if (!fams.length) fams = TEXT_FONTS.slice();
+    FONTS = Array.from(new Set(fams)).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    return FONTS;
+  }
+  const recentFonts = () => { try { return JSON.parse(localStorage.getItem('sc-recentfonts') || '[]').filter((f) => typeof f === 'string').slice(0, 6); } catch (_) { return []; } };
+  function openFontPicker(btn, it) {
+    closeFontPicker();
+    const was = it.font, pop = document.createElement('div');
+    pop.id = 'fontPop'; pop.className = 'fontpop';
+    pop.innerHTML = '<input type="search" class="fp-q" placeholder="Search fonts…" spellcheck="false" aria-label="Search fonts"><div class="fp-list" role="listbox"><div class="fp-msg">Loading fonts…</div></div>';
+    document.body.appendChild(pop);
+    const r = btn.getBoundingClientRect(), H = Math.min(420, window.innerHeight - 40);
+    Object.assign(pop.style, { left: Math.max(8, Math.min(r.left, window.innerWidth - 300)) + 'px', width: Math.max(260, r.width) + 'px', height: H + 'px', top: (r.bottom + H + 8 < window.innerHeight ? r.bottom + 4 : Math.max(8, r.top - H - 4)) + 'px' });
+    const q = $('.fp-q', pop), list = $('.fp-list', pop);
+    let rows = [], at = -1;
+    const preview = (f) => { const el = $(`#fireGrid .ftext[data-id="${it.id}"]`); if (el) el.style.fontFamily = fontCss(f); };
+    const draw = () => {
+      const t = q.value.trim().toLowerCase(), all = FONTS || [];
+      const hit = all.filter((f) => !t || f.toLowerCase().includes(t)), rec = t ? [] : recentFonts().filter((f) => all.includes(f));
+      const row = (f, i) => `<div class="fp-row${f === it.font ? ' cur' : ''}" role="option" data-i="${i}" style="font-family:${fontCss(f)}" title="${esc(f || 'Theme font')}">${esc(f || 'Theme font')}</div>`;
+      rows = [...(t ? [] : ['']), ...rec, ...hit];
+      let i = 0, html = '';
+      if (!t) html += row('', i++);
+      if (rec.length) html += '<div class="fp-sec">Recently used</div>' + rec.map((f) => row(f, i++)).join('') + '<div class="fp-sec">All fonts</div>';
+      html += hit.map((f) => row(f, i++)).join('');
+      list.innerHTML = html || '<div class="fp-msg">No font matches</div>';
+      at = t ? (rows.length ? 0 : -1) : rows.indexOf(it.font, it.font ? 1 + rec.length : 0);
+      mark(true);
+    };
+    const mark = (scroll) => {
+      $$('.fp-row', list).forEach((n) => n.classList.toggle('on', Number(n.dataset.i) === at));
+      const n = $(`.fp-row[data-i="${at}"]`, list);
+      if (n && scroll) n.scrollIntoView({ block: 'nearest' });
+    };
+    const pick = (f) => {
+      it.font = cleanFont(f);
+      if (it.font) { const rc = [it.font, ...recentFonts().filter((x) => x !== it.font)].slice(0, 6); try { localStorage.setItem('sc-recentfonts', JSON.stringify(rc)); } catch (_) { /* */ } }
+      closeFontPicker(true); renderFire(); scheduleSave(); setStatus(`Font: ${it.font || 'theme font'}`);
+    };
+    pop.cancel = () => { it.font = was; preview(was); };
+    q.addEventListener('input', draw);
+    q.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') {
+        e.preventDefault();
+        const d = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+        at = clamp(at + d, 0, rows.length - 1); mark(true); if (rows.length) preview(rows[at]);
+      } else if (e.key === 'Enter') { e.preventDefault(); if (at >= 0 && rows.length) pick(rows[at]); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFontPicker(); }
+    });
+    list.addEventListener('mouseover', (e) => { const n = e.target.closest('.fp-row'); if (n) { at = Number(n.dataset.i); mark(false); preview(rows[at]); } });
+    list.addEventListener('mouseleave', () => preview(was));
+    list.addEventListener('mousedown', (e) => e.preventDefault());       // keep the search box focused
+    list.addEventListener('click', (e) => { const n = e.target.closest('.fp-row'); if (n) pick(rows[Number(n.dataset.i)]); });
+    setTimeout(() => document.addEventListener('pointerdown', pop.outside = (e) => { if (!pop.contains(e.target)) closeFontPicker(); }, true), 0);
+    q.focus();
+    loadFonts().then(() => { if (pop.isConnected) draw(); });
+    if (FONTS) draw();
+  }
+  function closeFontPicker(kept) {
+    const pop = $('#fontPop');
+    if (!pop) return;
+    if (!kept && pop.cancel) pop.cancel();
+    if (pop.outside) document.removeEventListener('pointerdown', pop.outside, true);
+    pop.remove();
+  }
+
   function setPageBg(fn) {
     const pg = S.fire.pages.find((p) => p.id === curPage());
     if (!pg) return;
@@ -3166,6 +3267,7 @@
   }
 
   function renderFireInsp() {
+    if ($('#fontPop') && !(fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'text')) closeFontPicker();
     const el = $('#fireInsp');
     const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
     $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
@@ -4383,6 +4485,7 @@
       }
       if (a === 'imgpick' && it.kind === 'image') { pickImage((id, m) => { it.media = id; if (/^Graphic \d+$/.test(it.label) || !it.label) it.label = m.name.replace(/\.[^.]+$/, ''); gcMedia(); renderFire(); scheduleSave(); }); return; }
       if (a === 'imgratio' && it.kind === 'image') { const m = S.fire.media[it.media]; if (m) { it.h = clamp(Math.round(it.w * m.h / m.w), 1, maxH(it)); renderFire(); scheduleSave(); } return; }
+      if (a === 'fontpick' && it.kind === 'text') { openFontPicker(fa, it); return; }
       if (a === 'front' || a === 'back') {
         const L = S.fire.items, i = L.indexOf(it);
         if (i >= 0) { L.splice(i, 1); if (a === 'front') L.push(it); else L.unshift(it); renderFire(); scheduleSave(); }
@@ -5567,7 +5670,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
