@@ -307,6 +307,22 @@
           <button data-mode="show" role="tab" title="Run the show — buttons and sliders are live">▶ Show</button>
         </div>
         <div class="menu-wrap">
+          <button id="deckBtn" class="btn small" title="Stream Decks on this PC (USB), and Bitfocus Companion"><i class="rdot"></i> Stream Deck <span id="deckCount"></span></button>
+          <div id="deckPop" class="remote-pop deck-pop hidden">
+            <label class="check"><input type="checkbox" id="dkOn"> Show Captain drives the Stream Decks plugged into this PC (USB)</label>
+            <label class="dkbri">Brightness <input type="range" id="dkBri" min="0" max="100" step="5"> <span id="dkBriV"></span></label>
+            <div id="dkList" class="dklist"></div>
+            <div class="dkadd"><select id="dkModel" aria-label="Stream Deck model"></select><button class="btn small" data-dk="addmodel">＋ Add layout</button></div>
+            <p class="hint">Every model works, including the ones with knobs and a touch strip (Stream Deck +, + XL, Studio). Add a layout without the device to programme it ahead of time; it goes live when you plug that model in. Close the Elgato Stream Deck app while Show Captain drives the deck.</p>
+            <details class="companion">
+              <summary>Bitfocus Companion</summary>
+              <p class="hint"><b>Companion drives the Stream Deck:</b> untick USB above so the two apps don't fight over it. Then in Companion add a <b>Generic HTTP</b> connection and give a button a <b>POST</b> action to <code id="dkCompUrl"></code> with header <code>x-sc: 1</code> and body <code>{"id":"Button 1"}</code> (the label or id of any Panel button; faders and knobs use <code>/api/slider</code> with <code>{"id":"…","value":0.5}</code>). <span id="dkCompRem"></span> Each button's Properties show its exact body.</p>
+              <p class="hint"><b>Show Captain presses Companion buttons:</b> enable OSC in Companion's settings (port 12321) and use the <b>Bitfocus Companion</b> presets in any button's commands (press, hold / release, rotate, set text or a custom variable).</p>
+              <button class="btn small" data-dk="copybody">Copy example body</button>
+            </details>
+          </div>
+        </div>
+        <div class="menu-wrap">
           <button id="remoteBtn" class="btn small" title="Open the Fire page on an iPad, phone or any browser on your network"><i class="rdot"></i> Remote <span id="remoteCount"></span></button>
           <div id="remotePop" class="remote-pop hidden">
             <label class="check"><input type="checkbox" id="remOn"> Let browsers on this network use the Fire page</label>
@@ -320,7 +336,7 @@
         </div>
       </div>
       <div class="fire-scroll" id="fireScroll"><div class="fire-grid" id="fireGrid"></div></div>
-      <p class="hint small">Buttons fire cues and commands (WATCHOUT · Resolume · Hive · PJLink · OSC · TCP · UDP · HTTP · transport, with waits). Faders and knobs drive WATCHOUT variables, Resolume and Hive parameters, or any OSC value. Buttons can fire on press, on release, or toggle ON / OFF. Use <b>▶ Show</b> to perform; <b>✎ Edit</b> to programme. Press <b>Remote</b> to use this page from an iPad or any browser.</p>
+      <p class="hint small">Buttons fire cues and commands (WATCHOUT · Resolume · Hive · PJLink · OSC · TCP · UDP · HTTP · transport, with waits). Faders and knobs drive WATCHOUT variables, Resolume and Hive parameters, or any OSC value. Buttons can fire on press, on release, or toggle ON / OFF. Use <b>▶ Show</b> to perform; <b>✎ Edit</b> to programme. Press <b>Remote</b> to use this page from an iPad or any browser, and <b>Stream Deck</b> to put a Stream Deck on the Panel.</p>
     </section>
     <aside class="dock fire-insp" id="fireInspDock" aria-label="Fire properties">
       <div class="dock-head"><h2>Properties</h2></div>

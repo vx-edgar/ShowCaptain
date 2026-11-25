@@ -137,7 +137,7 @@ function goMode(m) {
     if (MODES[m].view) old.webContents.send('mode:view', MODES[m].view);
     return;
   }
-  if (old && MODES[mode].dir === 'renderer') remote.stop();       // the iPad remote lives in TC Timeline / Panel
+  if (old && MODES[mode].dir === 'renderer') { remote.stop(); decks.setEnabled(false); }   // the iPad remote and Stream Decks live in TC Timeline / Panel
   createWindow(m);                                                // new window first, so the app never has zero windows
   if (old) old.destroy();
 }
@@ -252,7 +252,16 @@ ipcMain.handle('remote:status', () => ({ on: !!remote.server, port: remote.port,
 ipcMain.on('remote:layout', (_e, p) => { if (p) remote.setLayout(p.layout, p.theme); });
 ipcMain.on('remote:run', (_e, p) => remote.setRun(p));
 ipcMain.on('remote:event', (_e, p) => { if (p && ['busy', 'result', 'value'].includes(p.type)) remote.event(p.type, p.data); });
-app.on('before-quit', () => { remote.stop(); });
+// ---------------------------------------------------------------- Stream Deck (USB)
+const { DeckManager, modelList } = require('./streamdeck.js');
+const decks = new DeckManager(toRenderer);
+ipcMain.handle('deck:models', () => modelList());
+ipcMain.handle('deck:status', () => decks.status());
+ipcMain.on('deck:enable', (_e, on) => { decks.setEnabled(!!on); });
+ipcMain.on('deck:retry', () => { decks.retry(); });
+ipcMain.on('deck:draw', (_e, p) => { if (p && typeof p.serial === 'string') decks.draw(p.serial, p.ops); });
+ipcMain.on('deck:brightness', (_e, p) => { if (p) decks.brightness(p.serial || '', p.value); });
+app.on('before-quit', () => { remote.stop(); decks.setEnabled(false); });
 const ntp = require('./ntp.js');
 const { execFile } = require('child_process');
 ipcMain.handle('ntp:sync', async (_e, preferred) => {
