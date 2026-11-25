@@ -36,7 +36,7 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 ## Panel: Monitor pane, WATCHOUT timelines (1.7.2)
 
 A Monitor pane shows either **Devices** (online / ready status, unchanged) or **WATCHOUT timelines** (choose in its Properties ▸ Monitor).
-In WATCHOUT mode it lists the director's timelines in their WATCHOUT folders with play / pause / stop state (clickable),
+In WATCHOUT mode it lists the director's timelines in WATCHOUT's own order and folders (or one flat list by timeline ID: Properties ▸ Order) with play / pause / stop state (clickable),
 current time and length, and **TOP** (always on top) / **AUTO** (autorun) tags. Pick all timelines or only some. The eye icon before a
 name opens a live timeline view (layers, media / control / marker cues, moving playhead, zoom, follow). Drag the playhead or press the ruler to jump WATCHOUT to that time (`/v0/jump-to-time`; a playing timeline keeps playing, otherwise it waits there paused). Works the same on the iPad remote;
 each device keeps its own view. Uses the WATCHOUT 7 HTTP API on port 3019 (`/v0/show`, `/v0/state`, `/v2/sse`, `/v0/play|pause|stop/<id>`),
