@@ -37,6 +37,7 @@ class RemoteServer {
     this.server = null;
     this.clients = new Set();
     this.snap = { layout: null, theme: null, run: null, sticky: {} };
+    this.media = new Map();
     this.pin = '';
     this.port = 0;
   }
@@ -64,6 +65,15 @@ class RemoteServer {
   setPin(pin) { this.pin = pin ? String(pin) : ''; }
   // ---- data pushed from the app
   setLayout(layout, theme) { this.snap.layout = layout; this.snap.theme = theme; this._send('layout', { layout, theme }); }
+  // pictures used by the Panel (page backgrounds, Graphic elements): { id: dataURL }
+  setMedia(map) {
+    const out = new Map();
+    for (const [id, data] of Object.entries(map || {})) {
+      const m = typeof data === 'string' && /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,/.exec(data);
+      if (m && /^[\w-]{1,24}$/.test(id)) out.set(id, { type: m[1], buf: Buffer.from(data.slice(m[0].length), 'base64') });
+    }
+    this.media = out;
+  }
   setRun(run) { this.snap.run = run; this._send('run', run); }
   event(type, data) { this._send(type, data); }
   // latest value per key, replayed to iPads that connect later (WATCHOUT show / playback per director)
@@ -115,6 +125,12 @@ class RemoteServer {
       const ka = setInterval(() => { try { r.write(': keep-alive\n\n'); } catch (_) { /* */ } }, 15000);
       q.on('close', () => { clearInterval(ka); this.clients.delete(r); });
       return;
+    }
+    if (q.method === 'GET' && url.pathname.startsWith('/media/')) {
+      const m = this.media.get(decodeURIComponent(url.pathname.slice(7)));
+      if (!m) { r.writeHead(404); return r.end(); }
+      r.writeHead(200, { 'Content-Type': m.type, 'Content-Length': m.buf.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' });
+      return r.end(m.buf);
     }
     if (q.method === 'POST' && (url.pathname === '/api/press' || url.pathname === '/api/slider')) {
       if (q.headers['x-sc'] !== '1') return this._json(r, 403, { error: 'missing x-sc header' });

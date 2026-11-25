@@ -122,7 +122,7 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 } },   // Panel elements, pages and screen frame (saved in the project)
+    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} },   // Panel elements, pages and screen frame (saved in the project)
     devices: DEV_DEFAULTS(),            // WATCHOUT / Resolume / PJLink / Hive connections (saved in the project)
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
@@ -2379,10 +2379,95 @@
   }
   const fmtCells = (v) => String(Math.round(v * 10) / 10);
 
+  // ---- pictures (page backgrounds, Graphic elements): kept inside the Panel as data URLs, so the project file carries them
+  const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
+  const IMG_DATA = /^data:image\/(png|jpeg|webp|svg\+xml);base64,/;
+  const IMG_MAX = 25 * 1024 * 1024;
+  const BG_FITS = { center: 'Center', stretch: 'Stretch to fit', topleft: 'Top left' };
+  const IMG_FITS = { contain: 'Fit (keep shape)', cover: 'Fill (crop to the box)', stretch: 'Stretch' };
+  const TEXT_FONTS = ['Segoe UI', 'Arial', 'Arial Black', 'Bahnschrift', 'Calibri', 'Cambria', 'Candara', 'Consolas', 'Courier New', 'Franklin Gothic Medium', 'Georgia', 'Impact', 'Lucida Console', 'Segoe UI Black', 'Segoe UI Light', 'Segoe UI Semibold', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
+  const cleanFont = (f) => String(f ?? '').replace(/[^\w \-.]/g, '').replace(/\s+/g, ' ').slice(0, 60).trim();
+  const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
+  const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
+  const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed
+  const maxW = (it) => (isDeco(it) ? 80 : 16) * gridN(), maxH = (it) => (isDeco(it) ? 80 : 12) * gridN();
+  const itemName = (it) => (it.kind === 'text' ? (String(it.text || '').split('\n').find((l) => l.trim()) || '').trim().slice(0, 40) || 'Text' : it.label || KIND_NAME[it.kind]);
+  const MEDIA_URL = new Map();            // media id -> blob: URL (built once; data URLs stay out of the DOM)
+  function mediaUrl(id) {
+    const m = S.fire.media && S.fire.media[id];
+    if (!m) return '';
+    let u = MEDIA_URL.get(id);
+    if (u && u.data === m.data) return u.url;
+    if (u) URL.revokeObjectURL(u.url);
+    let url = m.data;
+    try {
+      const bin = atob(m.data.slice(m.data.indexOf(',') + 1)), a = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      url = URL.createObjectURL(new Blob([a], { type: m.type }));
+    } catch (_) { /* fall back to the data URL */ }
+    MEDIA_URL.set(id, { data: m.data, url });
+    return url;
+  }
+  function gcMedia() {                    // drop pictures nothing uses any more
+    const F = S.fire, used = new Set();
+    for (const p of F.pages) if (p.bg && p.bg.media) used.add(p.bg.media);
+    for (const it of F.items) if (it.kind === 'image' && it.media) used.add(it.media);
+    for (const id of Object.keys(F.media || {})) if (!used.has(id)) { delete F.media[id]; const u = MEDIA_URL.get(id); if (u) { if (u.url.startsWith('blob:')) URL.revokeObjectURL(u.url); MEDIA_URL.delete(id); } }
+  }
+  // Add a picture from data URL -> media id (null if it isn't a PNG / JPEG / WebP / SVG we can draw)
+  async function addMedia(name, data) {
+    if (typeof data !== 'string' || !IMG_DATA.test(data)) return null;
+    const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res(null); im.src = data; });
+    if (!dim) return null;
+    const id = mkid();
+    S.fire.media[id] = { name: String(name || 'picture').slice(0, 120), type: data.slice(5, data.indexOf(';')), w: dim.w || 300, h: dim.h || 150, data };
+    return id;
+  }
+  // Ask for a picture file (PNG, SVG, JPEG, WebP) -> media id
+  function pickImage(done) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp';
+    inp.addEventListener('change', () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const type = IMG_TYPES[(f.name.split('.').pop() || '').toLowerCase()] || (Object.values(IMG_TYPES).includes(f.type) ? f.type : '');
+      if (!type) { setStatus(`“${f.name}” is not a PNG, SVG, JPEG or WebP picture`, 'err'); return; }
+      if (f.size > IMG_MAX) { setStatus(`“${f.name}” is ${(f.size / 1048576).toFixed(1)} MB: pictures can be up to 25 MB`, 'err'); return; }
+      const rd = new FileReader();
+      rd.onload = async () => {
+        const raw = String(rd.result || ''), data = `data:${type};base64,` + raw.slice(raw.indexOf(',') + 1);
+        const id = await addMedia(f.name, data);
+        if (!id) { setStatus(`“${f.name}” could not be read as a picture`, 'err'); return; }
+        done(id, S.fire.media[id]);
+      };
+      rd.onerror = () => setStatus(`Could not read “${f.name}”`, 'err');
+      rd.readAsDataURL(f);
+    });
+    inp.click();
+  }
+  // CSS for a background picture in a box; k = size factor (cell px / 60) for Center and Top left
+  function bgCss(bg, k) {
+    const m = bg && bg.media && S.fire.media[bg.media];
+    if (!m) return null;
+    const url = mediaUrl(bg.media), sz = `${Math.round(m.w * k)}px ${Math.round(m.h * k)}px`;
+    return { backgroundImage: `url('${url}')`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : sz, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' };
+  }
+  const cssText = (o) => (o ? Object.entries(o).map(([k, v]) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ':' + v).join(';') : '');
+  function textStyle(it, cell) {
+    return `--tsz:${(it.size * cell * gridN() / PX_CELL).toFixed(2)}px;color:${it.color};font-family:${fontCss(it.font)};font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${it.align};justify-content:${{ top: 'flex-start', middle: 'center', bottom: 'flex-end' }[it.valign]}`;
+  }
+
   function cleanFire(f) {
-    const out = { items: [], pages: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 } };
+    const out = { items: [], pages: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} };
     const src = isObj(f) ? f : {};
     const g = out.grid = GRID_NAMES[src.grid] ? Number(src.grid) : 1;
+    if (isObj(src.media)) {                  // pictures used by page backgrounds and Graphic elements
+      for (const [k, m] of Object.entries(src.media).slice(0, 300)) {
+        if (!/^[\w-]{1,24}$/.test(k) || !isObj(m) || typeof m.data !== 'string' || !IMG_DATA.test(m.data) || m.data.length > IMG_MAX * 1.4) continue;
+        out.media[k] = { name: String(m.name ?? '').slice(0, 120), type: m.data.slice(5, m.data.indexOf(';')), w: clamp(Math.round(fnum(m.w, 300)), 1, 20000), h: clamp(Math.round(fnum(m.h, 150)), 1, 20000), data: m.data };
+      }
+    }
     // pages: every element sits on one page; the page bar at the bottom switches between them
     const pseen = new Set();
     for (const p of (Array.isArray(src.pages) ? src.pages : []).slice(0, 50)) {
@@ -2390,7 +2475,9 @@
       let id = typeof p.id === 'string' && p.id ? p.id.slice(0, 24) : mkid();
       while (pseen.has(id)) id = mkid();
       pseen.add(id);
-      out.pages.push({ id, name: String(p.name ?? '').slice(0, 40).trim() || `Page ${out.pages.length + 1}` });
+      const pg = { id, name: String(p.name ?? '').slice(0, 40).trim() || `Page ${out.pages.length + 1}` };
+      if (isObj(p.bg) && out.media[p.bg.media]) pg.bg = { media: p.bg.media, fit: BG_FITS[p.bg.fit] ? p.bg.fit : 'stretch' };   // background picture
+      out.pages.push(pg);
     }
     if (!out.pages.length) { out.pages.push({ id: 'p1', name: 'Page 1' }); pseen.add('p1'); }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
@@ -2399,7 +2486,12 @@
       out.frame = { ratio, x: clamp(fnum(fr.x, 0), 0, 60 * g), y: clamp(fnum(fr.y, 0), 0, 60 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
       if (FRAME_RATIOS[ratio]) out.frame.h = out.frame.w / FRAME_RATIOS[ratio];
     }
-    if (!Array.isArray(src.items)) return out;
+    const gc = () => {                      // keep only the pictures something uses
+      const used = new Set(out.pages.map((p) => p.bg && p.bg.media).concat(out.items.map((i) => i.kind === 'image' && i.media)));
+      for (const k of Object.keys(out.media)) if (!used.has(k)) delete out.media[k];
+      return out;
+    };
+    if (!Array.isArray(src.items)) return gc();
     const seen = new Set();
     for (const it of src.items.slice(0, 300)) {
       if (!isObj(it)) continue;
@@ -2413,11 +2505,11 @@
         out.items.push(d); continue;
       }
       const base = {
-        id, page, kind: ['slider', 'knob', 'macro', 'monitor'].includes(it.kind) ? it.kind : 'button',
+        id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'text', 'image'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
-        w: clamp(Math.round(fnum(it.w, 2 * g)), 1, 16 * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, 12 * g),
+        w: clamp(Math.round(fnum(it.w, 2 * g)), 1, (isDeco(it) ? 80 : 16) * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, (isDeco(it) ? 80 : 12) * g),
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
@@ -2426,6 +2518,18 @@
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
         base.run = it.run === 'all' ? 'all' : 'seq';
         base.gap = clamp(Math.round(fnum(it.gap, 0)), 0, 600000);
+      } else if (base.kind === 'text') {     // text element: just drawn
+        base.text = String(it.text ?? '').slice(0, 2000);
+        base.size = clamp(Math.round(fnum(it.size, 28)), 6, 400);
+        base.align = ['left', 'center', 'right'].includes(it.align) ? it.align : 'center';
+        base.valign = ['top', 'middle', 'bottom'].includes(it.valign) ? it.valign : 'middle';
+        base.bold = !!it.bold; base.italic = !!it.italic;
+        base.font = cleanFont(it.font);
+        if (!HEX.test(it.color)) base.color = '#ffffff';
+      } else if (base.kind === 'image') {    // graphic element: a picture
+        base.media = typeof it.media === 'string' && out.media[it.media] ? it.media : '';
+        base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
+        base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
       } else if (base.kind === 'monitor') {
         base.all = it.all !== false;                                          // every device in Devices, or only the ticked ones
         base.devs = (Array.isArray(it.devs) ? it.devs : []).filter((k) => typeof k === 'string').slice(0, 300).map((k) => k.slice(0, 40));
@@ -2459,7 +2563,7 @@
       }
       out.items.push(base);
     }
-    return out;
+    return gc();
   }
 
   // ---- knob drawing (same code in remote/index.html): ring of dots lit up to the value, dot on the knob, optional centre button
@@ -2519,7 +2623,7 @@
     return (it.run === 'all' ? 'all at once · ' : '') + list.slice(0, 3).map((b) => b.label || 'Button').join(' → ') + (list.length > 3 ? ' …' : '');
   }
   const itemSummary = (it) => (it.kind === 'macro' ? macroSummary(it) : it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it));
-  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', deck: 'Stream Deck' };
+  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', deck: 'Stream Deck', text: 'Text', image: 'Graphic' };
   const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
@@ -2544,11 +2648,21 @@
     grid.style.setProperty('--fcell', cell + 'px');
     grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
     grid.classList.toggle('edit', edit);
-    grid.innerHTML = shown.map((it) => {
+    // page background: fills the screen frame when one is set, otherwise the whole Panel area
+    const pg = S.fire.pages.find((p) => p.id === curPage()), bgk = cell * g / PX_CELL, inFrame = fr.ratio !== 'off';
+    const bgc = pg && bgCss(pg.bg, bgk), scr = $('#fireScroll');
+    for (const k of ['backgroundImage', 'backgroundRepeat', 'backgroundSize', 'backgroundPosition']) scr.style[k] = !inFrame && bgc ? bgc[k] : '';
+    const bgHtml = inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '';
+    grid.innerHTML = bgHtml + shown.map((it) => {
       const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
       const sel = (edit && (fireSel === it.id || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
+      if (it.kind === 'text') return `<div class="fitem ftext${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'image') {
+        const u = mediaUrl(it.media);
+        return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}">` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
@@ -2566,7 +2680,7 @@
         <span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
-    }).join('') + (frOn ? frameHtml(cell) : '') || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b> or a <b>＋ Monitor</b>, or plug in a <b>Stream Deck</b>.</div>');
+    }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
     renderFireList();
     renderFireInsp();
     renderFirePages();
@@ -2649,6 +2763,7 @@
       <span class="spacer"></span>
       <div class="fpg-tools">
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
+        <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
         <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Panel needs at least one page"'}>Delete page</button>
         <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
         <label class="fpg-frame" title="Outline of the screen this Panel is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
@@ -2658,6 +2773,7 @@
   async function firePageAct(a) {
     const P = S.fire.pages, cur = curPage(), ix = P.findIndex((p) => p.id === cur), page = P[ix];
     if (a === 'prev' || a === 'next') { stepPage(a === 'next' ? 1 : -1); return; }
+    if (a === 'bg') { fireSel = null; renderFire(); const b = $('#fireInsp [data-pgbg]'); if (b) b.focus(); return; }
     if (a === 'add') {
       if (P.length >= 50) { setStatus('50 pages is the most a Panel can have', 'warn'); return; }
       let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
@@ -2690,20 +2806,27 @@
         S.fire.items = S.fire.items.filter((i) => !gone.has(i.id));
         for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => !gone.has(t.id));
       }
-      P.splice(ix, 1); fireSel = null; scheduleSave(); goPage(other.id); renderFire();
+      P.splice(ix, 1); gcMedia(); fireSel = null; scheduleSave(); goPage(other.id); renderFire();
       setStatus(`Page “${page.name}” deleted`);
     }
   }
 
-  function addFireItem(kind) {
+  function addFireItem(kind, mediaId) {
+    if (kind === 'image' && !mediaId) { pickImage((id) => addFireItem('image', id)); return; }   // a Graphic starts by choosing its picture
     const items = S.fire.items, mine = items.filter(onPage);
     // first free spot on this page, scanning left-to-right, top-to-bottom
-    const g = gridN(), w = (kind === 'slider' ? 5 : kind === 'monitor' ? 5 : 2) * g, h = (kind === 'slider' ? 1 : kind === 'monitor' ? 3 : 2) * g;
+    const g = gridN(), m = kind === 'image' ? S.fire.media[mediaId] : null;
+    const w = (kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
+    const h = kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' ? 3 : 2) * g;
     const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     let px = 0, py = 0;
     outer: for (let y = 0; y < 40 * g; y += g) for (let x = 0; x <= 16 * g - w; x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const n = items.filter((i) => i.kind === kind).length + 1;
-    const it = kind === 'macro'
+    const it = kind === 'text'
+      ? { id: mkid(), kind, label: '', text: 'Text', color: HEX.test(cssv('--text', '')) ? cssv('--text', '').toLowerCase() : '#ffffff', x: px, y: py, w, h, size: 28, align: 'center', valign: 'middle', bold: false, italic: false, font: '' }
+      : kind === 'image'
+      ? { id: mkid(), kind, label: (m && m.name.replace(/\.[^.]+$/, '')) || `Graphic ${n}`, color: '#8a8a96', x: px, y: py, w, h, media: mediaId, fit: 'contain', opacity: 100 }
+      : kind === 'macro'
       ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
       : kind === 'monitor'
       ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [] }
@@ -2726,6 +2849,7 @@
     }
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
     for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id);   // drop it from any macro
+    gcMedia();
     if (fireSel === id || (fireSel || '').startsWith(id + SUBSEP)) fireSel = null;
     renderFire(); scheduleSave();
   }
@@ -2742,14 +2866,14 @@
         <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
         <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
         <i class="fdot" style="background:${it.color}"></i>
-        <span class="fname">${esc(it.label || KIND_NAME[it.kind])}</span>
+        <span class="fname">${esc(itemName(it))}</span>
         <small class="fkind">${KIND_NAME[it.kind]}</small>
       </div>`).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
     renderFire(); scheduleSave();
-    setStatus(`“${it.label || KIND_NAME[it.kind]}”: ${key === 'hidden' ? (val ? 'hidden' : 'shown') : (val ? 'enabled' : 'disabled')}`);
+    setStatus(`“${itemName(it)}”: ${key === 'hidden' ? (val ? 'hidden' : 'shown') : (val ? 'enabled' : 'disabled')}`);
   }
   // ---- Monitor pane: online / ready / feedback status of the machines set up in Devices
   // The checks run in the main process (monitor.js); results are cached here by device key and painted into every monitor.
@@ -2980,15 +3104,76 @@
   setInterval(() => { if (S.ui.page === 'fire' && !document.hidden && S.fire.items.some((i) => i.kind === 'monitor' && i.mode === 'wo')) woPaint('', false); }, 100);
   WOTL.injectCss();
   window.native.onWoShow(woOnShow); window.native.onWoState(woOnState);
+  // ---- nothing selected: the page's own properties (background picture)
+  function pageInspHtml() {
+    const pg = S.fire.pages.find((p) => p.id === curPage()), bg = pg && pg.bg, m = bg && S.fire.media[bg.media];
+    return `<div class="ihead">Page · ${esc(pg ? pg.name : '')}</div>
+      <div class="mk-head"><h2>Background</h2></div>
+      ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(bg.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No background picture on this page.</p>'}
+      <div class="acts"><button class="btn small" data-pgbg="pick">${m ? 'Replace picture…' : '＋ Upload picture…'}</button>${m ? '<button class="btn small" data-pgbg="clear">✕ Remove</button>' : ''}</div>
+      ${m ? `<label>Fit <select data-pgbg="fit">${Object.keys(BG_FITS).map((k) => `<option value="${k}"${bg.fit === k ? ' selected' : ''}>${BG_FITS[k]}</option>`).join('')}</select></label>
+      ${S.fire.pages.length > 1 ? '<div class="acts"><button class="btn small" data-pgbg="all">Use on every page</button></div>' : ''}` : ''}
+      <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Panel area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
+  }
+  // ---- Text and Graphic elements
+  function decoInspHtml(it, pageSel) {
+    const sizes = `<div class="grid2">
+        <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
+        <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
+      </div>`;
+    const tail = `<div class="mk-head"><h2>Layer</h2></div>
+      <div class="acts"><button class="btn small" data-fa="front" title="Draw it on top of the other elements">Bring to front</button><button class="btn small" data-fa="back" title="Draw it behind the other elements">Send to back</button></div>
+      <p class="hint">${KIND_NAME[it.kind]} elements are only drawn: in Show mode and on the remote, presses go straight through to the buttons and faders under them.</p>
+      <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+    const vis = `<label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>`;
+    if (it.kind === 'text') {
+      const cols = ['#ffffff', '#000000', ...FIRE_COLORS];
+      const sw = cols.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
+      const seg = (key, opts) => `<div class="seg tseg" role="group">${opts.map(([v, l, t]) => `<button data-tset="${key}" data-v="${v}" class="${String(it[key]) === String(v) ? 'on' : ''}" title="${t}">${l}</button>`).join('')}</div>`;
+      return `<div class="ihead">Text</div>
+        <label>Text <textarea data-ff="text" rows="3" spellcheck="false">${esc(it.text)}</textarea></label>
+        ${pageSel}${vis}
+        <div class="mk-head"><h2>Style</h2></div>
+        <div class="grid2 wide-first">
+          <label>Font <input type="text" data-ff="font" list="fontList" value="${esc(it.font)}" placeholder="Theme font" spellcheck="false"></label>
+          <label>Size <input type="number" min="6" max="400" data-ff="size" value="${it.size}"></label>
+        </div>
+        <datalist id="fontList">${TEXT_FONTS.map((f) => `<option value="${esc(f)}"></option>`).join('')}</datalist>
+        <div class="tstyle">
+          <div class="seg tseg" role="group"><button data-tset="bold" class="tb${it.bold ? ' on' : ''}" title="Bold"><b>B</b></button><button data-tset="italic" class="ti${it.italic ? ' on' : ''}" title="Italic"><i>I</i></button></div>
+          ${seg('align', [['left', '⯇', 'Align left'], ['center', '≡', 'Centre'], ['right', '⯈', 'Align right']])}
+          ${seg('valign', [['top', '⤒', 'Top'], ['middle', '↕', 'Middle'], ['bottom', '⤓', 'Bottom']])}
+        </div>
+        <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
+        <p class="hint">Any font installed on this PC works: type its name. The iPad uses the same font if it has it, otherwise its own.</p>
+        ${sizes}${tail}`;
+    }
+    const m = S.fire.media[it.media];
+    return `<div class="ihead">Graphic</div>
+      <label>Name <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
+      ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(it.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No picture yet.</p>'}
+      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>
+      ${pageSel}${vis}
+      <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
+      <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
+      <p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file.</p>
+      ${sizes}${tail}`;
+  }
+  function setPageBg(fn) {
+    const pg = S.fire.pages.find((p) => p.id === curPage());
+    if (!pg) return;
+    fn(pg); gcMedia(); renderFire(); scheduleSave();
+  }
 
   function renderFireInsp() {
     const el = $('#fireInsp');
     const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
     $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
     if (!S.ui.fireEdit) return;
-    if (!it) { el.innerHTML = '<div class="empty">Select a button, fader, knob, monitor or Stream Deck to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
+    if (!it) { el.innerHTML = pageInspHtml() + '<div class="empty">Select an element to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
     const pageSel = !it.sub && S.fire.pages.length > 1 ? `<label>Page <select data-ff="page">${S.fire.pages.map((p) => `<option value="${esc(p.id)}"${p.id === it.page ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
     if (it.kind === 'deck') { el.innerHTML = deckInspHtml(it) + pageSel; return; }
+    if (isDeco(it)) { el.innerHTML = decoInspHtml(it, pageSel); return; }
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
     const deck = it.sub ? deckOf(it) : null;
     if (deck && it.link) { el.innerHTML = subHeadHtml(it, deck) + linkedSubHtml(it, deck); return; }
@@ -3742,7 +3927,13 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame, items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'monitor'
+      layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
+        media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h }])),     // picture sizes; the pictures themselves come from /media/<id>
+        items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
+        ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font }
+        : it.kind === 'image'
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, color: it.color }
+        : it.kind === 'monitor'
         ? (it.mode === 'wo'
           ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls } }
           : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
@@ -3757,7 +3948,15 @@
   function queueRemoteLayout() {
     if (!E.remote || !E.remote.ok) return;
     clearTimeout(remTimer);
-    remTimer = setTimeout(() => window.native.remoteLayout(remoteLayoutPayload()), 80);
+    remTimer = setTimeout(() => { pushRemoteMedia(); window.native.remoteLayout(remoteLayoutPayload()); }, 80);
+  }
+  // pictures go to the remote server only when the set changes (they can be big)
+  let remMediaKey = null;
+  function pushRemoteMedia(force) {
+    const M = S.fire.media, key = Object.keys(M).map((k) => k + ':' + M[k].data.length).join('|');
+    if (!force && key === remMediaKey) return;
+    remMediaKey = key;
+    window.native.remoteMedia(Object.fromEntries(Object.entries(M).map(([k, m]) => [k, m.data])));
   }
   function pushRemoteRun(force) {
     if (!E.remote || !E.remote.ok) return;
@@ -3774,7 +3973,7 @@
       const res = await window.native.remoteStart({ port: r.port, pin: r.pin });
       E.remote = res;
       if (!res.ok) { r.on = false; setStatus(res.error, 'err'); }
-      else { window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); monKick(); }
+      else { pushRemoteMedia(true); window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); monKick(); }
     } else { await window.native.remoteStop(); E.remote = null; }
     renderRemotePanel();
   }
@@ -3859,6 +4058,8 @@
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
+    $('#fireAddText').addEventListener('click', () => addFireItem('text'));
+    $('#fireAddImage').addEventListener('click', () => addFireItem('image'));
     const pbar = $('#firePages');
     pbar.addEventListener('click', (e) => {
       const pg = e.target.closest('[data-pg]'), pa = e.target.closest('button[data-pa]');
@@ -3916,7 +4117,7 @@
             it.scale = deckScale(Math.max((o.w + dx) / b.w, (o.h + dy) / b.h));
             Object.assign(it, deckSize(L, it.scale));
           }
-          else if (resize) { it.w = clamp(o.w + dx, 1, 16 * gridN()); it.h = clamp(o.h + dy, 1, 12 * gridN()); }
+          else if (resize) { it.w = clamp(o.w + dx, 1, maxW(it)); it.h = clamp(o.h + dy, 1, maxH(it)); }
           else { it.x = clamp(o.x + dx, 0, 60 * gridN()); it.y = clamp(o.y + dy, 0, 60 * gridN()); }
           if (dx || dy) moved = true;
           if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
@@ -4014,10 +4215,23 @@
       if (!it || !f) return;
       if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; refreshDeckEls(); scheduleSave(); }
       else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
+      else if (f === 'text' && it.kind === 'text') {
+        it.text = e.target.value.slice(0, 2000);
+        const t = $(`.fitem[data-id="${it.id}"] .ftx`, grid); if (t) t.textContent = it.text;
+        const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = itemName(it);
+        queueRemoteLayout(); scheduleSave();
+      }
+      else if (f === 'opacity' && it.kind === 'image') {
+        it.opacity = clamp(Math.round(Number(e.target.value) || 0), 0, 100);
+        const im = $(`.fitem[data-id="${it.id}"] img`, grid); if (im) im.style.opacity = it.opacity / 100;
+        const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = it.opacity + '%';
+        queueRemoteLayout(); scheduleSave();
+      }
       else if (f === 'tOn' || f === 'tOff') { it[f] = e.target.value; scheduleSave(); const n = $('.tstate b:last-of-type', insp); if (n) n.textContent = it.state ? it.tOff : it.tOn; }
     });
     insp.addEventListener('change', (e) => {
       const it = cur(), f = e.target.dataset.ff;
+      if (e.target.dataset.pgbg === 'fit') { const v = e.target.value; setPageBg((pg) => { if (pg.bg && BG_FITS[v]) pg.bg.fit = v; }); return; }
       if (e.target.dataset.role === 'quickcue' && it) {
         const id = e.target.value;
         if (!id) return;
@@ -4066,8 +4280,13 @@
         it.woAll = t.value === 'all';
         if (!it.woAll && !it.woTls.length) { const d = woDirOf(it), L = d && WO.links[d.ip]; it.woTls = L && L.show ? L.show.tls.map((x) => x.id) : []; }
       }
-      else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16 * gridN());
-      else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12 * gridN());
+      else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, maxW(it));
+      else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, maxH(it));
+      else if (f === 'size' && it.kind === 'text') it.size = clamp(Math.round(Number(t.value) || 28), 6, 400);
+      else if (f === 'font' && it.kind === 'text') it.font = cleanFont(t.value);
+      else if (f === 'text' && it.kind === 'text') it.text = t.value.slice(0, 2000);
+      else if (f === 'fit' && it.kind === 'image') it.fit = IMG_FITS[t.value] ? t.value : 'contain';
+      else if (f === 'opacity' && it.kind === 'image') it.opacity = clamp(Math.round(Number(t.value) || 0), 0, 100);
       else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
       else if (f === 'min' || f === 'max' || f === 'def') {
         it[f] = Number(t.value) || 0;
@@ -4103,7 +4322,21 @@
     });
     insp.addEventListener('click', (e) => {
       const it = cur();
+      const pb = e.target.closest('button[data-pgbg]');
+      if (pb) {
+        const a = pb.dataset.pgbg;
+        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch' }; }); setStatus(`Background: ${m.name}`); });
+        else if (a === 'clear') setPageBg((pg) => { delete pg.bg; });
+        else if (a === 'all') { const pg = S.fire.pages.find((p) => p.id === curPage()); if (pg && pg.bg) { S.fire.pages.forEach((p) => { p.bg = Object.assign({}, pg.bg); }); renderFire(); scheduleSave(); setStatus('Background used on every page'); } }
+        return;
+      }
       if (!it) return;
+      const ts = e.target.closest('[data-tset]');
+      if (ts && it.kind === 'text') {
+        const k = ts.dataset.tset;
+        if (k === 'bold' || k === 'italic') it[k] = !it[k]; else it[k] = ts.dataset.v;
+        renderFire(); scheduleSave(); return;
+      }
       const sw = e.target.closest('[data-col]');
       if (sw) { it.color = sw.dataset.col; renderFire(); scheduleSave(); return; }
       const bm = e.target.closest('[data-bmode]');
@@ -4145,10 +4378,17 @@
         S.fire.items.filter((b) => b.kind === 'button' && !have.has(b.id)).forEach((b) => it.targets.push({ id: b.id, on: true }));
         renderFire(); scheduleSave(); return;
       }
+      if (a === 'imgpick' && it.kind === 'image') { pickImage((id, m) => { it.media = id; if (/^Graphic \d+$/.test(it.label) || !it.label) it.label = m.name.replace(/\.[^.]+$/, ''); gcMedia(); renderFire(); scheduleSave(); }); return; }
+      if (a === 'imgratio' && it.kind === 'image') { const m = S.fire.media[it.media]; if (m) { it.h = clamp(Math.round(it.w * m.h / m.w), 1, maxH(it)); renderFire(); scheduleSave(); } return; }
+      if (a === 'front' || a === 'back') {
+        const L = S.fire.items, i = L.indexOf(it);
+        if (i >= 0) { L.splice(i, 1); if (a === 'front') L.push(it); else L.unshift(it); renderFire(); scheduleSave(); }
+        return;
+      }
       if (a === 'del') deleteFireItem(it.id);
       else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test' && it.sub) { deckKeyPress(it, 'down'); deckKeyPress(it, 'up'); }
-      else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); if (cp.kind !== 'text') cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test') pressItem(it);
     });
     new ResizeObserver(() => { if (S.ui.page === 'fire') renderFire(); }).observe($('#fireScroll'));
@@ -5324,7 +5564,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
