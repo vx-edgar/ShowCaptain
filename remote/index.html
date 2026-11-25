@@ -154,8 +154,14 @@ body.hasbg #pages { border-top-color:transparent; }
   const WO = { links: {}, ui: {} }, hasWO = typeof window.WOTL === 'object';
   if (hasWO) WOTL.injectCss();
   const woUi = (id) => WO.ui[id] || (WO.ui[id] = { view: '', zoom: 1, follow: true, fold: {} });
+  const isWo = (it) => !!it && ((it.kind === 'monitor' && it.mode === 'wo') || it.kind === 'tlinsp');
   function woModel(it) {
     const w = it.wo || {}, L = WO.links[w.host], ui = woUi(it.id);
+    if (it.kind === 'tlinsp') {
+      const tls = L && L.show ? L.show.tls : [], t = tls.find((x) => x.id === w.tl);
+      return { insp: true, label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, st: L ? L.state : {}, view: t ? t.id : '', zoom: ui.zoom, follow: ui.follow, fold: {},
+        empty: !w.host ? 'No WATCHOUT director set on the PC (Devices).' : 'Tap the eye next to a timeline in a WATCHOUT timeline list to show it here.' };
+    }
     const all = L && L.show ? L.show.tls : [];
     const tls = w.all !== false ? all : all.filter((t) => (w.tls || []).includes(t.id));
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
@@ -169,7 +175,7 @@ body.hasbg #pages { border-top-color:transparent; }
     const off = Date.now() - (d.now || Date.now()), st = {};
     for (const [id, v] of Object.entries(d.state || {})) st[id] = { st: v.st, time: v.time || 0, at: (v.at || 0) + off };
     L.state = st;
-    for (const it of S.items) if (it.kind === 'monitor' && it.mode === 'wo' && it.wo && it.wo.host === d.host) type === 'woshow' ? woRedraw(it) : woTick(it);
+    for (const it of S.items) if (isWo(it) && it.wo && it.wo.host === d.host) type === 'woshow' ? woRedraw(it) : woTick(it);
   }
   const woEl = (it) => document.querySelector(`.fmon[data-id="${it.id}"]`);
   function woTick(it) { const el = woEl(it); if (el && hasWO) WOTL.tick(el, woModel(it), Date.now()); }
@@ -179,7 +185,7 @@ body.hasbg #pages { border-top-color:transparent; }
     el.innerHTML = WOTL.html(woModel(it), Date.now());
     for (const [q, t, l] of keep) { const n = el.querySelector(q); if (n) { n.scrollTop = t; n.scrollLeft = l; } }
   }
-  setInterval(() => { if (!document.hidden) for (const it of S.items) if (it.kind === 'monitor' && it.mode === 'wo') woTick(it); }, 100);
+  setInterval(() => { if (!document.hidden) for (const it of S.items) if (isWo(it)) woTick(it); }, 100);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -296,7 +302,7 @@ body.hasbg #pages { border-top-color:transparent; }
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
       }
-      if (it.kind === 'monitor' && it.mode === 'wo') return `<div class="fitem fmon fwo${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${hasWO ? WOTL.html(woModel(it), Date.now()) : ''}</div>`;
+      if (isWo(it)) return `<div class="fitem fmon fwo${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${hasWO ? WOTL.html(woModel(it), Date.now()) : ''}</div>`;
       if (it.kind === 'monitor') return `<div class="fitem fmon" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
       if (it.kind === 'knob') return `<div class="fitem fknob${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
@@ -382,10 +388,10 @@ body.hasbg #pages { border-top-color:transparent; }
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
     if (it.kind === 'text' || it.kind === 'image') return;
-    if (it.kind === 'monitor' && it.mode === 'wo' && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
+    if (isWo(it) && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
       if (WOTL.drag(el, e, (tl, ms, fin) => post('/api/press', { id: it.id, phase: 'down', wo: { act: 'seek', tl, time: ms } }))) { e.preventDefault(); return; }
     }
-    if (it.kind === 'monitor') return;                 // monitors scroll; a tap (click) asks for a fresh check
+    if (it.kind === 'monitor' || it.kind === 'tlinsp') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;
     if (it.kind === 'button') {
@@ -446,8 +452,9 @@ body.hasbg #pages { border-top-color:transparent; }
   grid.addEventListener('click', (e) => {
     const el = e.target.closest('.fmon'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id);
-    if (it && it.mode === 'wo') {                    // WATCHOUT timelines: view changes stay on this device, transport goes to the PC
+    if (isWo(it)) {                                  // WATCHOUT timelines: view changes stay on this device, transport goes to the PC
       const b = e.target.closest('[data-wa]'); if (!b || !hasWO) return;
+      if (b.dataset.wa === 'eye' && it.kind === 'monitor' && S.all.some((i) => i.kind === 'tlinsp')) { if (!it.disabled) post('/api/press', { id: it.id, phase: 'down', wo: { act: 'view', tl: b.dataset.tl } }); return; }   // eye: fill the Timeline inspector
       const ui = woUi(it.id), m = woModel(it);
       const cmd = WOTL.act(m, b.dataset.wa, b.dataset.tl, b.dataset.fk);
       Object.assign(ui, { view: m.view, zoom: m.zoom, follow: m.follow, fold: m.fold });

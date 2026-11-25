@@ -1,4 +1,4 @@
-# Show Captain 1.7.2 — source
+# Show Captain 1.7.3 — source
 
 Windows show-control app (Electron). One master clock drives every timecode output at once, with a cue list, a timeline with command markers, and a Fire page of buttons and sliders that can also run from a browser or iPad on the network.
 
@@ -43,6 +43,9 @@ each device keeps its own view. Uses the WATCHOUT 7 HTTP API on port 3019 (`/v0/
 whatever the WATCHOUT protocol choice in Devices. Code: `wo7.js` (main process), `renderer/wo-tl.js` (drawing, shared with `remote/index.html`).
 Dataton does not document the JSON fields; folders, always on top and autorun names are guessed. **Not yet tried on a real WATCHOUT system.**
 *Save WATCHOUT data…* in the pane's Properties saves what the director sends, to check the field names.
+**Timeline inspector** (＋ Timeline inspector) is its own Panel element: the eye in a WATCHOUT timeline list shows that timeline there
+(the inspectors on the same page; with no inspector the timeline opens inside the list as before). It remembers its timeline, shows cue names
+(the cue's name, else its media file name such as video.mp4), and has play / pause / stop and the draggable playhead. On the iPad too.
 Test: `xvfb-run -a npx electron --no-sandbox test/wo-timelines.js` (fake director on 127.0.0.1).
 
 ## Panel: Stream Deck (1.7.2)
@@ -96,6 +99,7 @@ The video switcher commands come from the makers' public protocol documents and 
 | 1.7.0 | Start screen with three views of one show: TC Cue, TC Timeline, Panel; shared session; instant TC Timeline ↔ Panel switch |
 | 1.7.1 | Panel: knobs (min–max or circular, optional centre button); button modes momentary / release / toggle |
 | 1.7.2 | Stream Deck on the Panel (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Panel items; Bitfocus Companion both ways (HTTP press by label, OSC presets); Panel pages and screen frame; video switchers (LivePremier, Zenith, Event Master, PixelHue, IDK MSD, IDK FDX-S); custom devices; Devices in four sections; Insert preset groups fold open / closed; every PJLink class 1 + 2 command as a preset |
+| 1.7.3 | First build with everything together: all 1.7.2 work plus Panel backgrounds, text and graphics with a Word-style font picker, grid density, macro button and element list, Monitor pane with WATCHOUT timelines and the Timeline inspector, PJLink network scan, Stream Deck picture scaling and knob acceleration, web remote fixes (works in TC Cue, Monitor on the iPad, full-window background), projects saved as .edg; portable .exe only |
 
 ## Files
 | File | Role |

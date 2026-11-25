@@ -33,6 +33,7 @@
   function summary(m, now) {
     if (!m.link) return '';
     if (!m.link.ok) return m.link.err || 'not connected';
+    if (m.insp) { const t = m.tls.find((x) => x.id === m.view); return t ? (m.link.name ? m.link.name + ' · ' : '') + ST_TEXT[stOf(m, t.id).st].toLowerCase() : (m.link.name || ''); }
     const n = m.tls.filter((t) => stOf(m, t.id).st === 'run').length;
     return (m.link.name ? m.link.name + ' · ' : '') + (n ? `${n} playing` : 'nothing playing');
   }
@@ -105,7 +106,7 @@
     const c0 = cur(s, now);
     return `<div class="wtv" data-st="${s.st}" data-tl="${esc(t.id)}" style="--wn:${nl}">
       <div class="wtvhead">
-        <button class="wbtn" data-wa="back" title="Back to the timeline list">${I_BACK}</button>
+        ${m.insp ? '' : `<button class="wbtn" data-wa="back" title="Back to the timeline list">${I_BACK}</button>`}
         <span class="wtvname"><i class="wdot"></i>${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
         ${transport(t.id)}
         <span class="wzoom"><button class="wbtn wz" data-wa="zout" title="Zoom out">−</button><button class="wbtn wz" data-wa="zin" title="Zoom in">+</button><button class="wbtn wz wfit${z === 1 ? ' on' : ''}" data-wa="zfit" title="Whole timeline">FIT</button><button class="wbtn wz${m.follow ? ' on' : ''}" data-wa="follow" title="Keep the playhead in view">FOLLOW</button></span>
@@ -125,6 +126,7 @@
 
   function html(m, now) {
     const t = m.view ? m.tls.find((x) => x.id === m.view) : null;
+    if (m.insp) return head(m, now) + (t ? viewHtml(m, t, now) : `<div class="mlist"><div class="mempty">${esc(m.empty || 'Click the eye next to a timeline in a WATCHOUT timeline list to show it here.')}</div></div>`);
     return head(m, now) + (t ? viewHtml(m, t, now) : listHtml(m, now));
   }
   // move the clocks and playheads; update play/pause looks (call ~10× a second)

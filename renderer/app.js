@@ -2505,7 +2505,7 @@
         out.items.push(d); continue;
       }
       const base = {
-        id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'text', 'image'].includes(it.kind) ? it.kind : 'button',
+        id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'tlinsp', 'text', 'image'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
@@ -2518,6 +2518,10 @@
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
         base.run = it.run === 'all' ? 'all' : 'seq';
         base.gap = clamp(Math.round(fnum(it.gap, 0)), 0, 600000);
+      } else if (base.kind === 'tlinsp') {   // Timeline inspector: shows the WATCHOUT timeline picked with an eye icon in a timeline list
+        base.woDir = String(it.woDir ?? '').slice(0, 24);
+        base.tl = String(it.tl ?? '').slice(0, 40);
+        base.fsz = MON_SIZES[it.fsz] ? it.fsz : 'M';
       } else if (base.kind === 'text') {     // text element: just drawn
         base.text = String(it.text ?? '').slice(0, 2000);
         base.size = clamp(Math.round(fnum(it.size, 28)), 6, 400);
@@ -2624,7 +2628,7 @@
     return (it.run === 'all' ? 'all at once · ' : '') + list.slice(0, 3).map((b) => b.label || 'Button').join(' → ') + (list.length > 3 ? ' …' : '');
   }
   const itemSummary = (it) => (it.kind === 'macro' ? macroSummary(it) : it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it));
-  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', deck: 'Stream Deck', text: 'Text', image: 'Graphic' };
+  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', tlinsp: 'Timeline inspector', deck: 'Stream Deck', text: 'Text', image: 'Graphic' };
   const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
@@ -2672,6 +2676,7 @@
         return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
           ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2817,8 +2822,8 @@
     const items = S.fire.items, mine = items.filter(onPage);
     // first free spot on this page, scanning left-to-right, top-to-bottom
     const g = gridN(), m = kind === 'image' ? S.fire.media[mediaId] : null;
-    const w = (kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
-    const h = kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' ? 3 : 2) * g;
+    const w = (kind === 'tlinsp' ? 10 : kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
+    const h = kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' || kind === 'tlinsp' ? 3 : 2) * g;
     const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     let px = 0, py = 0;
     outer: for (let y = 0; y < 40 * g; y += g) for (let x = 0; x <= 16 * g - w; x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
@@ -2829,6 +2834,8 @@
       ? { id: mkid(), kind, label: (m && m.name.replace(/\.[^.]+$/, '')) || `Graphic ${n}`, color: '#8a8a96', x: px, y: py, w, h, media: mediaId, fit: 'contain', opacity: 100 }
       : kind === 'macro'
       ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
+      : kind === 'tlinsp'
+      ? { id: mkid(), kind, label: n > 1 ? `Timeline inspector ${n}` : 'Timeline inspector', color: '#e0503c', x: px, y: py, w, h, woDir: '', tl: '', fsz: 'M' }
       : kind === 'monitor'
       ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
       : kind === 'button'
@@ -3009,8 +3016,17 @@
     return dirs.find((h) => h.id === it.woDir) || dirs.find((h) => h.on) || dirs[0] || null;
   }
   const woUi = (id) => WO.ui[id] || (WO.ui[id] = { view: '', zoom: 1, follow: true, fold: {} });
+  const isWo = (it) => !!it && ((it.kind === 'monitor' && it.mode === 'wo') || it.kind === 'tlinsp');
   function woModel(it) {
     const dir = woDirOf(it), L = dir ? WO.links[dir.ip] : null, ui = woUi(it.id);
+    if (it.kind === 'tlinsp') {
+      const tls = L && L.show ? L.show.tls : [];
+      const t = tls.find((x) => x.id === it.tl);
+      const empty = !dir ? 'No WATCHOUT director yet. Add one in Devices ▸ Media servers.' : !L || (!L.ok && !L.show) ? `Connecting to ${dir.name || dir.ip}…`
+        : it.tl && !t ? 'That timeline is no longer in the WATCHOUT show.' : 'Click the eye next to a timeline in a WATCHOUT timeline list to show it here.';
+      return { insp: true, label: t ? `${it.label || 'Timeline inspector'}` : it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
+        tls, st: L ? L.state : {}, view: t ? t.id : '', zoom: ui.zoom, follow: ui.follow, fold: {}, empty };
+    }
     const all = L && L.show ? L.show.tls : [];
     const tls = it.woAll ? all : all.filter((t) => it.woTls.includes(t.id));
     const empty = !dir ? 'No WATCHOUT director yet. Add one in Devices ▸ Media servers.'
@@ -3022,7 +3038,7 @@
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   function woSync() {
-    const hosts = [...new Set(S.fire.items.filter((i) => i.kind === 'monitor' && i.mode === 'wo').map(woDirOf).filter(Boolean).map((h) => h.ip))].sort();
+    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip))].sort();
     const sig = hosts.join(',');
     if (sig === WO.sig) return;
     WO.sig = sig; window.native.woWatch(hosts);
@@ -3035,7 +3051,7 @@
   function woPaint(host, full) {
     const now = Date.now();
     for (const it of S.fire.items) {
-      if (it.kind !== 'monitor' || it.mode !== 'wo') continue;
+      if (!isWo(it)) continue;
       const d = woDirOf(it); if (host && (!d || d.ip !== host)) continue;
       const el = fireEl(it.id); if (!el) continue;
       if (!full && el.querySelector('.wlist, .wtv')) { WOTL.tick(el, woModel(it), now); continue; }
@@ -3054,7 +3070,7 @@
     Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, show: snap.show || L.show || null });
     woLocal(snap, L);
     woPaint(snap.host, true);
-    if (S.ui.fireEdit && fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'monitor' && fireItem(fireSel).mode === 'wo' && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
+    if (S.ui.fireEdit && fireSel && isWo(fireItem(fireSel)) && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
   }
   function woOnState(snap) {
     const L = WO.links[snap.host] || (WO.links[snap.host] = {});
@@ -3070,11 +3086,36 @@
     else if (final) setStatus(`WATCHOUT ${act === 'seek' ? 'jump to ' + WOTL.fmt(time) : act} “${t.name}”`);
   }
   // a click on a data-wa part of a WATCHOUT monitor (Panel ▶ Show)
+  // eye in a timeline list: show that timeline in the Timeline inspector(s) (those on this page first); none = open it in the list itself
+  function woToInspector(mon, tl) {
+    const all = S.fire.items.filter((i) => i.kind === 'tlinsp' && !i.hidden);
+    if (!all.length) return false;
+    const here = all.filter((i) => i.page === mon.page), targets = here.length ? here : all;
+    const dir = woDirOf(mon);
+    for (const ti of targets) { ti.tl = String(tl); ti.woDir = dir ? dir.id : ti.woDir; }
+    const t = woModel(mon).tls.find((x) => x.id === String(tl));
+    renderFire(); scheduleSave();
+    setStatus(`Timeline inspector: “${t ? t.name : tl}”`);
+    return true;
+  }
   function woClick(it, b) {
+    if (it.kind === 'monitor' && b.dataset.wa === 'eye' && woToInspector(it, b.dataset.tl)) return;
     const ui = woUi(it.id), m = woModel(it);
     const cmd = WOTL.act(m, b.dataset.wa, b.dataset.tl, b.dataset.fk);
     Object.assign(ui, { view: m.view, zoom: m.zoom, follow: m.follow, fold: m.fold });
     if (cmd) woTransport(it, cmd.tl, cmd.act); else woRedraw(it);
+  }
+  function tliInspHtml(it) {
+    const dirs = S.devices.wo.directors.filter((h) => ipOk(h.ip)), dir = woDirOf(it);
+    const L = dir ? WO.links[dir.ip] : null, all = L && L.show ? L.show.tls : [];
+    return `
+      <div class="mk-head"><h2>Timeline</h2></div>
+      ${dirs.length > 1 ? `<label>WATCHOUT director <select data-ff="wodir">${dirs.map((h) => `<option value="${esc(h.id)}"${dir && dir.id === h.id ? ' selected' : ''}>${esc(h.name || 'Director')} · ${esc(h.ip)}</option>`).join('')}</select></label>` : ''}
+      <label><select data-ff="tlsel"><option value="">— none: waiting for an eye click —</option>${all.map((t) => `<option value="${esc(t.id)}"${t.id === it.tl ? ' selected' : ''}>${esc((t.path.length ? t.path.join(' ▸ ') + ' ▸ ' : '') + t.name)}</option>`).join('')}${it.tl && !all.some((t) => t.id === it.tl) ? `<option value="${esc(it.tl)}" selected>Timeline ${esc(it.tl)} (not in the show now)</option>` : ''}</select></label>
+      <p class="hint">Click the eye next to a timeline in a WATCHOUT timeline list (a Monitor set to WATCHOUT timelines) and it shows here, live: layers, cues with their names, the moving playhead. In ▶ Show you can play, pause and stop it, and drag the playhead to move WATCHOUT to that time. With several inspectors, the eye fills the ones on the same page.</p>
+      <div class="mk-head"><h2>Look</h2></div>
+      <label>Text size <select data-ff="fsz">${Object.keys(MON_SIZES).map((k) => `<option value="${k}"${it.fsz === k ? ' selected' : ''}>${MON_SIZES[k][0]}</option>`).join('')}</select></label>
+      <p class="hint">Not yet tried on a real WATCHOUT system.</p>`;
   }
   function woInspHtml(it) {
     const dirs = S.devices.wo.directors.filter((h) => ipOk(h.ip)), dir = woDirOf(it);
@@ -3104,7 +3145,7 @@
       <p class="hint">${f ? `Found in this show: folders ${f.folders ? 'yes' : 'no'} · always on top ${f.onTop ? 'yes' : 'no'} · autorun ${f.auto ? 'yes' : 'no'}.` : ''} Built from WATCHOUT 7’s published API, not yet tried on a real system. If something is missing, save what WATCHOUT sends and share the file.</p>
       <div class="acts"><button class="btn small" data-fa="woraw"${dir ? '' : ' disabled'}>Save WATCHOUT data…</button></div>`;
   }
-  setInterval(() => { if (S.ui.page === 'fire' && !document.hidden && S.fire.items.some((i) => i.kind === 'monitor' && i.mode === 'wo')) woPaint('', false); }, 100);
+  setInterval(() => { if (S.ui.page === 'fire' && !document.hidden && S.fire.items.some(isWo)) woPaint('', false); }, 100);
   WOTL.injectCss();
   window.native.onWoShow(woOnShow); window.native.onWoState(woOnState);
   // ---- nothing selected: the page's own properties (background picture)
@@ -3326,6 +3367,8 @@
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
     } else if (it.kind === 'monitor') {
       el.innerHTML = common + monInspHtml(it) + foot;
+    } else if (it.kind === 'tlinsp') {
+      el.innerHTML = common + tliInspHtml(it) + foot;
     } else if (it.kind === 'button') {
       el.innerHTML = common + `
         <div class="mk-head"><h2>Mode</h2></div>
@@ -4054,6 +4097,8 @@
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font }
         : it.kind === 'image'
         ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, color: it.color }
+        : it.kind === 'tlinsp'
+        ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
         ? (it.mode === 'wo'
           ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
@@ -4127,7 +4172,11 @@
     };
     window.native.onRemotePress(({ id, phase, wo }) => {
       const it = remoteTarget(id); if (!it || it.hidden) return;
-      if (it.kind === 'monitor' && it.mode === 'wo') { if (wo && it.enabled !== false) woTransport(it, wo.tl, wo.act, wo.time); return; }   // iPad: play / pause / stop a WATCHOUT timeline
+      if (isWo(it)) {                                    // iPad: play / pause / stop / seek a WATCHOUT timeline, or an eye click for the Timeline inspector
+        if (!wo || it.enabled === false) return;
+        if (wo.act === 'view') { if (it.kind === 'monitor' && woModel(it).tls.some((t) => t.id === wo.tl)) woToInspector(it, wo.tl); return; }
+        woTransport(it, wo.tl, wo.act, wo.time); return;
+      }   // iPad: play / pause / stop a WATCHOUT timeline
       if (it.kind === 'monitor') { if (phase !== 'up') monCheckNow(); return; }      // tap a monitor on the iPad: check again now
       if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); return; }
       if (it.sub === 'dial') { if (phase !== 'up') deckPush(it); return; }
@@ -4179,6 +4228,7 @@
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
+    $('#fireAddTli').addEventListener('click', () => addFireItem('tlinsp'));
     $('#fireAddText').addEventListener('click', () => addFireItem('text'));
     $('#fireAddImage').addEventListener('click', () => addFireItem('image'));
     const pbar = $('#firePages');
@@ -4251,7 +4301,7 @@
       }
       if (!it.enabled) { setStatus(`“${it.label || KIND_NAME[it.kind]}” is disabled`, 'warn'); return; }
       if (it.kind === 'deck') { deckPointer(it, e); return; }   // ---- run: the Stream Deck picture works like the device
-      if (it.kind === 'monitor' && it.mode === 'wo') {        // ---- run: WATCHOUT timelines (buttons, or drag the playhead / ruler to move the time)
+      if (isWo(it)) {                                        // ---- run: WATCHOUT timelines / Timeline inspector (buttons, or drag the playhead / ruler to move the time)
         if (WOTL.drag(el, e, (tl, ms, fin) => woTransport(it, tl, 'seek', ms, fin))) return;
         const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
       }
@@ -4400,6 +4450,7 @@
       else if (f === 'fsz') it.fsz = MON_SIZES[t.value] ? t.value : 'M';
       else if (f === 'mmode') { it.mode = t.value === 'wo' ? 'wo' : 'dev'; woSync(); monCheckNow(); }
       else if (f === 'wodir') { it.woDir = t.value; woSync(); }
+      else if (f === 'tlsel') it.tl = t.value;
       else if (f === 'wosort') it.woSort = t.value === 'id' ? 'id' : 'wo';
       else if (f === 'woall') {
         it.woAll = t.value === 'all';
