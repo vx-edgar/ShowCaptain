@@ -55,7 +55,7 @@
     </div>
 
     <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
-      <button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Panel</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
+      <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Panel</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
     </div>
     <div class="doc-title"><span id="projName">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span></div>
     <div class="menubar-right"><span id="statePill" class="pill">STOPPED</span></div>
@@ -343,6 +343,7 @@
         </div>
       </div>
       <div class="fire-scroll" id="fireScroll"><div class="fire-grid" id="fireGrid"></div></div>
+      <div class="fire-pages hidden" id="firePages"></div>
       <p class="hint small">Buttons fire cues and commands (WATCHOUT · Resolume · Hive · PJLink · OSC · TCP · UDP · HTTP · transport, with waits). Faders and knobs drive WATCHOUT variables, Resolume and Hive parameters, or any OSC value. Buttons can fire on press, on release, or toggle ON / OFF. Use <b>▶ Show</b> to perform; <b>✎ Edit</b> to programme. Press <b>Remote</b> to use this page from an iPad or any browser, and <b>Stream Deck</b> to put a Stream Deck on the Panel.</p>
     </section>
     <aside class="dock fire-insp" id="fireInspDock" aria-label="Fire properties">
@@ -405,7 +406,7 @@
 
       <section>
         <h4>Mini window</h4>
-        <label class="check"><input type="checkbox" data-bind="ui.floatAuto"> Pop it up automatically when the main window is minimised</label>
+        <label class="check"><input type="checkbox" data-bind="ui.floatAuto"> Pop it up automatically when the main window is minimised (TC Cue and TC Timeline, not Panel)</label>
         <p class="hint">An always-on-top window with the live timecode and Play / Pause / Stop. Drag it anywhere; it remembers its position. Open or close it with the “Mini window” button in the top bar.</p>
       </section>
 

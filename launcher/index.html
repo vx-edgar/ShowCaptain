@@ -56,8 +56,19 @@
   <p class="lead"><span id="lead">Choose how you want to work today.</span> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to pick, <kbd>Enter</kbd> to open.</p>
 
   <div class="cards" role="radiogroup" aria-label="View">
+    <button class="card" data-mode="panel" role="radio" aria-checked="false">
+      <div class="top"><span class="name">Panel</span><span class="now">CURRENT</span><span class="key">1</span></div>
+      <span class="tag">Buttons and faders</span>
+      <p class="desc">Run the show from one screen.</p>
+      <ul>
+        <li class="plus">Buttons for your cues and commands</li>
+        <li class="plus">Faders for variables and levels</li>
+        <li class="plus">iPad / browser remote</li>
+        <li class="plus">Show mode for live operation</li>
+      </ul>
+    </button>
     <button class="card" data-mode="cue" role="radio" aria-checked="false">
-      <div class="top"><span class="name">TC Cue</span><span class="now">CURRENT</span><span class="key">1</span></div>
+      <div class="top"><span class="name">TC Cue</span><span class="now">CURRENT</span><span class="key">2</span></div>
       <span class="tag">Simple cue list</span>
       <p class="desc">A cue list and a clock, nothing else to learn.</p>
       <ul>
@@ -68,7 +79,7 @@
       </ul>
     </button>
     <button class="card" data-mode="timeline" role="radio" aria-checked="false">
-      <div class="top"><span class="name">TC Timeline</span><span class="now">CURRENT</span><span class="key">2</span></div>
+      <div class="top"><span class="name">TC Timeline</span><span class="now">CURRENT</span><span class="key">3</span></div>
       <span class="tag">Cues on a timeline</span>
       <p class="desc">The same cues, laid out in time.</p>
       <ul>
@@ -76,17 +87,6 @@
         <li class="plus">Markers that fire commands</li>
         <li class="plus">WATCHOUT · Resolume · Hive · PJLink</li>
         <li class="plus">Atomic-clock sync</li>
-      </ul>
-    </button>
-    <button class="card" data-mode="panel" role="radio" aria-checked="false">
-      <div class="top"><span class="name">Panel</span><span class="now">CURRENT</span><span class="key">3</span></div>
-      <span class="tag">Buttons and faders</span>
-      <p class="desc">Run the show from one screen.</p>
-      <ul>
-        <li class="plus">Buttons for your cues and commands</li>
-        <li class="plus">Faders for variables and levels</li>
-        <li class="plus">iPad / browser remote</li>
-        <li class="plus">Show mode for live operation</li>
       </ul>
     </button>
   </div>
@@ -103,7 +103,7 @@
     'use strict';
     const $ = (s) => document.querySelector(s);
     const cards = [...document.querySelectorAll('.card')];
-    const MODES = ['cue', 'timeline', 'panel'];
+    const MODES = ['panel', 'cue', 'timeline'];
     const NAMES = { cue: 'TC Cue', timeline: 'TC Timeline', panel: 'Panel' };
     let sel = 'timeline';
     let switching = false;

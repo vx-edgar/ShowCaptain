@@ -585,3 +585,30 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .dzone.tc { color: #8a93a3; font-family: var(--mono, monospace); }
 .fdeck::before { display: none; }
 .fire-grid.edit .fdeck .dkey, .fire-grid.edit .fdeck .ddial, .fire-grid.edit .fdeck .dzone { cursor: pointer; }
+
+/* ---- Panel screen frame (edit mode): outline of the target screen, everything outside dimmed */
+.fframe { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 2px; pointer-events: none; z-index: 4;
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, #000 22%, transparent); }
+.fframe.drag { border-style: solid; }
+.fframe .ffr-tag { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: move; white-space: nowrap; font: 600 11px var(--mono); letter-spacing: .04em;
+  color: #06150d; background: var(--accent); padding: 2px 7px; border-radius: 0 0 4px 0; user-select: none; opacity: .92; }
+.fframe .ffr-rz { position: absolute; right: -7px; bottom: -7px; width: 16px; height: 16px; pointer-events: auto; cursor: nwse-resize; background: var(--accent); border: 2px solid var(--panel); border-radius: 3px; }
+.fframe.custom .ffr-rz { border-radius: 50%; }
+
+/* ---- Panel pages: bar at the bottom */
+.fire-pages { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-top: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; min-width: 0; }
+.fire-pages.hidden { display: none; }
+.fpg-tabs { display: flex; gap: 4px; overflow-x: auto; min-width: 0; flex: 0 1 auto; scrollbar-width: thin; }
+.fpg, .fpg-add, .fpg-arrow { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.fpg:hover, .fpg-add:hover, .fpg-arrow:hover { border-color: var(--hoverline); background: var(--hover); }
+.fpg.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); font-weight: 600; }
+.fpg small { margin-left: 6px; color: var(--muted); font: 10px var(--mono); }
+.fpg-add { color: var(--muted); border-style: dashed; }
+.fpg-arrow { padding: 5px 10px; font-weight: 700; }
+.fpg-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fpg-tools .ibtn[disabled], .fpg-tools .btn[disabled] { opacity: .4; cursor: default; }
+.fire-pages label.fpg-frame { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 0 0 0 6px; }
+.fire-pages label.fpg-frame select { width: auto; }
+.fire-pages.navoff .fpg-tabs, .fire-pages.navoff .fpg-arrow { opacity: .6; }
+.firepage:not(.editing) .fire-pages { justify-content: center; padding: 8px; }
+.firepage:not(.editing) .fpg, .firepage:not(.editing) .fpg-arrow { padding: 10px 20px; font-size: 1.05em; min-width: 3.5rem; }

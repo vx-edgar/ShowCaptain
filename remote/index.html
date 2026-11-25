@@ -78,6 +78,11 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 body:not(.live) main { opacity:.35; pointer-events:none; }
 #msg { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:2rem; color:var(--muted); font-size:1.05rem; }
 #msg.show { display:flex; }
+#pages { display:none; flex:none; gap:.45rem; padding:.5rem .7rem; background:var(--panel); border-top:1px solid var(--line); overflow-x:auto; justify-content:center; }
+#pages.show { display:flex; }
+#pages button { font:600 1rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:9px; padding:.7rem 1.2rem; white-space:nowrap; min-width:3.4rem; }
+#pages button.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 25%,var(--panel-2)); }
+#pages .arr { font-weight:800; padding:.7rem .9rem; }
 #pin { display:none; position:fixed; inset:0; background:#000c; z-index:10; align-items:center; justify-content:center; }
 #pin.show { display:flex; }
 #pin form { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.4rem; width:min(20rem,90vw); display:flex; flex-direction:column; gap:.8rem; }
@@ -95,13 +100,14 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
   <i class="dot" id="dot" title="Connection"></i>
 </header>
 <main id="main"><div id="grid"></div><div id="msg">Connecting to Show Captain…</div></main>
+<nav id="pages" aria-label="Pages"></nav>
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
 <script>
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
   let pin = ''; try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
-  const S = { items: [], run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false };
+  const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -146,22 +152,50 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
 
   // ---------------------------------------------------------------- layout
   let cell = 60;
+  // Pages: this device keeps its own page (tabs at the bottom); "Go to page" buttons move every remote.
+  // Screen frame set on the Panel: the frame fills the screen (16:9, 4:3 …), so the iPad shows exactly that area.
+  let ox = 0, oy = 0;
+  function setLayout(L) {
+    S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
+    S.nav = L.nav !== false; S.frame = L.frame || null;
+    pickItems();
+  }
+  function pickItems() {
+    if (!S.pages.some((p) => p.id === S.page)) S.page = S.pages[0].id;
+    S.items = S.pages.length > 1 || S.pages[0].id ? S.all.filter((i) => (i.page || S.pages[0].id) === S.page) : S.all;
+  }
+  function renderPages() {
+    const nav = $('#pages'), on = S.nav && S.pages.length > 1;
+    nav.classList.toggle('show', on);
+    if (!on) { nav.innerHTML = ''; return; }
+    nav.innerHTML = '<button class="arr" data-step="-1" aria-label="Previous page">‹</button>' + S.pages.map((p) => `<button data-pg="${esc(p.id)}" class="${p.id === S.page ? 'on' : ''}">${esc(p.name)}</button>`).join('') + '<button class="arr" data-step="1" aria-label="Next page">›</button>';
+  }
+  function goPage(id) { if (!S.pages.some((p) => p.id === id) || id === S.page) return; S.page = id; pickItems(); render(); paintRun(); }
+  $('#pages').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pg !== undefined) goPage(b.dataset.pg);
+    else { const i = S.pages.findIndex((p) => p.id === S.page), n = S.pages.length; goPage(S.pages[(i + Number(b.dataset.step) + n) % n].id); }
+  });
   function layoutSize() {
-    const cols = Math.max(1, ...S.items.map((i) => i.x + i.w)), rows = Math.max(1, ...S.items.map((i) => i.y + i.h));
+    const f = S.frame;
+    ox = f ? f.x : 0; oy = f ? f.y : 0;
+    const cols = f ? f.w : Math.max(1, ...S.items.map((i) => i.x + i.w)), rows = f ? f.h : Math.max(1, ...S.items.map((i) => i.y + i.h));
     const m = $('#main');
     const cw = m.clientWidth, ch = m.clientHeight;
-    cell = Math.max(46, Math.floor(Math.min(cw / cols, ch / rows, 150)));
+    cell = Math.max(f ? 20 : 46, Math.floor(Math.min(cw / cols, ch / rows, 150)));
     return { cols, rows };
   }
   function render() {
+    renderPages();
     const g = $('#grid');
     const { cols, rows } = layoutSize();
     g.style.width = cols * cell + 'px'; g.style.height = rows * cell + 'px';
     g.style.setProperty('--fs', Math.max(.95, Math.min(1.9, cell / 52)) + 'rem');
     $('#msg').classList.toggle('show', !S.items.length);
-    $('#msg').textContent = S.live ? 'The Fire page is empty. Add buttons on the Show Captain computer (Fire tab → Edit).' : 'Connecting to Show Captain…';
+    g.style.overflow = S.frame ? 'hidden' : '';
+    $('#msg').textContent = S.live ? (S.all.length ? 'This page is empty.' : 'The Fire page is empty. Add buttons on the Show Captain computer (Fire tab → Edit).') : 'Connecting to Show Captain…';
     g.innerHTML = S.items.map((it) => {
-      const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}`;
+      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}`;
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';
@@ -211,10 +245,11 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       S.es = es;
       es.onopen = () => setLive(true);
       es.onerror = () => { setLive(false); };
-      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.theme) applyTheme(d.theme); if (d.layout) S.items = d.layout.items; if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
-      es.addEventListener('layout', (e) => { const d = JSON.parse(e.data); applyTheme(d.theme); const sig = JSON.stringify(d.layout.items); if (sig !== S.sig) { S.sig = sig; S.items = d.layout.items; render(); paintRun(); } });
+      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
+      es.addEventListener('layout', (e) => { const d = JSON.parse(e.data); applyTheme(d.theme); const sig = JSON.stringify(d.layout); if (sig !== S.sig) { S.sig = sig; setLayout(d.layout); render(); paintRun(); } });
+      es.addEventListener('page', (e) => { const d = JSON.parse(e.data); if (d && typeof d.id === 'string') goPage(d.id); });
       es.addEventListener('run', (e) => { S.run = JSON.parse(e.data); paintRun(); });
-      es.addEventListener('value', (e) => { const d = JSON.parse(e.data); const it = S.items.find((i) => i.id === d.id); if (it && S.dragging !== d.id) { it.value = d.value; paintSlider(it); } });
+      es.addEventListener('value', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && S.dragging !== d.id) { it.value = d.value; paintSlider(it); } });
       es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
       es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
     }).catch(() => { setLive(false); setTimeout(connect, 1500); });
