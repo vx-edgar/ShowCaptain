@@ -143,6 +143,18 @@ app.whenReady().then(async () => {
   await run(`(() => { const el = document.querySelector('.fdeck [data-sub="k0"]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 })); })()`);
   await sleep(200);
   check('clicking a key opens its inspector', await run(`/key 1/.test(document.querySelector('#fireInsp .ihead').textContent) && !!document.querySelector('#fireInsp [data-ff=link]')`));
+  // ---- scaling: Size buttons and the corner handle
+  await run(`(() => { window.__sc.renderFire(); const el = document.querySelector('.fdeck[data-id="${deck.id}"] .dk-head'); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 })); window.dispatchEvent(new PointerEvent('pointerup', {})); })()`);
+  await sleep(200);
+  await run(`document.querySelector('#fireInsp [data-dscale="2"]').click()`);
+  await sleep(200);
+  const big = await run(`(() => { const d = window.__sc.fireItem('${deck.id}'); const b = document.querySelector('.fdeck[data-id="${deck.id}"]').getBoundingClientRect(); return { s: d.scale, w: d.w, h: d.h, px: Math.round(b.width) }; })()`);
+  check('Size 2× doubles the Stream Deck + (8×10 cells)', big.s === 2 && big.w === 8 && big.h === 10, JSON.stringify(big));
+  const drag = await run(`(async () => { const rz = document.querySelector('.fdeck[data-id="${deck.id}"] .rz'); if (!rz) return 'no handle'; const r = rz.getBoundingClientRect(), cell = parseFloat(getComputedStyle(document.getElementById('fireGrid')).getPropertyValue('--fcell')); rz.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 4, clientY: r.top + 4 })); window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 4 - cell * 4, clientY: r.top + 4 - cell * 5 })); window.dispatchEvent(new PointerEvent('pointerup', {})); await new Promise(r => setTimeout(r, 50)); const d = window.__sc.fireItem('${deck.id}'); return d.scale + ':' + d.w + 'x' + d.h; })()`);
+  check('dragging the corner scales it back to 1× (4×5)', drag === '1:4x5', drag);
+  await run(`document.querySelector('#fireInsp [data-dscale="1.5"]').click()`);
+  await sleep(200);
+  fs.writeFileSync(path.join(__dirname, 'streamdeck-scaled.png'), (await win.webContents.capturePage()).toPNG());
   const shot1 = await win.webContents.capturePage();
   fs.writeFileSync(path.join(__dirname, 'streamdeck-screenshot.png'), shot1.toPNG());
 
@@ -154,7 +166,7 @@ app.whenReady().then(async () => {
   await sleep(900);
   win.webContents.reload();
   await sleep(2500);
-  const kept = await run(`(() => { const d = window.__sc.S.fire.items.find(i => i.kind === 'deck' && i.model === 'plus'); return d && d.keys[0].label === 'GO' && d.keys[1].link === 'pbtn1' && d.dials[0].ticks === 10 && d.dials[1].actions.length === 1; })()`);
+  const kept = await run(`(() => { const d = window.__sc.S.fire.items.find(i => i.kind === 'deck' && i.model === 'plus'); return d && d.keys[0].label === 'GO' && d.keys[1].link === 'pbtn1' && d.dials[0].ticks === 10 && d.dials[1].actions.length === 1 && d.scale === 1.5 && d.w === 6; })()`);
   check('deck programming survives a reload', kept);
 
   await run(`document.getElementById('deckBtn').click()`);
