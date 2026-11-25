@@ -2255,7 +2255,13 @@
   // same as a button already on the Panel); each knob works like a Panel knob (its own target, or the same as a Panel knob /
   // fader). Show Captain draws the key images, the touch strip and the LED rings itself and sends them over USB.
   const deckLayout = (m) => DECK_MODELS.get(m) || null;
-  const deckSize = (L) => (L ? { w: Math.max(2, L.cols), h: L.rows + 1 } : { w: 4, h: 3 });        // one cell per key + a title row
+  // Size on the Panel: one cell per key + a title row at 1×; the picture scales from ½× to 4× (corner handle or Size buttons)
+  const DECK_SCALES = [0.5, 0.75, 1, 1.5, 2, 3];
+  const deckScale = (v) => clamp(Math.round(fnum(v, 1) * 4) / 4, 0.5, 4);
+  const deckSize = (L, scale = 1) => {
+    const b = L ? { w: Math.max(2, L.cols), h: L.rows + 1 } : { w: 4, h: 3 };
+    return { w: Math.max(1, Math.round(b.w * scale)), h: Math.max(2, Math.round(b.h * scale)) };
+  };
   const deckShape = (L) => (L ? `${L.cols}x${L.rows}:${L.keys.length}:${L.encoders.length}:${L.lcds.length}` : '');
   function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
   function blankDial(deckId, i) {
@@ -2288,9 +2294,9 @@
       }
       dials.push(d);
     }
-    const sz = deckSize(L);
+    const scale = deckScale(it.scale), sz = deckSize(L, scale);
     return {
-      id, kind: 'deck', label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
+      id, kind: 'deck', scale, label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
       x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60), w: sz.w, h: sz.h,
       model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials
     };
@@ -2355,7 +2361,7 @@
       L.encoders.forEach((_, i) => cells.push(deckDialHtml(it, i, edit)));
       body = `<div class="dk-grid${L.pedal ? ' pedal' : ''}" style="grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr)">${cells.join('')}</div>`;
     }
-    return `<div class="fitem fdeck${sel}" data-id="${it.id}" style="${st}"><div class="dk-head"><span class="flabel">${esc(it.label || 'Stream Deck')}</span><i class="dk-dot${dev ? ' on' : ''}"></i><small>${esc(status)}${dev && it.serial === '' ? '' : ''}</small></div>${body}</div>`;
+    return `<div class="fitem fdeck${sel}" data-id="${it.id}" style="${st};--dks:${Math.max(0.7, it.scale)}"><div class="dk-head"><span class="flabel">${esc(it.label || 'Stream Deck')}</span><i class="dk-dot${dev ? ' on' : ''}"></i><small>${esc(status)}</small></div>${body}${edit ? '<i class="rz" title="Drag to scale the Stream Deck"></i>' : ''}</div>`;
   }
   function refreshDeckEls() {             // redraw only the deck pictures (keeps the inspector and its focus)
     const grid = $('#fireGrid');
@@ -2416,6 +2422,10 @@
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       <label>Model <select data-ff="model">${[...DECK_MODELS.values()].map((m) => `<option value="${esc(m.id)}"${m.id === it.model ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label>Unit <select data-ff="serial">${opts.join('')}</select></label>
+      <div class="mk-head"><h2>Size on the Panel</h2><span class="muted">${it.scale}× · ${it.w}×${it.h} cells</span></div>
+      <div class="presets">${DECK_SCALES.map((k) => `<button class="btn small${it.scale === k ? ' on' : ''}" data-dscale="${k}">${k === 0.5 ? '½' : k === 0.75 ? '¾' : k === 1.5 ? '1½' : k}×</button>`).join('')}</div>
+      <label>Scale <input type="range" min="0.5" max="4" step="0.25" data-ff="scale" value="${it.scale}"></label>
+      <p class="hint">Or drag the corner of the picture in ✎ Edit mode.</p>
       <div class="sdev${dev ? '' : ' bad'}"><span>${dev ? `Live on ${esc(dev.name)} · ${esc(dev.serial)}` : !S.streamdeck.on ? 'USB is off (Stream Deck button above)' : 'Not connected: you can still programme it'}</span><button class="linkbtn" data-fa="deckpop">Stream Deck…</button></div>
       ${L && L.lcds.length && !L.encoders.length ? `<label class="check"><input type="checkbox" data-ff="tcStrip"${it.tcStrip ? ' checked' : ''}> Show the timecode on the info bar</label>` : ''}
       <p class="hint">Click a key${L && L.encoders.length ? ' or a knob' : ''} in the picture to programme it. A key can run its own commands or do the same as a button already on the Panel; a knob can drive its own target or follow a Panel knob / fader. ${progKeys} of ${it.keys.length} keys${L && L.encoders.length ? ` and ${progDials} of ${it.dials.length} knobs` : ''} programmed.</p>
@@ -2855,7 +2865,12 @@
         const mv = (ev) => {
           const dx = Math.round((ev.clientX - x0) / cell), dy = Math.round((ev.clientY - y0) / cell);
           const v0 = it.kind === 'slider' && isVert(it);
-          if (resize) { it.w = clamp(o.w + dx, 1, 16); it.h = clamp(o.h + dy, 1, 12); }
+          if (resize && it.kind === 'deck') {              // Stream Deck: scale the whole picture, keys stay square
+            const L = deckLayout(it.model), b = deckSize(L, 1);
+            it.scale = deckScale(Math.max((o.w + dx) / b.w, (o.h + dy) / b.h));
+            Object.assign(it, deckSize(L, it.scale));
+          }
+          else if (resize) { it.w = clamp(o.w + dx, 1, 16); it.h = clamp(o.h + dy, 1, 12); }
           else { it.x = clamp(o.x + dx, 0, 60); it.y = clamp(o.y + dy, 0, 60); }
           if (dx || dy) moved = true;
           if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
@@ -2996,6 +3011,7 @@
         Object.assign(it, cleanDeck(Object.assign({}, it, { model: t.value, label }), it.id));
       }
       else if (f === 'serial' && it.kind === 'deck') it.serial = t.value;
+      else if (f === 'scale' && it.kind === 'deck') { it.scale = deckScale(t.value); Object.assign(it, deckSize(deckLayout(it.model), it.scale)); }
       else if (f === 'tcStrip') it.tcStrip = t.checked;
       else return;
       renderFire(); scheduleSave();
@@ -3007,6 +3023,8 @@
       if (sw) { it.color = sw.dataset.col; renderFire(); scheduleSave(); return; }
       const bm = e.target.closest('[data-bmode]');
       if (bm) { it.mode = bm.dataset.bmode; renderFire(); scheduleSave(); return; }
+      const ds = e.target.closest('[data-dscale]');
+      if (ds && it.kind === 'deck') { it.scale = deckScale(ds.dataset.dscale); Object.assign(it, deckSize(deckLayout(it.model), it.scale)); renderFire(); scheduleSave(); return; }
       const sz = e.target.closest('[data-size]');
       if (sz) { [it.w, it.h] = SIZE_PRESETS[sz.dataset.size]; renderFire(); scheduleSave(); return; }
       const fa = e.target.closest('[data-fa]');
