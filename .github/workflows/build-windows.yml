@@ -1,0 +1,42 @@
+# Builds the Windows app (portable .exe + installer) on GitHub's Windows machines.
+# The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
+name: Build Windows .exe
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build portable .exe and installer
+        run: npx electron-builder --win portable nsis --x64 --publish never
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Show-Captain-windows
+          path: |
+            dist/*.exe
+          if-no-files-found: error
+          retention-days: 30

@@ -2412,7 +2412,7 @@
     });
   }
   async function fireButton(it) {
-    if (!it.enabled) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    if (it.enabled === false) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     if (!it.actions.some((a) => a.on)) { setStatus(`“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const flash = (cls) => { const e = fireEl(it.id); if (e) { e.classList.add(cls); setTimeout(() => { const e2 = fireEl(it.id); if (e2) e2.classList.remove(cls); }, 650); } };
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
@@ -2439,14 +2439,14 @@
   }
   // Macro: press other Panel buttons, one after another (each finishes first) or all at once
   async function fireMacro(it) {
-    if (!it.enabled) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    if (it.enabled === false) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const list = macroTargets(it);
     if (!list.length) { setStatus(`“${it.label}” has no buttons yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const gen = abortGen;
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
     remoteEvt('busy', { id: it.id, on: true });
     cmdLog(true, `▶ Macro · ${it.label} (${list.length} button${list.length === 1 ? '' : 's'}, ${it.run === 'all' ? 'all at once' : 'in order'})`);
-    const press = (b) => { if (!b.enabled) { cmdLog(false, `   skipped “${b.label}” (disabled)`); return Promise.resolve(true); } return fireButton(b); };
+    const press = (b) => { if (b.enabled === false) { cmdLog(false, `   skipped “${b.label}” (disabled)`); return Promise.resolve(true); } return fireButton(b); };
     let ok = true;
     if (it.run === 'all') ok = (await Promise.all(list.map(press))).every((r) => r !== false);
     else {
