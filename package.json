@@ -25,6 +25,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "pop-preload.js",
       "tc.js",
       "commands.js",
       "monitor.js",

@@ -2893,7 +2893,7 @@
   const MON_SIZES = { S: ['Small', 1], M: ['Medium', 1.3], L: ['Large', 1.65], XL: ['Extra large', 2.1] };
   // checks run while Panel is on screen, or while the web remote is on (an iPad may be showing the monitor)
   const devMons = () => S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo');
-  const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || !!(E.remote && E.remote.ok));
+  const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || remLive());
   function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
     const D = S.devices, out = [];
     D.wo.directors.forEach((h) => out.push({ key: 'wodir:' + h.id, kind: 'wodir', group: 'WATCHOUT', name: h.name || 'Director', ip: h.ip, proto: D.wo.proto }));
@@ -3492,7 +3492,8 @@
     }
   }
   const fireEl = (id) => $(`#fireGrid .fitem[data-id="${id}"]`);
-  const remoteEvt = (type, data) => { if (E.remote && E.remote.ok) window.native.remoteEvent({ type, data }); };
+  const remLive = () => !!(E.remote && E.remote.ok) || !!E.pop;     // someone shows the remote page: an iPad / browser, or the pop-out Show window
+  const remoteEvt = (type, data) => { if (remLive()) window.native.remoteEvent({ type, data }); };
   // Toggle buttons: put the ON / OFF value into each command's value field
   const onish = (v) => !/^(0|off|false|no)?$/i.test(String(v).trim());
   function withToggleValue(steps, val) {
@@ -4116,7 +4117,7 @@
     };
   }
   function queueRemoteLayout() {
-    if (!E.remote || !E.remote.ok) return;
+    if (!remLive()) return;
     clearTimeout(remTimer);
     remTimer = setTimeout(() => { pushRemoteMedia(); window.native.remoteLayout(remoteLayoutPayload()); }, 80);
   }
@@ -4129,7 +4130,7 @@
     window.native.remoteMedia(Object.fromEntries(Object.entries(M).map(([k, m]) => [k, m.data])));
   }
   function pushRemoteRun(force) {
-    if (!E.remote || !E.remote.ok) return;
+    if (!remLive()) return;
     const now = performance.now();
     const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
     const key = run.tc + '|' + run.state + '|' + run.label;
@@ -4157,7 +4158,17 @@
       : 'Off. Turn it on to control the Fire page from any browser on your network.';
     $('#remoteCount').textContent = '';
   }
+  // ---- pop-out Show window (PC): it shows the remote page, so it is fed like an iPad
+  async function popOpen() {
+    const r = await window.native.popOpen().catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+    if (!r || !r.ok) setStatus('Could not open the Show window' + (r && r.error ? ': ' + r.error : ''), 'err');
+  }
+  function popState(on) {
+    E.pop = !!on;
+    if (on) { pushRemoteMedia(true); window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); monKick(); }
+  }
   function initRemote() {
+    if (window.native.onPopState) { window.native.onPopState((p) => popState(p && p.on)); window.native.popStatus().then((p) => { if (p && p.on) popState(true); }).catch(() => {}); }
     const pop = $('#remotePop'), btn = $('#remoteBtn');
     btn.addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('hidden'); renderRemotePanel(); });
     document.addEventListener('click', (e) => { if (!e.target.closest('.menu-wrap')) pop.classList.add('hidden'); });
@@ -4248,7 +4259,12 @@
       else if (a === 'grid') setGrid(e.target.value);
       else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Panel page” buttons still switch pages)'); }
     });
-    $$('#fireMode button').forEach((b) => b.addEventListener('click', () => { const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon(); }));
+    $$('#fireMode button').forEach((b) => b.addEventListener('click', () => {
+      const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon();
+      if (!edit && !ENGINE && window.native.popOpen) popOpen();       // Show: the Panel pops out in a window of its own
+    }));
+    // Lock (Show mode): covers the whole window until someone slides to unlock; an optional message shows on the cover
+    $('#fireLock').addEventListener('click', () => SCLock.ask((msg) => { SCLock.lock(msg); setStatus(msg ? 'Controls locked: ' + msg : 'Controls locked'); }));
     $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
 
     const sliderValue = (it, el, ev) => {

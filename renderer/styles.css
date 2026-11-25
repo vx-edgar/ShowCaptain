@@ -419,6 +419,9 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .seg button.on[data-mode=edit] { background: var(--accent); color: var(--on-accent); }
 .seg button.on[data-mode=show] { background: var(--ok); color: var(--on-ok); }
 .firepage:not(.editing) .edit-only { display: none; }
+.firepage.editing .show-only { display: none; }
+.firepage:not(.editing) #fireLock { display: inline-flex; align-items: center; gap: .35em; }
+#fireLock .lockico { width: 1em; height: 1em; }
 .firepage:not(.editing) .fire-dock { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), 0 0 18px color-mix(in srgb, var(--ok) 35%, transparent); }
 .firepage:not(.editing) .fire-scroll { background: color-mix(in srgb, var(--bg) 70%, #000); }
 .fbtn.down::before { transform: scale(.93); filter: brightness(1.55) saturate(1.2); box-shadow: 0 0 0 4px #ffffffaa, 0 0 26px var(--fc); }

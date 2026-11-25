@@ -24,6 +24,11 @@ contextBridge.exposeInMainWorld('native', {
   remoteEvent: (p) => ipcRenderer.send('remote:event', p),
   onRemotePress: (cb) => ipcRenderer.on('remote:press', (_e, p) => cb(p)),
   onRemoteSlider: (cb) => ipcRenderer.on('remote:slider', (_e, p) => cb(p)),
+  // pop-out Show window
+  popOpen: () => ipcRenderer.invoke('pop:open'),
+  popClose: () => ipcRenderer.send('pop:close'),
+  popStatus: () => ipcRenderer.invoke('pop:status'),
+  onPopState: (cb) => ipcRenderer.on('pop:state', (_e, p) => cb(p)),
   // Panel engine (hidden Panel that keeps the remote working while TC Cue is on screen)
   engineFire: (json) => ipcRenderer.send('engine:fire', json),
   engineCue: (step) => ipcRenderer.invoke('engine:cue', step),

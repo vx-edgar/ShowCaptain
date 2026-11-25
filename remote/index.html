@@ -129,6 +129,20 @@ body.hasbg #pages { border-top-color:transparent; }
 .fimg { overflow:hidden; }
 .fimg > img { position:absolute; inset:0; width:100%; height:100%; }
 #pin .err { color:var(--danger); min-height:1.2em; font-size:.9rem; }
+.hbtn { display:inline-flex; align-items:center; gap:.4em; font:600 .9rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:.45rem .8rem; cursor:pointer; white-space:nowrap; flex:none; }
+.hbtn svg { width:1.05em; height:1.05em; }
+.hbtn:active { transform:translateY(1px); }
+/* pop-out Show window on the PC: "Always on top" switch, and a glow round the whole window while it is on */
+.topsw { display:none; align-items:center; gap:.5em; font:600 .85rem var(--sans); color:var(--muted); cursor:pointer; white-space:nowrap; flex:none; }
+body.pop .topsw { display:inline-flex; }
+.topsw i { position:relative; width:2.4em; height:1.35em; border-radius:1em; background:var(--panel-2); border:1px solid var(--line); transition:background .15s; }
+.topsw i::after { content:""; position:absolute; top:2px; left:2px; width:calc(1.35em - 6px); height:calc(1.35em - 6px); border-radius:50%; background:var(--muted); transition:left .15s, background .15s; }
+body.ontop .topsw { color:var(--text); }
+body.ontop .topsw i { background:color-mix(in srgb, var(--accent) 45%, var(--panel-2)); border-color:var(--accent); }
+body.ontop .topsw i::after { left:calc(100% - 1.35em + 4px); background:#fff; }
+#glow { position:fixed; inset:0; pointer-events:none; z-index:10000; display:none; border:2px solid var(--accent); box-shadow:inset 0 0 14px 2px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); animation:glow 2.4s ease-in-out infinite alternate; }
+body.ontop #glow { display:block; }
+@keyframes glow { from { opacity:.75; } to { opacity:1; } }
 </style>
 </head>
 <body data-state="stopped">
@@ -138,17 +152,22 @@ body.hasbg #pages { border-top-color:transparent; }
   <span class="tc" id="tc">--:--:--:--</span>
   <span class="pill" id="pill">STOPPED</span>
   <span class="lbl" id="lbl">Connecting…</span>
+  <label class="topsw" id="topsw" title="Keep this window above every other window"><i></i>Always on top</label>
+  <button class="hbtn" id="lockBtn" title="Lock the controls until someone slides to unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Lock</button>
   <i class="dot" id="dot" title="Connection"></i>
 </header>
 <main id="main"><div id="grid"></div><div id="msg">Connecting to Show Captain…</div></main>
 <nav id="pages" aria-label="Pages"></nav>
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
+<div id="glow"></div>
 <script src="/wo-tl.js"></script>
+<script src="/lock.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  let pin = ''; try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
+  const QS = new URLSearchParams(location.search), POP = QS.get('pop') === '1';      // POP: the pop-out Show window on the PC (key in the address, not the PIN)
+  let pin = ''; if (POP) pin = QS.get('k') || ''; else try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
   const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false, media: {} };
   // WATCHOUT timeline monitors: the PC sends each director's show + playback; this device keeps its own view (list / timeline, zoom)
   const WO = { links: {}, ui: {} }, hasWO = typeof window.WOTL === 'object';
@@ -381,6 +400,24 @@ body.hasbg #pages { border-top-color:transparent; }
   $('#pinForm').addEventListener('submit', (e) => {
     e.preventDefault(); pin = $('#pinIn').value; try { localStorage.setItem('sc-pin', pin); } catch (_) { /* */ } connect();
   });
+
+  // ---------------------------------------------------------------- lock (this device only; stays locked after a reload)
+  const LOCK_KEY = 'sc-lock';
+  function doLock(msg) {
+    if (typeof SCLock !== 'object') return;
+    if (!POP) try { localStorage.setItem(LOCK_KEY, JSON.stringify({ msg })); } catch (_) { /* */ }
+    SCLock.lock(msg, () => { try { localStorage.removeItem(LOCK_KEY); } catch (_) { /* */ } });
+  }
+  $('#lockBtn').addEventListener('click', () => { if (typeof SCLock === 'object') SCLock.ask(doLock); });
+  if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || '')); } catch (_) { /* */ }
+
+  // ---------------------------------------------------------------- pop-out Show window: Always on top
+  if (POP) {
+    document.body.classList.add('pop');
+    const sw = $('#topsw');
+    sw.addEventListener('click', (e) => { e.preventDefault(); if (window.scPop) window.scPop.setTop(!document.body.classList.contains('ontop')); });
+    if (window.scPop) window.scPop.onTop((on) => document.body.classList.toggle('ontop', on));
+  }
 
   // ---------------------------------------------------------------- touch input
   const grid = $('#grid');

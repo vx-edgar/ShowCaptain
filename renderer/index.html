@@ -316,6 +316,7 @@
           <button data-mode="edit" role="tab" title="Programme buttons and sliders">✎ Edit</button>
           <button data-mode="show" role="tab" title="Run the show — buttons and sliders are live">▶ Show</button>
         </div>
+        <button id="fireLock" class="btn small show-only" title="Lock the controls: nothing can be pressed until someone slides to unlock. You can leave a message on the lock screen."><svg class="lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg> Lock</button>
         <div class="menu-wrap">
           <button id="deckBtn" class="btn small" title="Stream Decks on this PC (USB), and Bitfocus Companion"><i class="rdot"></i> Stream Deck <span id="deckCount"></span></button>
           <div id="deckPop" class="remote-pop deck-pop hidden">
@@ -422,6 +423,7 @@
 
   <script src="../tc.js"></script>
   <script src="wo-tl.js"></script>
+  <script src="lock.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
