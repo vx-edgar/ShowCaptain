@@ -967,7 +967,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 } }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -990,6 +990,27 @@
         while (seen.has(id)) id = mkid();
         seen.add(id);
         return Object.assign(host(p), { id, port: clamp(Math.round(fnum(p.port, 4352)), 1, 65535), password: String(p.password ?? '').slice(0, 64) });
+      });
+    }
+    const uniq = (seen) => (id) => { id = typeof id === 'string' && id ? id.slice(0, 24) : mkid(); while (seen.has(id)) id = mkid(); seen.add(id); return id; };
+    if (Array.isArray(d.sw)) {
+      const nid = uniq(new Set());
+      out.sw = d.sw.filter(isObj).slice(0, 64).map((x) => {
+        const model = SW_MODELS[x.model] ? x.model : 'em';
+        return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, SW_MODELS[model].port)), 1, 65535) });
+      });
+    }
+    if (Array.isArray(d.custom)) {
+      const nid = uniq(new Set());
+      out.custom = d.custom.filter(isObj).slice(0, 64).map((x) => {
+        const cid = uniq(new Set());
+        return Object.assign(host(x), {
+          id: nid(x.id), proto: CUSTOM_PROTOS[x.proto] ? x.proto : 'tcp',
+          port: clamp(Math.round(fnum(x.port, 5000)), 1, 65535),
+          fmt: x.fmt === 'hex' ? 'hex' : 'text', eol: ['none', 'cr', 'lf', 'crlf'].includes(x.eol) ? x.eol : 'crlf',
+          readMs: clamp(Math.round(fnum(x.readMs, 0)), 0, 10000),
+          cmds: (Array.isArray(x.cmds) ? x.cmds : []).filter(isObj).slice(0, 200).map((c) => ({ id: cid(c.id), name: String(c.name ?? '').slice(0, 60), data: String(c.data ?? '').slice(0, 4000) }))
+        });
       });
     }
     if (isObj(d.hive)) { out.hive.queen = String(d.hive.queen ?? '').trim().slice(0, 120); out.hive.port = clamp(Math.round(fnum(d.hive.port, 8084)), 1, 65535); }
@@ -1232,11 +1253,137 @@
     if (!list.length) throw new Error(s.dev === '*' ? 'No PJLink devices set — open Devices' : 'That PJLink device was removed or has no IP — open Devices');
     return list;
   }
+  // ---- Video switchers (from the makers' public protocol docs; none tried on real hardware yet)
+  //  Analog Way LivePremier / Zenith: AWJ protocol, JSON + 0x04 on TCP 10606 (AWJ Programmer's Guide v2.4)
+  //  Barco Event Master: JSON-RPC 2.0, HTTP POST to port 9999 (Barco JSON-RPC for Event Master)
+  //  PixelHue P10 / P20 / P80 / Q8: Unico HTTP API with a token (handled in commands.js)
+  //  IDK MSD digital switchers / FDX-S matrix: "@XXX,a,b" + CR LF on TCP 1100 (IDK command guides)
+  const SW_MODELS = {
+    lp: { name: 'Analog Way LivePremier (Aquilon)', short: 'LivePremier', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
+    zenith: { name: 'Analog Way Zenith', short: 'Zenith', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
+    em: { name: 'Barco Event Master (E2 / S3 / E3 …)', short: 'Event Master', fam: 'em', port: 9999, via: 'JSON-RPC · HTTP' },
+    phue: { name: 'PixelHue (P10 / P20 / P80 / Q8)', short: 'PixelHue', fam: 'phue', port: 19998, via: 'Unico API' },
+    idk: { name: 'IDK digital switcher (MSD series)', short: 'IDK', fam: 'idk', port: 1100, via: 'IDK · TCP' },
+    fdxs: { name: 'IDK FDX-S series matrix', short: 'IDK FDX-S', fam: 'fdxs', port: 1100, via: 'IDK · TCP' }
+  };
+  const SW_ACTS = {
+    awj: { preset: 'Load screen memory (preset)', master: 'Load master memory', take: 'TAKE screen(s)', mv: 'Load multiviewer memory', custom: 'Custom AWJ command' },
+    em: { preset: 'Recall preset (by number)', presetname: 'Recall preset (by name)', take: 'TAKE all (transition)', cut: 'CUT all', next: 'Recall next preset', cue: 'Cue (play / pause / stop)', freeze: 'Freeze / unfreeze', aux: 'Aux destination source', custom: 'Custom JSON-RPC method' },
+    phue: { preset: 'Load preset', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black (FTB)', freeze: 'Freeze' },
+    idk: { sw: 'Switch input → output (video + audio)', swv: 'Switch video only', swa: 'Switch audio only', rcm: 'Recall crosspoint memory', custom: 'Custom IDK command' },
+    fdxs: { sw: 'Switch input → output', ssc: 'Straight (IN n → OUT n)', rcm: 'Recall crosspoint memory', scm: 'Save crosspoint memory', custom: 'Custom IDK command' }
+  };
+  const swFam = (s) => (SW_MODELS[s.model] || SW_MODELS.em).fam;
+  const swActs = (s) => SW_ACTS[swFam(s)];
+  const swOf = (model) => S.devices.sw.filter((d) => d.model === model);
+  function swTargets(s) {
+    const M = SW_MODELS[s.model];
+    if (!M) throw new Error('Choose the switcher type');
+    const list = s.dev === '*' || !s.dev ? liveHosts(swOf(s.model)) : S.devices.sw.filter((d) => d.id === s.dev && ipOk(d.ip));
+    if (!list.length) throw new Error(s.dev === '*' || !s.dev ? `No ${M.short} switcher set — open Devices ▸ Video switchers` : 'That switcher was removed or has no IP — open Devices');
+    return list;
+  }
+  const swNum = (v, lo, hi, what) => { const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${what} must be ${lo}–${hi}`); return n; };
+  const awjScreens = (txt) => { const l = String(txt || 'S1').split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean); if (!l.length) throw new Error('Enter a screen (S1, S2 … or A1 for an aux)'); for (const x of l) if (!/^[SA]\d{1,2}$/.test(x)) throw new Error(`“${x}” is not a screen (use S1, S2 … or A1 …)`); return l; };
+  function awjMsgs(s) {
+    const set = (path, value) => ({ op: 'replace', path, value });
+    const reg = s.region === 'pgm' ? 'PROGRAM' : 'PREVIEW';
+    switch (s.act) {
+      case 'preset': { const n = swNum(s.num, 1, 1000, 'Memory number'); return awjScreens(s.screen).map((sc) => set(`DeviceObject/presetBank/control/load/$slot/@items/${n}/$screen/@items/${sc}/$preset/@items/${reg}/@props/xRequest`, true)); }
+      case 'master': return [set(`DeviceObject/masterPresetBank/control/load/$slot/@items/${swNum(s.num, 1, 1000, 'Memory number')}/$preset/@items/${reg}/@props/xRequest`, true)];
+      case 'take': return awjScreens(s.screen).map((sc) => set(`DeviceObject/$screenGroup/@items/${sc}/control/@props/xTake`, true));
+      case 'mv': return [set(`DeviceObject/monitoringBank/control/load/$slot/@items/${swNum(s.num, 1, 1000, 'Memory number')}/$output/@items/${swNum(s.out, 1, 16, 'Multiviewer')}/@props/xRequest`, true)];
+      case 'custom': {
+        const path = String(s.path || '').trim();
+        if (!/^DeviceObject\//.test(path)) throw new Error('AWJ path starts with DeviceObject/');
+        let v = String(s.value ?? '').trim(); if (v === '') v = 'true';
+        try { v = JSON.parse(v); } catch (_) { /* plain text value */ }
+        return [set(path, v)];
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
+  function emCall(s) {
+    const pv = s.region === 'pgm' ? 1 : 0;
+    switch (s.act) {
+      case 'preset': return ['activatePreset', { presetSno: Number(s.num) || 0, type: pv }];
+      case 'presetname': if (!String(s.name || '').trim()) throw new Error('Enter the preset name'); return ['activatePreset', { presetName: String(s.name).trim(), type: pv }];
+      case 'take': return ['allTrans', {}];
+      case 'cut': return ['cut', {}];
+      case 'next': return ['recallNextPreset', {}];
+      case 'cue': return ['activateCue', { id: swNum(s.num, 0, 9999, 'Cue ID'), type: Number(s.cueop) || 0 }];
+      case 'freeze': return ['freezeDestSource', { type: Number(s.dtype) || 0, id: swNum(s.num, 0, 999, 'ID'), screengroup: 0, mode: String(s.toggle) === '1' ? 1 : 0 }];
+      case 'aux': return ['changeAuxContent', { id: swNum(s.out, 0, 999, 'Aux ID'), PgmLastSrcIndex: swNum(s.inp, -1, 999, 'Source index') }];
+      case 'custom': {
+        const m = String(s.method || '').trim(); if (!/^\w+$/.test(m)) throw new Error('Enter the JSON-RPC method name, e.g. listPresets');
+        let p = {}; const txt = String(s.params || '').trim();
+        if (txt) { try { p = JSON.parse(txt); } catch (_) { throw new Error('Params must be JSON, e.g. {"id":0}'); } }
+        return [m, p];
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
+  function idkLine(s) {
+    const f = swFam(s);
+    switch (s.act) {
+      case 'sw': case 'swv': case 'swa': {
+        if (f === 'fdxs' && s.act !== 'sw') throw new Error('FDX-S switches video and audio together');
+        return `@${{ sw: 'SSW', swv: 'SSV', swa: 'SSA' }[s.act]},${swNum(s.inp, 0, 999, 'Input (0 = off)')},${swNum(s.out, 0, 999, 'Output (0 = all)')}`;
+      }
+      case 'ssc': return '@SSC';
+      case 'rcm': return `@RCM,${swNum(s.num, 1, 32, 'Memory')}`;
+      case 'scm': return `@SCM,${swNum(s.num, 1, 32, 'Memory')}`;
+      case 'custom': { const c = String(s.cmd || '').trim(); if (!/^@[A-Za-z]{3}/.test(c)) throw new Error('IDK commands look like @SSW,1,2'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
+  function expandSwitcher(s) {
+    const f = swFam(s);
+    if (!swActs(s)[s.act]) throw new Error('Choose an action');
+    let make;
+    if (f === 'awj') { const payload = awjMsgs(s).map((m) => JSON.stringify(m) + '\u0004').join(''); make = (d) => [{ type: 'tcp', raw: true, awj: true, host: d.ip, port: d.port, payload, readMs: 250, timeout: 2500 }]; }
+    else if (f === 'em') { const [method, params] = emCall(s); const body = JSON.stringify({ params, method, id: '1234', jsonrpc: '2.0' }); make = (d) => [{ type: 'http', method: 'POST', rpc: method, url: `http://${d.ip}:${d.port}/`, headers: 'Content-Type: application/json', body }]; }
+    else if (f === 'phue') { if (s.act === 'preset') swNum(s.num, 1, 9999, 'Preset number'); make = (d) => [{ type: 'pixelhue', host: d.ip, port: d.port, act: s.act, num: s.num, region: s.region, screens: s.screens, ms: s.ms, toggle: s.toggle }]; }
+    else { const line = idkLine(s); make = (d) => [{ type: 'tcp', idk: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 400, timeout: 2500 }]; }
+    return swTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
+  }
+
+  // ---- Custom devices: anything not built in. The user gives IP, port, protocol and a list of named commands.
+  const CUSTOM_PROTOS = { tcp: 'TCP', udp: 'UDP', osc: 'OSC (UDP)', http: 'HTTP' };
+  const customCmd = (d, cmdId) => d && d.cmds.find((c) => c.id === cmdId);
+  function customStep(d, c) {          // one custom command -> a plain network step
+    const data = String(c.data || '');
+    if (d.proto === 'osc') {
+      const m = /^\s*(\S+)\s*([\s\S]*)$/.exec(data);
+      if (!m || m[1][0] !== '/') throw new Error('OSC command: address first, then arguments, e.g. /cue/1/go 1');
+      return { type: 'osc', host: d.ip, port: d.port, address: m[1], args: m[2].trim() };
+    }
+    if (d.proto === 'http') {
+      const lines = data.split(/\r?\n/), first = (lines.shift() || '').trim();
+      const m = /^(GET|POST|PUT|PATCH|DELETE)\s+(\S*)$/i.exec(first);
+      const method = m ? m[1].toUpperCase() : 'GET', target = m ? m[2] : first;
+      const url = /^https?:\/\//i.test(target) ? target : `http://${d.ip}:${d.port}${target.startsWith('/') ? '' : '/'}${target}`;
+      const body = lines.join('\n').trim();
+      return { type: 'http', method, url, headers: /^[[{]/.test(body) ? 'Content-Type: application/json' : '', body };
+    }
+    return { type: d.proto === 'udp' ? 'udp' : 'tcp', host: d.ip, port: d.port, payload: data, fmt: d.fmt, eol: d.eol, readMs: d.proto === 'tcp' ? d.readMs : 0 };
+  }
+  function expandCustom(s) {
+    const d = S.devices.custom.find((x) => x.id === s.dev);
+    if (!d) throw new Error('Choose a custom device — open Devices ▸ Custom');
+    if (!ipOk(d.ip)) throw new Error(`${d.name || 'That device'} has no IP — open Devices`);
+    if (!d.on) throw new Error(`${d.name || 'That device'} is switched off in Devices`);
+    const c = customCmd(d, s.cmd);
+    if (!c) throw new Error('Choose a command (add commands in Devices ▸ Custom)');
+    return [{ host: hostName(d), steps: [customStep(d, c)] }];
+  }
   // -> null (not a device step) or [{ host, steps:[…] }]
   function expandDeviceStep(s, verify) {
     if (s.type === 'watchout') return expandWatchout(s, verify);
     if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resMsgs(s));
     if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
+    if (s.type === 'switcher') return expandSwitcher(s);
+    if (s.type === 'custom') return expandCustom(s);
     if (s.type === 'pjlink' && s.dev) return pjTargets(s).map((p) => ({ host: hostName(p), steps: [{ type: 'pjlink', host: p.ip, port: p.port, password: p.password, cls: s.cls, command: s.command, timeout: s.timeout }] }));
     return null;
   }
@@ -1262,12 +1409,22 @@
       const lanes = expandDeviceStep(s, false);
       if (!lanes) return '';
       const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
-        : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}` : 'PJLink';
+        : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
+        : s.type === 'switcher' ? SW_MODELS[s.model].via
+        : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
+        : 'PJLink';
       return { ok: true, text: `→ ${lanes.map((l) => l.host).join(', ')}  ·  ${via}` };
     } catch (err) { return { ok: false, text: err.message }; }
   }
 
   // ---- Devices drawer
+  const devOpen = {};                  // which Devices groups are folded closed (all open by default)
+  const CUSTOM_HINT = {
+    tcp: { ph: 'e.g. PLAY\\r or POWER ON', hint: 'Each command is sent as one message over a TCP connection. Text understands \\r \\n \\t \\xHH; hex takes bytes like 01 0A FF.' },
+    udp: { ph: 'e.g. GO or 7E 00 01', hint: 'Each command is sent as one UDP packet. Text understands \\r \\n \\t \\xHH; hex takes bytes like 01 0A FF.' },
+    osc: { ph: 'e.g. /cue/1/go 1', hint: 'OSC address first, then arguments: 1 (int) 0.5 (float) "text", or typed i:1 f:1 s:7.' },
+    http: { ph: 'e.g. GET /api/play', hint: 'First line: method and path, e.g. GET /api/play or POST /api/cue (paths go to http://IP:port; a full http:// URL also works). Lines after it are the body; JSON bodies get Content-Type: application/json.' }
+  };
   function renderDevices() {
     const D = S.devices, el = $('#devBody');
     if (!el) return;
@@ -1279,8 +1436,52 @@
         ${extra ? extra(h) : ''}
         <button class="ibtn" data-dva="del" title="Remove">✕</button>
       </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
-    el.innerHTML = `
-      <section>
+    const grp = (key, title, sub, inner) => `
+      <details class="devgrp" data-grp="${key}"${devOpen[key] !== false ? ' open' : ''}>
+        <summary><span>${title}</span><small class="muted">${sub}</small></summary>
+        <div class="devgrp-body">${inner}</div>
+      </details>`;
+    const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + (ipOk(D.hive.queen) ? 1 : 0);
+    const swRows = D.sw.map((h, n) => `
+      <div class="devrow" data-kind="sw" data-n="${n}">
+        <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
+        <input type="text" data-dv="name" value="${esc(h.name)}" placeholder="Name" spellcheck="false" class="dv-name">
+        <input type="text" data-dv="ip" value="${esc(h.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+        <input type="number" data-dv="port" value="${h.port}" min="1" max="65535" title="Port (${SW_MODELS[h.model].via})" class="dv-port">
+        <button class="ibtn" data-dva="del" title="Remove">✕</button>
+      </div>
+      <div class="devrow sub" data-kind="sw" data-n="${n}">
+        <select data-dv="model" aria-label="Switcher type">${Object.entries(SW_MODELS).map(([k, m]) => `<option value="${k}"${h.model === k ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        <span class="muted small">${esc(SW_MODELS[h.model].via)}</span>
+      </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
+    const customHtml = D.custom.map((d, n) => `
+      <div class="cdev" data-cn="${n}">
+        <div class="devrow">
+          <label class="check" title="Send to this one"><input type="checkbox" data-cd="on"${d.on ? ' checked' : ''}></label>
+          <input type="text" data-cd="name" value="${esc(d.name)}" placeholder="Device name" spellcheck="false" class="dv-name">
+          <input type="text" data-cd="ip" value="${esc(d.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+          <input type="number" data-cd="port" value="${d.port}" min="1" max="65535" title="Port" class="dv-port">
+          <button class="ibtn" data-cda="del" title="Remove this device">✕</button>
+        </div>
+        <div class="devrow sub">
+          <select data-cd="proto" aria-label="Protocol">${Object.entries(CUSTOM_PROTOS).map(([k, v]) => `<option value="${k}"${d.proto === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+          ${d.proto === 'tcp' || d.proto === 'udp' ? `<select data-cd="fmt" aria-label="Commands are"><option value="text"${d.fmt === 'text' ? ' selected' : ''}>Text (\\r \\n \\xHH)</option><option value="hex"${d.fmt === 'hex' ? ' selected' : ''}>Hex bytes</option></select>
+          <select data-cd="eol" aria-label="Append" title="Added to the end of every command"${d.fmt === 'hex' ? ' disabled' : ''}>${Object.entries({ none: 'Add nothing', cr: 'Add CR', lf: 'Add LF', crlf: 'Add CR LF' }).map(([k, v]) => `<option value="${k}"${d.eol === k ? ' selected' : ''}>${v}</option>`).join('')}</select>` : ''}
+          ${d.proto === 'tcp' ? `<label class="inl small" title="Wait this long for a reply (shown in the log). 0 = don't wait">Reply <input type="number" data-cd="readMs" value="${d.readMs}" min="0" max="10000" class="dv-port"> ms</label>` : ''}
+        </div>
+        <div class="ccmds">${d.cmds.map((c, ci) => `
+          <div class="ccmd" data-ci="${ci}">
+            <input type="text" data-cc="name" value="${esc(c.name)}" placeholder="Command name" spellcheck="false" class="dv-name">
+            ${d.proto === 'http' ? `<textarea data-cc="data" rows="${c.data.includes('\n') ? 3 : 1}" placeholder="${esc(CUSTOM_HINT[d.proto].ph)}" spellcheck="false" class="cc-data">${esc(c.data)}</textarea>` : `<input type="text" data-cc="data" value="${esc(c.data)}" placeholder="${esc(CUSTOM_HINT[d.proto].ph)}" spellcheck="false" class="cc-data">`}
+            <button class="ibtn" data-cda="test" title="Send this command now">▶</button>
+            <button class="ibtn" data-cda="cdel" title="Remove this command">✕</button>
+          </div>`).join('') || '<div class="muted small pad0">No commands yet.</div>'}</div>
+        <div class="devacts"><button class="btn small" data-cda="cadd">＋ Add command</button></div>
+        <p class="hint">${CUSTOM_HINT[d.proto].hint}</p>
+        <div class="devres muted" data-cres="${n}"></div>
+      </div>`).join('') || '<div class="muted small pad0">None yet. Add any device that Show Captain does not have built in: give it an IP, port and protocol, then add its commands. Steps and buttons can then send them with “Custom device command”.</div>';
+    el.innerHTML = grp('media', 'Media servers', count(nMedia, 'machine', 'machines'), `      <section>
         <h4>WATCHOUT 7</h4>
         <label>Protocol <select data-dvs="wo.proto">
           <option value="wo6"${D.wo.proto === 'wo6' ? ' selected' : ''}>WO6 commands · TCP 3040 · timelines by name</option>
@@ -1307,13 +1508,6 @@
         <p class="hint">In Resolume: Preferences ▸ OSC ▸ turn on OSC Input (port 7000 unless you changed it). For the Monitor pane to show whether Resolume is running, also turn on Preferences ▸ Webserver (port 8080).</p>
       </section>
       <section>
-        <h4>PJLink projectors / displays</h4>
-        ${rows('pj', D.pj, (p) => `<input type="number" data-dv="port" value="${p.port}" min="1" max="65535" title="Port" class="dv-port"><input type="text" data-dv="password" value="${esc(p.password)}" placeholder="Password" spellcheck="false" class="dv-pw">`)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="pj">＋ Add projector</button><button class="btn small" data-dva="test" data-kind="pj">Test (power status)</button></div>
-        <p class="hint">PJLink steps can then target one projector or “All PJLink devices”.</p>
-        <div class="devres muted" data-res="pj"></div>
-      </section>
-      <section>
         <h4>Hive media players</h4>
         <div class="grid2 wide-first">
           <label>Queen IP <input type="text" data-dvs="hive.queen" value="${esc(D.hive.queen)}" placeholder="e.g. 192.168.1.80" spellcheck="false"></label>
@@ -1322,9 +1516,29 @@
         <div class="devacts"><button class="btn small" data-dva="test" data-kind="hive">Test connection</button></div>
         <p class="hint">Commands go to the queen; in queen / worker mode it keeps the workers in step.</p>
         <div class="devres muted" data-res="hive"></div>
-      </section>`;
+      </section>`)
+      + grp('switchers', 'Video switchers', count(D.sw.length, 'switcher', 'switchers'), `
+      <section>
+        ${swRows}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="sw">＋ Add switcher</button><button class="btn small" data-dva="test" data-kind="sw">Test connection</button></div>
+        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
+        <div class="devres muted" data-res="sw"></div>
+      </section>`)
+      + grp('projectors', 'Projectors', count(D.pj.length, 'projector', 'projectors'), `      <section>
+        <h4>PJLink projectors / displays</h4>
+        ${rows('pj', D.pj, (p) => `<input type="number" data-dv="port" value="${p.port}" min="1" max="65535" title="Port" class="dv-port"><input type="text" data-dv="password" value="${esc(p.password)}" placeholder="Password" spellcheck="false" class="dv-pw">`)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="pj">＋ Add projector</button><button class="btn small" data-dva="test" data-kind="pj">Test (power status)</button></div>
+        <p class="hint">PJLink steps can then target one projector or “All PJLink devices”.</p>
+        <div class="devres muted" data-res="pj"></div>
+      </section>
+`)
+      + grp('custom', 'Custom', count(D.custom.length, 'device', 'devices'), `
+      <section>
+        ${customHtml}
+        <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
+      </section>`);
   }
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj }[kind]);
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj, sw: S.devices.sw }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -1344,6 +1558,14 @@
           : { type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }));
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
+      } else if (kind === 'sw') {
+        const list = liveHosts(S.devices.sw);
+        if (!list.length) throw new Error('Add a switcher with an IP first');
+        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind: 'sw', model: d.model, ip: d.ip, port: d.port })), timeout: 2000 });
+        const bad = res.filter((r) => !r.cmd);
+        out.innerHTML = res.map((r) => { const d = list.find((x) => x.id === r.key); return `<div class="${r.cmd ? '' : 'bad'}">${r.cmd ? '✓' : '✗'} ${esc(hostName(d))}: ${esc(r.detail || '')}</div>`; }).join('');
+        out.classList.toggle('bad', bad.length === res.length);
+        return;
       } else if (kind === 'hive') {
         lanes = [{ host: hostName(hiveHost()[0]), steps: [{ type: 'http', method: 'GET', url: `http://${S.devices.hive.queen}/`, headers: '', body: '' }] }];
       }
@@ -1363,9 +1585,20 @@
     $('#devClose').addEventListener('click', closeDevices);
     body.addEventListener('input', (e) => {
       const t = e.target;
-      if (t.dataset.dv && t.type !== 'checkbox') {
+      if (t.dataset.dv && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
         const row = t.closest('.devrow'), h = devList(row.dataset.kind)[Number(row.dataset.n)];
-        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || 4352), 1, 65535) : (t.dataset.dv === 'ip' ? t.value.trim() : t.value);
+        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : 4352;
+        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : (t.dataset.dv === 'ip' ? t.value.trim() : t.value);
+        devChanged();
+      } else if (t.dataset.cd && t.type !== 'checkbox' && t.tagName !== 'SELECT') {        // custom device fields
+        const d = S.devices.custom[Number(t.closest('.cdev').dataset.cn)];
+        const k = t.dataset.cd;
+        d[k] = k === 'port' ? clamp(Math.round(Number(t.value) || 5000), 1, 65535) : k === 'readMs' ? clamp(Math.round(Number(t.value) || 0), 0, 10000) : k === 'ip' ? t.value.trim() : t.value;
+        devChanged();
+      } else if (t.dataset.cc) {                                                        // custom device command fields
+        const d = S.devices.custom[Number(t.closest('.cdev').dataset.cn)], c = d.cmds[Number(t.closest('.ccmd').dataset.ci)];
+        c[t.dataset.cc] = t.value;
+        if (t.tagName === 'TEXTAREA') t.rows = Math.min(8, Math.max(1, t.value.split('\n').length));
         devChanged();
       } else if (t.dataset.dvs && t.tagName === 'INPUT') {
         const [a, b] = t.dataset.dvs.split('.');
@@ -1377,6 +1610,42 @@
       const t = e.target;
       if (t.dataset.dv === 'on') { const row = t.closest('.devrow'); devList(row.dataset.kind)[Number(row.dataset.n)].on = t.checked; devChanged(); }
       else if (t.dataset.dvs === 'wo.proto') { S.devices.wo.proto = t.value === 'http' ? 'http' : 'wo6'; renderDevices(); devChanged(); }
+      else if (t.dataset.dv === 'model') {          // switcher type: keep a port the user typed, else use the new type's port
+        const row = t.closest('.devrow'), h = S.devices.sw[Number(row.dataset.n)];
+        if (!SW_MODELS[t.value]) return;
+        if (h.port === SW_MODELS[h.model].port) h.port = SW_MODELS[t.value].port;
+        h.model = t.value; renderDevices(); devChanged();
+      } else if (t.dataset.cd === 'on') { S.devices.custom[Number(t.closest('.cdev').dataset.cn)].on = t.checked; devChanged(); }
+      else if (t.dataset.cd && t.tagName === 'SELECT') {
+        const d = S.devices.custom[Number(t.closest('.cdev').dataset.cn)], k = t.dataset.cd;
+        if (k === 'proto' && CUSTOM_PROTOS[t.value]) { const dflt = { tcp: 5000, udp: 7000, osc: 8000, http: 80 }; if (d.port === dflt[d.proto]) d.port = dflt[t.value]; d.proto = t.value; }
+        else if (k === 'fmt') d.fmt = t.value === 'hex' ? 'hex' : 'text';
+        else if (k === 'eol') d.eol = t.value;
+        renderDevices(); devChanged();
+      }
+    });
+    body.addEventListener('toggle', (e) => { const g = e.target; if (g.classList && g.classList.contains('devgrp')) devOpen[g.dataset.grp] = g.open; }, true);
+    body.addEventListener('click', async (e) => {          // custom devices
+      const b = e.target.closest('[data-cda]'); if (!b) return;
+      const act = b.dataset.cda, card = b.closest('.cdev'), list = S.devices.custom;
+      const d = card ? list[Number(card.dataset.cn)] : null;
+      if (act === 'test') {
+        const c = d.cmds[Number(b.closest('.ccmd').dataset.ci)], out = $(`.devres[data-cres="${card.dataset.cn}"]`, body);
+        out.textContent = 'sending…'; out.classList.remove('bad');
+        try {
+          if (!ipOk(d.ip)) throw new Error('Enter the device IP first');
+          const r = await runLanes([{ host: hostName(d), steps: [customStep(d, c)] }]);
+          out.textContent = (r.ok ? '✓ ' : '✗ ') + (c.name ? c.name + ': ' : '') + r.info; out.classList.toggle('bad', !r.ok);
+        } catch (err) { out.textContent = '✗ ' + err.message; out.classList.add('bad'); }
+        return;
+      }
+      if (act === 'add') list.push({ id: mkid(), name: `Device ${list.length + 1}`, ip: '', port: 5000, proto: 'tcp', fmt: 'text', eol: 'crlf', readMs: 0, on: true, cmds: [] });
+      else if (act === 'del') { if (d.cmds.length && !(await askConfirm(`Remove “${d.name || 'this device'}” and its ${d.cmds.length} command${d.cmds.length === 1 ? '' : 's'}?`))) return; list.splice(Number(card.dataset.cn), 1); }
+      else if (act === 'cadd') d.cmds.push({ id: mkid(), name: `Command ${d.cmds.length + 1}`, data: '' });
+      else if (act === 'cdel') d.cmds.splice(Number(b.closest('.ccmd').dataset.ci), 1);
+      renderDevices(); devChanged();
+      if (act === 'add') { const ips = $$('.cdev .dv-ip', body); if (ips.length) ips[ips.length - 1].focus(); }
+      if (act === 'cadd') { const n = Number(card.dataset.cn), rows = $$(`.cdev[data-cn="${n}"] .cc-data`, body); if (rows.length) rows[rows.length - 1].focus(); }
     });
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-dva]'); if (!b) return;
@@ -1384,9 +1653,10 @@
       if (act === 'test') { testDevices(b.dataset.kind); return; }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : `Projector ${list.length + 1}`;
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : `Projector ${list.length + 1}`;
         const h = { id: mkid(), name, ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
+        if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
         list.push(h);
       } else if (act === 'del') {
         const row = b.closest('.devrow'); devList(row.dataset.kind).splice(Number(row.dataset.n), 1);
@@ -1397,9 +1667,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Panel page' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Panel page' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -1409,6 +1679,8 @@
     watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
+    switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '' },
+    custom: { dev: '', cmd: '' },
     wait: { ms: 1000 },
     cue: { cueId: '' },
     transport: { op: 'toggle' },
@@ -1446,15 +1718,76 @@
       ['value', 'Value', 'float', null, (s) => ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek'].includes(s.act)],
       ['row', 'Row (first row = 0)', 'number', null, (s) => s.act === 'plrow'], ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'pluse' || s.act === 'tcuse'],
       ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
+    switcher: [['model', 'Switcher type', 'sel', () => Object.fromEntries(Object.entries(SW_MODELS).map(([k, m]) => [k, m.name]))],
+      ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(SW_MODELS[s.model] || {}).short || ''} switchers (${liveHosts(swOf(s.model)).length})` }, Object.fromEntries(swOf(s.model).map((d) => [d.id, d.name || d.ip || 'Switcher'])))],
+      ['act', 'Action', 'sel', (s) => swActs(s)],
+      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze'].includes(s.act) && !(swFam(s) === 'phue' && s.act === 'freeze')],
+      ['region', 'Load to', 'sel', { pvw: 'Preview (PVW)', pgm: 'Program (PGM)' }, (s) => ['preset', 'master', 'presetname'].includes(s.act)],
+      ['screen', 'Screen(s)  (S1, S2 … A1 for aux; several: S1,S2)', 'text', null, (s) => swFam(s) === 'awj' && (s.act === 'preset' || s.act === 'take')],
+      ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act)],
+      ['inp', (s) => (s.act === 'aux' ? 'Source index (-1 = none)' : 'Input (0 = off)'), 'number', null, (s) => s.act === 'aux' || /^sw/.test(s.act)],
+      ['name', 'Preset name', 'text', null, (s) => s.act === 'presetname'],
+      ['screens', 'Screens (empty = the ones selected on the PixelHue; * = all; or names / numbers: 1,2)', 'text', null, (s) => swFam(s) === 'phue' && s.act !== 'preset'],
+      ['ms', 'Time (ms, 0 = device setting)', 'number', null, (s) => swFam(s) === 'phue' && (s.act === 'take' || s.act === 'ftb')],
+      ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'ftb' || s.act === 'freeze'],
+      ['cueop', 'Cue action', 'sel', { 0: 'Play', 1: 'Pause', 2: 'Stop' }, (s) => s.act === 'cue'],
+      ['dtype', 'What to freeze', 'sel', { 0: 'Input source', 1: 'Background', 2: 'Screen destination', 3: 'Aux destination' }, (s) => swFam(s) === 'em' && s.act === 'freeze'],
+      ['path', 'AWJ path (DeviceObject/…)', 'text', null, (s) => swFam(s) === 'awj' && s.act === 'custom'],
+      ['value', 'Value (JSON: true, 3, "LIVE_2")', 'text', null, (s) => swFam(s) === 'awj' && s.act === 'custom'],
+      ['method', 'Method (e.g. listPresets)', 'text', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
+      ['params', 'Params (JSON, e.g. {"id":0})', 'area', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
+      ['cmd', 'Command (e.g. @SSW,1,2)', 'text', null, (s) => /idk|fdxs/.test(swFam(s)) && s.act === 'custom']],
+    custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
+      ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
     cue: [['cueId', 'Start this cue (GO)', 'cuesel']],
     transport: [['op', 'Action', 'sel', { toggle: 'Play / pause toggle', play: 'Play (manual source) / resume', pause: 'Pause', stop: 'Stop', go: 'GO selected cue', next: 'Select next cue', prev: 'Select previous cue' }]]
   };
-  const PJ_COMMANDS = ['POWR 1', 'POWR 0', 'POWR ?', 'AVMT 31', 'AVMT 30', 'AVMT 21', 'AVMT 11', 'AVMT ?', 'INPT 11', 'INPT 21', 'INPT 31', 'INPT 32', 'INPT 33', 'INPT 51', 'INPT ?', 'LAMP ?', 'ERST ?', 'NAME ?', 'INF1 ?', 'INF2 ?', 'CLSS ?', 'FREZ 1', 'FREZ 0'];
-  const pj = (name, command, cls) => ({ name, step: { type: 'pjlink', ...STEP_DEFAULTS.pjlink, command, ...(cls ? { cls } : {}) } });
+  const PJ_COMMANDS = ['POWR 1', 'POWR 0', 'POWR ?', 'AVMT 31', 'AVMT 30', 'AVMT 11', 'AVMT 10', 'AVMT 21', 'AVMT 20', 'AVMT ?',
+    ...[1, 2, 3, 4, 5].flatMap((g) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `INPT ${g}${n}`)), 'INPT ?', 'INST ?', 'LAMP ?', 'ERST ?', 'NAME ?', 'INF1 ?', 'INF2 ?', 'INFO ?', 'CLSS ?',
+    'FREZ 1', 'FREZ 0', 'FREZ ?', 'SVOL 1', 'SVOL 0', 'MVOL 1', 'MVOL 0', 'INNM ?31', 'IRES ?', 'RRES ?', 'SNUM ?', 'SVER ?', 'FILT ?', 'RLMP ?', 'RFIL ?'];
+  const pj = (name, command, cls) => ({ name, step: { type: 'pjlink', ...STEP_DEFAULTS.pjlink, dev: '*', command, ...(cls ? { cls } : {}) } });
   const wo = (name, o, fire) => ({ name, fire: !!fire, step: { type: 'watchout', ...STEP_DEFAULTS.watchout, ...o } });
   const rs = (name, o) => ({ name, step: { type: 'resolume', ...STEP_DEFAULTS.resolume, ...o } });
   const hv = (name, o) => ({ name, step: { type: 'hive', ...STEP_DEFAULTS.hive, ...o } });
+  const swp = (model) => (name, o) => ({ name, step: { type: 'switcher', ...STEP_DEFAULTS.switcher, model, dev: '*', ...o } });
+  const awjPresets = (model) => { const p = swp(model); return [
+    p('Screen 1 · memory 1 → Preview', { act: 'preset', num: 1, screen: 'S1', region: 'pvw' }), p('Screen 1 · memory 1 → Program', { act: 'preset', num: 1, screen: 'S1', region: 'pgm' }),
+    p('Screens 1 + 2 · memory 1 → Preview', { act: 'preset', num: 1, screen: 'S1,S2', region: 'pvw' }),
+    p('TAKE screen 1', { act: 'take', screen: 'S1' }), p('TAKE screens 1 + 2', { act: 'take', screen: 'S1,S2' }), p('TAKE aux 1', { act: 'take', screen: 'A1' }),
+    p('Master memory 1 → Preview', { act: 'master', num: 1, region: 'pvw' }), p('Master memory 1 → Program', { act: 'master', num: 1, region: 'pgm' }),
+    p('Multiviewer 1 · memory 1', { act: 'mv', num: 1, out: 1 }),
+    { name: 'Memory 1 → Preview, wait 0.5 s, TAKE (screen 1)', steps: [{ type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'preset', num: 1, screen: 'S1', region: 'pvw' }, { type: 'wait', ms: 500 }, { type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'take', screen: 'S1' }] },
+    p('Custom AWJ command (layer 1 source on screen 1, preset A)', { act: 'custom', path: 'DeviceObject/$screen/@items/S1/$preset/@items/A/$layer/@items/1/source/@props/inputNum', value: '"LIVE_1"' }) ]; };
+  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs');
+  const UNTESTED = 'From the maker’s public protocol docs. Not tried on real hardware yet.';
+  const SWITCHER_PRESETS = [
+    { group: 'Analog Way LivePremier (uses Devices)', note: UNTESTED + ' AWJ on TCP 10606.', items: awjPresets('lp') },
+    { group: 'Analog Way Zenith (uses Devices)', note: UNTESTED + ' Zenith runs LivePremier firmware: AWJ on TCP 10606.', items: awjPresets('zenith') },
+    { group: 'Barco Event Master (uses Devices)', note: UNTESTED + ' JSON-RPC on port 9999.', items: [
+      em('Preset 1 → Preview', { act: 'preset', num: 1, region: 'pvw' }), em('Preset 1 → Program', { act: 'preset', num: 1, region: 'pgm' }),
+      em('Preset by name → Preview', { act: 'presetname', name: 'Preset 1', region: 'pvw' }),
+      em('TAKE all (transition)', { act: 'take' }), em('CUT all', { act: 'cut' }), em('Recall next preset', { act: 'next' }),
+      em('Play cue 1', { act: 'cue', num: 1, cueop: '0' }), em('Stop cue 1', { act: 'cue', num: 1, cueop: '2' }),
+      em('Freeze input ID 0', { act: 'freeze', dtype: '0', num: 0, toggle: '1' }), em('Unfreeze input ID 0', { act: 'freeze', dtype: '0', num: 0, toggle: '0' }),
+      em('Aux ID 0 → source index 0', { act: 'aux', out: 0, inp: 0 }),
+      { name: 'Preset 1 → Preview, wait 0.5 s, TAKE all', steps: [{ type: 'switcher', ...STEP_DEFAULTS.switcher, model: 'em', act: 'preset', num: 1, region: 'pvw' }, { type: 'wait', ms: 500 }, { type: 'switcher', ...STEP_DEFAULTS.switcher, model: 'em', act: 'take' }] },
+      em('Custom JSON-RPC (listPresets)', { act: 'custom', method: 'listPresets', params: '{"ScreenDest":-1}' }) ] },
+    { group: 'PixelHue (uses Devices)', note: UNTESTED + ' Unico API (the same one Bitfocus Companion uses).', items: [
+      ph('Preset 1 → Preview', { act: 'preset', num: 1, region: 'pvw' }), ph('Preset 1 → Program', { act: 'preset', num: 1, region: 'pgm' }),
+      ph('TAKE (selected screens)', { act: 'take' }), ph('TAKE all screens', { act: 'take', screens: '*' }), ph('CUT (selected screens)', { act: 'cut' }),
+      ph('Fade to black ON (all screens)', { act: 'ftb', toggle: '1', screens: '*' }), ph('Fade to black OFF (all screens)', { act: 'ftb', toggle: '0', screens: '*' }),
+      ph('Freeze ON (all screens)', { act: 'freeze', toggle: '1', screens: '*' }), ph('Freeze OFF (all screens)', { act: 'freeze', toggle: '0', screens: '*' }) ] },
+    { group: 'IDK digital switchers · MSD (uses Devices)', note: UNTESTED + ' IDK commands on TCP 1100.', items: [
+      idk('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), idk('Input 2 → output 1', { act: 'sw', inp: 2, out: 1 }), idk('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }),
+      idk('Video only: input 1 → output 1', { act: 'swv', inp: 1, out: 1 }), idk('Audio only: input 1 → output 1', { act: 'swa', inp: 1, out: 1 }),
+      idk('Recall crosspoint memory 1', { act: 'rcm', num: 1 }), idk('Custom command (@GSW query)', { act: 'custom', cmd: '@GSW' }) ] },
+    { group: 'IDK FDX-S series (uses Devices)', note: UNTESTED + ' IDK commands on TCP 1100.', items: [
+      fdx('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), fdx('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }), fdx('Output 1 off', { act: 'sw', inp: 0, out: 1 }),
+      fdx('Straight (IN n → OUT n)', { act: 'ssc' }), fdx('Recall crosspoint memory 1', { act: 'rcm', num: 1 }), fdx('Save crosspoint memory 1', { act: 'scm', num: 1 }),
+      fdx('Custom command (@GSW query)', { act: 'custom', cmd: '@GSW' }) ] }
+  ];
+  const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT 7 (uses Devices)', items: [
       wo('Run Main Timeline', { act: 'run' }), wo('Halt Main Timeline', { act: 'halt' }), wo('Kill Main Timeline (stop + reset)', { act: 'kill', tl: 'Main Timeline' }),
@@ -1475,15 +1808,35 @@
       hv('Mix to layer 2', { act: 'mix', value: 1 }), hv('Mix to layer 1', { act: 'mix', value: 0 }), hv('Layer 2 blend: Additive', { act: 'blend', layer: 2, blend: '1' }),
       hv('Transition 1 s · Alpha', { act: 'transition', ms: 1000, blend: '0' }), hv('Master brightness 0 (blackout)', { act: 'master', value: 0 }), hv('Master brightness 100%', { act: 'master', value: 1 }),
       hv('Playlist · play next', { act: 'plnext' }), hv('Playlist · play row 1', { act: 'plrow', row: 0 }), hv('Playlist · pause', { act: 'plpause' }) ] },
-    { group: 'PJLink projector', items: [
-      pj('Power on', 'POWR 1'), pj('Power off', 'POWR 0'), pj('Power status?', 'POWR ?'),
-      pj('Shutter / AV mute ON (video + audio)', 'AVMT 31'), pj('Shutter / AV mute OFF', 'AVMT 30'),
-      pj('Video mute ON', 'AVMT 11'), pj('Input: Digital 1 (HDMI/DVI)', 'INPT 31'), pj('Input: Digital 2', 'INPT 32'),
-      pj('Input: RGB 1', 'INPT 11'), pj('Input: Network 1', 'INPT 51'), pj('Freeze ON (class 2)', 'FREZ 1', '2'), pj('Freeze OFF (class 2)', 'FREZ 0', '2'),
-      pj('Lamp hours?', 'LAMP ?'), pj('Error status?', 'ERST ?'), pj('Projector name?', 'NAME ?') ] },
-    { group: 'PJLink sequences', items: [
-      { name: 'Projector start-up: power on → wait 30 s → Digital 1', steps: [{ type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'POWR 1' }, { type: 'wait', ms: 30000 }, { type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'INPT 31' }] },
-      { name: 'Projector shutdown: shutter → wait 2 s → power off', steps: [{ type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'AVMT 31' }, { type: 'wait', ms: 2000 }, { type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'POWR 0' }] } ] },
+    ...SWITCHER_PRESETS,
+    { group: 'PJLink projectors (uses Devices)', note: 'Every PJLink class 1 and class 2 command. Goes to every projector ticked in Devices ▸ Projectors (pick one projector in the step to send to just that one). Input numbers: 1x RGB, 2x Video, 3x Digital, 4x Storage, 5x Network; which socket is which depends on the projector. Class 2 needs a class 2 projector (“PJLink class?” tells you). Answers to “?” commands show in the step result and the log.', items: [
+      ...pjSec('Power & shutter', [
+      pj('Power on', 'POWR 1'), pj('Power off (standby)', 'POWR 0'),
+      pj('Shutter / AV mute ON (video + audio)', 'AVMT 31'), pj('Shutter / AV mute OFF (video + audio)', 'AVMT 30'),
+      pj('Video mute ON', 'AVMT 11'), pj('Video mute OFF', 'AVMT 10'),
+      pj('Audio mute ON', 'AVMT 21'), pj('Audio mute OFF', 'AVMT 20'),
+      pj('Freeze ON (class 2)', 'FREZ 1', '2'), pj('Freeze OFF (class 2)', 'FREZ 0', '2') ]),
+      ...pjSec('Inputs', [
+      ...[1, 2, 3, 4, 5, 6].map((n) => pj(`Input: Digital ${n} (HDMI / DVI / SDI)`, `INPT 3${n}`)),
+      ...[1, 2, 3].map((n) => pj(`Input: RGB ${n} (VGA)`, `INPT 1${n}`)),
+      ...[1, 2, 3].map((n) => pj(`Input: Video ${n} (composite / S-video)`, `INPT 2${n}`)),
+      ...[1, 2].map((n) => pj(`Input: Storage ${n} (USB / media player)`, `INPT 4${n}`)),
+      ...[1, 2].map((n) => pj(`Input: Network ${n} (LAN / HDBaseT)`, `INPT 5${n}`)) ]),
+      ...pjSec('Status queries', [
+      pj('Power status?', 'POWR ?'), pj('Current input?', 'INPT ?'), pj('Mute status?', 'AVMT ?'),
+      pj('Error status? (fan, lamp, temp, cover, filter, other)', 'ERST ?'), pj('Lamp hours?', 'LAMP ?'), pj('Available inputs?', 'INST ?'),
+      pj('Projector name?', 'NAME ?'), pj('Manufacturer?', 'INF1 ?'), pj('Model?', 'INF2 ?'), pj('Other info?', 'INFO ?'), pj('PJLink class?', 'CLSS ?') ]),
+      ...pjSec('Class 2', [
+      pj('Speaker volume up', 'SVOL 1', '2'), pj('Speaker volume down', 'SVOL 0', '2'),
+      pj('Microphone volume up', 'MVOL 1', '2'), pj('Microphone volume down', 'MVOL 0', '2'),
+      pj('Freeze status?', 'FREZ ?', '2'), pj('Input list (class 2)?', 'INST ?', '2'), pj('Name of input Digital 1?', 'INNM ?31', '2'),
+      pj('Input resolution?', 'IRES ?', '2'), pj('Recommended resolution?', 'RRES ?', '2'),
+      pj('Serial number?', 'SNUM ?', '2'), pj('Software version?', 'SVER ?', '2'),
+      pj('Filter hours?', 'FILT ?', '2'), pj('Replacement lamp model?', 'RLMP ?', '2'), pj('Replacement filter model?', 'RFIL ?', '2') ]),
+      ...pjSec('Sequences', [
+      { name: 'Projector start-up: power on → wait 30 s → Digital 1', steps: [{ type: 'pjlink', ...STEP_DEFAULTS.pjlink, dev: '*', command: 'POWR 1' }, { type: 'wait', ms: 30000 }, { type: 'pjlink', ...STEP_DEFAULTS.pjlink, dev: '*', command: 'INPT 31' }] },
+      { name: 'Projector shutdown: shutter → wait 2 s → power off', steps: [{ type: 'pjlink', ...STEP_DEFAULTS.pjlink, dev: '*', command: 'AVMT 31' }, { type: 'wait', ms: 2000 }, { type: 'pjlink', ...STEP_DEFAULTS.pjlink, dev: '*', command: 'POWR 0' }] } ]),
+    ] },
     { group: 'OSC', items: [
       { name: 'QLab · GO (port 53000)', step: { type: 'osc', host: '127.0.0.1', port: 53000, address: '/go', args: '' } },
       { name: 'QLab · start cue number 1', step: { type: 'osc', host: '127.0.0.1', port: 53000, address: '/cue/1/start', args: '' } },
@@ -1670,8 +2023,8 @@
 
   // ---- marker properties pane
   function stepFieldsHtml(s, ctx) {
-    return STEP_FIELDS[s.type].filter((f) => !f[4] || f[4](s)).map(([k, label, kind, optsDef]) => {
-      const v = s[k];
+    return STEP_FIELDS[s.type].filter((f) => !f[4] || f[4](s)).map(([k, labelDef, kind, optsDef]) => {
+      const v = s[k], label = typeof labelDef === 'function' ? labelDef(s) : labelDef;
       const opts = typeof optsDef === 'function' ? optsDef(s, ctx) : optsDef;
       let ctl;
       if (kind === 'cuesel') ctl = `<select data-sf="${k}"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}"${v === c.id ? ' selected' : ''}>${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select>`;
@@ -1680,18 +2033,24 @@
       else if (kind === 'number') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" min="0">`;
       else if (kind === 'float') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" step="any">`;
       else ctl = `<input type="text" data-sf="${k}" value="${esc(v)}" spellcheck="false"${k === 'command' ? ' list="pjCmds"' : ''}>`;
-      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param'].includes(k) || (k === 'mode' && s.type === 'hive') || (k === 'blend' && s.type === 'hive');
+      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param', 'model', 'screens', 'value'].includes(k) || (s.type === 'custom' && k === 'cmd') || (k === 'mode' && s.type === 'hive') || (k === 'blend' && s.type === 'hive');
       return `<label class="sf${wide ? ' wide' : ''}">${esc(label)}${ctl}</label>`;
     }).join('');
   }
   const fireOnly = (st) => st && st.type === 'watchout' && st.act === 'restart';
-  function presetOptions(ctx) {
+  // Insert preset: a pop-up list where each group folds open / closed (all closed at first, remembered while the app runs)
+  const presetOpen = new Set();
+  function presetPickHtml(ctx) {
     const fire = !!(ctx && ctx.fire);
-    let h = '<option value="">Insert preset…</option>';
-    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => fire || !p.steps.some(fireOnly));
-    if (mine.length) h += `<optgroup label="My presets">${mine.map(([p, i]) => `<option value="u${i}">${esc(p.name)}</option>`).join('')}</optgroup>`;
-    BUILTIN_PRESETS.forEach((g, gi) => { h += `<optgroup label="${esc(g.group)}">${g.items.map((p, pi) => (fire || !p.fire ? `<option value="b${gi}.${pi}">${esc(p.name)}</option>` : '')).join('')}</optgroup>`; });
-    return h;
+    const group = (key, title, note, items) => items.length ? `
+      <details class="pgrp" data-pg="${esc(key)}"${presetOpen.has(key) ? ' open' : ''}>
+        <summary><span>${esc(title)}</span><small>${items.length}</small></summary>
+        ${note ? `<div class="pnote">${esc(note)}</div>` : ''}
+        ${items.map(([v, name, sec], i) => `${sec && sec !== (items[i - 1] || [])[2] ? `<div class="psec">${esc(sec)}</div>` : ''}<button class="pitem" data-ma="insertpreset" data-pv="${v}" title="Insert “${esc(name)}”">${esc(name)}</button>`).join('')}
+      </details>` : '';
+    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => fire || !p.steps.some(fireOnly)).map(([p, i]) => ['u' + i, p.name]);
+    return `<div class="ppick-tools"><input type="search" data-role="pfind" placeholder="Search presets…" spellcheck="false"><button class="btn small" data-ma="pfold" data-open="1" title="Open every group">Open all</button><button class="btn small" data-ma="pfold" data-open="0" title="Close every group">Close all</button></div>
+      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => (fire || !p.fire ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
   }
   // The editable list of steps (shared by markers and Fire-page buttons)
   function stepsSectionHtml(steps, emptyText, ctx) {
@@ -1720,15 +2079,37 @@
         <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).filter((t) => t !== 'page' || (ctx && ctx.fire)).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
-      <div class="addrow">
-        <select data-role="addPreset" aria-label="Preset">${presetOptions(ctx)}</select>
-        <button class="btn small" data-ma="insertpreset">Insert</button>
+      <div class="addrow ppick-wrap">
+        <button class="btn small" data-ma="presetmenu" aria-expanded="false">★ Insert preset… ▾</button>
+        <div class="ppick hidden" data-role="ppick">${presetPickHtml(ctx)}</div>
       </div>`;
   }
 
+  function filterPresets(pp, q) {          // search: show matching items, open the groups that have a match
+    const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    E.presetFiltering = true;               // opening groups for a search does not change what is remembered as open
+    $$('.pgrp', pp).forEach((d) => {
+      const title = $('summary span', d).textContent.toLowerCase();
+      let any = 0;
+      $$('.pitem', d).forEach((b) => { const hit = !words.length || words.every((w) => (title + ' ' + b.textContent.toLowerCase()).includes(w)); b.classList.toggle('hidden', !hit); if (hit) any++; });
+      d.classList.toggle('hidden', !any);
+      $$('.psec', d).forEach((h) => { let n = h.nextElementSibling, vis = false; while (n && !n.classList.contains('psec')) { if (n.classList.contains('pitem') && !n.classList.contains('hidden')) vis = true; n = n.nextElementSibling; } h.classList.toggle('hidden', !vis); });
+      d.open = words.length ? any > 0 : presetOpen.has(d.dataset.pg);
+    });
+    setTimeout(() => { E.presetFiltering = false; }, 0);
+  }
   // ctx: { steps(): array|null, rerender(), touch(), owner(): string }
   function attachStepsEditor(root, ctx) {
+    root.addEventListener('toggle', (e) => {          // remember which preset groups are open (toggle does not bubble)
+      const d = e.target;
+      if (!d.classList || !d.classList.contains('pgrp') || E.presetFiltering) return;
+      if (d.open) presetOpen.add(d.dataset.pg); else presetOpen.delete(d.dataset.pg);
+    }, true);
+    root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && e.target.closest('.ppick')) { const pp = e.target.closest('.ppick'); pp.classList.add('hidden'); const b = $('[data-ma=presetmenu]', root); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); } }
+    });
     root.addEventListener('input', (e) => {
+      if (e.target.dataset.role === 'pfind') { filterPresets(e.target.closest('.ppick'), e.target.value); return; }
       const t = e.target, steps = ctx.steps();
       if (!steps || !t.dataset.sf) return;
       const s = steps[Number(t.closest('.step').dataset.n)];
@@ -1741,7 +2122,10 @@
       if (t.dataset.sk === 'on') { const s = steps[Number(t.closest('.step').dataset.n)]; s.on = t.checked; t.closest('.step').classList.toggle('off', !s.on); ctx.touch(); }
       else if (t.dataset.sf && t.tagName === 'SELECT') {
         const st = t.closest('.step'), s = steps[Number(st.dataset.n)];
-        s[t.dataset.sf] = t.value; ctx.touch();
+        s[t.dataset.sf] = t.value;
+        if (s.type === 'switcher' && t.dataset.sf === 'model') { s.dev = '*'; if (!swActs(s)[s.act]) s.act = Object.keys(swActs(s))[0]; }
+        if (s.type === 'custom' && t.dataset.sf === 'dev') { const d = S.devices.custom.find((x) => x.id === s.dev); s.cmd = d && d.cmds[0] ? d.cmds[0].id : ''; }
+        ctx.touch();
         if (['transport', 'cue', 'page', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
       }
     });
@@ -1778,8 +2162,15 @@
         steps.push(newStep(type));
         ctx.rerender(); ctx.touch();
         const all = $$('.step', root); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });
+      } else if (act === 'presetmenu') {
+        const pp = $('[data-role=ppick]', root), show = pp.classList.contains('hidden');
+        pp.classList.toggle('hidden', !show); ma.setAttribute('aria-expanded', String(show));
+        if (show) { pp.scrollIntoView({ block: 'nearest' }); const f = $('[data-role=pfind]', pp); if (f) f.focus({ preventScroll: true }); }
+      } else if (act === 'pfold') {
+        const open = ma.dataset.open === '1';
+        $$('.pgrp', root).forEach((d) => { d.open = open; });
       } else if (act === 'insertpreset') {
-        const v = $('[data-role=addPreset]', root).value;
+        const v = ma.dataset.pv;
         if (!v) return;
         let list;
         if (v[0] === 'u') list = S.cmdPresets[Number(v.slice(1))].steps;
@@ -1841,6 +2232,19 @@
       wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });
       document.body.appendChild(wrap);
       inp.focus(); inp.select();
+    });
+  }
+
+  function askConfirm(title) {
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-back';
+      wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><div class="modal-actions"><button class="btn small" data-v="0">Cancel</button><button class="btn small primary" data-v="1">Remove</button></div></div>`;
+      const done = (ok) => { wrap.remove(); resolve(ok); };
+      wrap.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) done(b.dataset.v === '1'); });
+      wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });
+      document.body.appendChild(wrap);
+      $('button[data-v="1"]', wrap).focus();
     });
   }
 
@@ -2274,10 +2678,12 @@
     D.res.pcs.forEach((h) => out.push({ key: 'respc:' + h.id, kind: 'respc', group: 'Resolume', name: h.name || 'Resolume', ip: h.ip, port: D.res.port, webPort: D.res.webPort }));
     D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
     if (ipOk(D.hive.queen)) out.push({ key: 'hive', kind: 'hive', group: 'Hive', name: 'Hive queen', ip: D.hive.queen, port: D.hive.port });
+    D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
+    D.custom.forEach((h) => out.push({ key: 'cu:' + h.id, kind: 'custom', group: 'Custom', proto: h.proto, name: h.name || 'Custom device', ip: h.ip, port: h.port }));
     return out;
   }
   const monShown = (it) => { const all = monDevices(); return it.all ? all : all.filter((d) => it.devs.includes(d.key)); };
-  const monSig = (d) => [d.kind, d.ip, d.port, d.webPort, d.proto, d.password].join('|');       // a result only counts for the settings it was checked with
+  const monSig = (d) => [d.kind, d.ip, d.port, d.webPort, d.proto, d.password, d.model].join('|');       // a result only counts for the settings it was checked with
   function monState(d) {
     const r = MON.st[d.key];
     if (!ipOk(d.ip)) return { cls: 'off', text: 'No IP', r: { net: false, cmd: false, fb: false, detail: 'no IP address set (open Devices)' } };
@@ -2341,7 +2747,7 @@
     for (const it of mons) for (const d of monShown(it)) if (ipOk(d.ip) && !seen.has(d.key)) { seen.add(d.key); devs.push(d); }
     MON.busy = true; paintMonitors();
     try {
-      const res = await window.native.monCheck({ devices: devs.map((d) => ({ key: d.key, kind: d.kind, ip: d.ip, port: d.port, webPort: d.webPort, proto: d.proto, password: d.password })), timeout: 1500 });
+      const res = await window.native.monCheck({ devices: devs.map((d) => ({ key: d.key, kind: d.kind, ip: d.ip, port: d.port, webPort: d.webPort, proto: d.proto, password: d.password, model: d.model })), timeout: 1500 });
       const bySig = Object.fromEntries(devs.map((d) => [d.key, monSig(d)]));
       for (const r of res || []) if (r && r.key) MON.st[r.key] = Object.assign(r, { sig: bySig[r.key] });
     } catch (err) { setStatus('Monitor: ' + err.message, 'err'); }

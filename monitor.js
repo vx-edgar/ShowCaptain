@@ -134,7 +134,29 @@ async function pjlink(d, ms) {
   if (PJ_ERR[body]) return { probe: p, cmd: false, fb: true, detail: 'PJLink · ' + PJ_ERR[body] };
   return { probe: p, cmd: true, fb: true, detail: 'PJLink · ' + (PJ_POWER[body] || 'power ' + body), power: PJ_POWER[body] || body };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink };
+// Video switchers: the control port answering = ready. IDK switchers also get a "@GSW" query (feedback).
+const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S' };
+const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100 };
+async function switcher(d, ms) {
+  const port = d.port || SW_PORT[d.model] || 9999, name = SW_NAME[d.model] || 'Switcher';
+  const idk = d.model === 'idk' || d.model === 'fdxs';
+  const p = await tcpProbe(d.ip, port, ms, idk ? async (sock) => { sock.write('@GSW\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); } : null);
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `${name} control port ${port} is closed` : `no answer on ${name} port ${port}` };
+  if (idk) {
+    const r = p.reply.trim();
+    if (/^@/.test(r)) return { probe: p, cmd: true, fb: true, detail: `${name} answering · ${r.slice(0, 60)}` };
+    return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to @GSW` };
+  }
+  return { probe: p, cmd: true, fb: null, detail: `${name} control port ${port} open` };
+}
+async function custom(d, ms) {
+  if (d.proto === 'udp' || d.proto === 'osc') return { probe: null, cmd: null, fb: null, detail: `${d.proto === 'osc' ? 'OSC' : 'UDP'} can’t be confirmed (it never answers)` };
+  const port = d.port || (d.proto === 'http' ? 80 : 5000);
+  const p = await tcpProbe(d.ip, port, ms);
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
+  return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
+}
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink, sw: switcher, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {

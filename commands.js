@@ -9,6 +9,7 @@ const https = require('https');
 const crypto = require('crypto');
 const TC = require('./tc.js');
 
+const IDK_ERR = { 1: 'wrong parameter format or value', 2: 'unknown command', 3: 'cannot be used right now', 4: 'EDID load failed' };
 const EOL = { none: '', cr: '\r', lf: '\n', crlf: '\r\n' };
 
 function unescapeText(s) {
@@ -95,6 +96,11 @@ async function runTcp(s) {
   });
   // wo6: a WATCHOUT 6-protocol reply line starting with "Error" means the command was refused (e.g. unknown timeline)
   if (s.wo6 && /(^|\n)\s*(\[[^\]]*\]\s*)?Error/i.test(res || '')) return { ok: false, info: `${s.host}:${port} replied: ${res.trim().split(/\r?\n/).find((l) => /Error/i.test(l)).slice(0, 160)}` };
+  // idk: IDK switchers answer a refused command with "@ERR,n"
+  if (s.idk) { const m = /@ERR,(\d)/.exec(res || ''); if (m) return { ok: false, info: `${s.host}:${port} replied @ERR,${m[1]} (${IDK_ERR[m[1]] || 'error'})` }; }
+  // awj: Analog Way LivePremier only answers a write when it is refused: {"error":{"code":"E12","message":…}}
+  if (s.awj && /"error"\s*:/.test(res || '')) { let msg = res.trim(); try { const j = JSON.parse(msg.split('\u0004')[0]); msg = `${j.error.code} ${j.error.message || ''}`; } catch (_) { /* */ } return { ok: false, info: `${s.host}:${port} refused: ${String(msg).slice(0, 160)}` }; }
+  if (s.awj) return { ok: true, info: `sent to ${s.host}:${port}` };
   return { ok: true, info: `sent ${data.length} B to ${s.host}:${port}` + (res ? ' · reply: ' + JSON.stringify(res.trim()).slice(0, 200) : '') };
 }
 async function runUdp(s) {
@@ -126,8 +132,17 @@ function runHttp(s) {
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.request(u, { method, headers, timeout: Math.max(500, Number(s.timeout) || 5000), rejectUnauthorized: false }, (res) => {
       let txt = '';
-      res.on('data', (d) => { if (txt.length < 400) txt += d.toString('utf8'); });
-      res.on('end', () => resolve({ ok: res.statusCode < 400, info: `${method} ${u.host}${u.pathname} → ${res.statusCode}${txt.trim() ? ' · ' + txt.trim().replace(/\s+/g, ' ').slice(0, 120) : ''}` }));
+      res.on('data', (d) => { if (txt.length < (s.rpc ? 20000 : 400)) txt += d.toString('utf8'); });
+      res.on('end', () => {
+        if (s.rpc && res.statusCode < 400) {     // Barco Event Master JSON-RPC: {"result":{"success":0,…}}; anything else is a refusal
+          let j = null; try { j = JSON.parse(txt); } catch (_) { /* */ }
+          const r = j && j.result, err = j && j.error;
+          if (err) return resolve({ ok: false, info: `${method} ${s.rpc} → error ${err.code != null ? err.code + ' ' : ''}${err.message || JSON.stringify(err)}`.slice(0, 200) });
+          if (r && r.success !== undefined && Number(r.success) !== 0) return resolve({ ok: false, info: `${s.rpc} → success ${r.success}${r.response ? ' · ' + JSON.stringify(r.response).slice(0, 120) : ''}` });
+          return resolve({ ok: true, info: `${s.rpc} → ${u.host} ok` });
+        }
+        resolve({ ok: res.statusCode < 400, info: `${method} ${u.host}${u.pathname} → ${res.statusCode}${txt.trim() ? ' · ' + txt.trim().replace(/\s+/g, ' ').slice(0, 120) : ''}` });
+      });
     });
     req.on('timeout', () => req.destroy(new Error('request timed out')));
     req.on('error', reject);
@@ -161,6 +176,120 @@ async function runPjlink(s) {
   return { ok: true, info: `${cmd} → ${body || reply}` };
 }
 
+// ---- PixelHue P10 / P20 / P80 / Q8 ("Unico" API, as used by the Bitfocus Companion module; not tried on real hardware)
+// 1. GET https://ip:19998/unico/v1/ucenter/device-list (self-signed) -> the device's HTTP API port
+// 2. GET http://ip:port/unico/v1/node/open-detail -> serial number + start time
+// 3. token = HS256 JWT {"SN": sn} signed with the start time, sent as the Authorization header
+// Presets are applied by their number (serial); TAKE / CUT / FTB / freeze act on screens from /screen/list-detail.
+const PH = new Map();      // host -> { port, token, at }
+function phJson(url, opts) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const mod = u.protocol === 'https:' ? https : http;
+    const body = opts.body !== undefined ? Buffer.from(JSON.stringify(opts.body), 'utf8') : null;
+    const headers = Object.assign({ Accept: 'application/json' }, opts.token ? { Authorization: opts.token } : {}, body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {});
+    const req = mod.request(u, { method: opts.method || 'GET', headers, timeout: opts.timeout || 4000, rejectUnauthorized: false }, (res) => {
+      let txt = '';
+      res.on('data', (d) => { if (txt.length < 2000000) txt += d.toString('utf8'); });
+      res.on('end', () => {
+        let j = null; try { j = JSON.parse(txt); } catch (_) { /* */ }
+        if (res.statusCode === 401 || res.statusCode === 403) { const e = new Error('PixelHue refused the token (' + res.statusCode + ')'); e.auth = true; return reject(e); }
+        if (res.statusCode >= 400) return reject(new Error(`${u.pathname} → HTTP ${res.statusCode}${txt ? ' · ' + txt.slice(0, 120) : ''}`));
+        if (!j) return reject(new Error(`${u.pathname} → not JSON`));
+        if (j.code !== undefined && Number(j.code) !== 0) { const e = new Error(`${u.pathname} → code ${j.code}${j.message ? ' · ' + j.message : ''}`); if (/token|auth/i.test(String(j.message || ''))) e.auth = true; return reject(e); }
+        resolve(j);
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('PixelHue did not answer (timed out)')));
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+function phToken(sn, secret) {
+  const head = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' })) + '.' + b64u(JSON.stringify({ SN: sn }));
+  return head + '.' + b64u(crypto.createHmac('sha256', String(secret)).update(head).digest());
+}
+async function phSession(host, discPort, fresh) {
+  const key = host + ':' + discPort;
+  const old = PH.get(key);
+  if (old && !fresh && Date.now() - old.at < 10 * 60 * 1000) return old;
+  const disc = await phJson(`https://${host}:${discPort}/unico/v1/ucenter/device-list`, {});
+  const list = (disc && disc.data && disc.data.list) || [];
+  const dev = list[0];
+  const proto = dev && Array.isArray(dev.protocols) && dev.protocols.find((p) => p.linkType === 'http');
+  if (!proto || !proto.port) throw new Error('PixelHue answered, but did not give its HTTP API port');
+  const open = await phJson(`http://${host}:${proto.port}/unico/v1/node/open-detail`, {});
+  if (!open.data || !open.data.sn) throw new Error('PixelHue did not give its serial number');
+  const ses = { host, port: proto.port, token: phToken(open.data.sn, open.data.startTime), at: Date.now() };
+  PH.set(key, ses);
+  return ses;
+}
+const phUrl = (ses, path) => `http://${ses.host}:${ses.port}/unico/v1${path}`;
+async function phScreens(ses, pick) {
+  const r = await phJson(phUrl(ses, '/screen/list-detail'), { token: ses.token });
+  const all = ((r.data && r.data.list) || []).filter((x) => x && x.guid && ((x.general && x.general.name) || x.name))
+    .map((x) => Object.assign({}, x, { general: Object.assign({}, x.general, { name: (x.general && x.general.name) || x.name }) }));
+  const want = String(pick || '').trim();
+  if (want === '*' || want.toLowerCase() === 'all') return all;
+  if (!want) {
+    const sel = all.filter((x) => x.select === 1);
+    if (!sel.length) throw new Error('no screen is selected on the PixelHue (choose screens in the step, or "*" for all)');
+    return sel;
+  }
+  const names = want.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const got = all.filter((x, i) => names.includes(String(x.general.name).toLowerCase()) || names.includes(String(i + 1)) || names.includes(String(x.screenId)));
+  if (!got.length) throw new Error(`no PixelHue screen called ${want} (screens: ${all.map((x) => x.general.name).join(', ') || 'none'})`);
+  return got;
+}
+async function phDo(ses, s) {
+  const T = { token: ses.token };
+  const act = s.act;
+  if (act === 'preset') {
+    const r = await phJson(phUrl(ses, '/preset'), T);
+    const list = (r.data && r.data.list) || [];
+    const n = Number(s.num);
+    const p = list.find((x) => Number(x.serial) === n);
+    if (!p) throw new Error(`no PixelHue preset number ${n} (has ${list.map((x) => x.serial).sort((a, b) => a - b).join(', ') || 'none'})`);
+    const region = s.region === 'pgm' ? 2 : 4;
+    await phJson(phUrl(ses, '/preset/apply'), Object.assign({ method: 'POST', body: { auxiliary: { keyFrame: { enable: 1 }, switchEffect: { type: 1, time: 500 }, swapEnable: 1, effect: { enable: 1 } }, serial: p.serial, targetRegion: region, presetId: p.guid } }, T));
+    return `preset ${p.serial} “${p.name || ''}” → ${region === 2 ? 'PGM' : 'PVW'}`;
+  }
+  const scr = await phScreens(ses, s.screens);
+  const names = scr.map((x) => x.general.name).join(', ');
+  const ms = Math.max(0, Number(s.ms) || 0);
+  if (act === 'take') {
+    await phJson(phUrl(ses, '/screen/take'), Object.assign({ method: 'PUT', body: scr.map((x) => ({ direction: 0, effectSelect: ms ? 1 : 0, screenGuid: x.guid, screenId: x.screenId, screenName: x.general.name, swapEnable: 1, switchEffect: { type: 1, time: ms || 500 } })) }, T));
+    return 'TAKE · ' + names;
+  }
+  if (act === 'cut') {
+    await phJson(phUrl(ses, '/screen/cut'), Object.assign({ method: 'PUT', body: scr.map((x) => ({ direction: 0, screenId: x.screenId, swapEnable: 1 })) }, T));
+    return 'CUT · ' + names;
+  }
+  const on = String(s.toggle) === '1' ? 1 : 0;
+  if (act === 'ftb') {
+    await phJson(phUrl(ses, '/screen/ftb'), Object.assign({ method: 'PUT', body: scr.map((x) => ({ screenId: x.screenId, ftb: { enable: on, time: ms || 500 } })) }, T));
+    return `FTB ${on ? 'on' : 'off'} · ${names}`;
+  }
+  if (act === 'freeze') {
+    await phJson(phUrl(ses, '/screen/freeze'), Object.assign({ method: 'PUT', body: scr.map((x) => ({ screenId: x.screenId, freeze: on })) }, T));
+    return `freeze ${on ? 'on' : 'off'} · ${names}`;
+  }
+  throw new Error('unknown PixelHue action');
+}
+async function runPixelhue(s) {
+  needHost(s); const port = needPort(s, 19998);
+  let ses = await phSession(s.host, port, false);
+  let info;
+  try { info = await phDo(ses, s); } catch (e) {
+    if (!e.auth) throw e;
+    ses = await phSession(s.host, port, true);   // the device restarted (new start time) -> new token, try once more
+    info = await phDo(ses, s);
+  }
+  return { ok: true, info: `${info} → ${s.host}` };
+}
+
 async function runStep(step) {
   try {
     switch (step && step.type) {
@@ -169,6 +298,7 @@ async function runStep(step) {
       case 'osc': return await runOsc(step);
       case 'http': return await runHttp(step);
       case 'pjlink': return await runPjlink(step);
+      case 'pixelhue': return await runPixelhue(step);
       default: return { ok: false, info: 'unknown step type' };
     }
   } catch (err) {
@@ -176,4 +306,4 @@ async function runStep(step) {
   }
 }
 
-module.exports = { runStep, buildPayload, parseOscArgs };
+module.exports = { runStep, buildPayload, parseOscArgs, phToken };
