@@ -104,6 +104,14 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
 #msg { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:2rem; color:var(--muted); font-size:1.05rem; }
 #msg.show { display:flex; }
 /* page bar sits flush on the bottom edge; its own background runs under Safari's home indicator */
+/* Stretch background: its own layer the size of the browser window (any size, resolution, orientation, full screen);
+   the top bar and page bar float over it, see-through */
+#bgl { position:fixed; inset:0; z-index:0; pointer-events:none; background-repeat:no-repeat; background-size:100% 100%; background-position:center; display:none; }
+body.hasbg #bgl { display:block; }
+header, main, #pages { position:relative; z-index:1; }
+body.hasbg header, body.hasbg #pages { background:color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+body.hasbg header { border-bottom-color:transparent; }
+body.hasbg #pages { border-top-color:transparent; }
 #pages { display:none; flex:none; gap:.45rem; padding:.4rem .7rem; padding-bottom:max(.4rem, env(safe-area-inset-bottom)); margin:0 calc(-1 * env(safe-area-inset-right)) 0 calc(-1 * env(safe-area-inset-left)); background:var(--panel); border-top:1px solid var(--line); overflow-x:auto; justify-content:center; }
 #pages.show { display:flex; }
 #pages button { font:600 1rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:9px; padding:.7rem 1.2rem; white-space:nowrap; min-width:3.4rem; }
@@ -124,6 +132,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
 </style>
 </head>
 <body data-state="stopped">
+<div id="bgl"></div>
 <header>
   <span class="brand">Show Captain</span>
   <span class="tc" id="tc">--:--:--:--</span>
@@ -262,9 +271,12 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     // page background: Stretch always fills the whole browser area (whatever the device's shape);
     // Center / Top left keep the picture's size and sit in the screen frame when one is set. Sizes are px for a 60 px cell.
     const k = cell * (S.grid || 1) / 60, pg = S.pages.find((p) => p.id === S.page), bg = pg && pg.bg, bm = bg && S.media[bg.media];
-    const inFrame = S.frame && !(bg && bg.fit === 'stretch'), bgOn = inFrame ? g : $('#main'), bgOff = inFrame ? $('#main') : g;
+    const full = !!(bm && bg.fit === 'stretch'), bgl = $('#bgl');
+    document.body.classList.toggle('hasbg', full);
+    bgl.style.backgroundImage = full ? `url("${mediaSrc(bg.media)}")` : '';
+    const bgOn = S.frame ? g : $('#main'), bgOff = S.frame ? $('#main') : g;
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
-    Object.assign(bgOn.style, bm
+    Object.assign(bgOn.style, bm && !full
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
     g.innerHTML = S.items.map((it) => {

@@ -172,11 +172,14 @@ app.whenReady().then(async () => {
   const R = await ipad.webContents.executeJavaScript(`(() => {
     const t = document.querySelector('.ftext .ftx'), imgs = [...document.querySelectorAll('.fimg img')];
     return { text: t && t.textContent, fw: t && getComputedStyle(t.parentElement).fontWeight, ta: t && getComputedStyle(t.parentElement).textAlign,
-      imgs: imgs.length, loaded: imgs.filter((i) => i.complete && i.naturalWidth > 0).length, gridBg: document.getElementById('grid').style.backgroundImage.slice(0, 12), mainBg: document.getElementById('main').style.backgroundImage.slice(0, 12), mainSize: document.getElementById('main').style.backgroundSize, btn: !!document.querySelector('.fbtn') };
+      imgs: imgs.length, loaded: imgs.filter((i) => i.complete && i.naturalWidth > 0).length, gridBg: document.getElementById('grid').style.backgroundImage.slice(0, 12), mainBg: document.getElementById('main').style.backgroundImage.slice(0, 12), layerBg: document.getElementById('bgl').style.backgroundImage.slice(0, 12), layerFits: (() => { const b = document.getElementById('bgl').getBoundingClientRect(); return document.body.classList.contains('hasbg') && b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight; })(), btn: !!document.querySelector('.fbtn') };
   })()`);
   check('remote page draws the text', R.text === 'MAIN STAGE\nDoors 19:00' && R.fw === '700' && R.ta === 'right', R);
   check('remote page loads the graphics', R.imgs === 3 && R.loaded === 3, R);
-  check('remote page: Stretch background fills the whole browser area, not just the frame', R.mainBg.startsWith('url("media/') && R.mainSize === '100% 100%' && !R.gridBg && R.btn, R);
+  check('remote page: Stretch background fills the whole browser area, not just the frame', R.layerBg.startsWith('url("media/') && R.layerFits && !R.mainBg && !R.gridBg && R.btn, R);
+  ipad.setSize(1500, 640); await sleep(600);
+  const R3 = await ipad.webContents.executeJavaScript(`(() => { const b = document.getElementById('bgl').getBoundingClientRect(); return { w: b.width, h: b.height, iw: innerWidth, ih: innerHeight }; })()`);
+  check('remote page: background follows the browser window size and shape', R3.w === R3.iw && R3.h === R3.ih && R3.iw > 1400, R3);
   if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'remote-graphics.png'), (await ipad.webContents.capturePage()).toPNG());
   ipad.destroy();
 
