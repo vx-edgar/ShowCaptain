@@ -272,8 +272,12 @@ body.hasbg #pages { border-top-color:transparent; }
     // Center / Top left keep the picture's size and sit in the screen frame when one is set. Sizes are px for a 60 px cell.
     const k = cell * (S.grid || 1) / 60, pg = S.pages.find((p) => p.id === S.page), bg = pg && pg.bg, bm = bg && S.media[bg.media];
     const full = !!(bm && bg.fit === 'stretch'), bgl = $('#bgl');
-    document.body.classList.toggle('hasbg', full);
-    bgl.style.backgroundImage = full ? `url("${mediaSrc(bg.media)}")` : '';
+    // a Stretch graphic laid over the whole screen frame (or the whole Panel) is a background too: it fills the browser window
+    const bgItem = full ? null : S.items.find((it) => it.kind === 'image' && it.fit === 'stretch' && S.media[it.media] && it.x <= ox && it.y <= oy && it.x + it.w >= ox + cols && it.y + it.h >= oy + rows);
+    const bgSrc = full ? bg.media : bgItem ? bgItem.media : '';
+    document.body.classList.toggle('hasbg', !!bgSrc);
+    bgl.style.backgroundImage = bgSrc ? `url("${mediaSrc(bgSrc)}")` : '';
+    bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
     const bgOn = S.frame ? g : $('#main'), bgOff = S.frame ? $('#main') : g;
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
     Object.assign(bgOn.style, bm && !full
@@ -285,6 +289,7 @@ body.hasbg #pages { border-top-color:transparent; }
         const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';
         return `<div class="fitem ftext" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
       }
+      if (it === bgItem) return '';
       if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}"></div>` : '';
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';

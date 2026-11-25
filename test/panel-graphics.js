@@ -180,6 +180,13 @@ app.whenReady().then(async () => {
   ipad.setSize(1500, 640); await sleep(600);
   const R3 = await ipad.webContents.executeJavaScript(`(() => { const b = document.getElementById('bgl').getBoundingClientRect(); return { w: b.width, h: b.height, iw: innerWidth, ih: innerHeight }; })()`);
   check('remote page: background follows the browser window size and shape', R3.w === R3.iw && R3.h === R3.ih && R3.iw > 1400, R3);
+  // a Stretch graphic laid over the whole screen frame acts as the background too
+  await run(`(() => { const S = __sc.S, f = S.fire.frame, pg = S.fire.pages[0]; __sc.addFireItem('image', pg.bg.media); pg.bg.fit = 'center'; const it = S.fire.items[S.fire.items.length - 1]; Object.assign(it, { x: f.x, y: f.y, w: f.w, h: f.h, fit: 'stretch', opacity: 80 }); S.fire.items.splice(S.fire.items.indexOf(it), 1); S.fire.items.unshift(it); window.__bgItem = it.id; __sc.renderFire(); })()`);
+  await sleep(1500);
+  const R4 = await ipad.webContents.executeJavaScript(`(() => { const b = document.getElementById('bgl'); return { bg: b.style.backgroundImage.slice(0, 12), op: b.style.opacity, hasbg: document.body.classList.contains('hasbg'), imgs: document.querySelectorAll('.fimg img').length}; })()`);
+  check('remote page: a Stretch graphic covering the whole frame fills the browser window', R4.bg.startsWith('url("media/') && R4.op === '0.8' && R4.hasbg && R4.imgs === 3, R4);
+  await run(`(() => { const S = __sc.S; S.fire.items = S.fire.items.filter((i) => i.id !== window.__bgItem); S.fire.pages[0].bg.fit = 'stretch'; __sc.renderFire(); })()`);
+  await sleep(800);
   if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'remote-graphics.png'), (await ipad.webContents.capturePage()).toPNG());
   ipad.destroy();
 
