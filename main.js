@@ -317,7 +317,7 @@ const toRenderer = (ch, payload) => {
   if (to && !to.isDestroyed()) to.webContents.send(ch, payload);
 };
 const remote = new RemoteServer({
-  press: (id, phase) => toRenderer('remote:press', { id, phase: phase === 'up' ? 'up' : 'down' }),
+  press: (id, phase, wo) => toRenderer('remote:press', Object.assign({ id, phase: phase === 'up' ? 'up' : 'down' }, wo ? { wo } : {})),
   slider: (id, value, final) => toRenderer('remote:slider', { id, value, final })
 });
 ipcMain.handle('remote:start', async (_e, o) => {
@@ -366,6 +366,23 @@ ipcMain.handle('ntp:setsystem', (_e, server) => new Promise((resolve) => {
   });
 }));
 ipcMain.handle('cmd:run', (_e, step) => runStep(step));
+// Panel ▸ Monitor pane ▸ WATCHOUT timelines: live show + playback from WATCHOUT 7 directors (wo7.js)
+const { WoHub } = require('./wo7.js');
+const woSubs = new Set();
+const wo = new WoHub((ch, snap) => {
+  if (ch === 'wo:gone') { remote.sticky('woshow', snap.host, null); remote.sticky('wostate', snap.host, null); return; }
+  for (const wc of woSubs) { if (wc.isDestroyed()) woSubs.delete(wc); else wc.send(ch, snap); }
+  remote.sticky(ch === 'wo:show' ? 'woshow' : 'wostate', snap.host, snap);      // iPads draw the same monitor
+});
+ipcMain.on('wo:watch', (e, hosts) => {
+  if (!fromPanel(e) && !fromWin(e)) return;
+  woSubs.add(e.sender);
+  e.sender.once('destroyed', () => { woSubs.delete(e.sender); if (!woSubs.size) wo.watch([]); });
+  wo.watch(hosts);
+});
+ipcMain.handle('wo:cmd', (_e, o) => wo.cmd(o && o.host, o && o.id, o && o.act).catch((err) => ({ ok: false, error: String(err.message || err) })));
+ipcMain.handle('wo:raw', (_e, o) => wo.raw(o && o.host).catch((err) => ({ error: String(err.message || err) })));
+app.on('before-quit', () => wo.stopAll());
 ipcMain.handle('mon:check', (_e, o) => checkDevices(o && o.devices, o && o.timeout));   // Panel ▸ Monitor pane
 const { scanPjlink } = require('./pjscan.js');
 ipcMain.handle('pj:scan', (_e, o) => scanPjlink({ password: o && typeof o.password === 'string' ? o.password.slice(0, 64) : '', timeout: o && o.timeout, hosts: o && Array.isArray(o.hosts) && process.argv.includes('--sc-test') ? o.hosts : undefined, port: o && process.argv.includes('--sc-test') ? o.port : undefined }));   // Devices ▸ Projectors ▸ Scan

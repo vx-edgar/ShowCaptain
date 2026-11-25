@@ -125,12 +125,43 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
 <main id="main"><div id="grid"></div><div id="msg">Connecting to Show Captain…</div></main>
 <nav id="pages" aria-label="Pages"></nav>
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
+<script src="/wo-tl.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
   let pin = ''; try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
   const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false };
+  // WATCHOUT timeline monitors: the PC sends each director's show + playback; this device keeps its own view (list / timeline, zoom)
+  const WO = { links: {}, ui: {} }, hasWO = typeof window.WOTL === 'object';
+  if (hasWO) WOTL.injectCss();
+  const woUi = (id) => WO.ui[id] || (WO.ui[id] = { view: '', zoom: 1, follow: true, fold: {} });
+  function woModel(it) {
+    const w = it.wo || {}, L = WO.links[w.host], ui = woUi(it.id);
+    const all = L && L.show ? L.show.tls : [];
+    const tls = w.all !== false ? all : all.filter((t) => (w.tls || []).includes(t.id));
+    if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
+    const empty = !w.host ? 'No WATCHOUT director set on the PC (Devices).' : !L ? 'Waiting for WATCHOUT…' : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen on the PC.';
+    return { label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+  }
+  function woData(type, d) {
+    if (!d || !d.host) return;
+    const L = WO.links[d.host] || (WO.links[d.host] = {});
+    L.ok = d.ok; L.err = d.err; if (type === 'woshow') L.show = d.show || L.show || null;
+    const off = Date.now() - (d.now || Date.now()), st = {};
+    for (const [id, v] of Object.entries(d.state || {})) st[id] = { st: v.st, time: v.time || 0, at: (v.at || 0) + off };
+    L.state = st;
+    for (const it of S.items) if (it.kind === 'monitor' && it.mode === 'wo' && it.wo && it.wo.host === d.host) type === 'woshow' ? woRedraw(it) : woTick(it);
+  }
+  const woEl = (it) => document.querySelector(`.fmon[data-id="${it.id}"]`);
+  function woTick(it) { const el = woEl(it); if (el && hasWO) WOTL.tick(el, woModel(it), Date.now()); }
+  function woRedraw(it) {
+    const el = woEl(it); if (!el || !hasWO) return;
+    const keep = ['.mlist', '.wtvscroll', '.wtvbody'].map((q) => { const n = el.querySelector(q); return n ? [q, n.scrollTop, n.scrollLeft] : null; }).filter(Boolean);
+    el.innerHTML = WOTL.html(woModel(it), Date.now());
+    for (const [q, t, l] of keep) { const n = el.querySelector(q); if (n) { n.scrollTop = t; n.scrollLeft = l; } }
+  }
+  setInterval(() => { if (!document.hidden) for (const it of S.items) if (it.kind === 'monitor' && it.mode === 'wo') woTick(it); }, 100);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -225,6 +256,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
       }
+      if (it.kind === 'monitor' && it.mode === 'wo') return `<div class="fitem fmon fwo${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${hasWO ? WOTL.html(woModel(it), Date.now()) : ''}</div>`;
       if (it.kind === 'monitor') return `<div class="fitem fmon" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
       if (it.kind === 'knob') return `<div class="fitem fknob${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
@@ -284,11 +316,13 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       S.es = es;
       es.onopen = () => setLive(true);
       es.onerror = () => { setLive(false); };
-      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
+      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.sticky) for (const v of Object.values(d.sticky)) woData(v.type, v.data); if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
       es.addEventListener('layout', (e) => { const d = JSON.parse(e.data); applyTheme(d.theme); const sig = JSON.stringify(d.layout); if (sig !== S.sig) { S.sig = sig; setLayout(d.layout); render(); paintRun(); } });
       es.addEventListener('page', (e) => { const d = JSON.parse(e.data); if (d && typeof d.id === 'string') goPage(d.id); });
       es.addEventListener('run', (e) => { S.run = JSON.parse(e.data); paintRun(); });
       es.addEventListener('value', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && S.dragging !== d.id) { it.value = d.value; paintSlider(it); } });
+      es.addEventListener('woshow', (e) => woData('woshow', JSON.parse(e.data)));
+      es.addEventListener('wostate', (e) => woData('wostate', JSON.parse(e.data)));
       es.addEventListener('monitor', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && d.mon) { it.mon = d.mon; paintMon(it); } });
       es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
       es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
@@ -364,7 +398,20 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
-  grid.addEventListener('click', (e) => { const el = e.target.closest('.fmon'); if (el) post('/api/press', { id: el.dataset.id, phase: 'down' }); });
+  grid.addEventListener('click', (e) => {
+    const el = e.target.closest('.fmon'); if (!el) return;
+    const it = S.items.find((i) => i.id === el.dataset.id);
+    if (it && it.mode === 'wo') {                    // WATCHOUT timelines: view changes stay on this device, transport goes to the PC
+      const b = e.target.closest('[data-wa]'); if (!b || !hasWO) return;
+      const ui = woUi(it.id), m = woModel(it);
+      const cmd = WOTL.act(m, b.dataset.wa, b.dataset.tl, b.dataset.fk);
+      Object.assign(ui, { view: m.view, zoom: m.zoom, follow: m.follow, fold: m.fold });
+      if (cmd) { if (it.disabled) return; if (navigator.vibrate) navigator.vibrate(12); post('/api/press', { id: it.id, phase: 'down', wo: cmd }); b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
+      else woRedraw(it);
+      return;
+    }
+    post('/api/press', { id: el.dataset.id, phase: 'down' });
+  });
   grid.addEventListener('dblclick', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());

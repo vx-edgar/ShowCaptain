@@ -403,7 +403,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .mled.y { background: var(--ok); border-color: var(--ok); color: var(--on-ok, #000); opacity: 1; }
 .mled.n { border-color: var(--danger); color: var(--danger); opacity: 1; }
 .mrow .mdetail { grid-column: 2 / -1; color: var(--muted); font-size: .72em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mpicks { max-height: 16rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
+.mpicks { flex: none; max-height: 16rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
 .mpicks .devsub { margin-top: .3rem; }
 .swatches { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .swatch { width: 1.7rem; height: 1.7rem; border-radius: 6px; border: 2px solid transparent; cursor: pointer; padding: 0; }

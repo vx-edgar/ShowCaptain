@@ -27,6 +27,7 @@
       "tc.js",
       "commands.js",
       "monitor.js",
+      "wo7.js",
       "pjscan.js",
       "streamdeck.js",
       "ntp.js",

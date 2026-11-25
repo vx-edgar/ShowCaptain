@@ -2432,6 +2432,10 @@
         base.every = clamp(Math.round(fnum(it.every, 5)), 2, 120);            // seconds between checks
         base.detail = it.detail !== false;
         base.fsz = MON_SIZES[it.fsz] ? it.fsz : 'M';                         // text size
+        base.mode = it.mode === 'wo' ? 'wo' : 'dev';                         // what it watches: Devices, or WATCHOUT timelines
+        base.woDir = String(it.woDir ?? '').slice(0, 24);                      // WATCHOUT director (Devices id); '' = the first one
+        base.woAll = it.woAll !== false;                                      // every timeline, or only the ticked ones
+        base.woTls = (Array.isArray(it.woTls) ? it.woTls : []).filter((k) => typeof k === 'string' || typeof k === 'number').slice(0, 500).map((k) => String(k).slice(0, 40));
       } else if (base.kind === 'button') {
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
@@ -2520,6 +2524,7 @@
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
   function renderFire() {
+    woSync();
     queueRemoteLayout();
     deckPaintSoon();
     const grid = $('#fireGrid');
@@ -2701,7 +2706,7 @@
     const it = kind === 'macro'
       ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
       : kind === 'monitor'
-      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M' }
+      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [] }
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
@@ -2751,7 +2756,8 @@
   const MON = { st: {}, busy: false, last: 0, timer: 0, again: false };
   const MON_SIZES = { S: ['Small', 1], M: ['Medium', 1.3], L: ['Large', 1.65], XL: ['Extra large', 2.1] };
   // checks run while Panel is on screen, or while the web remote is on (an iPad may be showing the monitor)
-  const monLive = () => S.fire.items.some((i) => i.kind === 'monitor') && ((S.ui.page === 'fire' && !document.hidden) || !!(E.remote && E.remote.ok));
+  const devMons = () => S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo');
+  const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || !!(E.remote && E.remote.ok));
   function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
     const D = S.devices, out = [];
     D.wo.directors.forEach((h) => out.push({ key: 'wodir:' + h.id, kind: 'wodir', group: 'WATCHOUT', name: h.name || 'Director', ip: h.ip, proto: D.wo.proto }));
@@ -2788,6 +2794,7 @@
     return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
   }
   function monInnerHtml(it) {
+    if (it.mode === 'wo') return WOTL.html(woModel(it), Date.now());
     const m = monData(it);
     const rows = m.rows.map((r) => `<div class="mrow ${r.cls}" title="${esc(r.group)} · ${esc(r.ip || 'no IP')}${r.detail ? '\n' + esc(r.detail) : ''}">
         <i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
@@ -2799,7 +2806,7 @@
   }
   function paintMonitors() {
     for (const it of S.fire.items) {
-      if (it.kind !== 'monitor') continue;
+      if (it.kind !== 'monitor' || it.mode === 'wo') continue;
       remoteEvt('monitor', { id: it.id, mon: monData(it) });         // keep iPads / browsers in step
       const el = fireEl(it.id); if (!el) continue;
       const list = $('.mlist', el), top = list ? list.scrollTop : 0;
@@ -2809,6 +2816,12 @@
     }
   }
   function monInspHtml(it) {
+    const modeSel = `<div class="mk-head"><h2>Monitor</h2></div>
+      <label><select data-ff="mmode"><option value="dev"${it.mode === 'wo' ? '' : ' selected'}>Devices (online / ready status)</option><option value="wo"${it.mode === 'wo' ? ' selected' : ''}>WATCHOUT timelines</option></select></label>`;
+    if (it.mode === 'wo') return modeSel + woInspHtml(it);
+    return modeSel + monDevInspHtml(it);
+  }
+  function monDevInspHtml(it) {
     const all = monDevices();
     const groups = [...new Set(all.map((d) => d.group))];
     const picks = groups.map((g) => `<div class="devsub">${esc(g)}</div>` + all.filter((d) => d.group === g).map((d) =>
@@ -2828,7 +2841,7 @@
   // one poller for all monitors: checks the union of their devices at the fastest interval they ask for, only while Panel is showing
   async function monRun() {
     clearTimeout(MON.timer); MON.timer = 0;
-    const mons = S.fire.items.filter((i) => i.kind === 'monitor');
+    const mons = devMons();
     if (!monLive()) return;
     if (MON.busy) { MON.again = true; return; }
     const seen = new Set(), devs = [];
@@ -2846,7 +2859,7 @@
   }
   function monKick() {                    // make sure the next check is scheduled
     if (MON.timer || MON.busy) return;
-    const mons = S.fire.items.filter((i) => i.kind === 'monitor');
+    const mons = devMons();
     if (!monLive()) return;
     const every = Math.min(...mons.map((i) => i.every)) * 1000;
     MON.timer = setTimeout(monRun, Math.max(0, MON.last + every - Date.now()));
@@ -2854,11 +2867,119 @@
   function monCheckNow() { monRun(); }
   let monDevT = 0;
   function monDevicesChanged() {          // Devices edited: repaint now, re-check shortly after typing stops
+    woSync();
     if (!S.fire.items.some((i) => i.kind === 'monitor')) return;
     paintMonitors(); if (S.ui.fireEdit && fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'monitor') renderFireInsp();
     clearTimeout(monDevT); monDevT = setTimeout(monRun, 1200);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) monKick(); });
+
+
+  // ---- Monitor pane, WATCHOUT timelines mode: timeline list (folders, play / pause / stop, always on top, autorun) and
+  // a live timeline view (eye icon). The main process (wo7.js) keeps one connection per WATCHOUT 7 director and sends
+  // the show and the playback state here; renderer/wo-tl.js draws it (the iPad remote uses the same file).
+  const WO = { links: {}, ui: {}, sig: '' };
+  function woDirOf(it) {
+    const dirs = S.devices.wo.directors.filter((h) => ipOk(h.ip));
+    return dirs.find((h) => h.id === it.woDir) || dirs.find((h) => h.on) || dirs[0] || null;
+  }
+  const woUi = (id) => WO.ui[id] || (WO.ui[id] = { view: '', zoom: 1, follow: true, fold: {} });
+  function woModel(it) {
+    const dir = woDirOf(it), L = dir ? WO.links[dir.ip] : null, ui = woUi(it.id);
+    const all = L && L.show ? L.show.tls : [];
+    const tls = it.woAll ? all : all.filter((t) => it.woTls.includes(t.id));
+    const empty = !dir ? 'No WATCHOUT director yet. Add one in Devices ▸ Media servers.'
+      : !L || (!L.ok && !L.show) ? `Connecting to ${dir.name || dir.ip}…`
+      : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
+    if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
+    return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
+      tls, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+  }
+  // watch the directors that WATCHOUT-mode monitors point at (or none)
+  function woSync() {
+    const hosts = [...new Set(S.fire.items.filter((i) => i.kind === 'monitor' && i.mode === 'wo').map(woDirOf).filter(Boolean).map((h) => h.ip))].sort();
+    const sig = hosts.join(',');
+    if (sig === WO.sig) return;
+    WO.sig = sig; window.native.woWatch(hosts);
+  }
+  const woLocal = (snap, L) => {                       // playback times -> this window's clock
+    const off = Date.now() - (snap.now || Date.now()), st = {};
+    for (const [id, v] of Object.entries(snap.state || {})) st[id] = { st: v.st, time: v.time || 0, at: (v.at || 0) + off };
+    L.state = st;
+  };
+  function woPaint(host, full) {
+    const now = Date.now();
+    for (const it of S.fire.items) {
+      if (it.kind !== 'monitor' || it.mode !== 'wo') continue;
+      const d = woDirOf(it); if (host && (!d || d.ip !== host)) continue;
+      const el = fireEl(it.id); if (!el) continue;
+      if (!full && el.querySelector('.wlist, .wtv')) { WOTL.tick(el, woModel(it), now); continue; }
+      woRedraw(it, el);
+    }
+  }
+  function woRedraw(it, el) {
+    el = el || fireEl(it.id); if (!el) return;
+    const keep = ['.mlist', '.wtvscroll', '.wtvbody'].map((q) => { const n = $(q, el); return n ? [q, n.scrollTop, n.scrollLeft] : null; }).filter(Boolean);
+    const rz = $('.rz', el);
+    el.innerHTML = WOTL.html(woModel(it), Date.now()) + (rz ? '<i class="rz"></i>' : '');
+    for (const [q, t, l] of keep) { const n = $(q, el); if (n) { n.scrollTop = t; n.scrollLeft = l; } }
+  }
+  function woOnShow(snap) {
+    const L = WO.links[snap.host] || (WO.links[snap.host] = {});
+    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, show: snap.show || L.show || null });
+    woLocal(snap, L);
+    woPaint(snap.host, true);
+    if (S.ui.fireEdit && fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'monitor' && fireItem(fireSel).mode === 'wo' && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
+  }
+  function woOnState(snap) {
+    const L = WO.links[snap.host] || (WO.links[snap.host] = {});
+    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via });
+    woLocal(snap, L);
+    woPaint(snap.host, false);
+  }
+  async function woTransport(it, tl, act) {
+    const dir = woDirOf(it); if (!dir) { setStatus('No WATCHOUT director set (Devices)', 'err'); return; }
+    const t = woModel(it).tls.find((x) => x.id === String(tl)); if (!t) return;
+    const r = await window.native.woCmd({ host: dir.ip, id: t.id, act });
+    if (r && r.ok === false) setStatus(`WATCHOUT ${act} “${t.name}”: ${r.error}`, 'err');
+    else setStatus(`WATCHOUT ${act} “${t.name}”`);
+  }
+  // a click on a data-wa part of a WATCHOUT monitor (Panel ▶ Show)
+  function woClick(it, b) {
+    const ui = woUi(it.id), m = woModel(it);
+    const cmd = WOTL.act(m, b.dataset.wa, b.dataset.tl, b.dataset.fk);
+    Object.assign(ui, { view: m.view, zoom: m.zoom, follow: m.follow, fold: m.fold });
+    if (cmd) woTransport(it, cmd.tl, cmd.act); else woRedraw(it);
+  }
+  function woInspHtml(it) {
+    const dirs = S.devices.wo.directors.filter((h) => ipOk(h.ip)), dir = woDirOf(it);
+    const L = dir ? WO.links[dir.ip] : null, all = L && L.show ? L.show.tls : [];
+    let picks = '', lastPath = '';
+    for (const t of all) {
+      const p = t.path.join(' ▸ ');
+      if (p !== lastPath) { picks += `<div class="devsub">${esc(p || 'Not in a folder')}</div>`; lastPath = p; }
+      picks += `<label class="check"><input type="checkbox" data-wotl="${esc(t.id)}"${it.woTls.includes(t.id) ? ' checked' : ''}> ${esc(t.name)} <span class="muted">${esc(WOTL.fmt(t.dur))}</span></label>`;
+    }
+    const f = L && L.show ? L.show.found : null;
+    const conn = !dir ? 'No WATCHOUT director in Devices.' : !L ? 'Connecting…' : L.ok ? `Connected to ${esc(dir.name || dir.ip)} (${esc(dir.ip)}:3019)${L.via ? ' · live ' + esc(L.via === 'poll' ? 'by polling' : L.via) : ''}${L.show && L.show.name ? ' · show “' + esc(L.show.name) + '”' : ''}` : esc(L.err || 'not connected');
+    return `
+      <div class="mk-head"><h2>WATCHOUT director</h2></div>
+      ${dirs.length > 1 ? `<label><select data-ff="wodir">${dirs.map((h) => `<option value="${esc(h.id)}"${dir && dir.id === h.id ? ' selected' : ''}>${esc(h.name || 'Director')} · ${esc(h.ip)}</option>`).join('')}</select></label>` : ''}
+      <p class="hint${L && !L.ok ? ' err' : ''}">${conn}</p>
+      <div class="acts"><button class="btn small" data-fa="devices">Devices…</button></div>
+      <div class="mk-head"><h2>Timelines to show</h2><span class="muted">${it.woAll ? all.length : it.woTls.filter((k) => all.some((t) => t.id === k)).length} of ${all.length}</span></div>
+      <label><select data-ff="woall"><option value="all"${it.woAll ? ' selected' : ''}>All timelines (new ones appear automatically)</option><option value="pick"${it.woAll ? '' : ' selected'}>Only the timelines I choose</option></select></label>
+      ${it.woAll ? '' : (all.length ? `<div class="mpicks">${picks}</div><div class="acts"><button class="btn small" data-fa="wopick" data-v="all">Tick all</button><button class="btn small" data-fa="wopick" data-v="none">Untick all</button></div>` : '<p class="hint">The list fills in once WATCHOUT answers.</p>')}
+      <div class="mk-head"><h2>Look</h2></div>
+      <label>Text size <select data-ff="fsz">${Object.keys(MON_SIZES).map((k) => `<option value="${k}"${it.fsz === k ? ' selected' : ''}>${MON_SIZES[k][0]}</option>`).join('')}</select></label>
+      <p class="hint">In ▶ Show: ▶ / ❚❚ plays or pauses a timeline and ■ stops it. The eye opens the live timeline view; ‹ goes back to the list. <b>TOP</b> = always on top, <b>AUTO</b> = autorun (a dashed tag means WATCHOUT did not report it).</p>
+      <div class="mk-head"><h2>Check against WATCHOUT</h2></div>
+      <p class="hint">${f ? `Found in this show: folders ${f.folders ? 'yes' : 'no'} · always on top ${f.onTop ? 'yes' : 'no'} · autorun ${f.auto ? 'yes' : 'no'}.` : ''} Built from WATCHOUT 7’s published API, not yet tried on a real system. If something is missing, save what WATCHOUT sends and share the file.</p>
+      <div class="acts"><button class="btn small" data-fa="woraw"${dir ? '' : ' disabled'}>Save WATCHOUT data…</button></div>`;
+  }
+  setInterval(() => { if (S.ui.page === 'fire' && !document.hidden && S.fire.items.some((i) => i.kind === 'monitor' && i.mode === 'wo')) woPaint('', false); }, 100);
+  WOTL.injectCss();
+  window.native.onWoShow(woOnShow); window.native.onWoState(woOnState);
 
   function renderFireInsp() {
     const el = $('#fireInsp');
@@ -3622,7 +3743,9 @@
   function remoteLayoutPayload() {
     return {
       layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame, items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'monitor'
-        ? { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) }
+        ? (it.mode === 'wo'
+          ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls } }
+          : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
         : it.kind === 'button'
@@ -3682,8 +3805,9 @@
       const n = String(id || '').trim().toLowerCase();
       return n ? S.fire.items.find((i) => i.kind !== 'deck' && String(i.label).trim().toLowerCase() === n) : undefined;
     };
-    window.native.onRemotePress(({ id, phase }) => {
+    window.native.onRemotePress(({ id, phase, wo }) => {
       const it = remoteTarget(id); if (!it || it.hidden) return;
+      if (it.kind === 'monitor' && it.mode === 'wo') { if (wo && it.enabled !== false) woTransport(it, wo.tl, wo.act); return; }   // iPad: play / pause / stop a WATCHOUT timeline
       if (it.kind === 'monitor') { if (phase !== 'up') monCheckNow(); return; }      // tap a monitor on the iPad: check again now
       if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); return; }
       if (it.sub === 'dial') { if (phase !== 'up') deckPush(it); return; }
@@ -3805,6 +3929,7 @@
       }
       if (!it.enabled) { setStatus(`“${it.label || KIND_NAME[it.kind]}” is disabled`, 'warn'); return; }
       if (it.kind === 'deck') { deckPointer(it, e); return; }   // ---- run: the Stream Deck picture works like the device
+      if (it.kind === 'monitor' && it.mode === 'wo') { const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return; }   // ---- run: WATCHOUT timelines
       if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
       if (it.kind === 'button' || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press
         el.classList.add('down');
@@ -3910,6 +4035,13 @@
         const t = it.targets[Number(e.target.closest('.mtrow').dataset.n)]; if (t) { t.on = e.target.checked; renderFire(); scheduleSave(); }
         return;
       }
+      if (it && it.kind === 'monitor' && e.target.dataset.wotl) {           // monitor: tick / untick one WATCHOUT timeline
+        const k = e.target.dataset.wotl;
+        it.woTls = it.woTls.filter((x) => x !== k);
+        if (e.target.checked) it.woTls.push(k);
+        renderFire(); scheduleSave();
+        return;
+      }
       if (it && it.kind === 'monitor' && e.target.dataset.mdev) {           // monitor: tick / untick one device
         const k = e.target.dataset.mdev;
         it.devs = it.devs.filter((x) => x !== k);
@@ -3928,6 +4060,12 @@
       else if (f === 'every') { it.every = clamp(Math.round(Number(t.value) || 5), 2, 120); clearTimeout(MON.timer); MON.timer = 0; }
       else if (f === 'detail') it.detail = t.checked;
       else if (f === 'fsz') it.fsz = MON_SIZES[t.value] ? t.value : 'M';
+      else if (f === 'mmode') { it.mode = t.value === 'wo' ? 'wo' : 'dev'; woSync(); monCheckNow(); }
+      else if (f === 'wodir') { it.woDir = t.value; woSync(); }
+      else if (f === 'woall') {
+        it.woAll = t.value === 'all';
+        if (!it.woAll && !it.woTls.length) { const d = woDirOf(it), L = d && WO.links[d.ip]; it.woTls = L && L.show ? L.show.tls.map((x) => x.id) : []; }
+      }
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16 * gridN());
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12 * gridN());
       else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
@@ -3988,6 +4126,14 @@
       const a = fa.dataset.fa;
       if (a === 'devices') { openDevices(); return; }
       if (a === 'mcheck') { monCheckNow(); return; }
+      if (a === 'wopick') { const d = woDirOf(it), L = d && WO.links[d.ip]; it.woTls = fa.dataset.v === 'none' || !L || !L.show ? [] : L.show.tls.map((x) => x.id); renderFire(); scheduleSave(); return; }
+      if (a === 'woraw') {
+        const d = woDirOf(it); if (!d) return;
+        setStatus('Asking WATCHOUT for its data…');
+        window.native.woRaw({ host: d.ip }).then((raw) => window.native.jsonSave({ title: 'Save WATCHOUT data', defaultName: 'watchout-data.json', json: JSON.stringify(raw, null, 2) }))
+          .then((ok) => setStatus(ok ? 'WATCHOUT data saved' : 'Not saved')).catch((err) => setStatus('WATCHOUT data: ' + err.message, 'err'));
+        return;
+      }
       if (a === 'mpick') { it.devs = fa.dataset.v === 'none' ? [] : monDevices().map((d) => d.key); renderFire(); scheduleSave(); monCheckNow(); return; }
       if (a === 'deckback') { const d = deckOf(it); if (d) { fireSel = d.id; renderFire(); } return; }
       if (a === 'deckpop') { e.stopPropagation(); $('#deckBtn').click(); return; }

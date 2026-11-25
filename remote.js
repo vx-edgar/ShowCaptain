@@ -14,6 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PAGE = path.join(__dirname, 'remote', 'index.html');
+const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Panel
 
 function lanUrls(port) {
   const out = [];
@@ -35,7 +36,7 @@ class RemoteServer {
     this.h = handlers || {};              // { press(id) , slider(id, value, final) }
     this.server = null;
     this.clients = new Set();
-    this.snap = { layout: null, theme: null, run: null };
+    this.snap = { layout: null, theme: null, run: null, sticky: {} };
     this.pin = '';
     this.port = 0;
   }
@@ -65,6 +66,12 @@ class RemoteServer {
   setLayout(layout, theme) { this.snap.layout = layout; this.snap.theme = theme; this._send('layout', { layout, theme }); }
   setRun(run) { this.snap.run = run; this._send('run', run); }
   event(type, data) { this._send(type, data); }
+  // latest value per key, replayed to iPads that connect later (WATCHOUT show / playback per director)
+  sticky(type, key, data) {
+    const k = type + '|' + key;
+    if (data == null) delete this.snap.sticky[k]; else this.snap.sticky[k] = { type, data };
+    if (data != null) this._send(type, data);
+  }
   _send(event, data) {
     if (!this.clients.size) return;
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -89,6 +96,14 @@ class RemoteServer {
       });
       return;
     }
+    if (q.method === 'GET' && url.pathname === '/wo-tl.js') {
+      fs.readFile(WOTL, (err, buf) => {
+        if (err) { r.writeHead(404); return r.end(); }
+        r.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+        r.end(buf);
+      });
+      return;
+    }
     if (url.pathname === '/api/ping') return this._json(r, 200, { app: 'show-captain', pin: !!this.pin, ok: this._authed(q, url) });
     if (!this._authed(q, url)) return this._json(r, 401, { error: 'PIN required' });
 
@@ -109,7 +124,8 @@ class RemoteServer {
         let j; try { j = JSON.parse(body || '{}'); } catch (_) { return this._json(r, 400, { error: 'bad json' }); }
         if (typeof j.id !== 'string') return this._json(r, 400, { error: 'id required' });
         try {
-          if (url.pathname === '/api/press') this.h.press && this.h.press(j.id, j.phase);
+          const wo = j.wo && typeof j.wo === 'object' && ['play', 'pause', 'stop'].includes(j.wo.act) ? { act: j.wo.act, tl: String(j.wo.tl ?? '').slice(0, 40) } : null;
+          if (url.pathname === '/api/press') this.h.press && this.h.press(j.id, j.phase, wo);
           else this.h.slider && this.h.slider(j.id, Number(j.value), !!j.final);
           this._json(r, 202, { accepted: true });
         } catch (err) { this._json(r, 500, { error: String(err.message || err) }); }

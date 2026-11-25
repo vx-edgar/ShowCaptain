@@ -1,0 +1,338 @@
+'use strict';
+// WATCHOUT 7 timeline monitor (main process): show structure + live playback state from a WATCHOUT 7 director.
+//
+// Uses the WATCHOUT 7 HTTP API on port 3019 (docs.dataton.com, "HTTP REST API"):
+//   GET  /v0/show                 the whole show as JSON ({ show: { timelines: { <id>: { name, cues: { <id>: { name, start, … } } } } }, showName, … })
+//   GET  /v0/state                playback state of every timeline
+//   GET  /v2/sse (/v1, /v0)       Server-Sent Events: { kind: 'playbackState' | 'showRevision' | …, value: … }
+//   POST /v0/play|pause|stop/<id> transport for one timeline
+// Dataton documents the endpoints but not the JSON inside them. The field names used here come from the
+// Bitfocus Companion WATCHOUT 7 module (playbackStatus 'run' | 'pause' | 'stop', cue.start in ms) and are read
+// tolerantly. Folders, "always on top" and "autorun" are not documented at all: they are searched for under the
+// likely names and reported as unknown (null) when not found. NOT YET TRIED ON A REAL WATCHOUT 7 SYSTEM.
+const http = require('http');
+
+const HOST_OK = /^[A-Za-z0-9][A-Za-z0-9.\-:_%]*$/;
+const PORT = (process.argv.includes('--sc-test') && Number(process.env.SC_WO_PORT)) || 3019;   // tests point it at a fake director
+
+function request(host, path, { method = 'GET', ms = 3000, max = 32 * 1024 * 1024 } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host, port: PORT, path, method, timeout: ms, headers: { Accept: 'application/json' } }, (res) => {
+      const chunks = []; let n = 0;
+      res.on('data', (d) => { n += d.length; if (n > max) { req.destroy(new Error('reply too large')); return; } chunks.push(d); });
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('no answer from WATCHOUT (port 3019)')));
+    req.on('error', (e) => reject(e && e.code === 'ECONNREFUSED' ? new Error('port 3019 closed: turn on the WATCHOUT 7 protocol on the director') : e));
+    req.end();
+  });
+}
+const parse = (s) => { try { return JSON.parse(s); } catch (_) { return null; } };
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const num = (...vs) => { for (const v of vs) { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; if (typeof n === 'number' && Number.isFinite(n)) return n; } return null; };
+const str = (...vs) => { for (const v of vs) if (typeof v === 'string' && v.trim()) return v.trim(); return ''; };
+const entries = (v) => (Array.isArray(v) ? v.map((x, i) => [x && x.id != null ? String(x.id) : String(i), x]) : isObj(v) ? Object.entries(v) : []);
+
+// ---- playback state
+function normStatus(t) {
+  const s = t.playbackStatus ?? t.status ?? t.state ?? t.playState;
+  if (typeof s === 'string') {
+    if (/run|play/i.test(s)) return 'run';
+    if (/pause|halt/i.test(s)) return 'pause';
+    if (/stop|kill|idle/i.test(s)) return 'stop';
+  }
+  if (typeof t.running === 'boolean') return t.running ? 'run' : 'pause';     // older builds: listed + not running = paused
+  if (typeof t.playing === 'boolean') return t.playing ? 'run' : 'pause';
+  return 'stop';
+}
+// -> { full: bool, list: [{ id, st, time }] }
+function normState(v) {
+  const root = isObj(v) && isObj(v.value) ? v.value : v;
+  const src = isObj(root) && (root.timelines !== undefined) ? root.timelines : root;
+  const list = [];
+  for (const [k, t] of entries(src)) {
+    if (!isObj(t)) continue;
+    const id = String(t.id ?? t.timelineId ?? k);
+    list.push({ id, st: normStatus(t), time: num(t.timelineTime, t.time, t.position, t.currentTime, t.playheadTime, t.ms) });
+  }
+  return { list, clock: isObj(root) ? num(root.clockTime) : null };
+}
+
+// ---- show structure
+const FLAG_ONTOP = /^(is_?)?(always_?on_?top|on_?top|top_?most|always_?top|keep_?on_?top|stay_?on_?top)(_?enabled)?$/i;
+const FLAG_AUTO = /^(is_?)?(auto_?run|auto_?start(ed)?|auto_?play|play_?on_?(load|start|open)|run_?on_?(load|start|open)|start_?on_?(load|open)|autorun_?on_?load)(_?enabled)?$/i;
+function findFlag(obj, re, depth = 0) {
+  if (!isObj(obj) || depth > 2) return null;
+  for (const [k, v] of Object.entries(obj)) {
+    if (!re.test(k)) continue;
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'number') return v !== 0;
+    if (typeof v === 'string') return /^(true|yes|on|1)$/i.test(v);
+    if (isObj(v) && typeof v.enabled === 'boolean') return v.enabled;
+  }
+  for (const k of ['settings', 'properties', 'props', 'options', 'playback', 'config', 'data', 'flags']) {
+    const r = findFlag(obj[k], re, depth + 1); if (r !== null) return r;
+  }
+  return null;
+}
+const FOLDER_KEYS = ['timelineFolders', 'timelineGroups', 'folders', 'groups', 'timelineTree', 'tree'];
+// folder maps: { id -> { name, parent } }, and timeline id -> folder path from a tree, when the show has one
+function folderInfo(show) {
+  const byId = {}, tlPath = {};
+  for (const key of FOLDER_KEYS) {
+    const src = show[key]; if (!src) continue;
+    const flat = !/tree/i.test(key);                  // timelineFolders / folders / groups: a list of folders (parent links), maybe nested
+    const walk = (nodes, path, inFolderList) => {
+      for (const [k, n] of entries(nodes)) {
+        if (!isObj(n)) { if (typeof n === 'string' || typeof n === 'number') tlPath[String(n)] = path; continue; }
+        const kids = n.children ?? n.items ?? n.timelines ?? n.contents ?? n.nodes ?? n.folders;
+        const leaf = n.timelineId !== undefined || /timeline/i.test(String(n.type ?? n.kind ?? ''));
+        const isFolder = !leaf && (inFolderList || kids !== undefined || /folder|group/i.test(String(n.type ?? n.kind ?? '')));
+        if (isFolder) {
+          const name = str(n.name, n.title, n.label) || 'Folder';
+          byId[String(n.id ?? k)] = { name, parent: n.parent ?? n.parentId ?? null };
+          if (kids !== undefined) walk(kids, path.concat(name), false);
+        } else {
+          const id = n.timelineId ?? n.timeline ?? n.id ?? k;
+          tlPath[String(id)] = path;
+        }
+      }
+    };
+    walk(src, [], flat);
+  }
+  return { byId, tlPath };
+}
+function folderPath(t, id, fi) {
+  if (fi.tlPath[id] && fi.tlPath[id].length) return fi.tlPath[id];
+  const p = t.folderPath ?? t.path ?? t.folderName;
+  if (Array.isArray(p)) return p.map(String).filter(Boolean);
+  if (typeof p === 'string' && p.trim()) return p.split(/[\\/]/).map((s) => s.trim()).filter(Boolean);
+  const ref = t.folderId ?? t.parentId ?? t.parent ?? t.folder ?? t.group ?? t.groupId;
+  if (typeof ref === 'string' && !fi.byId[ref] && ref.trim() && !/^\d+$/.test(ref)) return ref.split(/[\\/]/).map((s) => s.trim()).filter(Boolean);
+  if (isObj(ref) && str(ref.name)) return [str(ref.name)];
+  if (ref != null && fi.byId[String(ref)]) {
+    const out = []; let cur = String(ref), guard = 0;
+    while (cur != null && fi.byId[cur] && guard++ < 20) { out.unshift(fi.byId[cur].name); cur = fi.byId[cur].parent == null ? null : String(fi.byId[cur].parent); }
+    return out;
+  }
+  return [];
+}
+function assetName(show, ref) {
+  if (ref == null) return '';
+  if (isObj(ref)) return str(ref.name, ref.fileName, ref.file && String(ref.file).split(/[\\/]/).pop());
+  const maps = [show.assets, show.media, show.mediaAssets, show.assetLibrary];
+  for (const m of maps) {
+    if (!m) continue;
+    const a = Array.isArray(m) ? m.find((x) => x && String(x.id) === String(ref)) : m[ref];
+    if (isObj(a)) return str(a.name, a.fileName, a.path && String(a.path).split(/[\\/]/).pop());
+  }
+  return '';
+}
+const CTL = (s) => (typeof s !== 'string' ? '' : /run|play/i.test(s) ? 'run' : /pause|halt/i.test(s) ? 'pause' : /stop|kill/i.test(s) ? 'stop' : '');
+function normCue(show, id, c, layerIds, tlNames) {
+  const f = Object.assign({}, isObj(c.data) ? c.data : {}, isObj(c.props) ? c.props : {}, isObj(c.properties) ? c.properties : {}, c);
+  const start = num(f.start, f.startTime, f.time, f.at) ?? 0;
+  let dur = num(f.duration, f.length, f.dur);
+  if (dur == null && num(f.end, f.endTime) != null) dur = num(f.end, f.endTime) - start;
+  const type = String(f.type ?? f.kind ?? f.cueType ?? '').toLowerCase();
+  const ctl = CTL(f.state) || CTL(f.action) || (/control/.test(type) ? CTL(f.command) || 'run' : '');
+  let kind = ctl ? 'ctl' : /marker|comment|label|note/.test(type) ? 'mark' : (dur && dur > 0 ? 'media' : 'mark');
+  let lay = f.layer ?? f.layerId ?? f.layerIndex ?? f.track ?? f.trackId ?? f.trackIndex ?? f.row;
+  if (isObj(lay)) lay = lay.id ?? lay.index;
+  let li = layerIds.indexOf(String(lay));
+  if (li < 0 && num(lay) != null && layerIds.length === 0) li = num(lay);
+  const target = f.timelineId ?? f.targetTimeline ?? f.target;
+  const name = str(f.name, f.label, f.title) || assetName(show, f.asset ?? f.assetId ?? f.media ?? f.mediaId ?? f.mediaAsset) ||
+    str(f.assetName, f.mediaName, f.fileName) || (ctl ? ({ run: 'Play', pause: 'Pause', stop: 'Stop' })[ctl] + (target != null && tlNames[String(target)] ? ' ' + tlNames[String(target)] : '') : '');
+  return { id: String(id), name: name.slice(0, 120), start: Math.max(0, start), dur: dur && dur > 0 ? dur : 0, layer: li < 0 ? null : li, kind, ctl };
+}
+function normTimeline(show, id, t, fi, tlNames) {
+  const layersSrc = t.layers ?? t.tracks;
+  const layerIds = [], layerNames = [];
+  for (const [k, l] of entries(layersSrc)) {
+    layerIds.push(String(isObj(l) ? l.id ?? k : k));
+    layerNames.push(isObj(l) ? str(l.name, l.title, l.label) : typeof l === 'string' ? l : '');
+  }
+  const cues = [];
+  for (const [k, c] of entries(t.cues ?? t.items)) { if (isObj(c) && cues.length < 3000) cues.push(normCue(show, k, c, layerIds, tlNames)); }
+  // layers: from the show, else from the cues' layer numbers
+  let nLayers = layerNames.length;
+  for (const c of cues) if (c.layer != null) nLayers = Math.max(nLayers, c.layer + 1);
+  const unplaced = cues.filter((c) => c.layer == null);
+  if (unplaced.length) { unplaced.forEach((c) => { c.layer = nLayers; }); nLayers += 1; }
+  const layers = Array.from({ length: Math.min(nLayers, 200) }, (_, i) => layerNames[i] || `Layer ${i + 1}`);
+  const end = cues.reduce((m, c) => Math.max(m, c.start + c.dur), 0);
+  const dur = num(t.duration, t.length, t.end, t.totalDuration) ?? end;
+  return {
+    id, name: str(t.name, t.title) || `Timeline ${id}`, path: folderPath(t, id, fi),
+    order: num(t.order, t.index, t.sortIndex, t.position), dur: Math.max(dur || 0, 0),
+    onTop: findFlag(t, FLAG_ONTOP), auto: findFlag(t, FLAG_AUTO), layers, cues
+  };
+}
+// /v0/show JSON -> { name, tls: [...], found: { folders, onTop, auto } }
+function normShow(j) {
+  const show = isObj(j) && isObj(j.show) ? j.show : (j || {});
+  const fi = folderInfo(show);
+  const raw = entries(show.timelines ?? (isObj(j) ? j.timelines : null));
+  const tlNames = {};
+  for (const [k, t] of raw) if (isObj(t)) tlNames[String(t.id ?? k)] = str(t.name, t.title);
+  const tls = [];
+  raw.forEach(([k, t], i) => { if (isObj(t)) { const tl = normTimeline(show, String(t.id ?? k), t, fi, tlNames); if (tl.order == null) tl.order = i; tls.push(tl); } });
+  // WATCHOUT order: tree order when there is a tree, else the show's order / numeric ID
+  const treeOrder = Object.keys(fi.tlPath);
+  tls.sort((a, b) => {
+    const ia = treeOrder.indexOf(a.id), ib = treeOrder.indexOf(b.id);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    return (a.order - b.order) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+  });
+  return {
+    name: str(isObj(j) ? j.showName : '', show.name, show.showName),
+    rev: isObj(j) ? (j.revision ?? show.revision ?? null) : null,
+    tls,
+    found: { folders: tls.some((t) => t.path.length), onTop: tls.some((t) => t.onTop !== null), auto: tls.some((t) => t.auto !== null) }
+  };
+}
+
+// ---- one director connection: show (polled + on showRevision), playback (SSE, else polling)
+class Link {
+  constructor(host, emit) {
+    this.host = host; this.emit = emit;
+    this.show = null; this.body = ''; this.rev = null;
+    this.state = {}; this.ok = false; this.err = 'connecting…'; this.via = '';
+    this.sse = null; this.sseIdx = 0; this.timers = []; this.alive = false; this.pollT = 0; this.stateT = 0;
+  }
+  start() {
+    this.alive = true;
+    this.loadShow(); this.loadState(); this.openSse();
+    this.timers.push(setInterval(() => this.loadShow(), 15000));
+    this.timers.push(setInterval(() => this.loadState(), this.via === 'poll' ? 1000 : 10000));
+  }
+  stop() {
+    this.alive = false;
+    this.timers.forEach(clearInterval); this.timers = [];
+    clearTimeout(this.pollT); clearTimeout(this.reT);
+    if (this.sse) { try { this.sse.destroy(); } catch (_) { /* */ } this.sse = null; }
+  }
+  setErr(err) { const was = this.ok + this.err; this.ok = !err; this.err = err || ''; if (was !== this.ok + this.err) this.emit('status', this); }
+  async loadShow() {
+    try {
+      const r = await request(this.host, '/v0/show', { ms: 5000 });
+      if (r.status >= 400) throw new Error('WATCHOUT replied ' + r.status + ' to /v0/show');
+      if (r.body === this.body) return this.setErr('');
+      const j = parse(r.body); if (!j) throw new Error('WATCHOUT sent a show that is not JSON');
+      this.body = r.body; this.show = normShow(j); this.rev = this.show.rev;
+      this.setErr(''); this.emit('show', this);
+    } catch (e) { if (this.alive) this.setErr(String(e.message || e)); }
+  }
+  async loadState() {
+    try {
+      const r = await request(this.host, '/v0/state', { ms: 2500 });
+      if (r.status >= 400) return;
+      const j = parse(r.body); if (j) this.applyState(j, true);
+    } catch (_) { /* reported by loadShow */ }
+  }
+  applyState(v, full) {
+    const { list } = normState(v);
+    const now = Date.now(), seen = new Set();
+    for (const t of list) {
+      seen.add(t.id);
+      const prev = this.state[t.id] || {};
+      this.state[t.id] = { st: t.st, time: t.time != null ? t.time : (t.st === 'stop' ? 0 : prev.time || 0), at: now };
+    }
+    if (full) for (const id of Object.keys(this.state)) if (!seen.has(id)) this.state[id] = { st: 'stop', time: 0, at: now };   // not listed = stopped
+    this.emit('state', this);
+  }
+  openSse() {
+    const paths = ['/v2/sse', '/v1/sse', '/v0/sse'];
+    if (!this.alive) return;
+    if (this.sseIdx >= paths.length) { this.via = 'poll'; this.emit('status', this); this.pollLoop(); return; }
+    const path = paths[this.sseIdx];
+    const req = http.get({ host: this.host, port: PORT, path, headers: { Accept: 'text/event-stream' } }, (res) => {
+      if (res.statusCode === 404 || res.statusCode === 405) { res.resume(); this.sseIdx++; this.openSse(); return; }
+      if (res.statusCode >= 400) { res.resume(); this.retrySse(); return; }
+      this.via = path.slice(1, 3) + ' events'; this.emit('status', this);
+      res.setEncoding('utf8');
+      let buf = '';
+      res.on('data', (d) => {
+        buf += d; if (buf.length > 8 * 1024 * 1024) buf = '';
+        let i;
+        while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
+          const block = buf.slice(0, i); buf = buf.slice(i).replace(/^\r?\n\r?\n/, '');
+          let ev = '', data = '';
+          for (const line of block.split(/\r?\n/)) {
+            if (line.startsWith('event:')) ev = line.slice(6).trim();
+            else if (line.startsWith('data:')) data += (data ? '\n' : '') + line.slice(5).replace(/^ /, '');
+          }
+          if (data) this.onEvent(ev, data, path === '/v2/sse');
+        }
+      });
+      res.on('end', () => this.retrySse());
+      res.on('error', () => this.retrySse());
+    });
+    req.on('error', () => this.retrySse());
+    req.setTimeout(0);
+    this.sse = req;
+  }
+  retrySse() { if (!this.alive) return; this.sse = null; clearTimeout(this.reT); this.reT = setTimeout(() => this.openSse(), 2500); }
+  pollLoop() { if (!this.alive) return; this.loadState().finally(() => { this.pollT = setTimeout(() => this.pollLoop(), 1000); }); }
+  onEvent(ev, data, diff) {
+    const j = parse(data); if (!j) return;
+    const kind = String(j.kind || ev || '').toLowerCase();
+    const value = j.value !== undefined ? j.value : j;
+    if (kind === 'playbackstate') this.applyState(value, !diff);
+    else if (kind === 'showrevision') { const r = isObj(value) ? value.revision : value; if (r !== this.rev) { this.rev = r; this.loadShow(); } }
+  }
+  snapshot(withShow) {
+    const o = { host: this.host, ok: this.ok, err: this.err, via: this.via, now: Date.now(), state: this.state };
+    if (withShow) o.show = this.show;
+    return o;
+  }
+}
+
+// ---- the set of directors the Panel wants to watch
+class WoHub {
+  constructor(send) { this.send = send; this.links = new Map(); this.t = new Map(); }
+  watch(hosts) {
+    const want = new Set((Array.isArray(hosts) ? hosts : []).map((h) => String(h || '').trim()).filter((h) => HOST_OK.test(h)).slice(0, 8));
+    for (const [h, l] of this.links) if (!want.has(h)) { l.stop(); this.links.delete(h); this.send('wo:gone', { host: h }); }
+    for (const h of want) {
+      if (this.links.has(h)) { this.send('wo:show', this.links.get(h).snapshot(true)); continue; }
+      const l = new Link(h, (what, link) => this.changed(what, link));
+      this.links.set(h, l); l.start();
+    }
+  }
+  changed(what, link) {
+    if (what === 'show' || what === 'status') { this.send('wo:show', link.snapshot(true)); return; }
+    // playback: at most ~12 updates a second
+    if (this.t.get(link.host)) return;
+    this.t.set(link.host, setTimeout(() => { this.t.delete(link.host); this.send('wo:state', link.snapshot(false)); }, 80));
+  }
+  async cmd(host, id, act) {
+    if (!HOST_OK.test(String(host || ''))) throw new Error('no WATCHOUT director');
+    if (!['play', 'pause', 'stop'].includes(act) || !/^[\w-]+$/.test(String(id))) throw new Error('bad timeline command');
+    const r = await request(host, `/v0/${act}/${encodeURIComponent(id)}`, { method: 'POST', ms: 2500 });
+    if (r.status >= 400) throw new Error(`WATCHOUT replied ${r.status}${r.body ? ': ' + r.body.slice(0, 120) : ''}`);
+    const l = this.links.get(host);
+    if (l) {                                                 // show it at once; the next state update confirms
+      const s = l.state[id] || { st: 'stop', time: 0, at: Date.now() };
+      const now = Date.now(), cur = s.st === 'run' ? s.time + (now - s.at) : s.time;
+      l.state[id] = act === 'play' ? { st: 'run', time: cur, at: now } : act === 'pause' ? { st: 'pause', time: cur, at: now } : { st: 'stop', time: 0, at: now };
+      this.send('wo:state', l.snapshot(false));
+      setTimeout(() => l.loadState(), 300);
+    }
+    return { ok: true };
+  }
+  // raw replies, for checking the field names against a real director
+  async raw(host) {
+    if (!HOST_OK.test(String(host || ''))) throw new Error('no WATCHOUT director');
+    const out = { host, at: new Date().toISOString() };
+    for (const p of ['/info', '/v0/timelines', '/v0/state', '/v0/show']) {
+      try { const r = await request(host, p, { ms: 5000 }); out[p] = { status: r.status, json: parse(r.body) ?? r.body.slice(0, 20000) }; } catch (e) { out[p] = { error: String(e.message || e) }; }
+    }
+    return out;
+  }
+  stopAll() { for (const l of this.links.values()) l.stop(); this.links.clear(); }
+}
+
+module.exports = { WoHub, normShow, normState };
