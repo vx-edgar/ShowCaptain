@@ -655,7 +655,7 @@
         if (Math.abs(est - ltcX(pos)) > 1.0) ltcStart(pos);   // drifted by more than a frame: re-align
       }
     }
-    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); if (E.miniOpen) pushMini(false); }
+    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); if (E.miniOpen) pushMini(false); if (E.remoteOn) pushRemoteRun(false); }
   }
 
   // ------------------------------------------------------------------ UI updates
@@ -1489,6 +1489,46 @@
   function pushMiniTheme() {
     window.native.miniTheme({ vars: themeVars(S.theme), scheme: schemeOf(S.theme) });
   }
+  // ---- Panel remote (iPad / browser) while TC Cue is on screen
+  // The Panel's buttons keep working from the remote: main runs them in a hidden Panel page. That page hands
+  // GO cue / transport actions here, and sends back the Panel's live state (toggle ON / OFF, slider values).
+  function pushRemoteRun(force) {
+    const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
+    const key = run.tc + '|' + run.state + '|' + run.label + '|' + run.activeCueId;
+    if (!force && key === E.remoteKey) return;
+    E.remoteKey = key;
+    window.native.remoteRun(run);
+  }
+  async function engineStep(s) {
+    if (s.type === 'cue') {
+      const i = S.cues.findIndex((c) => c.id === s.cueId);
+      if (i < 0) return { ok: false, info: 'cue not found (was it deleted?)' };
+      selected = i; await goCue(i); selected = i; highlightCues(); scrollSelectedIntoView();
+      return { ok: true, info: `GO cue ${i + 1} · ${S.cues[i].name}` };
+    }
+    if (s.type === 'transport') {
+      const op = s.op;
+      if (op === 'toggle') await togglePause();
+      else if (op === 'play') await playManual();
+      else if (op === 'pause') pauseNow();
+      else if (op === 'stop') stopNow();
+      else if (op === 'go') await goSelected();
+      else if (op === 'next' || op === 'prev') { selected = clamp(selected + (op === 'next' ? 1 : -1), 0, Math.max(0, S.cues.length - 1)); highlightCues(); scrollSelectedIntoView(); }
+      return { ok: true, info: 'transport: ' + op };
+    }
+    return { ok: false, info: 'not a cue / transport action' };
+  }
+  function initRemote(saved) {
+    E.remoteOn = !!(saved && saved.remote && saved.remote.on);
+    window.native.onEngineCue(async ({ id, step }) => {
+      let r;
+      try { r = await engineStep(step || {}); } catch (err) { r = { ok: false, info: String(err.message || err) }; }
+      window.native.engineCueDone({ id, ok: r.ok, info: r.info });
+    });
+    window.native.onFireSync((json) => { try { S.fire = JSON.parse(json); } catch (_) { /* ignore */ } });
+    if (E.remoteOn) pushRemoteRun(true);
+  }
+
   // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
   async function goView(v) {
     if (v === 'cue') return;
@@ -1542,6 +1582,7 @@
     initProjectUi();
     initThemePanel();
     initMini();
+    initRemote(saved);
     E.nets = await window.native.listNets();
     await fetchAudioDevices(true);
     await initMIDI();
