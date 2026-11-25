@@ -30,7 +30,7 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 * **＋ Text**: multi-line text with size, font (any installed font; type its name), colour, bold, italic, left / centre / right and top / middle / bottom alignment.
 * **＋ Graphic**: a PNG, SVG, JPEG or WebP picture (up to 25 MB) with Fit / Fill / Stretch and opacity. "Match picture shape" sets the box to the picture's proportions.
 * Text and graphics are only drawn: in Show mode and on the remote, presses go through them to the buttons underneath. Bring to front / Send to back set the drawing order.
-* Pictures are stored inside the project file (`.tcproj`), so a project copied to another PC keeps them. Pictures no element uses are dropped. The iPad remote shows all of it; it loads pictures from `/media/<id>` (PIN protected).
+* Pictures are stored inside the project file (`.edg`), so a project copied to another PC keeps them. Pictures no element uses are dropped. The iPad remote shows all of it; it loads pictures from `/media/<id>` (PIN protected).
 * Test: `xvfb-run -a npx electron --no-sandbox test/panel-graphics.js`.
 
 ## Panel: Monitor pane, WATCHOUT timelines (1.7.2)
