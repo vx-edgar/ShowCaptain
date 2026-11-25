@@ -295,11 +295,17 @@
 
   <!-- ============ Fire page ============ -->
   <main class="firepage hidden" id="pageFire">
+    <aside class="dock fire-list" id="fireListDock" aria-label="Panel elements">
+      <div class="dock-head"><h2>Elements</h2><span class="muted small" id="fireListCount"></span></div>
+      <div class="frow-head muted small"><span title="Visible (shown on the Panel and the remote)">Show</span><span title="Enabled (reacts to presses and moves)">On</span><span>Name</span></div>
+      <div id="fireList" class="pane flist"></div>
+    </aside>
     <section class="dock fire-dock" aria-label="Fire buttons">
       <div class="dock-head">
         <h2>Fire</h2>
         <span class="spacer"></span>
         <button id="fireAddBtn" class="btn small edit-only">＋ Button</button>
+        <button id="fireAddMacro" class="btn small edit-only" title="A button that presses other Panel buttons, each running its own actions">＋ Macro</button>
         <button id="fireAddSlider" class="btn small edit-only">＋ Fader</button>
         <button id="fireAddKnob" class="btn small edit-only">＋ Knob</button>
         <div class="seg" id="fireMode" role="tablist" aria-label="Fire page mode">
