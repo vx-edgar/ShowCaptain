@@ -54,9 +54,20 @@ const sse = new Set();
 const push = () => { const msg = `data: ${JSON.stringify({ kind: 'playbackState', value: { clockTime: Date.now(), timelines: Object.entries(st).map(([id, v]) => Object.assign({ id }, v)) } })}\n\n`; for (const r of sse) r.write(msg); };
 http.createServer((req, res) => {
   const send = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (req.method === 'GET' && req.url === '/v0/show') return send(SHOW);
+  if (req.method === 'GET' && req.url === '/v0/show') {      // keep WATCHOUT's order in the text (a JS object would sort the number keys)
+    const T = SHOW.show.timelines, order = ['5', '0', '3', '2'];
+    const tl = '{' + order.map((k) => JSON.stringify(k) + ':' + JSON.stringify(T[k])).join(',') + '}';
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(Object.assign({}, SHOW, { show: Object.assign({}, SHOW.show, { timelines: '@TL@' }) })).replace('"@TL@"', tl));
+  }
   if (req.method === 'GET' && req.url === '/v0/state') return send({ value: { timelines: Object.entries(st).map(([id, v]) => Object.assign({ id }, v)) }, clockTime: Date.now() });
   if (req.method === 'GET' && req.url === '/v2/sse') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); sse.add(res); push(); req.on('close', () => sse.delete(res)); return; }
+  const j = /^\/v0\/jump-to-time\/(\d+)\?time=(\d+)&state=(play|pause)$/.exec(req.url);
+  if (req.method === 'POST' && j) {
+    got.push(`seek ${j[1]} ${j[2]} ${j[3]}`);
+    st[j[1]] = { playbackStatus: j[3] === 'play' ? 'run' : 'pause', timelineTime: Number(j[2]) };
+    setTimeout(push, 50); res.writeHead(200); return res.end('{}');
+  }
   const m = /^\/v0\/(play|pause|stop)\/(\d+)$/.exec(req.url);
   if (req.method === 'POST' && m) {
     got.push(m[1] + ' ' + m[2]);
@@ -106,7 +117,12 @@ app.whenReady().then(async () => {
   const folders = await run(`[...document.querySelectorAll('.fmon[data-id="m1"] .wfold span')].map((e) => e.textContent)`);
   check('folders from WATCHOUT: Main show ▸ Loops', JSON.stringify(folders) === JSON.stringify(['Main show', 'Loops']), folders);
   const order = await run(`[...document.querySelectorAll('.fmon[data-id="m1"] .wrow .wname')].map((e) => e.firstChild.textContent)`);
-  check('timelines grouped by folder', JSON.stringify(order) === JSON.stringify(['Venetian', 'ProjectionShow', 'Patterns', 'Reset']), order);
+  check('order as in WATCHOUT, folders kept together', JSON.stringify(order) === JSON.stringify(['Reset', 'Venetian', 'Patterns', 'ProjectionShow']), order);
+  const ids = () => run(`[...document.querySelectorAll('.fmon[data-id="m1"] .wrow')].map((e) => e.dataset.tl)`);
+  await run(`(() => { __sc.S.fire.items[0].woSort = 'id'; __sc.renderFire(); })()`); await sleep(200);
+  const byId = await ids();
+  check('By ID: one flat list 0, 2, 3, 5', JSON.stringify(byId) === JSON.stringify(['0', '2', '3', '5']) && await q('.fmon[data-id="m1"] .wfold') === 0, byId);
+  await run(`(() => { __sc.S.fire.items[0].woSort = 'wo'; __sc.renderFire(); })()`); await sleep(200);
   check('Venetian shows playing', await run(`document.querySelector('.fmon[data-id="m1"] .wrow[data-tl="0"]').dataset.st`) === 'run');
   const t1 = await run(`document.querySelector('.fmon[data-id="m1"] [data-wcur="0"]').textContent`);
   await sleep(1200);
@@ -145,6 +161,17 @@ app.whenReady().then(async () => {
   check('zoom in widens the timeline', await run(`document.querySelector('.fmon[data-id="m1"] .wtvcanvas').style.width`) === '200%');
   await click('.fmon[data-id="m1"] .wtvhead .wpp'); await sleep(500);
   check('pause from the timeline view', got.filter((g) => g === 'pause 2').length === 1, got);
+  // drag on the ruler: jump WATCHOUT to that time (ProjectionShow is paused, so it stays paused)
+  await run(`(() => { __sc.renderFire(); })()`); await sleep(200);
+  await run(`(() => { const r = document.querySelector('.fmon[data-id="m1"] .wruler'), b = r.getBoundingClientRect(), cv = document.querySelector('.fmon[data-id="m1"] .wtvcanvas').getBoundingClientRect();
+    const span = Number(document.querySelector('.fmon[data-id="m1"] .wph').dataset.span), x = cv.left + cv.width * (120000 / span);
+    r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: b.top + 3, button: 0, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x + 2, clientY: b.top + 3 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: b.top + 3 })); })()`);
+  await sleep(700);
+  const sk = got.filter((g) => g.startsWith('seek 2 ')).pop();
+  check('dragging the playhead jumps WATCHOUT (stays paused)', !!sk && Math.abs(Number(sk.split(' ')[2]) - 120000) < 3000 && / pause$/.test(sk), got.slice(-3));
+  check('time shows the new position', /^0?2:0\d$/.test(await run(`document.querySelector('.fmon[data-id="m1"] .wtvtime [data-wcur]').textContent`)), await run(`document.querySelector('.fmon[data-id="m1"] .wtvtime [data-wcur]').textContent`));
   if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'wo-view-pc.png'), (await mainWin().webContents.capturePage()).toPNG());
   await click('.fmon[data-id="m1"] [data-wa="back"]'); await sleep(200);
   check('back returns to the list', await q('.fmon[data-id="m1"] .wrow') === 4);
@@ -170,6 +197,8 @@ app.whenReady().then(async () => {
   check('remote gets the show on connect', !!sticky && sticky.data.show.tls.length === 4, sticky && Object.keys(sticky.data));
   await post('/api/press', { id: 'm1', phase: 'down', wo: { act: 'play', tl: '5' } }); await sleep(500);
   check('iPad ▶ plays the timeline', got.includes('play 5'), got);
+  await post('/api/press', { id: 'm1', phase: 'down', wo: { act: 'seek', tl: '5', time: 30000 } }); await sleep(500);
+  check('iPad playhead drag jumps a playing timeline and keeps it playing', got.includes('seek 5 30000 play'), got.slice(-3));
   await post('/api/press', { id: 'm2', phase: 'down', wo: { act: 'play', tl: '0' } }); await sleep(400);
   check('iPad cannot play a timeline its monitor does not show', !got.includes('play 0'), got);
   const ipad = new BrowserWindow({ width: 1180, height: 820, show: true });

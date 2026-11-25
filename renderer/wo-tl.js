@@ -41,37 +41,37 @@
   }
 
   // ---- list: timelines grouped in their WATCHOUT folders
-  function listHtml(m, now) {
-    if (!m.tls.length) return `<div class="mlist wlist"><div class="mempty">${esc(m.empty || 'No timelines.')}</div></div>`;
-    let html = '', open = [];          // open = folder path currently drawn
-    for (const t of m.tls) {
-      const path = t.path || [];
-      let same = 0; while (same < open.length && same < path.length && open[same] === path[same]) same++;
-      open = open.slice(0, same);
-      let hidden = false;
-      for (let d = 0; d < path.length; d++) {
-        const fk = path.slice(0, d + 1).join('/');
-        if (d >= same) {
-          const parentHidden = path.slice(0, d).some((_, i) => m.fold[path.slice(0, i + 1).join('/')]);
-          if (!parentHidden) {
-            const n = m.tls.filter((x) => (x.path || []).slice(0, d + 1).join('/') === fk).length;
-            html += `<div class="wfold${m.fold[fk] ? ' shut' : ''}" data-wa="fold" data-fk="${esc(fk)}" style="--wd:${d}"><i class="wcar">▾</i><span>${esc(path[d])}</span><small>${n}</small></div>`;
-          }
-          open.push(path[d]);
-        }
-        if (m.fold[fk]) hidden = true;
-      }
-      if (hidden) continue;
-      const s = stOf(m, t.id);
-      html += `<div class="wrow" data-st="${s.st}" data-tl="${esc(t.id)}" style="--wd:${path.length}">
+  function rowHtml(m, t, now, depth, showId) {
+    const s = stOf(m, t.id);
+    return `<div class="wrow" data-st="${s.st}" data-tl="${esc(t.id)}" style="--wd:${depth}">
         <button class="wbtn weye" data-wa="eye" data-tl="${esc(t.id)}" title="Open the timeline view">${EYE}</button>
         <i class="wdot" title="${ST_TEXT[s.st]}"></i>
-        <span class="wname">${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
+        <span class="wname">${showId ? `<small class="wid">${esc(t.id)}</small>` : ''}${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
         <span class="wtime"><small>CURRENT</small><b data-wcur="${esc(t.id)}">${fmt(cur(s, now))}</b></span>
         <span class="wtime"><small>LENGTH</small><b>${fmt(t.dur)}</b></span>
         ${transport(t.id)}</div>`;
+  }
+  // m.sort: 'wo' = as in WATCHOUT (its order, inside its folders) · 'id' = one flat list by timeline ID
+  function listHtml(m, now) {
+    if (!m.tls.length) return `<div class="mlist wlist"><div class="mempty">${esc(m.empty || 'No timelines.')}</div></div>`;
+    if (m.sort === 'id') {
+      const byId = m.tls.slice().sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+      return `<div class="mlist wlist">${byId.map((t) => rowHtml(m, t, now, 0, true)).join('')}</div>`;
     }
-    return `<div class="mlist wlist">${html}</div>`;
+    // folder tree in WATCHOUT order: each folder sits where its first timeline is, and holds all of its timelines
+    const root = { kids: [] }, nodes = { '': root };
+    for (const t of m.tls) {
+      let parent = root, key = '';
+      (t.path || []).forEach((name, d) => {
+        key = key ? key + '/' + name : name;
+        if (!nodes[key]) { nodes[key] = { name, key, depth: d, kids: [], n: 0 }; parent.kids.push(nodes[key]); }
+        nodes[key].n++; parent = nodes[key];
+      });
+      parent.kids.push({ t });
+    }
+    const draw = (node, depth) => node.kids.map((k) => (k.t ? rowHtml(m, k.t, now, depth, false)
+      : `<div class="wfold${m.fold[k.key] ? ' shut' : ''}" data-wa="fold" data-fk="${esc(k.key)}" style="--wd:${k.depth}"><i class="wcar">▾</i><span>${esc(k.name)}</span><small>${k.n}</small></div>` + (m.fold[k.key] ? '' : draw(k, depth + 1)))).join('');
+    return `<div class="mlist wlist">${draw(root, 0)}</div>`;
   }
 
   // ---- timeline view: layers, cues, ruler and a moving playhead (positions in % so it needs no measuring)
@@ -112,7 +112,7 @@
         <span class="wtvtime"><b data-wcur="${esc(t.id)}">${fmt(c0)}</b> / ${fmt(t.dur || end)}</span>
       </div>
       <div class="wtvbody">
-        <div class="wtvlay"><div class="wlname wrulsp"></div>${names}</div>
+        <div class="wtvlay" title=""><div class="wlname wrulsp"></div>${names}</div>
         <div class="wtvscroll"><div class="wtvcanvas" style="width:${z * 100}%">
           <div class="wruler">${ticks}</div>
           <div class="wlanes">${lanes}${cues}</div>
@@ -134,7 +134,7 @@
     for (const r of el.querySelectorAll('.wrow[data-tl], .wtv[data-tl]')) { const st = stOf(m, r.dataset.tl).st; if (r.dataset.st !== st) r.dataset.st = st; }
     const sum = el.querySelector('.wsum'); if (sum) { const v = summary(m, now); if (sum.textContent !== v) sum.textContent = v; }
     const ph = el.querySelector('[data-wph]');
-    if (ph) {
+    if (ph && !ph.classList.contains('drag')) {
       const s = stOf(m, ph.dataset.wph), c = cur(s, now) || 0, span = Number(ph.dataset.span) || 1;
       ph.style.left = (c / span * 100).toFixed(4) + '%';
       const sc = el.querySelector('.wtvscroll');
@@ -158,6 +158,30 @@
     return null;
   }
 
+  // drag the playhead (or press / drag on the ruler) to move the timeline: onSeek(timelineId, ms, final) runs while dragging
+  // (at most every 150 ms) and once more on release. Returns false when the press was not on the ruler / playhead.
+  function drag(el, e, onSeek) {
+    const grab = e.target.closest && e.target.closest('.wruler, .wph');
+    const ph = el.querySelector('[data-wph]'), cv = el.querySelector('.wtvcanvas');
+    if (!grab || !ph || !cv) return false;
+    const id = ph.dataset.wph, span = Number(ph.dataset.span) || 1, label = el.querySelector(`.wtvtime [data-wcur]`);
+    let last = 0, ms = 0;
+    const at = (ev) => { const r = cv.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (ev.clientX - r.left) / (r.width || 1))) * span); };
+    const show = (ev) => { ms = at(ev); ph.style.left = (ms / span * 100).toFixed(4) + '%'; if (label) label.textContent = fmt(ms); };
+    ph.classList.add('drag');
+    try { el.setPointerCapture && el.setPointerCapture(e.pointerId); } catch (_) { /* */ }
+    show(e);
+    const mv = (ev) => { show(ev); const n = Date.now(); if (n - last >= 150) { last = n; onSeek(id, ms, false); } };
+    const up = (ev) => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (ev.type === 'pointerup') show(ev);
+      onSeek(id, ms, true);
+      setTimeout(() => ph.classList.remove('drag'), 400);        // let WATCHOUT's answer arrive before the clock takes over again
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    return true;
+  }
+
   const CSS = `
 .wsum.bad { color: var(--danger); }
 .fmon > .wtv, .fmon .wbtn, .fmon .wfold, .fmon .wlist { pointer-events:auto; }
@@ -177,6 +201,7 @@
 .wflag { font:600 .55em var(--mono); font-style:normal; letter-spacing:.05em; padding:.1em .35em; border-radius:4px; border:1px solid var(--line); color:var(--muted); opacity:.45; }
 .wflag.y { opacity:1; color:var(--fc, var(--accent)); border-color:currentColor; }
 .wflag.q { border-style:dashed; opacity:.3; }
+.wid { font:500 .75em var(--mono); color:var(--muted); margin-right:.5em; }
 .wtime { display:flex; flex-direction:column; align-items:flex-end; line-height:1.05; }
 .wtime small { font:600 .5em var(--sans); letter-spacing:.08em; color:var(--muted); opacity:.8; }
 .wtime b { font:500 .85em var(--mono); white-space:nowrap; }
@@ -223,7 +248,10 @@
 .wcue.ctl span { font-size:.62em; background:color-mix(in srgb, var(--ok) 70%, black); padding:0 .4em; border-radius:3px; color:#fff; height:100%; display:flex; align-items:center; }
 .wcue.ctl.pause span { background:color-mix(in srgb, var(--go) 70%, black); } .wcue.ctl.stop span { background:color-mix(in srgb, var(--danger) 70%, black); }
 .wcue.mark { border-left:2px solid var(--danger); padding-left:.25em; font-weight:700; overflow:visible; }
-.wph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--danger); pointer-events:none; z-index:3; }
+.wph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--danger); z-index:3; cursor:ew-resize; touch-action:none; pointer-events:auto; }
+.wph::after { content:""; position:absolute; top:0; bottom:0; left:-9px; width:20px; }
+.wph.drag { background:#fff; box-shadow:0 0 6px var(--danger); }
+.wruler { cursor:ew-resize; touch-action:none; pointer-events:auto; }
 .wph::before { content:""; position:absolute; top:0; left:-4px; width:10px; height:.55em; border-radius:2px; background:var(--danger); }
 .wtvempty { position:absolute; left:50%; top:60%; transform:translate(-50%,-50%); color:var(--muted); font-size:.8em; pointer-events:none; }
 `;
@@ -232,5 +260,5 @@
     if (doc.getElementById('wotl-css')) return;
     const st = doc.createElement('style'); st.id = 'wotl-css'; st.textContent = CSS; doc.head.appendChild(st);
   }
-  root.WOTL = { html, tick, act, fmt, injectCss, cur };
+  root.WOTL = { html, tick, act, drag, fmt, injectCss, cur };
 })(typeof window !== 'undefined' ? window : globalThis);

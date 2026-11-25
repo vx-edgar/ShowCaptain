@@ -32,7 +32,13 @@ const parse = (s) => { try { return JSON.parse(s); } catch (_) { return null; } 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const num = (...vs) => { for (const v of vs) { const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v; if (typeof n === 'number' && Number.isFinite(n)) return n; } return null; };
 const str = (...vs) => { for (const v of vs) if (typeof v === 'string' && v.trim()) return v.trim(); return ''; };
-const entries = (v) => (Array.isArray(v) ? v.map((x, i) => [x && x.id != null ? String(x.id) : String(i), x]) : isObj(v) ? Object.entries(v) : []);
+// JSON.parse puts number-like keys ("0", "12") first in ascending order, which loses WATCHOUT's own order of timelines.
+// The show is parsed with those keys marked (KEYMARK + key) so the file order survives; entries() / pick() take the mark off.
+const KEYMARK = '\u2060';   // invisible word joiner (control characters are not allowed in JSON strings)
+const parseKeepOrder = (s) => parse(String(s).replace(/"(\d+)"(\s*:)/g, `"${KEYMARK}$1"$2`));
+const unmark = (k) => (typeof k === 'string' && k[0] === KEYMARK ? k.slice(1) : k);
+const pick = (o, k) => (isObj(o) ? (o[k] !== undefined ? o[k] : o[KEYMARK + k]) : undefined);
+const entries = (v) => (Array.isArray(v) ? v.map((x, i) => [x && x.id != null ? String(x.id) : String(i), x]) : isObj(v) ? Object.entries(v).map(([k, x]) => [unmark(k), x]) : []);
 
 // ---- playback state
 function normStatus(t) {
@@ -124,7 +130,7 @@ function assetName(show, ref) {
   const maps = [show.assets, show.media, show.mediaAssets, show.assetLibrary];
   for (const m of maps) {
     if (!m) continue;
-    const a = Array.isArray(m) ? m.find((x) => x && String(x.id) === String(ref)) : m[ref];
+    const a = Array.isArray(m) ? m.find((x) => x && String(x.id) === String(ref)) : pick(m, ref);
     if (isObj(a)) return str(a.name, a.fileName, a.path && String(a.path).split(/[\\/]/).pop());
   }
   return '';
@@ -166,7 +172,7 @@ function normTimeline(show, id, t, fi, tlNames) {
   const dur = num(t.duration, t.length, t.end, t.totalDuration) ?? end;
   return {
     id, name: str(t.name, t.title) || `Timeline ${id}`, path: folderPath(t, id, fi),
-    order: num(t.order, t.index, t.sortIndex, t.position), dur: Math.max(dur || 0, 0),
+    order: num(t.order, t.index, t.sortIndex, t.sortOrder), dur: Math.max(dur || 0, 0),
     onTop: findFlag(t, FLAG_ONTOP), auto: findFlag(t, FLAG_AUTO), layers, cues
   };
 }
@@ -220,7 +226,7 @@ class Link {
       const r = await request(this.host, '/v0/show', { ms: 5000 });
       if (r.status >= 400) throw new Error('WATCHOUT replied ' + r.status + ' to /v0/show');
       if (r.body === this.body) return this.setErr('');
-      const j = parse(r.body); if (!j) throw new Error('WATCHOUT sent a show that is not JSON');
+      const j = parseKeepOrder(r.body); if (!j) throw new Error('WATCHOUT sent a show that is not JSON');
       this.body = r.body; this.show = normShow(j); this.rev = this.show.rev;
       this.setErr(''); this.emit('show', this);
     } catch (e) { if (this.alive) this.setErr(String(e.message || e)); }
@@ -308,16 +314,20 @@ class WoHub {
     if (this.t.get(link.host)) return;
     this.t.set(link.host, setTimeout(() => { this.t.delete(link.host); this.send('wo:state', link.snapshot(false)); }, 80));
   }
-  async cmd(host, id, act) {
+  async cmd(host, id, act, time) {
     if (!HOST_OK.test(String(host || ''))) throw new Error('no WATCHOUT director');
-    if (!['play', 'pause', 'stop'].includes(act) || !/^[\w-]+$/.test(String(id))) throw new Error('bad timeline command');
-    const r = await request(host, `/v0/${act}/${encodeURIComponent(id)}`, { method: 'POST', ms: 2500 });
+    if (!['play', 'pause', 'stop', 'seek'].includes(act) || !/^[\w-]+$/.test(String(id))) throw new Error('bad timeline command');
+    const l0 = this.links.get(host), s0 = l0 && l0.state[id];
+    const ms = Math.max(0, Math.round(Number(time) || 0));
+    // seek: jump-to-time keeps it playing if it was playing, otherwise it waits there paused
+    const path = act === 'seek' ? `/v0/jump-to-time/${encodeURIComponent(id)}?time=${ms}&state=${s0 && s0.st === 'run' ? 'play' : 'pause'}` : `/v0/${act}/${encodeURIComponent(id)}`;
+    const r = await request(host, path, { method: 'POST', ms: 2500 });
     if (r.status >= 400) throw new Error(`WATCHOUT replied ${r.status}${r.body ? ': ' + r.body.slice(0, 120) : ''}`);
     const l = this.links.get(host);
     if (l) {                                                 // show it at once; the next state update confirms
       const s = l.state[id] || { st: 'stop', time: 0, at: Date.now() };
       const now = Date.now(), cur = s.st === 'run' ? s.time + (now - s.at) : s.time;
-      l.state[id] = act === 'play' ? { st: 'run', time: cur, at: now } : act === 'pause' ? { st: 'pause', time: cur, at: now } : { st: 'stop', time: 0, at: now };
+      l.state[id] = act === 'seek' ? { st: s.st === 'run' ? 'run' : 'pause', time: ms, at: now } : act === 'play' ? { st: 'run', time: cur, at: now } : act === 'pause' ? { st: 'pause', time: cur, at: now } : { st: 'stop', time: 0, at: now };
       this.send('wo:state', l.snapshot(false));
       setTimeout(() => l.loadState(), 300);
     }
@@ -335,4 +345,4 @@ class WoHub {
   stopAll() { for (const l of this.links.values()) l.stop(); this.links.clear(); }
 }
 
-module.exports = { WoHub, normShow, normState };
+module.exports = { WoHub, normShow, normState, parseKeepOrder };

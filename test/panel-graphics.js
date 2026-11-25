@@ -63,16 +63,36 @@ app.whenReady().then(async () => {
     const q = (s) => document.querySelector('#fireInsp ' + s);
     q('[data-tset=bold]').click(); q('[data-tset=italic]').click(); q('[data-tset=align][data-v=right]').click(); q('[data-tset=valign][data-v=top]').click();
     const sz = q('input[data-ff=size]'); sz.value = '48'; sz.dispatchEvent(new Event('change', { bubbles: true }));
-    const f = q('input[data-ff=font]'); f.value = 'Impact'; f.dispatchEvent(new Event('change', { bubbles: true }));
     q('[data-col="#f0a020"]').click();
     const w = q('input[data-ff=w]'); w.value = '30'; w.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   const T = await run(`({ ...__sc.fireItem('${tid}') })`);
-  check('text: bold, italic, right, top, size, font, colour, wide box', T.bold && T.italic && T.align === 'right' && T.valign === 'top' && T.size === 48 && T.font === 'Impact' && T.color === '#f0a020' && T.w === 30, T);
+  check('text: bold, italic, right, top, size, colour, wide box', T.bold && T.italic && T.align === 'right' && T.valign === 'top' && T.size === 48 && T.color === '#f0a020' && T.w === 30, T);
   const cs = await run(`(() => { const el = document.querySelector('#fireGrid .ftext[data-id="${tid}"]'), s = getComputedStyle(el.querySelector('.ftx')); return { fw: s.fontWeight, fs: s.fontStyle, ta: s.textAlign, ff: s.fontFamily, col: s.color, jc: getComputedStyle(el).justifyContent, px: parseFloat(s.fontSize) }; })()`);
-  check('text drawn with those styles', cs.fw === '700' && cs.fs === 'italic' && cs.ta === 'right' && /Impact/.test(cs.ff) && cs.col === 'rgb(240, 160, 32)' && cs.jc === 'flex-start' && cs.px > 40, cs);
-  await run(`(() => { const f = document.querySelector('#fireInsp input[data-ff=font]'); f.value = 'Arial"; color:red'; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  check('font names are cleaned', (await run(`__sc.fireItem('${tid}').font`)) === 'Arial colorred');
+  check('text drawn with those styles', cs.fw === '700' && cs.fs === 'italic' && cs.ta === 'right' && cs.col === 'rgb(240, 160, 32)' && cs.jc === 'flex-start' && cs.px > 40, cs);
+  // font picker: Word-style list, each font in its own face, type to search, arrows preview, Enter keeps, Esc goes back
+  const typeIn = (txt) => run(`(() => { const q = document.querySelector('#fontPop .fp-q'); q.value = ${JSON.stringify(txt)}; q.dispatchEvent(new Event('input')); })()`);
+  const key = (k) => run(`document.querySelector('#fontPop .fp-q').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`);
+  await run(`document.querySelector('#fireInsp [data-fa=fontpick]').click()`); await sleep(1500);
+  const fp = await run(`(() => { const r = [...document.querySelectorAll('#fontPop .fp-row')]; return { n: r.length, own: r.slice(1, 6).every((x) => x.style.fontFamily.includes(x.textContent)), first: r[0] && r[0].textContent, focus: document.activeElement === document.querySelector('#fontPop .fp-q') }; })()`);
+  await shot('font-picker.png');
+  check('font picker opens: scrolling list, each font in its own face, search box focused', fp.n > 5 && fp.own && fp.first === 'Theme font' && fp.focus, fp);
+  check('no symbol / icon fonts in the list', await run(`![...document.querySelectorAll('#fontPop .fp-row')].some((x) => /wingding|webding|symbol|dingbat|emoji|marlett/i.test(x.textContent))`));
+  await typeIn('a'); await key('ArrowDown');
+  const pv = await run(`(() => { const on = document.querySelector('#fontPop .fp-row.on'); return { on: on && on.textContent, ff: document.querySelector('#fireGrid .ftext[data-id="${tid}"]').style.fontFamily }; })()`);
+  check('arrow keys try the font on the text', pv.on && pv.ff.includes(pv.on), pv);
+  await key('Escape');
+  check('Esc closes and goes back to the old font', !(await run(`!!document.getElementById('fontPop')`)) && (await run(`__sc.fireItem('${tid}').font`)) === '');
+  await run(`__sc.S.fire.items.find((i) => i.id === '${tid}') && document.querySelector('#fireInsp [data-fa=fontpick]').click()`); await sleep(300);
+  const target = await run(`(() => { const r = [...document.querySelectorAll('#fontPop .fp-row')].map((x) => x.textContent); return r.includes('Impact') ? 'Impact' : r[3]; })()`);
+  await typeIn(target); await key('Enter');
+  check('typing a name and Enter keeps it', (await run(`__sc.fireItem('${tid}').font`)) === target && !(await run(`!!document.getElementById('fontPop')`)), target);
+  check('picked font goes to the top under Recently used', await run(`(() => { document.querySelector('#fireInsp [data-fa=fontpick]').click(); const sec = document.querySelector('#fontPop .fp-sec'); const r = document.querySelectorAll('#fontPop .fp-row'); const ok = !!sec && r[1].textContent === ${JSON.stringify(target)}; document.querySelector('#fontPop .fp-q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return ok; })()`));
+  const sym = await run(`(async () => {
+    const font = (enc) => { const b = new DataView(new ArrayBuffer(12 + 16 + 4 + 8)); b.setUint32(0, 0x00010000); b.setUint16(4, 1); b.setUint32(12, 0x636d6170); b.setUint32(20, 28); b.setUint16(30, 1); b.setUint16(32, 3); b.setUint16(34, enc); return { blob: async () => new Blob([b.buffer]) }; };
+    return [await __sc.isSymbolFont(font(0)), await __sc.isSymbolFont(font(1))];
+  })()`);
+  check('symbol fonts recognised by their character map', sym[0] === true && sym[1] === false, sym);
   await run(`__sc.fireItem('${tid}').font = 'Impact'; __sc.renderFire()`);
 
   // ---- Graphic element: ＋ Graphic opens a file picker (simulated), wrong types refused

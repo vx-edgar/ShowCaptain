@@ -151,7 +151,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     const tls = w.all !== false ? all : all.filter((t) => (w.tls || []).includes(t.id));
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     const empty = !w.host ? 'No WATCHOUT director set on the PC (Devices).' : !L ? 'Waiting for WATCHOUT…' : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen on the PC.';
-    return { label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+    return { label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, sort: w.sort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   function woData(type, d) {
     if (!d || !d.host) return;
@@ -365,6 +365,9 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
     if (it.kind === 'text' || it.kind === 'image') return;
+    if (it.kind === 'monitor' && it.mode === 'wo' && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
+      if (WOTL.drag(el, e, (tl, ms, fin) => post('/api/press', { id: it.id, phase: 'down', wo: { act: 'seek', tl, time: ms } }))) { e.preventDefault(); return; }
+    }
     if (it.kind === 'monitor') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;
