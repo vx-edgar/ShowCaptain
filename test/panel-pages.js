@@ -116,6 +116,19 @@ app.whenReady().then(async () => {
   check('TC Timeline: mini window pops up automatically again', miniCfgs[miniCfgs.length - 1] === true, miniCfgs.slice(-3));
   await run(`__sc.setPage('fire')`); await sleep(100);
 
+  // grid density: elements keep their size on screen, sizes / positions are stored in fine cells
+  const px = (js) => run(`(() => { const el = document.querySelector('#fireGrid .fitem'); const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
+  const before = await px(); const it0 = await run(`({ ...__sc.S.fire.items.find((i) => i.page === __sc.curPage()) })`);
+  await run(`(() => { const s = document.querySelector('#firePages select[data-pa=grid]'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const after = await px(); const it1 = await run(`({ ...__sc.S.fire.items.find((i) => i.page === __sc.curPage()) })`);
+  check('Grid: Fine doubles the cells, elements keep their size on screen', (await run(`__sc.S.fire.grid`)) === 2 && it1.w === it0.w * 2 && it1.h === it0.h * 2 && Math.abs(after[0] - before[0]) <= 2 && Math.abs(after[1] - before[1]) <= 2, { before, after, w0: it0.w, w1: it1.w });
+  await run(`__sc.addFireItem('button')`);
+  check('new button on a Fine grid is 4 × 4 fine cells (same as 2 × 2 normal)', await run(`(() => { const b = __sc.S.fire.items[__sc.S.fire.items.length - 1]; return b.w === 4 && b.h === 4; })()`));
+  check('remote gets the grid density', (await run(`__sc.remoteLayoutPayload().layout.grid`)) === 2);
+  await shot('panel-grid-fine.png');
+  await run(`__sc.setGrid(1)`);
+  check('back to Normal', (await run(`__sc.S.fire.grid`)) === 1 && (await run(`(() => { const b = __sc.S.fire.items[__sc.S.fire.items.length - 1]; return b.w === 2 && b.h === 2; })()`)));
+
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? 'FAILED' : 'all ok');
   app.exit(failed ? 1 : 0);

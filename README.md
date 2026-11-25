@@ -20,6 +20,7 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 ## Panel: pages and screen frame (1.7.2)
 * **Pages**: the bar at the bottom of the Panel switches pages. In Edit mode add (＋ Page), rename (double-click a tab), reorder (◀ ▶) and delete pages; move an element with **Page** in its Properties. Page Up / Page Down switch pages, and a button action **Go to a Panel page** (a page, next or previous) switches the Panel and every remote.
 * **Page bar in Show mode** (Edit mode, bottom bar): untick it to hide the bar while performing; it stays visible in Edit mode.
+* **Grid** (Edit mode, bottom bar): Normal, Fine, Finer or Finest splits each cell 2×2, 3×3 or 4×4 so elements snap more finely. Elements keep their size on screen when you change it.
 * **Frame**: outline of the screen the Panel is made for: 16:9, 16:10, 3:2, 4:3 or Custom. Drag its label to move it and its corner to resize it (presets keep their ratio). Shown only in Edit mode. On the remote the frame fills the screen.
 * The mini window pops up on minimise only in TC Cue and TC Timeline, not in Panel.
 
