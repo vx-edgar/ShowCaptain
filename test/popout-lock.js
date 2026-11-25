@@ -76,7 +76,8 @@ app.whenReady().then(async () => {
   check('switch turns Always on top off', await until(() => !p.isAlwaysOnTop()));
   // lock on the PC Panel
   await run(`document.querySelector('#fireLock').click()`); await sleep(100);
-  await run(`document.querySelector('.sclk-ask form').requestSubmit()`);
+  await run(`(() => { const r = document.querySelector('.sclk-ask .blur input'); r.value = '25'; r.dispatchEvent(new Event('input')); document.querySelector('.sclk-ask form').requestSubmit(); })()`);
+  check('PC lock uses the blur slider (Gaussian, px)', await until(() => run(`getComputedStyle(document.querySelector('.sclk')).backdropFilter === 'blur(25px)'`)));
   check('PC lock covers the window (no message)', await until(() => run(`SCLock.locked() && document.querySelector('.sclk-msg').textContent === ''`)));
   check('PC: Edit tab is under the cover', await run(`(() => { const b = document.querySelector('#fireMode [data-mode="edit"]'), r = b.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 3, r.top + 3).closest('.sclk'); })()`));
   await run(slide(1)); await sleep(400);

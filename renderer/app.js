@@ -4264,7 +4264,7 @@
       if (!edit && !ENGINE && window.native.popOpen) popOpen();       // Show: the Panel pops out in a window of its own
     }));
     // Lock (Show mode): covers the whole window until someone slides to unlock; an optional message shows on the cover
-    $('#fireLock').addEventListener('click', () => SCLock.ask((msg) => { SCLock.lock(msg); setStatus(msg ? 'Controls locked: ' + msg : 'Controls locked'); }));
+    $('#fireLock').addEventListener('click', () => SCLock.ask((msg, blur) => { SCLock.lock(msg, null, blur); setStatus(msg ? 'Controls locked: ' + msg : 'Controls locked'); }));
     $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
 
     const sliderValue = (it, el, ev) => {

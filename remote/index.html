@@ -403,13 +403,13 @@ body.ontop #glow { display:block; }
 
   // ---------------------------------------------------------------- lock (this device only; stays locked after a reload)
   const LOCK_KEY = 'sc-lock';
-  function doLock(msg) {
+  function doLock(msg, blur) {
     if (typeof SCLock !== 'object') return;
-    if (!POP) try { localStorage.setItem(LOCK_KEY, JSON.stringify({ msg })); } catch (_) { /* */ }
-    SCLock.lock(msg, () => { try { localStorage.removeItem(LOCK_KEY); } catch (_) { /* */ } });
+    if (!POP) try { localStorage.setItem(LOCK_KEY, JSON.stringify({ msg, blur })); } catch (_) { /* */ }
+    SCLock.lock(msg, () => { try { localStorage.removeItem(LOCK_KEY); } catch (_) { /* */ } }, blur);
   }
   $('#lockBtn').addEventListener('click', () => { if (typeof SCLock === 'object') SCLock.ask(doLock); });
-  if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || '')); } catch (_) { /* */ }
+  if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || ''), l.blur); } catch (_) { /* */ }
 
   // ---------------------------------------------------------------- pop-out Show window: Always on top
   if (POP) {
