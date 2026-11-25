@@ -614,3 +614,5 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .firepage:not(.editing) .fpg, .firepage:not(.editing) .fpg-arrow { padding: 10px 20px; font-size: 1.05em; min-width: 3.5rem; }
 .fdeck .rz { z-index: 4; }
 .presets .btn.on { border-color: var(--accent); color: var(--accent); }
+.fire-grid.edit.dense { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 100%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 100%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px);
+  background-size: var(--fmajor) var(--fmajor), var(--fmajor) var(--fmajor), var(--fcell) var(--fcell), var(--fcell) var(--fcell); }
