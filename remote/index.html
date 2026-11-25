@@ -32,6 +32,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .fitem { position:absolute; padding:5px; }
 .fitem::before { content:""; position:absolute; inset:4px; border-radius:12px; background:var(--fc); box-shadow:0 3px 0 #0007, inset 0 1px 0 #fff3; transition:transform .07s, filter .12s, box-shadow .12s; }
 .fitem > * { position:relative; pointer-events:none; }
+.fitem.disabled { opacity:.4; filter:grayscale(1); }
 .fbtn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; text-align:center; color:var(--on); cursor:pointer; }
 .fbtn .flabel { font-weight:700; font-size:var(--fs,1.2rem); line-height:1.12; max-width:92%; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; word-break:break-word; }
 .fbtn .fsub { font:.7rem var(--mono); opacity:.7; max-width:92%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -164,11 +165,11 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
+        return `<div class="fitem fbtn${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
       }
-      if (it.kind === 'knob') return `<div class="fitem fknob" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
+      if (it.kind === 'knob') return `<div class="fitem fknob${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      return `<div class="fitem fslider${it.vertical ? ' vert' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Slider')}</span>
+      return `<div class="fitem fslider${it.vertical ? ' vert' : ''}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${it.vertical ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${it.vertical ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div>`;
     }).join('');
@@ -231,6 +232,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
     e.preventDefault();
+    if (it.disabled) return;
     if (it.kind === 'button') {
       el.classList.add('down');
       if (navigator.vibrate) navigator.vibrate(12);

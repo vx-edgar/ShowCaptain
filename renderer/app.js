@@ -1883,13 +1883,20 @@
       while (seen.has(id)) id = mkid();
       seen.add(id);
       const base = {
-        id, kind: ['slider', 'knob'].includes(it.kind) ? it.kind : 'button',
+        id, kind: ['slider', 'knob', 'macro'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60),
-        w: clamp(Math.round(fnum(it.w, 2)), 1, 16), h: clamp(Math.round(fnum(it.h, 2)), 1, 12)
+        w: clamp(Math.round(fnum(it.w, 2)), 1, 16), h: clamp(Math.round(fnum(it.h, 2)), 1, 12),
+        hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
+        enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
-      if (base.kind === 'button') {
+      if (base.kind === 'macro') {           // multi-task button: presses other Panel buttons, each running its own actions
+        base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
+          .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
+        base.run = it.run === 'all' ? 'all' : 'seq';
+        base.gap = clamp(Math.round(fnum(it.gap, 0)), 0, 600000);
+      } else if (base.kind === 'button') {
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
         base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
@@ -1961,6 +1968,16 @@
       return TYPE_LABEL[a.type];
     }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
   }
+  const macroTargets = (it) => it.targets.filter((t) => t.on).map((t) => fireItem(t.id)).filter((b) => b && b.kind === 'button');
+  function macroSummary(it) {
+    const list = macroTargets(it);
+    if (!list.length) return 'no buttons';
+    return (it.run === 'all' ? 'all at once · ' : '') + list.slice(0, 3).map((b) => b.label || 'Button').join(' → ') + (list.length > 3 ? ' …' : '');
+  }
+  const itemSummary = (it) => (it.kind === 'macro' ? macroSummary(it) : it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it));
+  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob' };
+  const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
   function renderFire() {
     queueRemoteLayout();
@@ -1972,27 +1989,33 @@
     $$('#fireMode button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'edit') === edit));
     const cell = fireCell();
     const items = S.fire.items;
+    const shown = edit ? items : items.filter((i) => !i.hidden);        // hidden elements: ghosted while editing, gone in Show mode
     const cols = Math.max(16, ...items.map((i) => i.x + i.w + 2)), rows = Math.max(8, ...items.map((i) => i.y + i.h + 2));
     grid.style.setProperty('--fcell', cell + 'px');
     grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
     grid.classList.toggle('edit', edit);
-    grid.innerHTML = items.map((it) => {
+    grid.innerHTML = shown.map((it) => {
       const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
-      const sel = edit && fireSel === it.id ? ' sel' : '';
+      const sel = (edit && fireSel === it.id ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
+      const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
+      if (it.kind === 'macro') {
+        return `<div class="fitem fbtn fmacro${sel}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      }
       if (it.kind === 'button') {
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(tg ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
-          ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
+          ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
       return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}" data-id="${it.id}" style="${st}">
         <span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
-        ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${edit ? '<i class="rz"></i>' : ''}</div>`;
-    }).join('') || '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Fader</b> or a <b>＋ Knob</b>.</div>';
+        ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+    }).join('') || (items.length ? '' : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b> or a <b>＋ Knob</b>.</div>');
+    renderFireList();
     renderFireInsp();
     updatePlaying();
   }
@@ -2005,10 +2028,13 @@
     let px = 0, py = 0;
     outer: for (let y = 0; y < 40; y++) for (let x = 0; x <= 16 - w; x++) if (!hit(x, y)) { px = x; py = y; break outer; }
     const n = items.filter((i) => i.kind === kind).length + 1;
-    const it = kind === 'button'
+    const it = kind === 'macro'
+      ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
+      : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
+    Object.assign(it, { hidden: false, enabled: true });       // every new element starts visible and enabled
     items.push(it);
     fireSel = it.id;
     if (!S.ui.fireEdit) S.ui.fireEdit = true;
@@ -2016,8 +2042,31 @@
   }
   function deleteFireItem(id) {
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
+    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id);   // drop it from any macro
     if (fireSel === id) fireSel = null;
     renderFire(); scheduleSave();
+  }
+
+  // ---- edit mode: list of every element, with show / hide (eye) and enable / disable
+  function renderFireList() {
+    const el = $('#fireList');
+    $('#fireListDock').classList.toggle('hidden', !S.ui.fireEdit);
+    if (!el || !S.ui.fireEdit) return;
+    const items = S.fire.items;
+    $('#fireListCount').textContent = items.length ? `${items.length}` : '';
+    el.innerHTML = items.length ? items.map((it) => `
+      <div class="frow${fireSel === it.id ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}" data-id="${it.id}">
+        <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
+        <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
+        <i class="fdot" style="background:${it.color}"></i>
+        <span class="fname">${esc(it.label || KIND_NAME[it.kind])}</span>
+        <small class="fkind">${KIND_NAME[it.kind]}</small>
+      </div>`).join('') : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>';
+  }
+  function setFireFlag(it, key, val) {
+    it[key] = val;
+    renderFire(); scheduleSave();
+    setStatus(`“${it.label || KIND_NAME[it.kind]}”: ${key === 'hidden' ? (val ? 'hidden' : 'shown') : (val ? 'enabled' : 'disabled')}`);
   }
 
   function renderFireInsp() {
@@ -2028,8 +2077,12 @@
     if (!it) { el.innerHTML = '<div class="empty">Select a button or slider to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
     const common = `
-      <div class="ihead">${it.kind === 'button' ? 'Button' : it.kind === 'knob' ? 'Knob' : 'Fader'}</div>
+      <div class="ihead">${KIND_NAME[it.kind]}</div>
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
+      <div class="grid2">
+        <label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>
+        <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
+      </div>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="16" data-ff="w" value="${it.w}"></label>
@@ -2037,7 +2090,32 @@
       </div>
       <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}">${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
     const foot = `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
-    if (it.kind === 'button') {
+    if (it.kind === 'macro') {
+      const btns = S.fire.items.filter((b) => b.kind === 'button');
+      const rows = it.targets.map((t, n) => {
+        const b = fireItem(t.id);
+        return `<div class="mrow${t.on ? '' : ' off'}${b && !b.enabled ? ' dis' : ''}" data-n="${n}">
+          <label class="check"><input type="checkbox" data-mt="on"${t.on ? ' checked' : ''} title="Include this button"></label>
+          <b>${n + 1}</b><i class="fdot" style="background:${b ? b.color : 'transparent'}"></i>
+          <span class="fname">${b ? esc(b.label || 'Button') : '<span class="muted">(deleted button)</span>'}</span>
+          ${b && !b.enabled ? '<small class="fkind">disabled</small>' : b && b.hidden ? '<small class="fkind">hidden</small>' : ''}
+          <span class="spacer"></span>
+          <button class="ibtn" data-mt="up" title="Move up">↑</button><button class="ibtn" data-mt="down" title="Move down">↓</button><button class="ibtn" data-mt="del" title="Remove">✕</button>
+        </div>`;
+      }).join('');
+      el.innerHTML = common + `
+        <div class="mk-head"><h2>Run</h2></div>
+        <div class="seg bmode" role="tablist">${[['seq', 'One after another'], ['all', 'All at once']].map(([k, l]) => `<button data-mrun="${k}" class="${it.run === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        ${it.run === 'seq' ? `<label>Gap between buttons (ms) <input type="number" min="0" data-ff="gap" value="${it.gap}"></label>` : ''}
+        <p class="hint">${it.run === 'seq' ? 'Presses each button in order and waits for its actions (and waits) to finish before the next one.' : 'Presses every button at the same moment; each runs its own actions.'} Disabled buttons are skipped. Hidden buttons still run.</p>
+        <div class="mk-head"><h2>Buttons to press</h2><span class="muted">${it.targets.length}</span></div>
+        <div class="mlist">${rows || '<div class="muted pad">No buttons yet. Add Panel buttons below.</div>'}</div>
+        <div class="addrow">
+          <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Panel buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}</option>`).join('')}</select>
+          ${btns.length ? '<button class="btn small" data-fa="macroall">＋ All buttons</button>' : ''}
+        </div>
+        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+    } else if (it.kind === 'button') {
       el.innerHTML = common + `
         <div class="mk-head"><h2>Mode</h2></div>
         <div class="seg bmode" role="tablist">${[['momentary', 'Momentary'], ['release', 'Release'], ['toggle', 'Toggle']].map(([k, l]) => `<button data-bmode="${k}" class="${it.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -2181,7 +2259,8 @@
     });
   }
   async function fireButton(it) {
-    if (!it.actions.some((a) => a.on)) { setStatus(`“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return; }
+    if (!it.enabled) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    if (!it.actions.some((a) => a.on)) { setStatus(`“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const flash = (cls) => { const e = fireEl(it.id); if (e) { e.classList.add(cls); setTimeout(() => { const e2 = fireEl(it.id); if (e2) e2.classList.remove(cls); }, 650); } };
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
     remoteEvt('busy', { id: it.id, on: true });
@@ -2191,7 +2270,7 @@
       steps = withToggleValue(it.actions, it.state ? it.tOn : it.tOff);
       name = `${it.label} (${it.state ? 'ON' : 'OFF'})`;
       const el = fireEl(it.id);
-      if (el) { el.classList.toggle('on', it.state); const sub = $('.fsub', el); if (sub) sub.textContent = (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it); }
+      if (el) { el.classList.toggle('on', it.state); const sub = $('.fsub', el); if (sub) sub.textContent = itemSummary(it); }
       if (S.ui.fireEdit && fireSel === it.id) renderFireInsp();
       queueRemoteLayout(); scheduleSave();
     }
@@ -2200,12 +2279,39 @@
     flash(ok ? 'ok' : 'bad');
     remoteEvt('busy', { id: it.id, on: false });
     remoteEvt('result', { id: it.id, ok });
+    return ok;
   }
+  // Macro: press other Panel buttons, one after another (each finishes first) or all at once
+  async function fireMacro(it) {
+    if (!it.enabled) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    const list = macroTargets(it);
+    if (!list.length) { setStatus(`“${it.label}” has no buttons yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    const gen = abortGen;
+    const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
+    remoteEvt('busy', { id: it.id, on: true });
+    cmdLog(true, `▶ Macro · ${it.label} (${list.length} button${list.length === 1 ? '' : 's'}, ${it.run === 'all' ? 'all at once' : 'in order'})`);
+    const press = (b) => { if (!b.enabled) { cmdLog(false, `   skipped “${b.label}” (disabled)`); return Promise.resolve(true); } return fireButton(b); };
+    let ok = true;
+    if (it.run === 'all') ok = (await Promise.all(list.map(press))).every((r) => r !== false);
+    else {
+      for (let n = 0; n < list.length; n++) {
+        if (n && it.gap > 0) await sleep(it.gap);
+        if (gen !== abortGen) { cmdLog(false, '   macro aborted'); ok = false; break; }
+        if ((await press(list[n])) === false) ok = false;
+      }
+    }
+    const e1 = fireEl(it.id); if (e1) e1.classList.remove('busy');
+    const e2 = fireEl(it.id); if (e2) { const cls = ok ? 'ok' : 'bad'; e2.classList.add(cls); setTimeout(() => { const e3 = fireEl(it.id); if (e3) e3.classList.remove(cls); }, 650); }
+    remoteEvt('busy', { id: it.id, on: false });
+    remoteEvt('result', { id: it.id, ok });
+    return ok;
+  }
+  const pressItem = (it) => (it.kind === 'macro' ? fireMacro(it) : fireButton(it));
   function updatePlaying() {
     const cid = E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '';
     $$('#fireGrid .fbtn').forEach((el) => {
       const it = fireItem(el.dataset.id);
-      el.classList.toggle('playing', !!(cid && it && it.actions.some((a) => a.type === 'cue' && a.cueId === cid)));
+      el.classList.toggle('playing', !!(cid && it && it.actions && it.actions.some((a) => a.type === 'cue' && a.cueId === cid)));
     });
   }
   function paintSliderEl(it) {
@@ -2221,9 +2327,11 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { items: S.fire.items.map((it) => it.kind === 'button'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
-        : { id: it.id, kind: it.kind, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }) },
+      layout: { items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign(it.kind === 'macro'
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
+        : it.kind === 'button'
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
+        : { id: it.id, kind: it.kind, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme) }
     };
   }
@@ -2273,8 +2381,10 @@
       try { navigator.clipboard.writeText(b.dataset.url); setStatus('Address copied: ' + b.dataset.url); } catch (_) { /* */ }
     });
     window.native.onRemotePress(({ id, phase }) => {
-      const it = fireItem(id); if (!it) return;
+      const it = fireItem(id); if (!it || it.hidden) return;
+      if (!it.enabled) { if (phase !== 'up') remoteEvt('result', { id, ok: false }); return; }
       if (it.kind === 'knob') { if (phase !== 'up') { it.wrap = !it.wrap; renderFire(); scheduleSave(); } return; }      // knob centre button
+      if (it.kind === 'macro') { if (phase !== 'up') fireMacro(it); return; }
       if (it.kind !== 'button') return;
       const up = phase === 'up';
       if (it.mode === 'release' ? up : !up) fireButton(it);
@@ -2282,6 +2392,7 @@
     window.native.onRemoteSlider(({ id, value, final }) => {
       const it = fireItem(id);
       if (!it || (it.kind !== 'slider' && it.kind !== 'knob') || !Number.isFinite(value)) return;
+      if (!it.enabled || it.hidden) { remoteEvt('value', { id, value: it.value }); return; }      // snap the remote's fader back
       it.value = clamp(it.type === 'i' ? Math.round(value) : value, it.min, it.max);
       paintSliderEl(it);
       const el = fireEl(id);
@@ -2303,6 +2414,21 @@
     $('#fireAddBtn').addEventListener('click', () => addFireItem('button'));
     $('#fireAddSlider').addEventListener('click', () => addFireItem('slider'));
     $('#fireAddKnob').addEventListener('click', () => addFireItem('knob'));
+    $('#fireAddMacro').addEventListener('click', () => addFireItem('macro'));
+    const list = $('#fireList');
+    list.addEventListener('click', (e) => {
+      const row = e.target.closest('.frow'), it = row && fireItem(row.dataset.id);
+      if (!it) return;
+      if (e.target.closest('[data-fl="eye"]')) { setFireFlag(it, 'hidden', !it.hidden); return; }
+      if (e.target.closest('label.check')) return;            // the enable tick has its own change handler
+      fireSel = it.id; renderFire();
+      const el = fireEl(it.id); if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    list.addEventListener('change', (e) => {
+      if (e.target.dataset.fl !== 'en') return;
+      const it = fireItem(e.target.closest('.frow').dataset.id);
+      if (it) setFireFlag(it, 'enabled', e.target.checked);
+    });
     $$('#fireMode button').forEach((b) => b.addEventListener('click', () => { const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon(); }));
     $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
 
@@ -2345,19 +2471,20 @@
         window.addEventListener('pointerup', up, { once: true });
         return;
       }
-      if (it.kind === 'button') {                            // ---- run: press (momentary / toggle) or release
+      if (!it.enabled) { setStatus(`“${it.label || KIND_NAME[it.kind]}” is disabled`, 'warn'); return; }
+      if (it.kind === 'button' || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press
         el.classList.add('down');
         const up = (ev) => {
           el.classList.remove('down');
           if (it.mode === 'release' && ev.type === 'pointerup') {
             const r = el.getBoundingClientRect();
-            if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) fireButton(it, el);
+            if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) pressItem(it);
             else setStatus(`“${it.label}”: released outside the button — not fired`, 'warn');
           }
           window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
         };
         window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-        if (it.mode !== 'release') fireButton(it, el);
+        if (it.mode !== 'release') pressItem(it);
         return;
       }
       if (it.kind === 'knob') {                              // ---- run: knob (centre button, or drag to turn)
@@ -2399,7 +2526,7 @@
     grid.addEventListener('wheel', (e) => {                // scroll a knob to turn it
       if (S.ui.fireEdit) return;
       const el = e.target.closest('.fknob'), it = el && fireItem(el.dataset.id);
-      if (!it) return;
+      if (!it || !it.enabled) return;
       e.preventDefault();
       it.value = knobStep(it, it.value + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.001 : 0.01) * ((it.max - it.min) || 1));
       paintSliderEl(it); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave();
@@ -2407,10 +2534,10 @@
     grid.addEventListener('dblclick', (e) => {
       if (S.ui.fireEdit) return;
       const kn = e.target.closest('.fknob');
-      if (kn) { const it = fireItem(kn.dataset.id), svg = $('svg.kn', kn); if (it && !(it.centerBtn && svg && inKnobCentre(svg, e))) { it.value = it.def; sliderSend(it, true); renderFire(); scheduleSave(); } return; }
+      if (kn) { const it = fireItem(kn.dataset.id), svg = $('svg.kn', kn); if (it && it.enabled && !(it.centerBtn && svg && inKnobCentre(svg, e))) { it.value = it.def; sliderSend(it, true); renderFire(); scheduleSave(); } return; }
       const el = e.target.closest('.fslider');
       const it = el && fireItem(el.dataset.id);
-      if (!it) return;
+      if (!it || !it.enabled) return;
       it.value = it.def; sliderSend(it, true); renderFire(); scheduleSave();
     });
 
@@ -2418,13 +2545,13 @@
     const cur = () => (fireSel ? fireItem(fireSel) : null);
     attachStepsEditor(insp, {
       steps: () => { const it = cur(); return it && it.kind === 'button' ? it.actions : null; },
-      rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = actionSummary(it); },
+      rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
       owner: () => { const it = cur(); return it ? it.label : 'Actions'; }
     });
     insp.addEventListener('input', (e) => {
       const it = cur(), f = e.target.dataset.ff;
       if (!it || !f) return;
-      if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || (it.kind === 'button' ? 'Button' : it.kind === 'knob' ? 'Knob' : 'Fader'); scheduleSave(); }
+      if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; scheduleSave(); }
       else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
       else if (f === 'tOn' || f === 'tOff') { it[f] = e.target.value; scheduleSave(); const n = $('.tstate b:last-of-type', insp); if (n) n.textContent = it.state ? it.tOff : it.tOn; }
     });
@@ -2439,9 +2566,20 @@
         renderFire(); scheduleSave();
         return;
       }
+      if (e.target.dataset.role === 'macroAdd' && it && it.kind === 'macro') {
+        if (e.target.value) { it.targets.push({ id: e.target.value, on: true }); renderFire(); scheduleSave(); }
+        return;
+      }
+      if (e.target.dataset.mt === 'on' && it && it.kind === 'macro') {
+        const t = it.targets[Number(e.target.closest('.mrow').dataset.n)]; if (t) { t.on = e.target.checked; renderFire(); scheduleSave(); }
+        return;
+      }
       if (!it || !f) return;
       const t = e.target;
+      if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
+      if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'color') it.color = t.value.toLowerCase();
+      else if (f === 'gap') it.gap = clamp(Math.round(Number(t.value) || 0), 0, 600000);
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16);
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12);
       else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
@@ -2475,6 +2613,15 @@
       if (sw) { it.color = sw.dataset.col; renderFire(); scheduleSave(); return; }
       const bm = e.target.closest('[data-bmode]');
       if (bm) { it.mode = bm.dataset.bmode; renderFire(); scheduleSave(); return; }
+      const mr = e.target.closest('[data-mrun]');
+      if (mr && it.kind === 'macro') { it.run = mr.dataset.mrun; renderFire(); scheduleSave(); return; }
+      const mt = e.target.closest('button[data-mt]');
+      if (mt && it.kind === 'macro') {
+        const n = Number(mt.closest('.mrow').dataset.n), T = it.targets;
+        if (mt.dataset.mt === 'del') T.splice(n, 1);
+        else { const k = mt.dataset.mt === 'up' ? n - 1 : n + 1; if (k < 0 || k >= T.length) return; [T[n], T[k]] = [T[k], T[n]]; }
+        renderFire(); scheduleSave(); return;
+      }
       const sz = e.target.closest('[data-size]');
       if (sz) { [it.w, it.h] = SIZE_PRESETS[sz.dataset.size]; renderFire(); scheduleSave(); return; }
       const fa = e.target.closest('[data-fa]');
@@ -2482,9 +2629,14 @@
       const a = fa.dataset.fa;
       if (a === 'devices') { openDevices(); return; }
       if (a === 'treset') { it.state = false; renderFire(); scheduleSave(); return; }
+      if (a === 'macroall' && it.kind === 'macro') {
+        const have = new Set(it.targets.map((t) => t.id));
+        S.fire.items.filter((b) => b.kind === 'button' && !have.has(b.id)).forEach((b) => it.targets.push({ id: b.id, on: true }));
+        renderFire(); scheduleSave(); return;
+      }
       if (a === 'del') deleteFireItem(it.id);
       else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
-      else if (a === 'test') fireButton(it, $(`.fitem[data-id="${it.id}"]`, grid));
+      else if (a === 'test') pressItem(it);
     });
     new ResizeObserver(() => { if (S.ui.page === 'fire') renderFire(); }).observe($('#fireScroll'));
   }
@@ -3657,7 +3809,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem };   // automated tests only (--sc-test)
     initRemote();
     initThemePanel();
     if (!ENGINE) initMini();
