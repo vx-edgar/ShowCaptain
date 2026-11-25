@@ -2390,7 +2390,8 @@
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
   const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed
-  const maxW = (it) => (isDeco(it) ? 80 : 16) * gridN(), maxH = (it) => (isDeco(it) ? 80 : 12) * gridN();
+  const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
+  const maxW = (it) => (isFree(it) ? 80 : 16) * gridN(), maxH = (it) => (isFree(it) ? 80 : 12) * gridN();
   const itemName = (it) => (it.kind === 'text' ? (String(it.text || '').split('\n').find((l) => l.trim()) || '').trim().slice(0, 40) || 'Text' : it.label || KIND_NAME[it.kind]);
   const MEDIA_URL = new Map();            // media id -> blob: URL (built once; data URLs stay out of the DOM)
   function mediaUrl(id) {
@@ -2509,7 +2510,7 @@
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
-        w: clamp(Math.round(fnum(it.w, 2 * g)), 1, (isDeco(it) ? 80 : 16) * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, (isDeco(it) ? 80 : 12) * g),
+        w: clamp(Math.round(fnum(it.w, 2 * g)), 1, (isFree(it) ? 80 : 16) * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, (isFree(it) ? 80 : 12) * g),
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
@@ -3335,8 +3336,8 @@
       </div>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       <div class="grid2">
-        <label>Width (cells) <input type="number" min="1" max="${16 * gridN()}" data-ff="w" value="${it.w}"></label>
-        <label>Height (cells) <input type="number" min="1" max="${12 * gridN()}" data-ff="h" value="${it.h}"></label>
+        <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
+        <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
       </div>
       <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}"${it.w === SIZE_PRESETS[k][0] * gridN() && it.h === SIZE_PRESETS[k][1] * gridN() ? ' title="current size"' : ''}>${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
     const foot = (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
