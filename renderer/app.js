@@ -965,12 +965,12 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', directors: [], nodes: [] }, res: { port: 7000, pcs: [] }, pj: [], hive: { queen: '', port: 8084 } }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 } }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
     if (!isObj(d)) return out;
-    const host = (r) => ({ name: String((r && r.name) ?? '').slice(0, 40), ip: String((r && r.ip) ?? '').trim().slice(0, 120), on: !(r && r.on === false) });
+    const host = (r) => ({ id: typeof (r && r.id) === 'string' && r.id ? r.id.slice(0, 24) : mkid(), name: String((r && r.name) ?? '').slice(0, 40), ip: String((r && r.ip) ?? '').trim().slice(0, 120), on: !(r && r.on === false) });      // id: lets the Monitor pane remember its picks
     if (isObj(d.wo)) {
       out.wo.proto = d.wo.proto === 'http' ? 'http' : 'wo6';
       if (Array.isArray(d.wo.directors)) out.wo.directors = d.wo.directors.filter(isObj).slice(0, 16).map(host);
@@ -978,6 +978,7 @@
     }
     if (isObj(d.res)) {
       out.res.port = clamp(Math.round(fnum(d.res.port, 7000)), 1, 65535);
+      out.res.webPort = clamp(Math.round(fnum(d.res.webPort, 8080)), 1, 65535);
       if (Array.isArray(d.res.pcs)) out.res.pcs = d.res.pcs.filter(isObj).slice(0, 16).map(host);
     }
     if (Array.isArray(d.pj)) {
@@ -1294,11 +1295,14 @@
       </section>
       <section>
         <h4>Resolume Arena / Avenue</h4>
-        <label>OSC input port <input type="number" min="1" max="65535" data-dvs="res.port" value="${D.res.port}"></label>
+        <div class="grid2">
+          <label>OSC input port <input type="number" min="1" max="65535" data-dvs="res.port" value="${D.res.port}"></label>
+          <label title="Used only by the Panel's Monitor pane to see if Resolume is running">Web server port <input type="number" min="1" max="65535" data-dvs="res.webPort" value="${D.res.webPort}"></label>
+        </div>
         <div class="devsub">PCs <span class="muted">· main and backup get the same command at the same time</span></div>
         ${rows('respc', D.res.pcs)}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="respc">＋ Add PC</button></div>
-        <p class="hint">In Resolume: Preferences ▸ OSC ▸ turn on OSC Input (port 7000 unless you changed it).</p>
+        <p class="hint">In Resolume: Preferences ▸ OSC ▸ turn on OSC Input (port 7000 unless you changed it). For the Monitor pane to show whether Resolume is running, also turn on Preferences ▸ Webserver (port 8080).</p>
       </section>
       <section>
         <h4>PJLink projectors / displays</h4>
@@ -1319,7 +1323,7 @@
       </section>`;
   }
   const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj }[kind]);
-  function devChanged() { scheduleSave(); refreshDeviceHints(); }
+  function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
     clearTimeout(hintTimer);
@@ -1379,8 +1383,8 @@
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
         const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : `Projector ${list.length + 1}`;
-        const h = { name, ip: '', on: true };
-        if (kind === 'pj') Object.assign(h, { id: mkid(), port: 4352, password: '' });
+        const h = { id: mkid(), name, ip: '', on: true };
+        if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         list.push(h);
       } else if (act === 'del') {
         const row = b.closest('.devrow'); devList(row.dataset.kind).splice(Number(row.dataset.n), 1);
@@ -1883,7 +1887,7 @@
       while (seen.has(id)) id = mkid();
       seen.add(id);
       const base = {
-        id, kind: ['slider', 'knob', 'macro'].includes(it.kind) ? it.kind : 'button',
+        id, kind: ['slider', 'knob', 'macro', 'monitor'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60),
@@ -1896,6 +1900,11 @@
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
         base.run = it.run === 'all' ? 'all' : 'seq';
         base.gap = clamp(Math.round(fnum(it.gap, 0)), 0, 600000);
+      } else if (base.kind === 'monitor') {
+        base.all = it.all !== false;                                          // every device in Devices, or only the ticked ones
+        base.devs = (Array.isArray(it.devs) ? it.devs : []).filter((k) => typeof k === 'string').slice(0, 300).map((k) => k.slice(0, 40));
+        base.every = clamp(Math.round(fnum(it.every, 5)), 2, 120);            // seconds between checks
+        base.detail = it.detail !== false;
       } else if (base.kind === 'button') {
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
@@ -1975,7 +1984,7 @@
     return (it.run === 'all' ? 'all at once · ' : '') + list.slice(0, 3).map((b) => b.label || 'Button').join(' → ') + (list.length > 3 ? ' …' : '');
   }
   const itemSummary = (it) => (it.kind === 'macro' ? macroSummary(it) : it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it));
-  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob' };
+  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor' };
   const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
@@ -2005,6 +2014,7 @@
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
+      if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
           ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2014,22 +2024,25 @@
         <span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
-    }).join('') || (items.length ? '' : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b> or a <b>＋ Knob</b>.</div>');
+    }).join('') || (items.length ? '' : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b> or a <b>＋ Monitor</b>.</div>');
     renderFireList();
     renderFireInsp();
     updatePlaying();
+    monKick();
   }
 
   function addFireItem(kind) {
     const items = S.fire.items;
     // first free spot scanning left-to-right, top-to-bottom
-    const w = kind === 'slider' ? 5 : 2, h = kind === 'slider' ? 1 : 2;
+    const w = kind === 'slider' ? 5 : kind === 'monitor' ? 5 : 2, h = kind === 'slider' ? 1 : kind === 'monitor' ? 3 : 2;
     const hit = (x, y) => items.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     let px = 0, py = 0;
     outer: for (let y = 0; y < 40; y++) for (let x = 0; x <= 16 - w; x++) if (!hit(x, y)) { px = x; py = y; break outer; }
     const n = items.filter((i) => i.kind === kind).length + 1;
     const it = kind === 'macro'
       ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
+      : kind === 'monitor'
+      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true }
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
@@ -2068,13 +2081,114 @@
     renderFire(); scheduleSave();
     setStatus(`“${it.label || KIND_NAME[it.kind]}”: ${key === 'hidden' ? (val ? 'hidden' : 'shown') : (val ? 'enabled' : 'disabled')}`);
   }
+  // ---- Monitor pane: online / ready / feedback status of the machines set up in Devices
+  // The checks run in the main process (monitor.js); results are cached here by device key and painted into every monitor.
+  const MON = { st: {}, busy: false, last: 0, timer: 0, again: false };
+  function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
+    const D = S.devices, out = [];
+    D.wo.directors.forEach((h) => out.push({ key: 'wodir:' + h.id, kind: 'wodir', group: 'WATCHOUT', name: h.name || 'Director', ip: h.ip, proto: D.wo.proto }));
+    D.wo.nodes.forEach((h) => out.push({ key: 'wonode:' + h.id, kind: 'wonode', group: 'WATCHOUT', name: h.name || 'Node', ip: h.ip }));
+    D.res.pcs.forEach((h) => out.push({ key: 'respc:' + h.id, kind: 'respc', group: 'Resolume', name: h.name || 'Resolume', ip: h.ip, port: D.res.port, webPort: D.res.webPort }));
+    D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
+    if (ipOk(D.hive.queen)) out.push({ key: 'hive', kind: 'hive', group: 'Hive', name: 'Hive queen', ip: D.hive.queen, port: D.hive.port });
+    return out;
+  }
+  const monShown = (it) => { const all = monDevices(); return it.all ? all : all.filter((d) => it.devs.includes(d.key)); };
+  const monSig = (d) => [d.kind, d.ip, d.port, d.webPort, d.proto, d.password].join('|');       // a result only counts for the settings it was checked with
+  function monState(d) {
+    const r = MON.st[d.key];
+    if (!ipOk(d.ip)) return { cls: 'off', text: 'No IP', r: { net: false, cmd: false, fb: false, detail: 'no IP address set (open Devices)' } };
+    if (!r || r.sig !== monSig(d)) return { cls: 'wait', text: 'Checking…', r: null };
+    if (!r.net) return { cls: 'off', text: 'Offline', r };
+    if (r.cmd === true) return { cls: 'ok', text: r.fb ? 'Ready' : 'Ready · no feedback', r };
+    if (r.cmd === null) return { cls: 'warn', text: 'Online · not confirmed', r };
+    return { cls: 'warn', text: 'Online · not ready', r };
+  }
+  const monLed = (v, name, tip) => `<i class="mled ${v === true ? 'y' : v === false ? 'n' : 'q'}" title="${tip}: ${v === true ? 'yes' : v === false ? 'no' : 'can’t tell'}">${name}</i>`;
+  function monInnerHtml(it) {
+    const list = monShown(it);
+    let ready = 0;
+    const rows = list.map((d) => {
+      const m = monState(d), r = m.r;
+      if (m.cls === 'ok') ready++;
+      return `<div class="mrow ${m.cls}" title="${esc(d.group)} · ${esc(d.ip || 'no IP')}${r && r.detail ? '\n' + esc(r.detail) : ''}">
+        <i class="mdot"></i><span class="mname">${esc(d.name)}<small>${esc(d.ip || '—')}</small></span>
+        <span class="mstate">${esc(m.text)}</span>
+        <span class="mleds">${monLed(r ? r.net : undefined, 'NET', 'On the network')}${monLed(r ? r.cmd : undefined, 'CMD', 'Ready to accept commands')}${monLed(r ? r.fb : undefined, 'FB', 'Sends feedback')}</span>
+        ${it.detail && r && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`;
+    }).join('');
+    const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
+    const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    return `<div class="mhead"><span class="flabel">${esc(it.label || 'Monitor')}</span><span class="msum">${list.length ? `${ready}/${list.length} ready` : ''}${MON.busy ? ' · checking' : when ? ' · ' + when : ''}</span></div>
+      <div class="mlist">${rows || `<div class="mempty">${empty}</div>`}</div>`;
+  }
+  function paintMonitors() {
+    for (const it of S.fire.items) {
+      if (it.kind !== 'monitor') continue;
+      const el = fireEl(it.id); if (!el) continue;
+      const list = $('.mlist', el), top = list ? list.scrollTop : 0;
+      const rz = $('.rz', el);
+      el.innerHTML = monInnerHtml(it) + (rz ? '<i class="rz"></i>' : '');
+      const l2 = $('.mlist', el); if (l2) l2.scrollTop = top;
+    }
+  }
+  function monInspHtml(it) {
+    const all = monDevices();
+    const groups = [...new Set(all.map((d) => d.group))];
+    const picks = groups.map((g) => `<div class="devsub">${esc(g)}</div>` + all.filter((d) => d.group === g).map((d) =>
+      `<label class="check"><input type="checkbox" data-mdev="${esc(d.key)}"${it.devs.includes(d.key) ? ' checked' : ''}> ${esc(d.name)} <span class="muted">${esc(d.ip || 'no IP')}</span></label>`).join('')).join('');
+    return `
+      <div class="mk-head"><h2>Devices to show</h2><span class="muted">${it.all ? all.length : it.devs.filter((k) => all.some((d) => d.key === k)).length} of ${all.length}</span></div>
+      <label><select data-ff="mall"><option value="all"${it.all ? ' selected' : ''}>All devices (new ones appear automatically)</option><option value="pick"${it.all ? '' : ' selected'}>Only the devices I choose</option></select></label>
+      ${it.all ? '' : (all.length ? `<div class="mpicks">${picks}</div><div class="acts"><button class="btn small" data-fa="mpick" data-v="all">Tick all</button><button class="btn small" data-fa="mpick" data-v="none">Untick all</button></div>` : '')}
+      ${all.length ? '' : '<p class="hint">No devices yet.</p>'}
+      <div class="acts"><button class="btn small" data-fa="devices">Devices…</button><button class="btn small" data-fa="mcheck">↻ Check now</button></div>
+      <div class="mk-head"><h2>Checking</h2></div>
+      <label>Check every (seconds) <input type="number" min="2" max="120" data-ff="every" value="${it.every}"></label>
+      <label class="check"><input type="checkbox" data-ff="detail"${it.detail ? ' checked' : ''}> Show details under each device</label>
+      <p class="hint"><b>NET</b> the machine answers on the network · <b>CMD</b> its control port / software is up and will take commands · <b>FB</b> it replied to a status query. A dimmed light means it can’t be told: Resolume and Hive take OSC over UDP, which never answers, so they are checked through their web server instead. Click a monitor in ▶ Show to check again.</p>`;
+  }
+  // one poller for all monitors: checks the union of their devices at the fastest interval they ask for, only while Panel is showing
+  async function monRun() {
+    clearTimeout(MON.timer); MON.timer = 0;
+    const mons = S.fire.items.filter((i) => i.kind === 'monitor');
+    if (!mons.length || S.ui.page !== 'fire' || document.hidden) return;
+    if (MON.busy) { MON.again = true; return; }
+    const seen = new Set(), devs = [];
+    for (const it of mons) for (const d of monShown(it)) if (ipOk(d.ip) && !seen.has(d.key)) { seen.add(d.key); devs.push(d); }
+    MON.busy = true; paintMonitors();
+    try {
+      const res = await window.native.monCheck({ devices: devs.map((d) => ({ key: d.key, kind: d.kind, ip: d.ip, port: d.port, webPort: d.webPort, proto: d.proto, password: d.password })), timeout: 1500 });
+      const bySig = Object.fromEntries(devs.map((d) => [d.key, monSig(d)]));
+      for (const r of res || []) if (r && r.key) MON.st[r.key] = Object.assign(r, { sig: bySig[r.key] });
+    } catch (err) { setStatus('Monitor: ' + err.message, 'err'); }
+    MON.busy = false; MON.last = Date.now();
+    paintMonitors();
+    if (MON.again) { MON.again = false; monRun(); return; }
+    monKick();
+  }
+  function monKick() {                    // make sure the next check is scheduled
+    if (MON.timer || MON.busy) return;
+    const mons = S.fire.items.filter((i) => i.kind === 'monitor');
+    if (!mons.length || S.ui.page !== 'fire') return;
+    const every = Math.min(...mons.map((i) => i.every)) * 1000;
+    MON.timer = setTimeout(monRun, Math.max(0, MON.last + every - Date.now()));
+  }
+  function monCheckNow() { monRun(); }
+  let monDevT = 0;
+  function monDevicesChanged() {          // Devices edited: repaint now, re-check shortly after typing stops
+    if (!S.fire.items.some((i) => i.kind === 'monitor')) return;
+    paintMonitors(); if (S.ui.fireEdit && fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'monitor') renderFireInsp();
+    clearTimeout(monDevT); monDevT = setTimeout(monRun, 1200);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) monKick(); });
 
   function renderFireInsp() {
     const el = $('#fireInsp');
     const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
     $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
     if (!S.ui.fireEdit) return;
-    if (!it) { el.innerHTML = '<div class="empty">Select a button or slider to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
+    if (!it) { el.innerHTML = '<div class="empty">Select a button, fader, knob or monitor to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
     const common = `
       <div class="ihead">${KIND_NAME[it.kind]}</div>
@@ -2094,7 +2208,7 @@
       const btns = S.fire.items.filter((b) => b.kind === 'button');
       const rows = it.targets.map((t, n) => {
         const b = fireItem(t.id);
-        return `<div class="mrow${t.on ? '' : ' off'}${b && !b.enabled ? ' dis' : ''}" data-n="${n}">
+        return `<div class="mtrow${t.on ? '' : ' off'}${b && !b.enabled ? ' dis' : ''}" data-n="${n}">
           <label class="check"><input type="checkbox" data-mt="on"${t.on ? ' checked' : ''} title="Include this button"></label>
           <b>${n + 1}</b><i class="fdot" style="background:${b ? b.color : 'transparent'}"></i>
           <span class="fname">${b ? esc(b.label || 'Button') : '<span class="muted">(deleted button)</span>'}</span>
@@ -2109,12 +2223,14 @@
         ${it.run === 'seq' ? `<label>Gap between buttons (ms) <input type="number" min="0" data-ff="gap" value="${it.gap}"></label>` : ''}
         <p class="hint">${it.run === 'seq' ? 'Presses each button in order and waits for its actions (and waits) to finish before the next one.' : 'Presses every button at the same moment; each runs its own actions.'} Disabled buttons are skipped. Hidden buttons still run.</p>
         <div class="mk-head"><h2>Buttons to press</h2><span class="muted">${it.targets.length}</span></div>
-        <div class="mlist">${rows || '<div class="muted pad">No buttons yet. Add Panel buttons below.</div>'}</div>
+        <div class="mtlist">${rows || '<div class="muted pad">No buttons yet. Add Panel buttons below.</div>'}</div>
         <div class="addrow">
           <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Panel buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}</option>`).join('')}</select>
           ${btns.length ? '<button class="btn small" data-fa="macroall">＋ All buttons</button>' : ''}
         </div>
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+    } else if (it.kind === 'monitor') {
+      el.innerHTML = common + monInspHtml(it) + foot;
     } else if (it.kind === 'button') {
       el.innerHTML = common + `
         <div class="mk-head"><h2>Mode</h2></div>
@@ -2327,7 +2443,7 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign(it.kind === 'macro'
+      layout: { items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'monitor').map((it) => Object.assign(it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
@@ -2429,6 +2545,7 @@
       const it = fireItem(e.target.closest('.frow').dataset.id);
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
+    $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
     $$('#fireMode button').forEach((b) => b.addEventListener('click', () => { const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon(); }));
     $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
 
@@ -2472,6 +2589,7 @@
         return;
       }
       if (!it.enabled) { setStatus(`“${it.label || KIND_NAME[it.kind]}” is disabled`, 'warn'); return; }
+      if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
       if (it.kind === 'button' || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press
         el.classList.add('down');
         const up = (ev) => {
@@ -2571,7 +2689,14 @@
         return;
       }
       if (e.target.dataset.mt === 'on' && it && it.kind === 'macro') {
-        const t = it.targets[Number(e.target.closest('.mrow').dataset.n)]; if (t) { t.on = e.target.checked; renderFire(); scheduleSave(); }
+        const t = it.targets[Number(e.target.closest('.mtrow').dataset.n)]; if (t) { t.on = e.target.checked; renderFire(); scheduleSave(); }
+        return;
+      }
+      if (it && it.kind === 'monitor' && e.target.dataset.mdev) {           // monitor: tick / untick one device
+        const k = e.target.dataset.mdev;
+        it.devs = it.devs.filter((x) => x !== k);
+        if (e.target.checked) it.devs.push(k);
+        renderFire(); scheduleSave(); monCheckNow();
         return;
       }
       if (!it || !f) return;
@@ -2580,6 +2705,9 @@
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'color') it.color = t.value.toLowerCase();
       else if (f === 'gap') it.gap = clamp(Math.round(Number(t.value) || 0), 0, 600000);
+      else if (f === 'mall') { it.all = t.value === 'all'; if (!it.all && !it.devs.length) it.devs = monDevices().map((d) => d.key); monCheckNow(); }
+      else if (f === 'every') { it.every = clamp(Math.round(Number(t.value) || 5), 2, 120); clearTimeout(MON.timer); MON.timer = 0; }
+      else if (f === 'detail') it.detail = t.checked;
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16);
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12);
       else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
@@ -2617,7 +2745,7 @@
       if (mr && it.kind === 'macro') { it.run = mr.dataset.mrun; renderFire(); scheduleSave(); return; }
       const mt = e.target.closest('button[data-mt]');
       if (mt && it.kind === 'macro') {
-        const n = Number(mt.closest('.mrow').dataset.n), T = it.targets;
+        const n = Number(mt.closest('.mtrow').dataset.n), T = it.targets;
         if (mt.dataset.mt === 'del') T.splice(n, 1);
         else { const k = mt.dataset.mt === 'up' ? n - 1 : n + 1; if (k < 0 || k >= T.length) return; [T[n], T[k]] = [T[k], T[n]]; }
         renderFire(); scheduleSave(); return;
@@ -2628,6 +2756,8 @@
       if (!fa) return;
       const a = fa.dataset.fa;
       if (a === 'devices') { openDevices(); return; }
+      if (a === 'mcheck') { monCheckNow(); return; }
+      if (a === 'mpick') { it.devs = fa.dataset.v === 'none' ? [] : monDevices().map((d) => d.key); renderFire(); scheduleSave(); monCheckNow(); return; }
       if (a === 'treset') { it.state = false; renderFire(); scheduleSave(); return; }
       if (a === 'macroall' && it.kind === 'macro') {
         const have = new Set(it.targets.map((t) => t.id));

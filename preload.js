@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('native', {
   ntpSync: (srv) => ipcRenderer.invoke('ntp:sync', srv),
   ntpSetSystem: (srv) => ipcRenderer.invoke('ntp:setsystem', srv),
   cmdRun: (step) => ipcRenderer.invoke('cmd:run', step),
+  monCheck: (o) => ipcRenderer.invoke('mon:check', o),
   fileRead: (p) => ipcRenderer.invoke('file:read', p),
   fileInfo: (p) => ipcRenderer.invoke('file:info', p),
   readSource: (rel) => ipcRenderer.invoke('src:read', rel),
