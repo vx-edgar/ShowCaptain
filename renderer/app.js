@@ -1418,6 +1418,36 @@
   }
 
   // ---- Devices drawer
+  const PJSCAN = { pw: 'panasonic', busy: false, res: null, err: '' };      // Devices ▸ Projectors ▸ Scan (default password: Panasonic factory setting)
+  const pjKnown = (ip) => S.devices.pj.some((p) => p.ip === ip);
+  function pjScanHtml() {
+    if (PJSCAN.busy) return '<div class="devres muted">Scanning the network for PJLink projectors (port 4352)… this takes a few seconds.</div>';
+    if (PJSCAN.err) return `<div class="devres bad">✗ ${esc(PJSCAN.err)}</div>`;
+    const R = PJSCAN.res;
+    if (!R) return '';
+    const where = R.nets.map((n) => `${n.address} (${n.count} addresses)`).join(', ') || 'no network found';
+    if (!R.found.length) return `<div class="devres muted">No PJLink projectors found on ${esc(where)}. Check that the projectors are on, on the same network, and have PJLink / network standby turned on.</div>`;
+    return `<div class="devres muted">Found ${R.found.length} on ${esc(where)}:</div>
+      <div class="pjlist">${R.found.map((r, n) => {
+        const title = r.name || [r.maker, r.model].filter(Boolean).join(' ') || 'PJLink projector';
+        const info = [r.maker, r.model].filter(Boolean).join(' '), state = r.ok ? `class ${r.cls}${r.power ? ' · ' + r.power : ''}${r.auth ? ' · password ok' : ''}` : r.error;
+        return `<div class="pjfound${r.ok ? '' : ' bad'}" data-sn="${n}">
+          <span class="pjf-main"><b>${esc(title)}</b><small>${esc(r.ip)}${info && info !== title ? ' · ' + esc(info) : ''} · ${esc(state)}</small></span>
+          ${pjKnown(r.ip) ? '<span class="muted small">Added</span>' : '<button class="btn small" data-dva="scanadd">＋ Add</button>'}
+        </div>`; }).join('')}</div>`;
+  }
+  function pjAddFound(r) {
+    if (pjKnown(r.ip)) return;
+    const name = r.name || [r.maker, r.model].filter(Boolean).join(' ') || `Projector ${S.devices.pj.length + 1}`;
+    S.devices.pj.push({ id: mkid(), name: name.slice(0, 40), ip: r.ip, on: true, port: r.port || 4352, password: r.auth ? (r.password || PJSCAN.pw) : '' });
+  }
+  async function pjScan() {
+    if (PJSCAN.busy) return;
+    PJSCAN.busy = true; PJSCAN.err = ''; renderDevices();
+    try { PJSCAN.res = await window.native.pjScan(Object.assign({ password: PJSCAN.pw }, E.pjScanTest || {})); }
+    catch (err) { PJSCAN.err = String(err.message || err); PJSCAN.res = null; }
+    PJSCAN.busy = false; renderDevices();
+  }
   const devOpen = {};                  // which Devices groups are folded closed (all open by default)
   const CUSTOM_HINT = {
     tcp: { ph: 'e.g. PLAY\\r or POWER ON', hint: 'Each command is sent as one message over a TCP connection. Text understands \\r \\n \\t \\xHH; hex takes bytes like 01 0A FF.' },
@@ -1530,6 +1560,15 @@
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="pj">＋ Add projector</button><button class="btn small" data-dva="test" data-kind="pj">Test (power status)</button></div>
         <p class="hint">PJLink steps can then target one projector or “All PJLink devices”.</p>
         <div class="devres muted" data-res="pj"></div>
+        <div class="pjscan">
+          <div class="devsub">Find projectors <span class="muted">· looks for PJLink projectors on this computer's networks</span></div>
+          <div class="devacts">
+            <button class="btn small" data-dva="scan"${PJSCAN.busy ? ' disabled' : ''}>${PJSCAN.busy ? 'Scanning…' : '⌕ Scan network'}</button>
+            <label class="inl small" title="Used for projectors that have a PJLink password. Panasonic's factory password is “panasonic”">Password <input type="text" data-role="pjscanpw" value="${esc(PJSCAN.pw)}" spellcheck="false" class="dv-pw"></label>
+            ${PJSCAN.res && PJSCAN.res.found.some((r) => !pjKnown(r.ip)) ? '<button class="btn small" data-dva="scanaddall">＋ Add all new</button>' : ''}
+          </div>
+          ${pjScanHtml()}
+        </div>
       </section>
 `)
       + grp('custom', 'Custom', count(D.custom.length, 'device', 'devices'), `
@@ -1590,6 +1629,7 @@
         const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : 4352;
         h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : (t.dataset.dv === 'ip' ? t.value.trim() : t.value);
         devChanged();
+      } else if (t.dataset.role === 'pjscanpw') { PJSCAN.pw = t.value;
       } else if (t.dataset.cd && t.type !== 'checkbox' && t.tagName !== 'SELECT') {        // custom device fields
         const d = S.devices.custom[Number(t.closest('.cdev').dataset.cn)];
         const k = t.dataset.cd;
@@ -1651,6 +1691,12 @@
       const b = e.target.closest('[data-dva]'); if (!b) return;
       const act = b.dataset.dva;
       if (act === 'test') { testDevices(b.dataset.kind); return; }
+      if (act === 'scan') { pjScan(); return; }
+      if (act === 'scanadd' || act === 'scanaddall') {
+        const R = PJSCAN.res; if (!R) return;
+        if (act === 'scanadd') pjAddFound(R.found[Number(b.closest('.pjfound').dataset.sn)]); else R.found.forEach(pjAddFound);
+        renderDevices(); devChanged(); return;
+      }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
         const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : `Projector ${list.length + 1}`;

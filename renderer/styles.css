@@ -660,3 +660,10 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .psec { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; padding: .45rem .7rem .15rem 1.9rem; }
 .fire-grid.edit.dense { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 100%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 100%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px);
   background-size: var(--fmajor) var(--fmajor), var(--fmajor) var(--fmajor), var(--fcell) var(--fcell), var(--fcell) var(--fcell); }
+.pjscan { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .2rem; }
+.pjlist { display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; }
+.pjfound { display: flex; align-items: center; gap: .6rem; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.pjfound.bad { border-color: color-mix(in srgb, var(--danger) 60%, var(--line)); }
+.pjf-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pjf-main small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.pjfound.bad .pjf-main small { color: var(--danger); }

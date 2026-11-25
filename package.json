@@ -27,6 +27,7 @@
       "tc.js",
       "commands.js",
       "monitor.js",
+      "pjscan.js",
       "streamdeck.js",
       "ntp.js",
       "remote.js",

@@ -74,6 +74,31 @@ const phApi = http.createServer((req, res) => {
   });
 });
 let phDisc = null;
+// fake PJLink projectors: 127.0.0.2 open, 127.0.0.3 password "panasonic", 127.0.0.4 another password
+function fakePj(name, pw) {
+  return net.createServer((sock) => {
+    const rnd = crypto.randomBytes(4).toString('hex');
+    sock.write(pw ? `PJLINK 1 ${rnd}\r` : 'PJLINK 0\r');
+    let first = true, buf = '';
+    sock.on('error', () => {});      // the scan's quick port check hangs up straight away
+    sock.on('data', (d) => {
+      buf += d.toString('latin1');
+      let i;
+      while ((i = buf.indexOf('\r')) >= 0) {
+        let line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (first && pw) {
+          const want = crypto.createHash('md5').update(rnd + pw).digest('hex');
+          if (line.slice(0, 32) !== want) { sock.write('PJLINK ERRA\r'); sock.end(); return; }
+          line = line.slice(32);
+        }
+        first = false;
+        const cmd = line.slice(2, 6);
+        const ans = { NAME: name, INF1: 'Panasonic', INF2: 'PT-RZ120', CLSS: '2', POWR: '1' }[cmd];
+        sock.write(`%1${cmd}=${ans || 'ERR1'}\r`);
+      }
+    });
+  });
+}
 const tcpSink = net.createServer((sock) => sock.on('data', (d) => { got.tcp.push(d.toString('latin1')); sock.write('OK\r\n'); }));
 const udpSink = dgram.createSocket('udp4'); udpSink.on('message', (m) => got.udp.push(m));
 const httpSink = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => { got.http.push({ method: req.method, url: req.url, ct: req.headers['content-type'], body: b }); res.end('fine'); }); });
@@ -89,6 +114,9 @@ app.whenReady().then(async () => {
   });
   const P = { awj: await listen(awj), idk: await listen(idk), em: await listen(em), ph: await listen(phDisc), tcp: await listen(tcpSink), http: await listen(httpSink) };
   await new Promise((r) => udpSink.bind(0, '127.0.0.1', r)); P.udp = udpSink.address().port;
+  const pjA = fakePj('Stage Left', ''); await new Promise((r) => pjA.listen(0, '127.0.0.2', r)); P.pj = pjA.address().port;
+  await new Promise((r) => fakePj('Stage Right', 'panasonic').listen(P.pj, '127.0.0.3', r));
+  await new Promise((r) => fakePj('Lobby', 'secret').listen(P.pj, '127.0.0.4', r));
 
   await sleep(1500);
   const win = BrowserWindow.getAllWindows().find((w) => /renderer\/index\.html\?view=panel&test=1/.test(w.webContents.getURL())) || BrowserWindow.getAllWindows()[0];
@@ -275,6 +303,24 @@ app.whenReady().then(async () => {
   await sleep(100);
   await run(`document.querySelector('#devBody [data-cda=add]').click()`);
   check('a folded Devices group stays folded after a re-draw', await run(`!document.querySelector('#devBody .devgrp[data-grp=media]').open && document.querySelector('#devBody .devgrp[data-grp=custom]').open`));
+
+  // PJLink scan
+  check('Projectors has a Scan button with the Panasonic default password', await run(`!!document.querySelector('#devBody [data-dva=scan]') && document.querySelector('#devBody [data-role=pjscanpw]').value === 'panasonic'`));
+  await run(`__sc.E.pjScanTest = { hosts: ['127.0.0.2', '127.0.0.3', '127.0.0.4', '127.0.0.5'], port: ${P.pj} }`);
+  await run(`document.querySelector('#devBody [data-dva=scan]').click()`);
+  await sleep(4000);
+  const found = await run(`[...document.querySelectorAll('#devBody .pjfound')].map((x) => x.textContent.split(String.fromCharCode(10)).map((t) => t.trim()).join(' ').trim())`);
+  check('scan lists the three PJLink projectors (not the empty address)', found.length === 3, found);
+  check('open projector shows name, maker, model, power', /Stage Left.*127\.0\.0\.2.*Panasonic PT-RZ120.*class 2 · on/.test(found[0] || ''), found);
+  check('Panasonic default password unlocks the protected one', /Stage Right.*password ok/.test(found[1] || ''), found);
+  check('a different password is reported', /127\.0\.0\.4.*wrong password/.test(found[2] || ''), found);
+  await shot('pjlink-scan.png');
+  await run(`document.querySelectorAll('#devBody .pjfound [data-dva=scanadd]')[1].click()`);
+  check('＋ Add puts the projector in the list with its password', await run(`(() => { const p = __sc.S.devices.pj.find((x) => x.ip === '127.0.0.3'); return !!p && p.name === 'Stage Right' && p.password === 'panasonic' && p.port === ${P.pj}; })()`));
+  await run(`document.querySelector('#devBody [data-dva=scanaddall]').click()`);
+  check('＋ Add all new adds the rest once', (await run(`__sc.S.devices.pj.map((p) => p.ip).sort().join()`)) === '127.0.0.2,127.0.0.3,127.0.0.4');
+  const pr = await run(`__sc.execStep({ type: 'pjlink', on: true, dev: '*', cls: '1', command: 'POWR ?', host: '', port: 4352, password: '' })`);
+  check('added projectors take PJLink commands (2 ok, the wrong-password one fails)', !pr.ok && /Stage Left/.test(pr.info) && /Stage Right/.test(pr.info) && /wrong password/.test(pr.info), pr);
 
   // saved + reloaded through cleanDevices
   const saved = await run(`JSON.stringify(__sc.S.devices)`);
