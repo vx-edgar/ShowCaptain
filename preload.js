@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('native', {
   remoteStop: () => ipcRenderer.invoke('remote:stop'),
   remoteStatus: () => ipcRenderer.invoke('remote:status'),
   remoteLayout: (p) => ipcRenderer.send('remote:layout', p),
+  remoteMedia: (p) => ipcRenderer.send('remote:media', p),
   remoteRun: (p) => ipcRenderer.send('remote:run', p),
   remoteEvent: (p) => ipcRenderer.send('remote:event', p),
   onRemotePress: (cb) => ipcRenderer.on('remote:press', (_e, p) => cb(p)),

@@ -24,6 +24,15 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 * **Frame**: outline of the screen the Panel is made for: 16:9, 16:10, 3:2, 4:3 or Custom. Drag its label to move it and its corner to resize it (presets keep their ratio). Shown only in Edit mode. On the remote the frame fills the screen.
 * The mini window pops up on minimise only in TC Cue and TC Timeline, not in Panel.
 
+## Panel: backgrounds, text and graphics (1.7.2)
+
+* **Background** (page bar ▸ Background…, or click an empty spot in Edit mode): a picture per page with **Center**, **Stretch to fit** or **Top left**. It fills the screen frame when one is set, otherwise the whole Panel area. Center and Top left show the picture at its own size, growing and shrinking with the grid. "Use on every page" copies it to all pages.
+* **＋ Text**: multi-line text with size, font (any installed font; type its name), colour, bold, italic, left / centre / right and top / middle / bottom alignment.
+* **＋ Graphic**: a PNG, SVG, JPEG or WebP picture (up to 25 MB) with Fit / Fill / Stretch and opacity. "Match picture shape" sets the box to the picture's proportions.
+* Text and graphics are only drawn: in Show mode and on the remote, presses go through them to the buttons underneath. Bring to front / Send to back set the drawing order.
+* Pictures are stored inside the project file (`.tcproj`), so a project copied to another PC keeps them. Pictures no element uses are dropped. The iPad remote shows all of it; it loads pictures from `/media/<id>` (PIN protected).
+* Test: `xvfb-run -a npx electron --no-sandbox test/panel-graphics.js`.
+
 ## Panel: Stream Deck (1.7.2)
 Press **Stream Deck** on the Panel. Every Elgato model is supported: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, the 6 / 15 / 32 modules, and the ones with knobs and a touch strip (**Stream Deck +** and **+ XL**).
 * Plugged-in decks are detected within a couple of seconds (hot-plug). **＋ Add to Panel** puts a picture of the deck on the Panel (scale it from ½× to 4× with the corner handle or the Size buttons); you can also add any model's layout without the device and programme it ahead of time. A layout goes live on the first connected unit of that model, or on one unit picked by serial number.

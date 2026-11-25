@@ -146,6 +146,7 @@ const engineAlive = () => !!(engine && !engine.isDestroyed());
 ipcMain.on('engine:fire', (e, json) => {
   if (!engineAlive() || e.sender !== engine.webContents || typeof json !== 'string') return;
   engineFire = json; engineKnown.add(json);
+  while (engineKnown.size > 20) engineKnown.delete(engineKnown.values().next().value);   // Panels can carry pictures: keep only recent states
   try {
     const cur = readSettings();
     if (cur && typeof cur === 'object') { cur.fire = JSON.parse(json); fs.writeFileSync(settingsPath(), JSON.stringify(cur), 'utf8'); }
@@ -332,6 +333,7 @@ ipcMain.handle('remote:status', () => ({ on: !!remote.server, port: remote.port,
 const fromPanel = (e) => (engineAlive() ? e.sender === engine.webContents : !!(win && !win.isDestroyed() && e.sender === win.webContents));
 const fromWin = (e) => !!(win && !win.isDestroyed() && e.sender === win.webContents);
 ipcMain.on('remote:layout', (e, p) => { if (p && fromPanel(e)) remote.setLayout(p.layout, p.theme); });
+ipcMain.on('remote:media', (e, p) => { if (p && typeof p === 'object' && fromPanel(e)) remote.setMedia(p); });   // Panel pictures for /media/<id>
 ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
   if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
