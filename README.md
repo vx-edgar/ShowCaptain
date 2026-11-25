@@ -33,6 +33,18 @@ Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choo
 * Pictures are stored inside the project file (`.tcproj`), so a project copied to another PC keeps them. Pictures no element uses are dropped. The iPad remote shows all of it; it loads pictures from `/media/<id>` (PIN protected).
 * Test: `xvfb-run -a npx electron --no-sandbox test/panel-graphics.js`.
 
+## Panel: Monitor pane, WATCHOUT timelines (1.7.2)
+
+A Monitor pane shows either **Devices** (online / ready status, unchanged) or **WATCHOUT timelines** (choose in its Properties ▸ Monitor).
+In WATCHOUT mode it lists the director's timelines in their WATCHOUT folders with play / pause / stop state (clickable),
+current time and length, and **TOP** (always on top) / **AUTO** (autorun) tags. Pick all timelines or only some. The eye icon before a
+name opens a live timeline view (layers, media / control / marker cues, moving playhead, zoom, follow). Works the same on the iPad remote;
+each device keeps its own view. Uses the WATCHOUT 7 HTTP API on port 3019 (`/v0/show`, `/v0/state`, `/v2/sse`, `/v0/play|pause|stop/<id>`),
+whatever the WATCHOUT protocol choice in Devices. Code: `wo7.js` (main process), `renderer/wo-tl.js` (drawing, shared with `remote/index.html`).
+Dataton does not document the JSON fields; folders, always on top and autorun names are guessed. **Not yet tried on a real WATCHOUT system.**
+*Save WATCHOUT data…* in the pane's Properties saves what the director sends, to check the field names.
+Test: `xvfb-run -a npx electron --no-sandbox test/wo-timelines.js` (fake director on 127.0.0.1).
+
 ## Panel: Stream Deck (1.7.2)
 Press **Stream Deck** on the Panel. Every Elgato model is supported: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, the 6 / 15 / 32 modules, and the ones with knobs and a touch strip (**Stream Deck +** and **+ XL**).
 * Plugged-in decks are detected within a couple of seconds (hot-plug). **＋ Add to Panel** puts a picture of the deck on the Panel (scale it from ½× to 4× with the corner handle or the Size buttons); you can also add any model's layout without the device and programme it ahead of time. A layout goes live on the first connected unit of that model, or on one unit picked by serial number.
