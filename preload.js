@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('native', {
   remoteEvent: (p) => ipcRenderer.send('remote:event', p),
   onRemotePress: (cb) => ipcRenderer.on('remote:press', (_e, p) => cb(p)),
   onRemoteSlider: (cb) => ipcRenderer.on('remote:slider', (_e, p) => cb(p)),
+  // Panel engine (hidden Panel that keeps the remote working while TC Cue is on screen)
+  engineFire: (json) => ipcRenderer.send('engine:fire', json),
+  engineCue: (step) => ipcRenderer.invoke('engine:cue', step),
+  onEngineCue: (cb) => ipcRenderer.on('engine:cue', (_e, p) => cb(p)),
+  engineCueDone: (p) => ipcRenderer.send('engine:cueDone', p),
+  onFireSync: (cb) => ipcRenderer.on('fire:sync', (_e, json) => cb(json)),
   ntpSync: (srv) => ipcRenderer.invoke('ntp:sync', srv),
   ntpSetSystem: (srv) => ipcRenderer.invoke('ntp:setsystem', srv),
   cmdRun: (step) => ipcRenderer.invoke('cmd:run', step),

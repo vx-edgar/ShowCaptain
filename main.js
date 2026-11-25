@@ -96,8 +96,76 @@ function createWindow(m) {
   win.on('restore', restored);
   win.on('focus', restored);
   const me = win;
-  me.on('closed', () => { if (win === me) win = null; closeMini('app'); });
+  me.on('closed', () => { if (win === me) { win = null; stopEngine(); } closeMini('app'); });
+  syncEngine();
 }
+
+// ---------------------------------------------------------------- Panel engine (remote keeps working in TC Cue)
+// TC Cue is a different page that has no Panel. So while it is on screen, a hidden copy of the Panel page
+// (renderer/index.html?engine=1) runs the Fire buttons for the iPad / browser remote. The remote server itself lives
+// here in main and simply keeps running across view switches.
+let engine = null;
+let engineFire = null;                 // latest Panel state from the engine (JSON string)
+let engineKnown = new Set();           // Panel states TC Cue may still hold: saving one of these is not a change
+let engineDevices = null;
+const engineCalls = new Map();
+let engineCallId = 0;
+function readSettings() { try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { return null; } }
+function stopEngine() {
+  const e = engine; engine = null; engineFire = null; engineKnown = new Set(); engineDevices = null;
+  for (const done of engineCalls.values()) done({ ok: false, info: 'TC Cue closed' });
+  engineCalls.clear();
+  if (e && !e.isDestroyed()) e.destroy();
+}
+function startEngine() {
+  stopEngine();                        // a fresh page (not reload) so the old one's last save can't overwrite the new project
+  const st = readSettings() || {};
+  engineFire = JSON.stringify(st.fire === undefined ? null : st.fire);
+  engineKnown = new Set([engineFire]);
+  engineDevices = JSON.stringify(st.devices === undefined ? null : st.devices);
+  engine = new BrowserWindow({
+    show: false, width: 1280, height: 800, title: 'Show Captain — Panel engine', skipTaskbar: true, focusable: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  });
+  engine.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { view: 'panel', engine: '1' } });
+  const me = engine;
+  me.on('closed', () => { if (engine === me) engine = null; });
+}
+async function syncEngine() {
+  if (mode !== 'cue') { stopEngine(); return; }
+  const st = readSettings() || {};
+  const r = st.remote && typeof st.remote === 'object' ? st.remote : {};
+  if (!r.on) { stopEngine(); await remote.stop(); return; }
+  const res = await remote.start(Number(r.port) || 8088, r.pin);
+  if (!res.ok) { stopEngine(); return; }
+  if (mode === 'cue' && win && !win.isDestroyed()) startEngine();
+}
+const engineAlive = () => !!(engine && !engine.isDestroyed());
+// Panel state changed in the engine (toggle ON / OFF, slider value from the iPad): keep it and tell TC Cue,
+// so TC Cue's own saves and project files carry it.
+ipcMain.on('engine:fire', (e, json) => {
+  if (!engineAlive() || e.sender !== engine.webContents || typeof json !== 'string') return;
+  engineFire = json; engineKnown.add(json);
+  try {
+    const cur = readSettings();
+    if (cur && typeof cur === 'object') { cur.fire = JSON.parse(json); fs.writeFileSync(settingsPath(), JSON.stringify(cur), 'utf8'); }
+  } catch (_) { /* ignore */ }
+  if (win && !win.isDestroyed()) win.webContents.send('fire:sync', json);
+});
+// GO cue / transport actions on a Fire button: TC Cue plays the show, so it runs them.
+ipcMain.handle('engine:cue', (e, step) => new Promise((resolve) => {
+  if (!engineAlive() || e.sender !== engine.webContents || !win || win.isDestroyed()) return resolve({ ok: false, info: 'TC Cue is not open' });
+  const id = ++engineCallId;
+  const t = setTimeout(() => { engineCalls.delete(id); resolve({ ok: false, info: 'TC Cue did not answer' }); }, 5000);
+  engineCalls.set(id, (r) => { clearTimeout(t); resolve(r); });
+  win.webContents.send('engine:cue', { id, step });
+}));
+ipcMain.on('engine:cueDone', (_e, p) => {
+  const done = p && engineCalls.get(p.id);
+  if (!done) return;
+  engineCalls.delete(p.id);
+  done({ ok: !!p.ok, info: String(p.info || '') });
+});
 
 function openLauncher(switching) {
   if (launcher && !launcher.isDestroyed()) { launcher.focus(); return; }
@@ -137,7 +205,7 @@ function goMode(m) {
     if (MODES[m].view) old.webContents.send('mode:view', MODES[m].view);
     return;
   }
-  if (old && MODES[mode].dir === 'renderer') remote.stop();       // the iPad remote lives in TC Timeline / Panel
+  // The iPad / browser remote keeps running across views: in TC Cue a hidden Panel engine answers it (see syncEngine).
   createWindow(m);                                                // new window first, so the app never has zero windows
   if (old) old.destroy();
 }
@@ -240,19 +308,32 @@ function getSocket(kind, local) {
 }
 
 const { runStep } = require('./commands.js');
-const { RemoteServer } = require('./remote.js');
-const toRenderer = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
+const { RemoteServer, lanUrls } = require('./remote.js');
+const toRenderer = (ch, payload) => {
+  const to = engineAlive() ? engine : win;          // in TC Cue the hidden Panel engine fires the buttons
+  if (to && !to.isDestroyed()) to.webContents.send(ch, payload);
+};
 const remote = new RemoteServer({
   press: (id, phase) => toRenderer('remote:press', { id, phase: phase === 'up' ? 'up' : 'down' }),
   slider: (id, value, final) => toRenderer('remote:slider', { id, value, final })
 });
-ipcMain.handle('remote:start', async (_e, o) => { await remote.stop(); return remote.start(Number(o && o.port) || 8088, o && o.pin); });
+ipcMain.handle('remote:start', async (_e, o) => {
+  const port = Number(o && o.port) || 8088;
+  if (remote.server && remote.port === port) { remote.setPin(o && o.pin); return { ok: true, port, urls: lanUrls(port) }; }   // already serving (view switch): iPads stay connected
+  await remote.stop();
+  return remote.start(port, o && o.pin);
+});
 ipcMain.handle('remote:stop', async () => { await remote.stop(); return true; });
 ipcMain.handle('remote:status', () => ({ on: !!remote.server, port: remote.port, clients: remote.count() }));
-ipcMain.on('remote:layout', (_e, p) => { if (p) remote.setLayout(p.layout, p.theme); });
-ipcMain.on('remote:run', (_e, p) => remote.setRun(p));
-ipcMain.on('remote:event', (_e, p) => { if (p && ['busy', 'result', 'value'].includes(p.type)) remote.event(p.type, p.data); });
-app.on('before-quit', () => { remote.stop(); });
+// Layout and button feedback come from whichever page runs the Panel; the clock comes from the window on screen.
+const fromPanel = (e) => (engineAlive() ? e.sender === engine.webContents : !!(win && !win.isDestroyed() && e.sender === win.webContents));
+const fromWin = (e) => !!(win && !win.isDestroyed() && e.sender === win.webContents);
+ipcMain.on('remote:layout', (e, p) => { if (p && fromPanel(e)) remote.setLayout(p.layout, p.theme); });
+ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
+ipcMain.on('remote:event', (e, p) => {
+  if (fromPanel(e) && p && ['busy', 'result', 'value'].includes(p.type)) remote.event(p.type, p.data);
+});
+app.on('before-quit', () => { stopEngine(); remote.stop(); });
 const ntp = require('./ntp.js');
 const { execFile } = require('child_process');
 ipcMain.handle('ntp:sync', async (_e, preferred) => {
@@ -354,20 +435,31 @@ ipcMain.handle('settings:load', () => {
   try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { return null; }
 });
 
-ipcMain.on('settings:save', (_e, json) => {
+ipcMain.on('settings:save', (e, json) => {
   try {
     // TC Cue only knows part of the session: keep whatever it does not send (Fire page settings, presets, remote, layout …)
     let cur = null, inc = null;
     try { cur = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { /* first save */ }
     try { inc = JSON.parse(json); } catch (_) { return; }
     const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    let reloadEngine = false;
+    if (engineAlive() && obj(inc) && win && !win.isDestroyed() && e.sender === win.webContents) {
+      // TC Cue saving while the Panel engine runs: a Panel it already knows keeps the engine's latest state;
+      // a new Panel or new devices (TC Cue opened another project) restart the engine on that project.
+      const f = JSON.stringify(inc.fire === undefined ? null : inc.fire), d = JSON.stringify(inc.devices === undefined ? null : inc.devices);
+      if (engineKnown.has(f)) { if (engineFire !== f) inc.fire = JSON.parse(engineFire); }
+      else reloadEngine = true;
+      if ('devices' in inc && d !== engineDevices) reloadEngine = true;
+    }
     if (obj(cur) && obj(inc)) {
       const merged = Object.assign({}, cur, inc);
       if (obj(cur.ui) && obj(inc.ui)) merged.ui = Object.assign({}, cur.ui, inc.ui);
       json = JSON.stringify(merged);
     }
+    else json = JSON.stringify(inc);
     fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
     fs.writeFileSync(settingsPath(), json, 'utf8');
+    if (reloadEngine) startEngine();
   } catch (_) { /* ignore */ }
 });
 

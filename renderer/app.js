@@ -8,6 +8,10 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RATES = TC.RATES;
+  // Panel engine: a hidden copy of this page that main opens while TC Cue is on screen, so the iPad / browser remote
+  // keeps firing the Panel's buttons, sliders and knobs. It runs no timecode, audio or MIDI of its own, never writes the
+  // session (only the Panel's live state: toggle ON/OFF, slider values) and hands cue / transport actions to TC Cue.
+  const ENGINE = new URLSearchParams(location.search).get('engine') === '1';
 
   // ------------------------------------------------------------------ themes
   const THEME_PRESETS = {
@@ -229,10 +233,14 @@
   let saveTimer = null;
   function scheduleSave() {
     if (!E.loading && !S.project.dirty) { S.project.dirty = true; updateProjectUi(); }
+    if (ENGINE) return saveNow();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
   }
-  function saveNow() { window.native.saveSettings(JSON.stringify(sessionPayload())); }
+  function saveNow() {
+    if (ENGINE) { window.native.engineFire(JSON.stringify(S.fire)); return; }
+    window.native.saveSettings(JSON.stringify(sessionPayload()));
+  }
   window.addEventListener('beforeunload', saveNow);
 
   function getPreset(name) {
@@ -1498,6 +1506,7 @@
     try {
       const lanes = expandDeviceStep(s, !!(opts && opts.verify));
       if (lanes) return await runLanes(lanes);
+      if (ENGINE && (s.type === 'cue' || s.type === 'transport')) return await window.native.engineCue(s);   // TC Cue plays the show
       if (s.type === 'cue') {
         const i = S.cues.findIndex((c) => c.id === s.cueId);
         if (i < 0) return { ok: false, info: 'cue not found (was it deleted?)' };
@@ -2863,7 +2872,7 @@
     if (u.rightW > 0) root.setProperty('--rw', u.rightW + 'px'); else root.removeProperty('--rw');
     if (u.tlH > 0) root.setProperty('--th', u.tlH + 'px'); else root.removeProperty('--th');
   }
-  function saveUiSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+  function saveUiSoon() { if (ENGINE) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
   function initSplitters() {
     const bind = (id, axis, get, set) => {
       const el = $(id);
@@ -3116,9 +3125,11 @@
     applyTheme(S.theme);
     renderCues();
     refreshThemePanel();
-    window.native.udpReset();
-    if (S.out.ltc.on) { initLTC().then(() => { applyLtcParams(); return applyLtcDevice(); }); }
-    else { ltcStop(); applyLtcParams(); applyLtcDevice(); }
+    if (!ENGINE) {
+      window.native.udpReset();
+      if (S.out.ltc.on) { initLTC().then(() => { applyLtcParams(); return applyLtcDevice(); }); }
+      else { ltcStop(); applyLtcParams(); applyLtcDevice(); }
+    }
     showIdle();
     refreshState();
     updateProjectUi();
@@ -3649,18 +3660,18 @@
     if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem };   // automated tests only (--sc-test)
     initRemote();
     initThemePanel();
-    initMini();
+    if (!ENGINE) initMini();
     E.nets = await window.native.listNets();
-    await fetchAudioDevices(true);
-    await initMIDI();
+    if (!ENGINE) { await fetchAudioDevices(true); await initMIDI(); }
     rebuildDeviceSelects();
     bindAll();
     initCueTable();
     syncUiFromState();
-    worker.postMessage('start');
+    if (!ENGINE) worker.postMessage('start');
     fitTimeline();
     setPage(VIEW === 'panel' ? 'fire' : VIEW === 'timeline' ? 'main' : S.ui.page);
-    if (S.remote.on) await applyRemote(); else renderRemotePanel();
+    if (ENGINE) { E.remote = { ok: true, urls: [] }; window.native.remoteLayout(remoteLayoutPayload()); }   // main already serves the remote
+    else if (S.remote.on) await applyRemote(); else renderRemotePanel();
     E.loading = false;
     setStatus('Ready');
   })();
