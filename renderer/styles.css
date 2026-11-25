@@ -223,6 +223,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .vsplit:hover, .hsplit:hover, .vsplit.drag, .hsplit.drag { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .ibtn { background: none; border: 1px solid transparent; color: var(--text); width: 1.7rem; height: 1.5rem; border-radius: 4px; cursor: pointer; font: inherit; line-height: 1; padding: 0; }
 .ibtn.wide { width: auto; padding: 0 .6rem; }
+.ibtn.tlz { width: 2.6rem; height: 2.2rem; font-size: 1.6rem; font-weight: 600; border-color: var(--line); }   /* TC Timeline zoom − / +: twice as big */
 .ibtn:hover { background: var(--hover); border-color: var(--line); }
 .hint.small { font-size: .85rem; padding: .5rem .7rem; margin: 0; border-top: 1px solid var(--line); }
 label.check.small { font-size: .88rem; color: var(--muted); }

@@ -82,7 +82,8 @@
   }
   function viewHtml(m, t, now) {
     const s = stOf(m, t.id), z = Math.max(1, m.zoom || 1);
-    const end = Math.max(t.dur || 0, ...t.cues.map((c) => c.start + c.dur), 1000);
+    // the view ends at the last cue (not WATCHOUT's own timeline length); no cues: WATCHOUT's length
+    const end = Math.max(t.cues.length ? Math.max(...t.cues.map((c) => c.start + c.dur)) : (t.dur || 0), 1000);
     const span = end * 1.02;
     const pct = (ms) => (ms / span * 100).toFixed(4) + '%';
     const step = niceStep(span / z / 7);
@@ -109,7 +110,7 @@
         ${m.insp ? '' : `<button class="wbtn" data-wa="back" title="Back to the timeline list">${I_BACK}</button>`}
         <span class="wtvname"><i class="wdot"></i>${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
         ${transport(t.id)}
-        <span class="wtvtime"><b data-wcur="${esc(t.id)}">${fmt(c0)}</b> / ${fmt(t.dur || end)}</span>
+        <span class="wtvtime"><b data-wcur="${esc(t.id)}">${fmt(c0)}</b> / ${fmt(end)}</span>
         <span class="wzoom"><button class="wbtn wz wzpm" data-wa="zout" title="Zoom out">−</button><button class="wbtn wz wzpm" data-wa="zin" title="Zoom in">+</button><button class="wbtn wz wfit${z === 1 ? ' on' : ''}" data-wa="zfit" title="Whole timeline">FIT</button><button class="wbtn wz${m.follow ? ' on' : ''}" data-wa="follow" title="Keep the playhead in view">FOLLOW</button></span>
       </div>
       <div class="wtvbody">
@@ -117,7 +118,7 @@
         <div class="wtvscroll"><div class="wtvcanvas" style="width:${z * 100}%">
           <div class="wruler">${ticks}</div>
           <div class="wlanes">${lanes}${cues}</div>
-          <i class="wph" data-wph="${esc(t.id)}" data-span="${span}" style="left:${pct(c0 || 0)}"></i>
+          <i class="wph" data-wph="${esc(t.id)}" data-span="${span}" style="left:${Math.min(100, (c0 || 0) / span * 100).toFixed(4)}%"></i>
         </div></div>
       </div>
       ${t.cues.length ? '' : '<div class="wtvempty">WATCHOUT sent no cues for this timeline.</div>'}
@@ -138,7 +139,7 @@
     const ph = el.querySelector('[data-wph]');
     if (ph && !ph.classList.contains('drag')) {
       const s = stOf(m, ph.dataset.wph), c = cur(s, now) || 0, span = Number(ph.dataset.span) || 1;
-      ph.style.left = (c / span * 100).toFixed(4) + '%';
+      ph.style.left = Math.min(100, c / span * 100).toFixed(4) + '%';       // past the last cue: waits at the right edge
       const sc = el.querySelector('.wtvscroll');
       if (m.follow && s.st === 'run' && sc && sc.scrollWidth > sc.clientWidth + 2) {
         const x = c / span * sc.scrollWidth;
