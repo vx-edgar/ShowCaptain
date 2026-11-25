@@ -1,0 +1,56 @@
+/* Floating mini window. Theme variables are pushed in from the main window (same names as styles.css). */
+:root {
+  --bg: #0d0f12; --panel: #14181d; --panel-2: #1a1f26; --line: #262d37; --text: #d8dde4; --muted: #7b8795;
+  --accent: #2fd0b5; --go: #ffb43c; --tc: #ffb43c; --ok: #3ddc84; --danger: #ff5d5d;
+  --on-accent: #05241d; --on-go: #2a1a00; --on-ok: #07140d;
+  --glow: color-mix(in srgb, var(--tc) 25%, transparent);
+  --sans: "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  --tcfont: "Cascadia Mono", Consolas, monospace;
+  --hover: color-mix(in srgb, var(--panel-2) 82%, var(--text));
+  --hoverline: color-mix(in srgb, var(--line) 65%, var(--text));
+  --tc-dim: color-mix(in srgb, var(--tc) 40%, var(--panel));
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.3 var(--sans); color: var(--text); user-select: none; }
+body { padding: 6px; }
+
+.shell {
+  height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 6px 22px #0008, 0 0 0 1px #0004;
+  -webkit-app-region: drag;               /* drag the window by its body */
+}
+button { -webkit-app-region: no-drag; font: inherit; color: inherit; cursor: pointer; }
+
+.readout { flex: 1; min-width: 0; overflow: hidden; }
+.tc {
+  font: 500 32px/1 var(--tcfont); color: var(--tc); letter-spacing: .02em; white-space: nowrap;
+  text-shadow: 0 0 18px var(--glow); font-variant-numeric: tabular-nums;
+}
+body[data-state="stopped"] .tc { color: var(--tc-dim); text-shadow: none; }
+body[data-state="paused"] .tc { animation: blink 1.2s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { opacity: .55; } }
+.sub { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.sub span { overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+body[data-state="running"] .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+body[data-state="paused"] .dot { background: var(--go); }
+
+.btns { display: flex; gap: 6px; }
+.b {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2);
+  display: grid; place-items: center; transition: background .12s, transform .05s;
+}
+.b:hover { background: var(--hover); border-color: var(--hoverline); }
+.b:active { transform: scale(.94); }
+.b.play { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.b.stop { color: var(--danger); }
+.b[disabled] { opacity: .35; pointer-events: none; }
+body[data-state="running"] .b.play { background: var(--panel-2); border-color: var(--line); color: var(--text); }
+body[data-state="paused"] #pause { color: var(--go); border-color: var(--go); }
+
+.tools { display: flex; flex-direction: column; gap: 4px; }
+.t { width: 24px; height: 24px; border-radius: 7px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; }
+.t:hover { background: var(--hover); color: var(--text); }
+button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }

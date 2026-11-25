@@ -1,0 +1,497 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const dgram = require('dgram');
+const { pathToFileURL } = require('url');
+
+// Timecode must keep running with the window hidden/minimised and without a user gesture.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
+// The app used to be called "Timecode Station": carry its saved settings over to the new data folder once.
+try {
+  const ud = app.getPath('userData');
+  const old = path.join(path.dirname(ud), 'Timecode Station');
+  if (old !== ud && !fs.existsSync(path.join(ud, 'settings.json')) && fs.existsSync(path.join(old, 'settings.json'))) {
+    fs.mkdirSync(ud, { recursive: true });
+    fs.copyFileSync(path.join(old, 'settings.json'), path.join(ud, 'settings.json'));
+  }
+} catch (_) { /* first run, or nothing to migrate */ }
+
+let win = null;
+let mini = null;
+let miniAuto = false;                 // opened automatically because the main window was minimised
+const miniCfg = { auto: true };
+// ---------------------------------------------------------------- start-up mode
+// Three views of ONE show: TC Cue (the simple cue-list screen, renderer-basic), TC Timeline (renderer, main page) and
+// Panel (renderer, Fire page). They share one session file and the same project files, so cues, markers, devices and
+// Fire buttons made in one view are there in the others. TC Timeline <-> Panel switch inside the same window
+// (timecode keeps running); TC Cue <-> the others reload the window.
+const MODES = {
+  cue: { dir: 'renderer-basic', view: '', title: 'Show Captain — TC Cue' },
+  timeline: { dir: 'renderer', view: 'timeline', title: 'Show Captain — TC Timeline' },
+  panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Panel' }
+};
+const OLD_MODE = { basic: 'cue', advanced: 'timeline' };     // names used by 1.5 / 1.6
+const normMode = (m) => (MODES[m] ? m : OLD_MODE[m] || null);
+let mode = 'timeline';
+let launcher = null;
+const modeFile = () => path.join(app.getPath('userData'), 'mode.json');
+function readModePref() {
+  try {
+    const m = JSON.parse(fs.readFileSync(modeFile(), 'utf8'));
+    return { last: normMode(m.last) || 'timeline', remember: !!m.remember };
+  } catch (_) { return { last: 'timeline', remember: false }; }
+}
+function writeModePref(p) {
+  try { fs.mkdirSync(path.dirname(modeFile()), { recursive: true }); fs.writeFileSync(modeFile(), JSON.stringify(p)); } catch (_) { /* ignore */ }
+}
+// Shortcut switches: --cue / --timeline / --panel open that view directly (--basic / --advanced still work), --choose shows the picker.
+function cliMode() {
+  const a = process.argv.slice(1).map((x) => String(x).toLowerCase());
+  if (a.includes('--choose')) return 'choose';
+  for (const k of ['cue', 'timeline', 'panel', 'basic', 'advanced']) if (a.includes('--' + k)) return normMode(k);
+  return null;
+}
+const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+// 1.5 / 1.6 kept TC Cue's session separately: bring it over once if it is all there is.
+try {
+  const ud = app.getPath('userData'), b = path.join(ud, 'settings-basic.json');
+  if (fs.existsSync(b) && !fs.existsSync(path.join(ud, 'settings.json'))) fs.copyFileSync(b, path.join(ud, 'settings.json'));
+} catch (_) { /* nothing to migrate */ }
+
+function createWindow(m) {
+  mode = normMode(m) || 'timeline';
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1120,
+    minHeight: 700,
+    backgroundColor: '#0d0f12',
+    title: MODES[mode].title,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false
+    }
+  });
+  const query = {};
+  if (MODES[mode].view) query.view = MODES[mode].view;
+  if (process.argv.includes('--sc-test')) query.test = '1';
+  win.loadFile(path.join(__dirname, MODES[mode].dir, 'index.html'), { query });
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
+  });
+  win.on('minimize', () => {
+    if (miniCfg.auto && !(mini && !mini.isDestroyed())) { miniAuto = true; openMini(); }   // like Teams / Zoom
+  });
+  const restored = () => { if (miniAuto) { miniAuto = false; closeMini('auto'); } };
+  win.on('restore', restored);
+  win.on('focus', restored);
+  const me = win;
+  me.on('closed', () => { if (win === me) win = null; closeMini('app'); });
+}
+
+function openLauncher(switching) {
+  if (launcher && !launcher.isDestroyed()) { launcher.focus(); return; }
+  const parent = switching && win && !win.isDestroyed() ? win : null;
+  launcher = new BrowserWindow({
+    width: 940, height: 460, useContentSize: true,
+    resizable: false, maximizable: false, minimizable: !parent, fullscreenable: false,
+    parent: parent || undefined, modal: !!parent, show: false,
+    backgroundColor: '#0d0f12', title: 'Show Captain — choose mode', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  launcher.loadFile(path.join(__dirname, 'launcher', 'index.html'));
+  launcher.once('ready-to-show', () => { if (launcher && !launcher.isDestroyed()) launcher.show(); });
+  const me = launcher;
+  me.on('closed', () => { if (launcher === me) launcher = null; });
+}
+
+function startUp() {
+  const cli = cliMode();
+  const pref = readModePref();
+  if (cli && cli !== 'choose') createWindow(cli);
+  else if (cli !== 'choose' && pref.remember) createWindow(pref.last);
+  else openLauncher(false);
+}
+
+ipcMain.handle('mode:info', () => {
+  const pref = readModePref();
+  return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').version };
+});
+ipcMain.on('mode:change', () => openLauncher(true));          // "Start screen": the picker, over the current window
+ipcMain.on('mode:cancel', () => { if (launcher && !launcher.isDestroyed()) launcher.close(); });
+function goMode(m) {
+  const old = win && !win.isDestroyed() ? win : null;
+  if (old && MODES[mode].dir === MODES[m].dir) {                 // TC Timeline <-> Panel: same window, the renderer flips the page
+    mode = m;
+    old.setTitle(MODES[m].title);
+    if (MODES[m].view) old.webContents.send('mode:view', MODES[m].view);
+    return;
+  }
+  if (old && MODES[mode].dir === 'renderer') remote.stop();       // the iPad remote lives in TC Timeline / Panel
+  createWindow(m);                                                // new window first, so the app never has zero windows
+  if (old) old.destroy();
+}
+// From the TC Cue / TC Timeline / Panel switch in the window (the renderer has saved its session first)
+ipcMain.on('mode:go', (_e, m) => {
+  m = normMode(m); if (!m) return;
+  const pref = readModePref();
+  writeModePref({ last: m, remember: pref.remember });
+  goMode(m);
+});
+// From the start screen
+ipcMain.on('mode:pick', (_e, o) => {
+  const m = normMode(o && o.mode);
+  if (!m) return;
+  writeModePref({ last: m, remember: !!o.remember });
+  const pick = launcher;
+  const old = win && !win.isDestroyed() ? win : null;
+  if (!old || mode !== m) {
+    if (old && MODES[mode].dir !== MODES[m].dir) {                // reload into the other renderer: let it save its session first
+      old.webContents.send('mode:save');
+      setTimeout(() => { goMode(m); if (pick && !pick.isDestroyed()) pick.close(); if (win && !win.isDestroyed()) win.focus(); }, 250);
+      return;
+    }
+    goMode(m);
+  }
+  if (pick && !pick.isDestroyed()) pick.close();
+  if (win && !win.isDestroyed()) win.focus();
+});
+
+app.whenReady().then(() => {
+  if (process.platform === 'darwin') {
+    // macOS needs an app menu for Cmd+Q / Cmd+H, and an Edit menu for Cmd+C / Cmd+V / Cmd+A in text fields
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+  } else {
+    Menu.setApplicationMenu(null);
+  }
+  const allowed = new Set(['media', 'midi', 'midiSysex', 'audioCapture', 'local-fonts']);
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
+  session.defaultSession.setPermissionCheckHandler((_wc, perm) => allowed.has(perm));
+  startUp();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) startUp(); });
+});
+
+app.on('window-all-closed', () => {
+  for (const s of sockets.values()) { try { s.sock.close(); } catch (_) { /* ignore */ } }
+  app.quit();
+});
+
+// ---------------------------------------------------------------- UDP (Art-Net / OSC / text)
+const sockets = new Map(); // key -> { sock, ready }
+
+function broadcastOf(addr, mask) {
+  const a = addr.split('.').map(Number);
+  const m = mask.split('.').map(Number);
+  return a.map((v, i) => (v & m[i]) | (~m[i] & 255)).join('.');
+}
+
+ipcMain.handle('net:list', () => {
+  const out = [];
+  for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
+    for (const a of addrs || []) {
+      if (a.family === 'IPv4' || a.family === 4) {
+        out.push({ name, address: a.address, netmask: a.netmask, internal: a.internal, broadcast: broadcastOf(a.address, a.netmask) });
+      }
+    }
+  }
+  return out;
+});
+
+function getSocket(kind, local) {
+  const key = kind + '|' + (local || '');
+  let entry = sockets.get(key);
+  if (entry) return entry;
+  const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  entry = { sock, ready: false };
+  sockets.set(key, entry);
+  const report = (msg) => { if (win && !win.isDestroyed()) win.webContents.send('udp:error', msg); };
+  const ready = () => { try { sock.setBroadcast(true); } catch (_) { /* ignore */ } entry.ready = true; const q = entry.pending || []; entry.pending = []; for (const m of q) rawSend(entry, m); };
+  sock.on('error', (err) => { report(`${kind} socket: ${err.message}`); });
+  const portWanted = kind === 'artnet' ? 6454 : 0;
+  const bindTo = (port) => {
+    try {
+      sock.bind(port, local || undefined, ready);
+    } catch (err) { report(`${kind} bind: ${err.message}`); }
+  };
+  // Art-Net nodes expect source port 6454 – fall back to an ephemeral port if it is taken.
+  sock.once('error', (err) => {
+    if (portWanted && !entry.ready && err.code === 'EADDRINUSE') {
+      sockets.delete(key);
+      try { sock.close(); } catch (_) { /* ignore */ }
+      const s2 = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      const e2 = { sock: s2, ready: false };
+      sockets.set(key, e2);
+      s2.on('error', (er) => report(`${kind} socket: ${er.message}`));
+      s2.bind(0, local || undefined, () => { try { s2.setBroadcast(true); } catch (_) { /* ignore */ } e2.ready = true; });
+    }
+  });
+  bindTo(portWanted);
+  return entry;
+}
+
+const { runStep } = require('./commands.js');
+const { RemoteServer } = require('./remote.js');
+const toRenderer = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
+const remote = new RemoteServer({
+  press: (id, phase) => toRenderer('remote:press', { id, phase: phase === 'up' ? 'up' : 'down' }),
+  slider: (id, value, final) => toRenderer('remote:slider', { id, value, final })
+});
+ipcMain.handle('remote:start', async (_e, o) => { await remote.stop(); return remote.start(Number(o && o.port) || 8088, o && o.pin); });
+ipcMain.handle('remote:stop', async () => { await remote.stop(); return true; });
+ipcMain.handle('remote:status', () => ({ on: !!remote.server, port: remote.port, clients: remote.count() }));
+ipcMain.on('remote:layout', (_e, p) => { if (p) remote.setLayout(p.layout, p.theme); });
+ipcMain.on('remote:run', (_e, p) => remote.setRun(p));
+ipcMain.on('remote:event', (_e, p) => { if (p && ['busy', 'result', 'value'].includes(p.type)) remote.event(p.type, p.data); });
+app.on('before-quit', () => { remote.stop(); });
+const ntp = require('./ntp.js');
+const { execFile } = require('child_process');
+ipcMain.handle('ntp:sync', async (_e, preferred) => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try { const r = await ntp.syncAuto(preferred, tz); return Object.assign({ ok: true, tz }, r); }
+  catch (err) { return { ok: false, tz, error: err.message }; }
+});
+// Windows only: ask the OS time service to resync (needs the app to be run as administrator).
+ipcMain.handle('ntp:setsystem', (_e, server) => new Promise((resolve) => {
+  if (process.platform !== 'win32') return resolve({ ok: false, error: 'Setting the system clock is only supported on Windows.' });
+  const srv = /^[A-Za-z0-9.\-]+$/.test(server || '') ? server : 'time.windows.com';
+  execFile('w32tm', ['/config', `/manualpeerlist:${srv}`, '/syncfromflags:manual', '/update'], { windowsHide: true }, (e1, o1, se1) => {
+    execFile('w32tm', ['/resync', '/force'], { windowsHide: true }, (e2, o2, se2) => {
+      const out = String(o2 || se2 || o1 || se1 || '').trim();
+      if (e2 || e1) resolve({ ok: false, error: /0x80070005|denied|access/i.test(out + (e2 ? e2.message : '')) ? 'Windows refused: restart Show Captain with “Run as administrator”.' : (out || (e2 && e2.message) || 'w32tm failed') });
+      else resolve({ ok: true, info: out.split(/\r?\n/).pop() });
+    });
+  });
+}));
+ipcMain.handle('cmd:run', (_e, step) => runStep(step));
+ipcMain.handle('file:read', (_e, p) => {
+  const st = fs.statSync(p);
+  if (!st.isFile() || st.size > 200 * 1024 * 1024) throw new Error('file too large to analyse');
+  return fs.readFileSync(p);
+});
+
+function rawSend(entry, msg) {
+  const { kind, host, port, data } = msg;
+  entry.sock.send(Buffer.from(data), Number(port), host, (err) => {
+    if (err && win && !win.isDestroyed()) win.webContents.send('udp:error', `${kind} → ${host}:${port}: ${err.message}`);
+  });
+}
+ipcMain.on('udp:send', (_e, msg) => {
+  try {
+    const { kind, local, host, port, data } = msg;
+    const entry = getSocket(kind, local);
+    if (!entry.ready) { (entry.pending = entry.pending || []).push(msg); if (entry.pending.length > 50) entry.pending.shift(); return; }
+    rawSend(entry, msg);
+  } catch (err) {
+    if (win && !win.isDestroyed()) win.webContents.send('udp:error', String(err.message || err));
+  }
+});
+
+// Drop cached sockets when the user changes interface so a stale bind isn't reused.
+ipcMain.on('udp:reset', () => {
+  for (const s of sockets.values()) { try { s.sock.close(); } catch (_) { /* ignore */ } }
+  sockets.clear();
+});
+
+// ---------------------------------------------------------------- files, dialogs, settings
+const AUDIO_EXT = ['mp3', 'wav', 'flac', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'aif', 'aiff', 'wma', 'webm'];
+
+ipcMain.handle('file:openAudio', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Choose an audio file',
+    properties: ['openFile'],
+    filters: [{ name: 'Audio', extensions: AUDIO_EXT }, { name: 'All files', extensions: ['*'] }]
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const p = r.filePaths[0];
+  return { path: p, name: path.basename(p), url: pathToFileURL(p).href };
+});
+
+ipcMain.handle('file:info', (_e, p) => {
+  try {
+    if (!p || !fs.existsSync(p)) return { exists: false };
+    return { exists: true, path: p, name: path.basename(p), url: pathToFileURL(p).href };
+  } catch (_) { return { exists: false }; }
+});
+
+ipcMain.handle('src:read', (_e, rel) => {
+  const allowed = ['tc.js', 'renderer/ltc-worklet.js'];
+  if (!allowed.includes(rel)) throw new Error('not allowed');
+  return fs.readFileSync(path.join(__dirname, rel), 'utf8');
+});
+
+ipcMain.handle('cues:export', async (_e, json) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Export cue list',
+    defaultPath: 'cuelist.json',
+    filters: [{ name: 'Cue list (JSON)', extensions: ['json'] }]
+  });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, json, 'utf8');
+  return true;
+});
+
+ipcMain.handle('cues:import', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Import cue list',
+    properties: ['openFile'],
+    filters: [{ name: 'Cue list (JSON)', extensions: ['json'] }]
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  return fs.readFileSync(r.filePaths[0], 'utf8');
+});
+
+ipcMain.handle('settings:load', () => {
+  try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { return null; }
+});
+
+ipcMain.on('settings:save', (_e, json) => {
+  try {
+    // TC Cue only knows part of the session: keep whatever it does not send (Fire page settings, presets, remote, layout …)
+    let cur = null, inc = null;
+    try { cur = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { /* first save */ }
+    try { inc = JSON.parse(json); } catch (_) { return; }
+    const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    if (obj(cur) && obj(inc)) {
+      const merged = Object.assign({}, cur, inc);
+      if (obj(cur.ui) && obj(inc.ui)) merged.ui = Object.assign({}, cur.ui, inc.ui);
+      json = JSON.stringify(merged);
+    }
+    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+    fs.writeFileSync(settingsPath(), json, 'utf8');
+  } catch (_) { /* ignore */ }
+});
+
+// ---------------------------------------------------------------- projects (.tcproj) and generic JSON files
+const projectsDir = () => path.join(app.getPath('documents'), 'Show Captain');
+const stripExt = (p) => path.basename(p).replace(/\.(tcproj|json)$/i, '');
+
+ipcMain.handle('project:save', async (_e, { path: p, json, name, saveAs }) => {
+  let target = p;
+  if (!target || saveAs) {
+    try { fs.mkdirSync(projectsDir(), { recursive: true }); } catch (_) { /* ignore */ }
+    const safe = String(name || 'Untitled').replace(/[\\/:*?"<>|]+/g, '_');
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Save project',
+      defaultPath: target && saveAs ? target : path.join(projectsDir(), safe + '.tcproj'),
+      filters: [{ name: 'Show Captain project', extensions: ['tcproj'] }]
+    });
+    if (r.canceled || !r.filePath) return null;
+    target = /\.tcproj$/i.test(r.filePath) ? r.filePath : r.filePath + '.tcproj';
+  }
+  fs.writeFileSync(target, json, 'utf8');
+  return { path: target, name: stripExt(target) };
+});
+
+ipcMain.handle('project:open', async (_e, p) => {
+  let target = p;
+  if (!target) {
+    try { fs.mkdirSync(projectsDir(), { recursive: true }); } catch (_) { /* ignore */ }
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Open project',
+      defaultPath: projectsDir(),
+      properties: ['openFile'],
+      filters: [{ name: 'Show Captain project', extensions: ['tcproj', 'json'] }]
+    });
+    if (r.canceled || !r.filePaths.length) return null;
+    target = r.filePaths[0];
+  }
+  if (!fs.existsSync(target)) return { error: 'File not found: ' + target };
+  return { path: target, name: stripExt(target), json: fs.readFileSync(target, 'utf8') };
+});
+
+ipcMain.handle('json:save', async (_e, { title, defaultName, json }) => {
+  const r = await dialog.showSaveDialog(win, { title, defaultPath: defaultName, filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, json, 'utf8');
+  return true;
+});
+
+ipcMain.handle('json:open', async (_e, { title }) => {
+  const r = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths.length) return null;
+  return fs.readFileSync(r.filePaths[0], 'utf8');
+});
+
+// ---------------------------------------------------------------- floating mini window (always on top)
+const MINI_W = 444, MINI_H = 112;
+const miniBoundsFile = () => path.join(app.getPath('userData'), 'mini-bounds.json');
+
+function miniStartPosition() {
+  try {
+    const b = JSON.parse(fs.readFileSync(miniBoundsFile(), 'utf8'));
+    if (Number.isFinite(b.x) && Number.isFinite(b.y)) {
+      const ok = screen.getAllDisplays().some((d) => {
+        const w = d.workArea;
+        return b.x + 60 > w.x && b.x < w.x + w.width - 60 && b.y + 30 > w.y && b.y < w.y + w.height - 30;
+      });
+      if (ok) return { x: b.x, y: b.y };
+    }
+  } catch (_) { /* first run */ }
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { x: wa.x + wa.width - MINI_W - 24, y: wa.y + 24 };
+}
+
+function tellMain(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function openMini() {
+  if (mini && !mini.isDestroyed()) { mini.showInactive(); return; }
+  const pos = miniStartPosition();
+  mini = new BrowserWindow({
+    width: MINI_W, height: MINI_H, x: pos.x, y: pos.y,
+    frame: false, transparent: true, hasShadow: false,
+    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, show: false,
+    title: 'Show Captain — mini',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false
+    }
+  });
+  mini.setAlwaysOnTop(true, 'screen-saver');          // stays above other windows, incl. full-screen apps
+  if (process.platform === 'darwin') mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });   // macOS Spaces
+  mini.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
+  mini.once('ready-to-show', () => { if (mini && !mini.isDestroyed()) mini.showInactive(); });   // don't steal focus
+  let moveTimer = null;
+  mini.on('move', () => {
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => {
+      if (!mini || mini.isDestroyed()) return;
+      const [x, y] = mini.getPosition();
+      try { fs.writeFileSync(miniBoundsFile(), JSON.stringify({ x, y })); } catch (_) { /* ignore */ }
+    }, 300);
+  });
+  let closedBy = 'user';
+  mini.on('closed', () => { mini = null; tellMain('mini:status', { open: false, by: closedBy }); });
+  mini.__setClosedBy = (by) => { closedBy = by; };
+  tellMain('mini:status', { open: true });
+}
+
+function closeMini(by) {
+  if (mini && !mini.isDestroyed()) { mini.__setClosedBy(by || 'user'); mini.close(); }
+}
+
+ipcMain.on('mini:open', () => { miniAuto = false; openMini(); });
+ipcMain.on('mini:close', () => { miniAuto = false; closeMini('user'); });
+ipcMain.on('mini:config', (_e, cfg) => { if (cfg && typeof cfg.auto === 'boolean') miniCfg.auto = cfg.auto; });
+ipcMain.on('mini:state', (_e, p) => { if (mini && !mini.isDestroyed()) mini.webContents.send('mini:state', p); });
+ipcMain.on('mini:theme', (_e, p) => { if (mini && !mini.isDestroyed()) mini.webContents.send('mini:theme', p); });
+ipcMain.on('mini:action', (_e, action) => {
+  if (action === 'show') {
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    return;
+  }
+  if (action === 'close') { miniAuto = false; closeMini('user'); return; }
+  tellMain('mini:cmd', action);                         // play / pause / stop / toggle / ready
+});

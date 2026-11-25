@@ -1,0 +1,83 @@
+{
+  "name": "show-captain",
+  "productName": "Show Captain",
+  "version": "1.7.1",
+  "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
+  "main": "main.js",
+  "author": "Show Captain",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/test-core.js",
+    "dist": "electron-builder --win portable nsis --x64",
+    "pack": "electron-builder --win dir --x64",
+    "dist:mac": "electron-builder --mac zip --arm64 --x64"
+  },
+  "build": {
+    "appId": "com.showcaptain.app",
+    "productName": "Show Captain",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "tc.js",
+      "commands.js",
+      "ntp.js",
+      "remote.js",
+      "remote/**/*",
+      "renderer/**/*",
+      "renderer-basic/**/*",
+      "launcher/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Show-Captain-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Show-Captain-${version}-portable.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Show Captain asks once so it can show your audio devices by name. Nothing is recorded.",
+        "NSLocalNetworkUsageDescription": "Show Captain sends timecode and show-control commands (Art-Net, OSC, TCP/UDP) to devices on your network and serves the Fire page to tablets."
+      },
+      "artifactName": "Show-Captain-${version}-mac-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
+  }
+}

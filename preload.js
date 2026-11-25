@@ -1,0 +1,52 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('native', {
+  // start-up mode (Basic / Advanced)
+  changeMode: () => ipcRenderer.send('mode:change'),
+  modeGo: (m) => ipcRenderer.send('mode:go', m),
+  onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
+  onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),
+  modeInfo: () => ipcRenderer.invoke('mode:info'),
+  modePick: (o) => ipcRenderer.send('mode:pick', o),
+  modeCancel: () => ipcRenderer.send('mode:cancel'),
+  listNets: () => ipcRenderer.invoke('net:list'),
+  udpSend: (msg) => ipcRenderer.send('udp:send', msg),
+  udpReset: () => ipcRenderer.send('udp:reset'),
+  onUdpError: (cb) => ipcRenderer.on('udp:error', (_e, m) => cb(m)),
+  openAudio: () => ipcRenderer.invoke('file:openAudio'),
+  remoteStart: (o) => ipcRenderer.invoke('remote:start', o),
+  remoteStop: () => ipcRenderer.invoke('remote:stop'),
+  remoteStatus: () => ipcRenderer.invoke('remote:status'),
+  remoteLayout: (p) => ipcRenderer.send('remote:layout', p),
+  remoteRun: (p) => ipcRenderer.send('remote:run', p),
+  remoteEvent: (p) => ipcRenderer.send('remote:event', p),
+  onRemotePress: (cb) => ipcRenderer.on('remote:press', (_e, p) => cb(p)),
+  onRemoteSlider: (cb) => ipcRenderer.on('remote:slider', (_e, p) => cb(p)),
+  ntpSync: (srv) => ipcRenderer.invoke('ntp:sync', srv),
+  ntpSetSystem: (srv) => ipcRenderer.invoke('ntp:setsystem', srv),
+  cmdRun: (step) => ipcRenderer.invoke('cmd:run', step),
+  fileRead: (p) => ipcRenderer.invoke('file:read', p),
+  fileInfo: (p) => ipcRenderer.invoke('file:info', p),
+  readSource: (rel) => ipcRenderer.invoke('src:read', rel),
+  exportCues: (json) => ipcRenderer.invoke('cues:export', json),
+  importCues: () => ipcRenderer.invoke('cues:import'),
+  loadSettings: () => ipcRenderer.invoke('settings:load'),
+  saveSettings: (json) => ipcRenderer.send('settings:save', json),
+  projectSave: (o) => ipcRenderer.invoke('project:save', o),
+  projectOpen: (p) => ipcRenderer.invoke('project:open', p),
+  jsonSave: (o) => ipcRenderer.invoke('json:save', o),
+  jsonOpen: (o) => ipcRenderer.invoke('json:open', o),
+  // floating mini window — main window side
+  miniOpen: () => ipcRenderer.send('mini:open'),
+  miniClose: () => ipcRenderer.send('mini:close'),
+  miniConfig: (c) => ipcRenderer.send('mini:config', c),
+  miniState: (s) => ipcRenderer.send('mini:state', s),
+  miniTheme: (t) => ipcRenderer.send('mini:theme', t),
+  onMiniCmd: (cb) => ipcRenderer.on('mini:cmd', (_e, c) => cb(c)),
+  onMiniStatus: (cb) => ipcRenderer.on('mini:status', (_e, s) => cb(s)),
+  // floating mini window — mini window side
+  miniSend: (a) => ipcRenderer.send('mini:action', a),
+  onMiniState: (cb) => ipcRenderer.on('mini:state', (_e, s) => cb(s)),
+  onMiniTheme: (cb) => ipcRenderer.on('mini:theme', (_e, t) => cb(t))
+});

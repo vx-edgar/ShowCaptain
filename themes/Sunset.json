@@ -1,0 +1,31 @@
+{
+  "app": "timecode-station",
+  "kind": "theme",
+  "version": 1,
+  "name": "Studio Blue",
+  "theme": {
+    "colors": {
+      "bg": "#1f1f23",
+      "panel": "#0b0a0a",
+      "panel2": "#735c1c",
+      "line": "#404040",
+      "text": "#dbe4ff",
+      "muted": "#7e8cb4",
+      "accent": "#ffa200",
+      "go": "#00b3a7",
+      "tc": "#ffa200",
+      "ok": "#4ade80",
+      "danger": "#ff6b81"
+    },
+    "fonts": {
+      "ui": "Segoe UI",
+      "mono": "Cascadia Mono",
+      "tc": "Cascadia Mono"
+    },
+    "sizes": {
+      "ui": 13,
+      "tc": 104,
+      "glow": 28
+    }
+  }
+}

@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Show Captain</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-state="stopped">
+  <!-- ============ menu bar ============ -->
+  <header class="menubar">
+    <div class="brand"><span class="brand-mark"></span>Show Captain</div>
+
+    <div class="menu-wrap project">
+      <button id="projBtn" class="mbtn" aria-haspopup="true" aria-expanded="false">File</button>
+      <div id="projMenu" class="menu hidden" role="menu">
+        <button data-p="new" role="menuitem"><span>New project</span><kbd>Ctrl+N</kbd></button>
+        <button data-p="open" role="menuitem"><span>Open…</span><kbd>Ctrl+O</kbd></button>
+        <button data-p="save" role="menuitem"><span>Save</span><kbd>Ctrl+S</kbd></button>
+        <button data-p="saveas" role="menuitem"><span>Save as…</span><kbd>Ctrl+Shift+S</kbd></button>
+        <div class="menu-sep">Recent projects</div>
+        <div id="projRecent"></div>
+      </div>
+    </div>
+    <div class="menu-wrap">
+      <button class="mbtn" data-menu="cueMenu" aria-haspopup="true">Cue</button>
+      <div id="cueMenu" class="menu hidden" role="menu">
+        <button data-cmd="add"><span>Add cue</span></button>
+        <button data-cmd="dup"><span>Duplicate selected</span></button>
+        <button data-cmd="del"><span>Delete selected</span></button>
+        <button data-cmd="go"><span>GO selected cue</span><kbd>Enter</kbd></button>
+        <div class="menu-sep">Cue list</div>
+        <button data-cmd="import"><span>Import cue list…</span></button>
+        <button data-cmd="export"><span>Export cue list…</span></button>
+      </div>
+    </div>
+    <div class="menu-wrap">
+      <button class="mbtn" data-menu="viewMenu" aria-haspopup="true">View</button>
+      <div id="viewMenu" class="menu hidden" role="menu">
+        <button data-cmd="theme"><span>Theme &amp; fonts…</span></button>
+        <button data-cmd="mini"><span>Mini window</span></button>
+        <button data-cmd="mode"><span>Start screen (choose view)…</span></button>
+        <div class="menu-sep">Timeline</div>
+        <button data-cmd="fit"><span>Fit all cues</span><kbd>Home</kbd></button>
+        <button data-cmd="zin"><span>Zoom in</span><kbd>Ctrl + wheel</kbd></button>
+        <button data-cmd="zout"><span>Zoom out</span><kbd>Ctrl + wheel</kbd></button>
+        <button data-cmd="resetlayout"><span>Reset panel sizes</span></button>
+      </div>
+    </div>
+    <div class="menu-wrap">
+      <button class="mbtn" data-menu="helpMenu" aria-haspopup="true">Help</button>
+      <div id="helpMenu" class="menu hidden" role="menu">
+        <button data-cmd="keys"><span>Keyboard shortcuts</span></button>
+      </div>
+    </div>
+
+    <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
+      <button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Panel</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
+    </div>
+    <div class="doc-title"><span id="projName">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span></div>
+    <div class="menubar-right"><span id="statePill" class="pill">STOPPED</span></div>
+  </header>
+
+  <!-- ============ toolbar ============ -->
+  <div class="toolbar-bar" role="toolbar">
+    <button id="btnPlay" class="tbtn play" title="Play / resume (Space)">▶ Play</button>
+    <button id="btnPause" class="tbtn" title="Pause (Space)">❚❚ Pause</button>
+    <button id="btnStop" class="tbtn stop" title="Stop (Esc)">■ Stop</button>
+    <i class="tsep"></i>
+    <button id="btnGo" class="tbtn go" title="Start the selected cue (Enter)">GO <small>selected cue</small></button>
+    <i class="tsep"></i>
+    <button id="projSave" class="tbtn" title="Ctrl+S">Save</button>
+    <button id="miniBtn" class="tbtn" title="Floating always-on-top window with the timecode and Play / Pause / Stop">Mini window</button>
+    <button id="themeBtn" class="tbtn">Theme &amp; fonts</button>
+    <button id="devBtn" class="tbtn" title="WATCHOUT directors, Resolume PCs, PJLink projectors and the Hive queen: set them once, use them in every command">Devices</button>
+    <span class="spacer"></span>
+    <span id="tbTc" class="tb-tc" title="Timecode">00:00:00:00</span>
+    <label class="inline">Frame rate <select id="rate"></select></label>
+  </div>
+
+  <!-- ============ workspace ============ -->
+  <main class="stage" id="pageMain">
+    <div class="workspace" id="workspace">
+      <!-- left dock: cue library -->
+      <section class="dock dock-left" aria-label="Cues">
+        <div class="dock-head">
+          <h2>Cues</h2>
+          <span class="spacer"></span>
+          <button id="cueAdd" class="ibtn" title="Add cue">＋</button>
+          <button id="cueImport" class="ibtn" title="Import cue list">⤓</button>
+          <button id="cueExport" class="ibtn" title="Export cue list">⤒</button>
+        </div>
+        <div id="cueList" class="cue-list" role="listbox" aria-label="Cue list"></div>
+        <p class="hint small"><kbd>F1</kbd>–<kbd>F12</kbd> fire cues 1–12 (<kbd>Shift</kbd> only selects). Double-click a cue to GO.</p>
+      </section>
+
+      <div class="vsplit" id="splitL" title="Drag to resize"></div>
+
+      <!-- centre dock: monitor + manual source -->
+      <section class="dock dock-centre" aria-label="Monitor">
+        <div class="dock-head"><h2>Monitor</h2></div>
+        <div class="monitor-body">
+          <div class="clock">
+            <div id="tcDisplay" class="tc" aria-live="off">00:00:00:00</div>
+            <div class="clock-meta">
+              <span id="metaSource">Manual · Native generator</span>
+              <span id="metaRate" class="muted"></span>
+              <span id="metaRemain" class="muted"></span>
+            </div>
+            <div class="seek">
+              <span id="seekCur" class="mono muted">0:00.00</span>
+              <input id="seek" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="Position in cue">
+              <span id="seekEnd" class="mono muted">—</span>
+            </div>
+          </div>
+
+          <div class="source">
+            <div class="subhead">
+              <h2>Manual source</h2>
+              <div class="tabs" role="tablist">
+                <button class="tab active" data-mode="native" role="tab">Native generator</button>
+                <button class="tab" data-mode="file" role="tab">Audio file</button>
+              </div>
+            </div>
+
+            <div id="paneNative" class="tabpane">
+              <div class="row">
+                <label>Start at <input class="tcin" data-tc data-bind="manual.start" spellcheck="false" title="Arrow keys or mouse wheel change the HH / MM / SS / FF part under the cursor (Shift = ×10)"></label>
+                <button id="btnTod" class="btn small">Use time of day</button>
+                <button id="btnNtp" class="btn small" title="Measure this PC's clock against an atomic-clock NTP server chosen from your time zone">⏱ Sync atomic clock</button>
+                <span class="spacer"></span>
+                <label>Locate to <input id="jumpTo" class="tcin" data-tc-plain value="01:00:00:00" spellcheck="false" title="Arrow keys or mouse wheel change the part under the cursor (Shift = ×10)"></label>
+                <button id="btnJump" class="btn small">Locate</button>
+              </div>
+              <div id="ntpRow" class="ntp muted"><span id="ntpMsg">Clock not checked yet.</span> <button id="btnNtpSys" class="btn small hidden" title="Windows only — needs Administrator">Set Windows clock</button></div>
+              <p class="hint">Free-runs from the start time. Click a timecode field and use <kbd>↑</kbd>/<kbd>↓</kbd>, or scroll the mouse wheel over HH, MM, SS or FF to change it (<kbd>Shift</kbd> = ×10).</p>
+            </div>
+
+            <div id="paneFile" class="tabpane hidden">
+              <div class="row">
+                <button id="btnPick" class="btn small">Choose audio file…</button>
+                <span id="fileName" class="filename muted">No file selected</span>
+              </div>
+              <div class="row">
+                <label>File starts at <input class="tcin" data-tc data-bind="manual.fileStart" spellcheck="false"></label>
+                <label>Sync trim <input type="number" step="1" data-bind="fileTrimMs" class="num"> ms</label>
+              </div>
+              <p class="hint">Timecode follows the playhead of the audio file (MP3, WAV, FLAC, OGG, M4A…). Seeking the file re-locates the timecode.</p>
+            </div>
+
+            <div class="row monitor">
+              <label>Audio file output
+                <select id="fileDevice" data-bind="fileDeviceId"></select>
+              </label>
+              <label>Volume <input type="range" min="0" max="1" step="0.01" data-bind="fileVolume"></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="vsplit" id="splitR" title="Drag to resize"></div>
+
+      <!-- right dock: properties -->
+      <aside class="dock dock-right" aria-label="Properties">
+        <div class="dock-head ptabs" role="tablist">
+          <button class="ptab active" data-ptab="cue" role="tab">Cue</button>
+          <button class="ptab hidden" data-ptab="marker" role="tab">◆ Marker</button>
+          <button class="ptab" data-ptab="outputs" role="tab">Outputs</button>
+        </div>
+        <div id="pCue" class="pane insp" aria-label="Cue properties"></div>
+        <div id="pMarker" class="pane insp hidden" aria-label="Marker properties"></div>
+        <div id="pOutputs" class="pane outs hidden">
+<section class="out" id="cardLtc">
+        <div class="out-head">
+          <label class="switch"><input type="checkbox" data-bind="out.ltc.on"><span></span></label>
+          <h3>LTC <small>audio</small></h3><i class="lamp" data-lamp="ltc"></i>
+        </div>
+        <div class="out-body">
+          <label>Output device <select id="ltcDevice" data-bind="out.ltc.deviceId"></select></label>
+          <div class="grid2">
+            <label>Channel
+              <select data-bind="out.ltc.channel">
+                <option value="both">Left + Right</option>
+                <option value="left">Left only</option>
+                <option value="right">Right only</option>
+              </select>
+            </label>
+            <label>Offset <span class="inl"><input type="number" step="1" class="num" data-bind="out.ltc.offsetFrames"> fr</span></label>
+          </div>
+          <label>Level <input type="range" min="0" max="1" step="0.01" data-bind="out.ltc.level"></label>
+        </div>
+      </section>
+
+      <section class="out" id="cardMtc">
+        <div class="out-head">
+          <label class="switch"><input type="checkbox" data-bind="out.mtc.on"><span></span></label>
+          <h3>MIDI Timecode <small>MTC</small></h3><i class="lamp" data-lamp="mtc"></i>
+        </div>
+        <div class="out-body">
+          <label>MIDI output port <select id="mtcPort" data-bind="out.mtc.portId"></select></label>
+          <p class="hint" id="midiHint">Quarter-frame messages with a full-frame message on every locate.</p>
+        </div>
+      </section>
+
+      <section class="out" id="cardArt">
+        <div class="out-head">
+          <label class="switch"><input type="checkbox" data-bind="out.artnet.on"><span></span></label>
+          <h3>Art-Net <small>ArtTimeCode</small></h3><i class="lamp" data-lamp="artnet"></i>
+        </div>
+        <div class="out-body">
+          <label>Network adapter <select id="artLocal" data-bind="out.artnet.local"></select></label>
+          <div class="grid2 wide-first">
+            <label>Destination IP <input type="text" data-bind="out.artnet.host" spellcheck="false"></label>
+            <label>Port <input type="number" class="num" data-bind="out.artnet.port"></label>
+          </div>
+          <button id="artAuto" class="btn small">Use adapter broadcast address</button>
+        </div>
+      </section>
+
+      <section class="out" id="cardOsc">
+        <div class="out-head">
+          <label class="switch"><input type="checkbox" data-bind="out.osc.on"><span></span></label>
+          <h3>OSC <small>UDP</small></h3><i class="lamp" data-lamp="osc"></i>
+        </div>
+        <div class="out-body">
+          <div class="grid2 wide-first">
+            <label>Host <input type="text" data-bind="out.osc.host" spellcheck="false"></label>
+            <label>Port <input type="number" class="num" data-bind="out.osc.port"></label>
+          </div>
+          <div class="grid2 wide-first">
+            <label>Address <input type="text" data-bind="out.osc.address" spellcheck="false"></label>
+            <label>Format
+              <select data-bind="out.osc.fmt">
+                <option value="string">"HH:MM:SS:FF"</option>
+                <option value="ints">h m s f (ints)</option>
+                <option value="frames">frame count</option>
+                <option value="seconds">seconds (float)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="out" id="cardUdp">
+        <div class="out-head">
+          <label class="switch"><input type="checkbox" data-bind="out.udp.on"><span></span></label>
+          <h3>Generic UDP <small>text / JSON</small></h3><i class="lamp" data-lamp="udp"></i>
+        </div>
+        <div class="out-body">
+          <div class="grid2 wide-first">
+            <label>Host <input type="text" data-bind="out.udp.host" spellcheck="false"></label>
+            <label>Port <input type="number" class="num" data-bind="out.udp.port"></label>
+          </div>
+          <label>Format
+            <select data-bind="out.udp.fmt">
+              <option value="text">Plain text</option>
+              <option value="textnl">Plain text + newline</option>
+              <option value="json">JSON</option>
+            </select>
+          </label>
+        </div>
+      </section>
+    
+        </div>
+      </aside>
+    </div>
+
+    <div class="hsplit" id="splitB" title="Drag to resize"></div>
+
+    <!-- ============ timeline ============ -->
+    <section class="dock tl-dock" id="tlDock" aria-label="Timeline">
+      <div class="dock-head">
+        <h2>Timeline</h2>
+        <span id="tlPos" class="mono muted tl-pos"></span>
+        <span class="spacer"></span>
+        <label class="check small"><input type="checkbox" id="tlSnap" checked> Snap</label>
+        <label class="check small"><input type="checkbox" id="tlFollow" checked> Follow</label>
+        <button id="tlAddMk" class="ibtn wide" title="Add a marker to the selected cue at the playhead (double-click a lane also works)">◆ Marker</button>
+        <button id="tlZoomOut" class="ibtn" title="Zoom out">−</button>
+        <button id="tlZoomIn" class="ibtn" title="Zoom in">＋</button>
+        <button id="tlFit" class="ibtn wide" title="Fit all cues (Home)">Fit</button>
+      </div>
+      <div class="tl-wrap" id="tlWrap">
+        <div class="tl-body" id="tlBody">
+          <div class="tl-rulerrow">
+            <div class="lane-head ruler-head"><span class="muted">Time</span></div>
+            <div class="tl-ruler" id="tlRuler"><canvas id="tlRulerCv"></canvas></div>
+          </div>
+          <div id="tlLanes"></div>
+        </div>
+        <div class="tl-overlay" id="tlOverlay"><div class="playhead" id="playhead"><i></i></div></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ Fire page ============ -->
+  <main class="firepage hidden" id="pageFire">
+    <section class="dock fire-dock" aria-label="Fire buttons">
+      <div class="dock-head">
+        <h2>Fire</h2>
+        <span class="spacer"></span>
+        <button id="fireAddBtn" class="btn small edit-only">＋ Button</button>
+        <button id="fireAddSlider" class="btn small edit-only">＋ Fader</button>
+        <button id="fireAddKnob" class="btn small edit-only">＋ Knob</button>
+        <div class="seg" id="fireMode" role="tablist" aria-label="Fire page mode">
+          <button data-mode="edit" role="tab" title="Programme buttons and sliders">✎ Edit</button>
+          <button data-mode="show" role="tab" title="Run the show — buttons and sliders are live">▶ Show</button>
+        </div>
+        <div class="menu-wrap">
+          <button id="remoteBtn" class="btn small" title="Open the Fire page on an iPad, phone or any browser on your network"><i class="rdot"></i> Remote <span id="remoteCount"></span></button>
+          <div id="remotePop" class="remote-pop hidden">
+            <label class="check"><input type="checkbox" id="remOn"> Let browsers on this network use the Fire page</label>
+            <div class="grid2 wide-first">
+              <label>Port <input type="number" id="remPort" min="1024" max="65535"></label>
+              <label>PIN (optional) <input type="text" id="remPin" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="none"></label>
+            </div>
+            <div id="remUrls" class="remurls"></div>
+            <p id="remMsg" class="hint"></p>
+          </div>
+        </div>
+      </div>
+      <div class="fire-scroll" id="fireScroll"><div class="fire-grid" id="fireGrid"></div></div>
+      <p class="hint small">Buttons fire cues and commands (WATCHOUT · Resolume · Hive · PJLink · OSC · TCP · UDP · HTTP · transport, with waits). Faders and knobs drive WATCHOUT variables, Resolume and Hive parameters, or any OSC value. Buttons can fire on press, on release, or toggle ON / OFF. Use <b>▶ Show</b> to perform; <b>✎ Edit</b> to programme. Press <b>Remote</b> to use this page from an iPad or any browser.</p>
+    </section>
+    <aside class="dock fire-insp" id="fireInspDock" aria-label="Fire properties">
+      <div class="dock-head"><h2>Properties</h2></div>
+      <div id="fireInsp" class="pane insp"></div>
+    </aside>
+  </main>
+
+  <footer class="statusbar"><span id="status">Ready</span></footer>
+
+  <!-- Devices & connections -->
+  <aside id="devPanel" class="drawer devdrawer" aria-label="Devices and connections" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>Devices &amp; connections</h2>
+      <button id="devClose" class="btn small">Close</button>
+    </div>
+    <div class="drawer-body" id="devBody"></div>
+  </aside>
+
+  <!-- Theme & fonts control panel -->
+  <aside id="themePanel" class="drawer" aria-label="Theme and fonts" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>Theme &amp; fonts</h2>
+      <button id="themeClose" class="btn small">Close</button>
+    </div>
+    <div class="drawer-body">
+      <div class="preview-tc" id="themePreview">01:23:45:12</div>
+
+      <section>
+        <h4>Theme</h4>
+        <div class="row"><select id="themePreset" aria-label="Theme preset"></select></div>
+        <div class="row">
+          <input id="themeName" type="text" placeholder="Name your custom theme" spellcheck="false">
+          <button id="themeSave" class="btn small">Save</button>
+        </div>
+        <div class="row">
+          <button id="themeReset" class="btn small">Reset to preset</button>
+          <button id="themeDelete" class="btn small">Delete</button>
+          <button id="themeExport" class="btn small">Export…</button>
+          <button id="themeImport" class="btn small">Import…</button>
+        </div>
+      </section>
+
+      <section>
+        <h4>Colours</h4>
+        <div id="themeColors"></div>
+      </section>
+
+      <section>
+        <h4>Fonts</h4>
+        <div id="themeFonts"></div>
+        <div class="row"><button id="fontScan" class="btn small">Load all installed fonts</button><span id="fontScanMsg" class="muted"></span></div>
+        <datalist id="fontList"></datalist>
+      </section>
+
+      <section>
+        <h4>Sizes</h4>
+        <div id="themeSizes"></div>
+      </section>
+
+      <section>
+        <h4>Mini window</h4>
+        <label class="check"><input type="checkbox" data-bind="ui.floatAuto"> Pop it up automatically when the main window is minimised</label>
+        <p class="hint">An always-on-top window with the live timecode and Play / Pause / Stop. Drag it anywhere; it remembers its position. Open or close it with the “Mini window” button in the top bar.</p>
+      </section>
+
+      <section>
+        <label class="check"><input type="checkbox" data-bind="ui.themeFromProject"> Use the theme saved inside projects I open</label>
+        <p class="hint">Every project stores the theme it was saved with. Turn this off to keep your own look when opening someone else's project.</p>
+      </section>
+    </div>
+  </aside>
+
+  <script src="../tc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

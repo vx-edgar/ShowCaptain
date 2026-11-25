@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+  <title>Show Captain — choose mode</title>
+  <style>
+    :root {
+      --bg: #0d0f12; --panel: #14181d; --panel-2: #1a1f26; --line: #262d37; --text: #d8dde4; --muted: #7b8795;
+      --accent: #2fd0b5; --tc: #ffb43c; --on-accent: #05241d;
+      --glow: color-mix(in srgb, var(--tc) 25%, transparent);
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); display: flex; flex-direction: column;
+      padding: 28px 32px 22px; user-select: none; }
+    header { display: flex; align-items: center; gap: 12px; }
+    .mark { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--tc); box-shadow: 0 0 12px var(--glow); }
+    h1 { font-size: 19px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+    .ver { color: var(--muted); font-size: 12px; margin-left: auto; }
+    .lead { color: var(--muted); margin: 6px 0 18px 28px; }
+    .lead kbd { font: 11px var(--sans); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+    .shared { color: var(--muted); margin: 12px 0 0; font-size: 12px; text-align: center; }
+    .card { text-align: left; font: inherit; color: inherit; background: var(--panel); border: 1.5px solid var(--line);
+      border-radius: 12px; padding: 18px 20px; cursor: pointer; display: flex; flex-direction: column; gap: 10px;
+      transition: border-color .12s, background .12s, transform .12s; }
+    .card:hover { background: var(--panel-2); }
+    .card.sel { border-color: var(--accent); background: var(--panel-2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    .card:active { transform: scale(.99); }
+    .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .top { display: flex; align-items: baseline; gap: 10px; }
+    .name { font-size: 18px; font-weight: 600; letter-spacing: .03em; }
+    .key { margin-left: auto; color: var(--muted); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+    .tag { color: var(--tc); font-size: 12px; }
+    .desc { color: var(--muted); margin: 0; }
+    ul { margin: 0; padding-left: 18px; }
+    li { margin: 2px 0; }
+    li.plus { color: var(--text); }
+    .now { font-size: 11px; color: var(--on-accent); background: var(--accent); border-radius: 4px; padding: 0 6px; display: none; }
+    .card.current .now { display: inline-block; }
+    footer { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+    label { white-space: nowrap; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+    .spacer { flex: 1; }
+    .btn { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+      padding: 7px 16px; cursor: pointer; white-space: nowrap; }
+    .btn:hover { border-color: var(--muted); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+    .btn.primary:hover { filter: brightness(1.08); }
+  </style>
+</head>
+<body>
+  <header><span class="mark"></span><h1>Show Captain</h1><span id="ver" class="ver"></span></header>
+  <p class="lead"><span id="lead">Choose how you want to work today.</span> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to pick, <kbd>Enter</kbd> to open.</p>
+
+  <div class="cards" role="radiogroup" aria-label="View">
+    <button class="card" data-mode="cue" role="radio" aria-checked="false">
+      <div class="top"><span class="name">TC Cue</span><span class="now">CURRENT</span><span class="key">1</span></div>
+      <span class="tag">Simple cue list</span>
+      <p class="desc">A cue list and a clock, nothing else to learn.</p>
+      <ul>
+        <li>Cues with start / end timecode</li>
+        <li>LTC, MIDI timecode, Art-Net, OSC, UDP</li>
+        <li>Native clock or audio-file playback</li>
+        <li>Floating mini window</li>
+      </ul>
+    </button>
+    <button class="card" data-mode="timeline" role="radio" aria-checked="false">
+      <div class="top"><span class="name">TC Timeline</span><span class="now">CURRENT</span><span class="key">2</span></div>
+      <span class="tag">Cues on a timeline</span>
+      <p class="desc">The same cues, laid out in time.</p>
+      <ul>
+        <li class="plus">Timeline with waveforms</li>
+        <li class="plus">Markers that fire commands</li>
+        <li class="plus">WATCHOUT · Resolume · Hive · PJLink</li>
+        <li class="plus">Atomic-clock sync</li>
+      </ul>
+    </button>
+    <button class="card" data-mode="panel" role="radio" aria-checked="false">
+      <div class="top"><span class="name">Panel</span><span class="now">CURRENT</span><span class="key">3</span></div>
+      <span class="tag">Buttons and faders</span>
+      <p class="desc">Run the show from one screen.</p>
+      <ul>
+        <li class="plus">Buttons for your cues and commands</li>
+        <li class="plus">Faders for variables and levels</li>
+        <li class="plus">iPad / browser remote</li>
+        <li class="plus">Show mode for live operation</li>
+      </ul>
+    </button>
+  </div>
+  <p class="shared">All three work on the same show: cues, markers, devices and buttons made in one are there in the others.</p>
+
+  <footer>
+    <label><input type="checkbox" id="remember"> Remember my choice and skip this screen</label>
+    <span class="spacer"></span>
+    <button class="btn" id="cancel">Quit</button>
+    <button class="btn primary" id="open">Open</button>
+  </footer>
+
+  <script>
+    'use strict';
+    const $ = (s) => document.querySelector(s);
+    const cards = [...document.querySelectorAll('.card')];
+    const MODES = ['cue', 'timeline', 'panel'];
+    const NAMES = { cue: 'TC Cue', timeline: 'TC Timeline', panel: 'Panel' };
+    let sel = 'timeline';
+    let switching = false;
+
+    function select(m) {
+      sel = m;
+      for (const c of cards) { const on = c.dataset.mode === m; c.classList.toggle('sel', on); c.setAttribute('aria-checked', String(on)); }
+      $('#open').textContent = 'Open ' + NAMES[m];
+    }
+    function go(m) { window.native.modePick({ mode: m || sel, remember: $('#remember').checked }); }
+    function cancel() { window.native.modeCancel(); }
+
+    for (const c of cards) {
+      c.addEventListener('click', () => select(c.dataset.mode));
+      c.addEventListener('dblclick', () => go(c.dataset.mode));
+    }
+    $('#open').addEventListener('click', () => go());
+    $('#cancel').addEventListener('click', cancel);
+    document.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === '1' || k === '2' || k === '3') select(MODES[Number(k) - 1]);
+      else if (k === 'arrowleft' || k === 'arrowright') select(MODES[(MODES.indexOf(sel) + (k === 'arrowright' ? 1 : 2)) % 3]);
+      else if (k === 'enter') { e.preventDefault(); go(); }
+      else if (k === 'escape') cancel();
+      else return;
+      if (k !== 'enter') e.preventDefault();
+    });
+
+    window.native.modeInfo().then((info) => {
+      switching = !!info.current;
+      $('#ver').textContent = 'v' + info.version;
+      $('#remember').checked = !!info.remember;
+      if (switching) {
+        $('#lead').textContent = 'Switch view.';
+        $('#cancel').textContent = 'Cancel';
+        const cur = cards.find((c) => c.dataset.mode === info.current);
+        if (cur) cur.classList.add('current');
+        select(info.current);
+      } else {
+        select(MODES.includes(info.last) ? info.last : 'timeline');
+      }
+      const s = cards.find((c) => c.dataset.mode === sel); if (s) s.focus();
+    });
+  </script>
+</body>
+</html>

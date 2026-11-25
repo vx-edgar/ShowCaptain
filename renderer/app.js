@@ -1,0 +1,3667 @@
+'use strict';
+/* Show Captain — renderer.
+ * One master clock (native or following an audio file) drives every output:
+ *   LTC (AudioWorklet), MIDI Timecode (Web MIDI, look-ahead scheduled), Art-Net / OSC / UDP (via main process).
+ * Plus: cue list with F1–F12 hotkeys, wheel/arrow editing of timecode fields, theme editor, project files.
+ */
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const RATES = TC.RATES;
+
+  // ------------------------------------------------------------------ themes
+  const THEME_PRESETS = {
+    'Producer Dark': {
+      colors: { bg: '#161618', panel: '#232326', panel2: '#2c2c30', line: '#38383d', text: '#d9d9de', muted: '#8b8b94', accent: '#3b8eea', go: '#f0a020', tc: '#6cb6ff', ok: '#3fc380', danger: '#f2555a' },
+      fonts: { ui: 'Segoe UI', mono: 'Consolas', tc: 'Consolas' },
+      sizes: { ui: 12, tc: 64, glow: 0 }
+    },
+    'Amber Night': {
+      colors: { bg: '#0d0f12', panel: '#14181d', panel2: '#1a1f26', line: '#262d37', text: '#d8dde4', muted: '#7b8795', accent: '#2fd0b5', go: '#ffb43c', tc: '#ffb43c', ok: '#3ddc84', danger: '#ff5d5d' },
+      fonts: { ui: 'Segoe UI', mono: 'Cascadia Mono', tc: 'Cascadia Mono' },
+      sizes: { ui: 13, tc: 104, glow: 25 }
+    },
+    'Broadcast Red': {
+      colors: { bg: '#0b0b0c', panel: '#151516', panel2: '#1e1e20', line: '#2e2e32', text: '#e8e8ea', muted: '#8d8d95', accent: '#ff5a4f', go: '#ff3b30', tc: '#ff3b30', ok: '#35d07f', danger: '#ff9f43' },
+      fonts: { ui: 'Segoe UI', mono: 'Consolas', tc: 'Consolas' },
+      sizes: { ui: 13, tc: 104, glow: 30 }
+    },
+    'Studio Blue': {
+      colors: { bg: '#0a0f1f', panel: '#111a30', panel2: '#18233f', line: '#25345c', text: '#dbe4ff', muted: '#7e8cb4', accent: '#5aa9ff', go: '#5aa9ff', tc: '#7dd3fc', ok: '#4ade80', danger: '#ff6b81' },
+      fonts: { ui: 'Segoe UI', mono: 'Cascadia Mono', tc: 'Cascadia Mono' },
+      sizes: { ui: 13, tc: 104, glow: 28 }
+    },
+    'Terminal Green': {
+      colors: { bg: '#050805', panel: '#0a110a', panel2: '#101a10', line: '#1d321d', text: '#c9f7c9', muted: '#6c9b6c', accent: '#39ff14', go: '#39ff14', tc: '#39ff14', ok: '#39ff14', danger: '#ff5555' },
+      fonts: { ui: 'Consolas', mono: 'Consolas', tc: 'Consolas' },
+      sizes: { ui: 13, tc: 104, glow: 35 }
+    },
+    'Daylight': {
+      colors: { bg: '#e9edf2', panel: '#ffffff', panel2: '#f0f3f7', line: '#d3d9e2', text: '#1b2633', muted: '#657384', accent: '#0f9d8a', go: '#e8890c', tc: '#c76a00', ok: '#169a55', danger: '#d63a3a' },
+      fonts: { ui: 'Segoe UI', mono: 'Cascadia Mono', tc: 'Cascadia Mono' },
+      sizes: { ui: 13, tc: 104, glow: 0 }
+    },
+    'High Contrast': {
+      colors: { bg: '#000000', panel: '#0b0b0b', panel2: '#171717', line: '#7a7a7a', text: '#ffffff', muted: '#c4c4c4', accent: '#00e5ff', go: '#ffe600', tc: '#ffe600', ok: '#00ff6a', danger: '#ff4d4d' },
+      fonts: { ui: 'Segoe UI', mono: 'Consolas', tc: 'Consolas' },
+      sizes: { ui: 14, tc: 110, glow: 0 }
+    }
+  };
+  const DEFAULT_PRESET = 'Producer Dark';
+  const COLOR_FIELDS = [
+    ['bg', 'Background'], ['panel', 'Panels'], ['panel2', 'Raised / inputs'], ['line', 'Borders'],
+    ['text', 'Text'], ['muted', 'Secondary text'], ['accent', 'Accent (Play, switches)'],
+    ['go', 'GO button'], ['tc', 'Timecode digits'], ['ok', 'Running / OK'], ['danger', 'Stop / errors']
+  ];
+  const FONT_FIELDS = [['ui', 'Interface font'], ['mono', 'Numbers & fields font'], ['tc', 'Timecode display font']];
+  const SIZE_FIELDS = [['ui', 'Interface size', 'px', 11, 18, 1], ['tc', 'Timecode size', 'px', 48, 180, 1], ['glow', 'Timecode glow', '%', 0, 60, 1]];
+  const COMMON_FONTS = [
+    'Segoe UI', 'Segoe UI Variable', 'Bahnschrift', 'Calibri', 'Arial', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Impact',
+    'Cascadia Mono', 'Cascadia Code', 'Consolas', 'Courier New', 'Lucida Console', 'Roboto Mono', 'JetBrains Mono', 'Fira Code', 'system-ui', 'monospace'
+  ];
+
+  const cloneTheme = (t) => JSON.parse(JSON.stringify(t));
+  const HEX = /^#[0-9a-f]{6}$/i;
+
+  function contrastOn(hex) {
+    const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    const L = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    return L > 0.4 ? '#10141a' : '#ffffff';
+  }
+
+  // The CSS variables for a theme — used for this window and pushed to the floating mini window.
+  function themeVars(t) {
+    const c = t.colors;
+    const stack = (f, fb) => `"${String(f).replace(/["\\]/g, '')}", ${fb}`;
+    return {
+      '--bg': c.bg, '--panel': c.panel, '--panel-2': c.panel2, '--line': c.line, '--text': c.text, '--muted': c.muted,
+      '--accent': c.accent, '--go': c.go, '--tc': c.tc, '--ok': c.ok, '--danger': c.danger,
+      '--on-accent': contrastOn(c.accent), '--on-go': contrastOn(c.go), '--on-ok': contrastOn(c.ok),
+      '--sans': stack(t.fonts.ui, 'system-ui, sans-serif'),
+      '--mono': stack(t.fonts.mono, 'Consolas, monospace'),
+      '--tcfont': stack(t.fonts.tc, 'Consolas, monospace'),
+      '--tc-size': t.sizes.tc + 'px',
+      '--glow': `color-mix(in srgb, ${c.tc} ${t.sizes.glow}%, transparent)`
+    };
+  }
+  const schemeOf = (t) => (contrastOn(t.colors.bg) === '#ffffff' ? 'dark' : 'light');
+
+  function applyTheme(t) {
+    const st = document.documentElement.style;
+    const vars = themeVars(t);
+    for (const k of Object.keys(vars)) st.setProperty(k, vars[k]);
+    if (typeof queueRemoteLayout === 'function') queueRemoteLayout();
+    st.fontSize = t.sizes.ui + 'px';
+    st.colorScheme = schemeOf(t);
+    if (typeof E !== 'undefined' && E.miniOpen) pushMiniTheme();
+  }
+
+  // ------------------------------------------------------------------ state
+  const DEFAULTS = () => ({
+    rateKey: '25',
+    manual: { mode: 'native', start: '01:00:00:00', fileStart: '00:00:00:00', file: null, dur: 0 },
+    fileDeviceId: '', fileDeviceLabel: '',
+    fileVolume: 1,
+    fileTrimMs: 0,
+    out: {
+      ltc: { on: true, deviceId: '', deviceLabel: '', channel: 'both', level: 0.7, offsetFrames: 0 },
+      mtc: { on: false, portId: '', portLabel: '' },
+      artnet: { on: false, local: '', host: '255.255.255.255', port: 6454 },
+      osc: { on: false, host: '127.0.0.1', port: 8000, address: '/timecode', fmt: 'string' },
+      udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' }
+    },
+    cues: [
+      { id: mkid(), name: 'Pre-show', mode: 'native', start: '00:59:50:00', end: '01:00:00:00', onEnd: 'next', file: null, dur: 0, markers: [] },
+      { id: mkid(), name: 'Act 1', mode: 'native', start: '01:00:00:00', end: '01:10:00:00', onEnd: 'stop', file: null, dur: 0, markers: [] }
+    ],
+    theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
+    // --- app-wide (never stored inside a project) ---
+    themes: [],                         // saved custom themes
+    fire: { items: [] },                // Fire page buttons + faders (saved in the project)
+    devices: DEV_DEFAULTS(),            // WATCHOUT / Resolume / PJLink / Hive connections (saved in the project)
+    remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
+    cmdPresets: [],                     // user-saved command presets (app-wide)
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true },
+    recent: [],                         // recent project files
+    project: { name: 'Untitled', path: '', dirty: false }
+  });
+  let S = DEFAULTS();
+  let selected = 0;
+  let selMk = null;                    // { i, id } of the marker shown in the Marker tab
+
+  const E = {
+    rate: RATES['25'],
+    clock: { running: false, p0: 0, t0: 0 },
+    active: null,
+    paused: false,
+    busy: false,
+    loading: true,      // true while applying stored state: suppresses the "unsaved changes" marker
+    audio: null,
+    lastFrame: -1,
+    shownFrame: -2,
+    lastUi: 0,
+    mtcNext: null,
+    midi: null,
+    midiOut: null,
+    ltcCtx: null, ltcNode: null, ltcGain: null, ltcRep: null, ltcLastSync: 0, ltcInit: null,
+    nets: [],
+    audioDevs: [],
+    miniOpen: false,
+    miniKey: '',
+    mkPrev: 0, cmdLog: [], ptab: 'cue', ntpOffsetMs: 0
+  };
+
+  // ------------------------------------------------------------------ helpers
+  function mkid() { return 'm' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3); }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
+  const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+  const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function merge(base, extra) {
+    if (!isObj(extra)) return base;
+    for (const k of Object.keys(base)) {
+      if (!(k in extra)) continue;
+      if (isObj(base[k]) && isObj(extra[k])) merge(base[k], extra[k]);
+      else if (Array.isArray(base[k]) ? Array.isArray(extra[k]) : typeof extra[k] === typeof base[k] || base[k] === null) base[k] = extra[k];
+    }
+    return base;
+  }
+
+  function fmtDur(sec) {
+    if (!isFinite(sec) || sec < 0) return '—';
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec - h * 3600 - m * 60;
+    const ss = s.toFixed(2).padStart(5, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  }
+
+  let statusTimer = null;
+  let lastStatus = '';
+  function setStatus(msg, kind) {
+    if (msg === lastStatus && kind === 'err') return;
+    lastStatus = msg;
+    const el = $('#status');
+    el.textContent = msg;
+    el.parentElement.className = 'statusbar' + (kind ? ' ' + kind : '');
+    clearTimeout(statusTimer);
+    if (kind) statusTimer = setTimeout(() => { lastStatus = ''; setStatus('Ready'); }, 9000);
+  }
+
+  // Tolerant parse used when the frame rate changes or imported values are slightly off.
+  function softFormat(str, r) {
+    let fr = TC.parseToFrames(str, r);
+    if (fr == null && typeof str === 'string') {
+      const parts = str.trim().split(/[:;., ]+/).map(Number);
+      if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
+        const t = { h: Math.min(23, parts[0]), m: Math.min(59, parts[1]), s: Math.min(59, parts[2]), f: Math.min(r.nominal - 1, parts[3]) };
+        fr = TC.tcToFrames(t, r);
+      }
+    }
+    return fr == null ? str : TC.framesToString(fr, r);
+  }
+
+  function cleanCue(c, r) {
+    r = r || E.rate;
+    return {
+      id: c && typeof c.id === 'string' && c.id ? c.id.slice(0, 24) : mkid(),
+      name: String((c && c.name) ?? ''),
+      mode: c && c.mode === 'file' ? 'file' : 'native',
+      start: softFormat(String((c && c.start) ?? '00:00:00:00'), r),
+      end: c && c.end ? softFormat(String(c.end), r) : '',
+      onEnd: c && ['stop', 'next', 'loop'].includes(c.onEnd) ? c.onEnd : 'stop',
+      file: c && c.file && c.file.path ? { path: String(c.file.path), name: String(c.file.name || c.file.path) } : null,
+      dur: Number(c && c.dur) || 0,
+      markers: cleanMarkers(c && c.markers)
+    };
+  }
+
+  // ------------------------------------------------------------------ persistence: session + projects
+  function projectPayload() {
+    const { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, fire, devices } = S;
+    return { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, fire, devices, selected };
+  }
+  function sessionPayload() {
+    return Object.assign(projectPayload(), { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, cmdPresets: S.cmdPresets, remote: S.remote, layoutV: 2 });
+  }
+
+  let saveTimer = null;
+  function scheduleSave() {
+    if (!E.loading && !S.project.dirty) { S.project.dirty = true; updateProjectUi(); }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+  function saveNow() { window.native.saveSettings(JSON.stringify(sessionPayload())); }
+  window.addEventListener('beforeunload', saveNow);
+
+  function getPreset(name) {
+    if (THEME_PRESETS[name]) return THEME_PRESETS[name];
+    return S.themes.find((t) => t.name === name) || null;
+  }
+  function sanitizeTheme(t) {
+    const baseName = t && typeof t.base === 'string' ? t.base : (t && typeof t.name === 'string' ? t.name : DEFAULT_PRESET);
+    const ref = THEME_PRESETS[baseName] || THEME_PRESETS[DEFAULT_PRESET];
+    const out = { base: baseName, colors: Object.assign({}, ref.colors), fonts: Object.assign({}, ref.fonts), sizes: Object.assign({}, ref.sizes) };
+    if (!isObj(t)) return out;
+    if (isObj(t.colors)) for (const k of Object.keys(out.colors)) if (HEX.test(t.colors[k])) out.colors[k] = t.colors[k].toLowerCase();
+    if (isObj(t.fonts)) for (const k of Object.keys(out.fonts)) if (typeof t.fonts[k] === 'string' && t.fonts[k].trim()) out.fonts[k] = t.fonts[k].replace(/["\\]/g, '').slice(0, 80).trim();
+    if (isObj(t.sizes)) for (const [k, , , lo, hi] of SIZE_FIELDS) if (Number.isFinite(Number(t.sizes[k]))) out.sizes[k] = clamp(Number(t.sizes[k]), lo, hi);
+    return out;
+  }
+
+  // Build a complete, validated state object from stored / loaded data.
+  function buildState(obj) {
+    const fresh = DEFAULTS();
+    if (!isObj(obj)) return fresh;
+    merge(fresh, obj);
+    const r = RATES[fresh.rateKey] || RATES['25'];
+    fresh.rateKey = r.key;
+    if (Array.isArray(obj.cues)) fresh.cues = obj.cues.map((c) => cleanCue(c, r));
+    { const seen = new Set(); for (const c of fresh.cues) { if (!c.id || seen.has(c.id)) c.id = mkid(); seen.add(c.id); } }
+    fresh.theme = sanitizeTheme(obj.theme);
+    fresh.fire = cleanFire(obj.fire);
+    fresh.devices = cleanDevices(obj.devices);
+    if (Array.isArray(obj.themes)) {
+      fresh.themes = obj.themes.filter((t) => isObj(t) && typeof t.name === 'string' && t.name.trim())
+        .map((t) => Object.assign({ name: t.name.trim() }, sanitizeTheme(t), { base: undefined })).map((t) => { delete t.base; return t; });
+    }
+    if (Array.isArray(obj.cmdPresets)) {
+      fresh.cmdPresets = obj.cmdPresets.filter((p) => isObj(p) && typeof p.name === 'string' && Array.isArray(p.steps)).slice(0, 200)
+        .map((p) => ({ name: p.name.slice(0, 80), steps: p.steps.map(cleanStep).filter(Boolean) })).filter((p) => p.steps.length);
+    }
+    if (Array.isArray(obj.recent)) fresh.recent = obj.recent.filter((x) => x && typeof x.path === 'string').slice(0, 10).map((x) => ({ path: x.path, name: String(x.name || x.path) }));
+    if (typeof obj.selected === 'number') selected = clamp(obj.selected | 0, 0, Math.max(0, fresh.cues.length - 1));
+    return fresh;
+  }
+
+  // ------------------------------------------------------------------ clock
+  const clockPos = (now = performance.now()) => (E.clock.running ? E.clock.p0 + (now - E.clock.t0) / 1000 : E.clock.p0);
+  function clockSet(pos, running) { E.clock.p0 = pos; E.clock.t0 = performance.now(); E.clock.running = running; }
+
+  const worker = new Worker(URL.createObjectURL(new Blob([
+    'let id=null;onmessage=e=>{if(e.data==="start"&&id===null){id=setInterval(()=>postMessage(0),2);}else if(e.data==="stop"){clearInterval(id);id=null;}};'
+  ], { type: 'text/javascript' })));
+  worker.onmessage = tick;
+
+  // ------------------------------------------------------------------ devices (audio, network, MIDI)
+  function fillSelect(sel, options, value) {
+    sel.innerHTML = '';
+    for (const o of options) {
+      const opt = document.createElement('option');
+      opt.value = o.value; opt.textContent = o.label;
+      sel.appendChild(opt);
+    }
+    sel.value = options.some((o) => o.value === value) ? value : (options[0] ? options[0].value : '');
+  }
+  const labelOf = (sel) => { const o = sel.selectedOptions[0]; return o && o.value ? o.textContent : ''; };
+  function resolveId(opts, id, label) {
+    if (opts.some((o) => o.value === id)) return id;
+    const m = label && opts.find((o) => o.value && o.label === label);   // another PC: match by device name
+    return m ? m.value : '';
+  }
+
+  async function fetchAudioDevices(askPermission) {
+    if (askPermission) {
+      // Device labels are hidden until media permission has been used once.
+      try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); } catch (_) { /* no microphone: labels may stay generic */ }
+    }
+    try { E.audioDevs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput'); } catch (_) { E.audioDevs = []; }
+  }
+
+  function rebuildDeviceSelects() {
+    // audio outputs
+    const aopts = [{ value: '', label: 'System default' }].concat(
+      E.audioDevs.filter((d) => d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || `Audio output ${i + 1}` }))
+    );
+    if (E.audioDevs.length) {
+      S.out.ltc.deviceId = resolveId(aopts, S.out.ltc.deviceId, S.out.ltc.deviceLabel);
+      S.fileDeviceId = resolveId(aopts, S.fileDeviceId, S.fileDeviceLabel);
+    }
+    fillSelect($('#ltcDevice'), aopts, S.out.ltc.deviceId);
+    fillSelect($('#fileDevice'), aopts, S.fileDeviceId);
+    if (E.audioDevs.length) { S.out.ltc.deviceLabel = labelOf($('#ltcDevice')); S.fileDeviceLabel = labelOf($('#fileDevice')); }
+
+    // network adapters
+    const nopts = [{ value: '', label: 'Automatic' }].concat(E.nets.map((n) => ({ value: n.address, label: `${n.address} — ${n.name}${n.internal ? ' (loopback)' : ''}` })));
+    if (E.nets.length) S.out.artnet.local = resolveId(nopts, S.out.artnet.local, '');
+    fillSelect($('#artLocal'), nopts, S.out.artnet.local);
+
+    // MIDI outputs
+    if (E.midi) {
+      const outs = Array.from(E.midi.outputs.values());
+      const mopts = outs.length ? outs.map((o) => ({ value: o.id, label: o.name })) : [{ value: '', label: 'No MIDI outputs found' }];
+      if (outs.length) S.out.mtc.portId = resolveId(mopts, S.out.mtc.portId, S.out.mtc.portLabel) || mopts[0].value;
+      fillSelect($('#mtcPort'), mopts, S.out.mtc.portId);
+      if (outs.length) S.out.mtc.portLabel = labelOf($('#mtcPort'));
+      E.midiOut = outs.find((o) => o.id === S.out.mtc.portId) || null;
+      $('#midiHint').textContent = outs.length
+        ? 'Quarter-frame messages, plus a full-frame message on every start/locate. To feed other software on this PC, create a virtual port with loopMIDI.'
+        : 'No MIDI output ports. Plug in a MIDI interface or install a virtual port driver such as loopMIDI.';
+    }
+  }
+
+  async function initMIDI() {
+    if (!navigator.requestMIDIAccess) { $('#midiHint').textContent = 'Web MIDI is not available.'; return; }
+    try {
+      E.midi = await navigator.requestMIDIAccess({ sysex: true });
+      E.midi.onstatechange = () => rebuildDeviceSelects();
+    } catch (err) {
+      $('#midiHint').textContent = 'MIDI access was refused: ' + err.message;
+    }
+  }
+  navigator.mediaDevices.addEventListener('devicechange', async () => { await fetchAudioDevices(false); rebuildDeviceSelects(); });
+
+  function sendMtcFullFrame(pos) {
+    if (!S.out.mtc.on || !E.midiOut) return;
+    const r = E.rate;
+    try { E.midiOut.send(TC.mtcFullFrame(TC.framesToTC(Math.floor(pos * r.fps + 1e-9), r), r)); } catch (_) { /* port gone */ }
+  }
+
+  function scheduleMtc(now, pos) {
+    if (!S.out.mtc.on || !E.midiOut) { E.mtcNext = null; return; }
+    const r = E.rate;
+    const qps = r.fps * 4;
+    if (E.mtcNext == null) E.mtcNext = Math.ceil(pos * qps - 1e-9);
+    const horizon = now + 70;
+    for (let guard = 0; guard < 64; guard++) {
+      const qn = E.mtcNext;
+      const when = now + (qn / qps - pos) * 1000;
+      if (when > horizon) break;
+      if (when < now - 120) { E.mtcNext = Math.ceil(pos * qps - 1e-9); continue; } // fell behind: skip ahead
+      const piece = qn % 8;
+      const frame0 = (qn - piece) / 4;            // frame at the start of this 8-message cycle
+      const byte = TC.mtcQuarterFrame(piece, TC.framesToTC(frame0, r), r);
+      try { E.midiOut.send([0xF1, byte], Math.max(when, now)); } catch (_) { /* port gone */ }
+      E.mtcNext++;
+    }
+  }
+
+  // ------------------------------------------------------------------ LTC audio
+  const ltcLead = () => (E.ltcCtx ? (E.ltcCtx.baseLatency || 0) + (E.ltcCtx.outputLatency || 0) : 0);
+
+  function initLTC() {
+    if (E.ltcInit) return E.ltcInit;
+    E.ltcInit = (async () => {
+      try {
+        const ctx = new AudioContext({ latencyHint: 'interactive' });
+        const src = (await window.native.readSource('tc.js')) + '\n' + (await window.native.readSource('renderer/ltc-worklet.js'));
+        const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        await ctx.audioWorklet.addModule(url);
+        const node = new AudioWorkletNode(ctx, 'ltc-gen', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+        const gain = ctx.createGain();
+        node.connect(gain).connect(ctx.destination);
+        node.port.onmessage = (e) => { if (e.data.type === 'pos') E.ltcRep = { pos: e.data.pos, at: performance.now(), running: e.data.running }; };
+        E.ltcCtx = ctx; E.ltcNode = node; E.ltcGain = gain;
+        await applyLtcDevice();
+        applyLtcParams();
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
+        if (E.clock.running) ltcStart(clockPos());
+      } catch (err) {
+        E.ltcInit = null;
+        setStatus('LTC audio engine failed: ' + err.message, 'err');
+      }
+    })();
+    return E.ltcInit;
+  }
+
+  async function applyLtcDevice() {
+    if (!E.ltcCtx) return;
+    try {
+      if (E.ltcCtx.setSinkId) await E.ltcCtx.setSinkId(S.out.ltc.deviceId || '');
+      else setStatus('This Chromium build cannot route AudioContext output; LTC uses the system default.', 'warn');
+    } catch (err) {
+      setStatus('Could not switch LTC output device: ' + err.message, 'err');
+    }
+  }
+  function applyLtcParams() {
+    if (!E.ltcNode) return;
+    E.ltcGain.gain.value = S.out.ltc.level;
+    E.ltcNode.port.postMessage({ type: 'channel', mode: { left: 0, right: 1, both: 2 }[S.out.ltc.channel] });
+  }
+  function ltcX(pos) { return (pos + ltcLead()) * E.rate.fps + (S.out.ltc.offsetFrames | 0) + 1e-6; }
+  function ltcStart(pos) {
+    if (!S.out.ltc.on || !E.ltcNode) return;
+    const x = Math.max(0, ltcX(pos));
+    const frame = Math.floor(x);
+    E.ltcNode.port.postMessage({ type: 'set', rateKey: E.rate.key, frame, frac: x - frame, running: true });
+    E.ltcLastSync = performance.now();
+    E.ltcRep = null;
+  }
+  function ltcStop() { if (E.ltcNode) E.ltcNode.port.postMessage({ type: 'stop' }); }
+
+  // ------------------------------------------------------------------ network outputs
+  const encoder = new TextEncoder();
+  function sendFrameOutputs(t, frame) {
+    const r = E.rate;
+    const o = S.out;
+    if (o.artnet.on) window.native.udpSend({ kind: 'artnet', local: o.artnet.local, host: o.artnet.host, port: o.artnet.port, data: TC.artTimeCode(t, r) });
+    if (o.osc.on) {
+      let args;
+      switch (o.osc.fmt) {
+        case 'ints': args = [{ t: 'i', v: t.h }, { t: 'i', v: t.m }, { t: 'i', v: t.s }, { t: 'i', v: t.f }]; break;
+        case 'frames': args = [{ t: 'i', v: frame }]; break;
+        case 'seconds': args = [{ t: 'f', v: frame / r.fps }]; break;
+        default: args = [{ t: 's', v: TC.formatTC(t, r) }];
+      }
+      const addr = o.osc.address.startsWith('/') ? o.osc.address : '/' + o.osc.address;
+      window.native.udpSend({ kind: 'osc', local: '', host: o.osc.host, port: o.osc.port, data: TC.oscMessage(addr, args) });
+    }
+    if (o.udp.on) {
+      const txt = TC.formatTC(t, r);
+      const body = o.udp.fmt === 'json'
+        ? JSON.stringify({ timecode: txt, h: t.h, m: t.m, s: t.s, f: t.f, frame, fps: r.fps, dropFrame: r.df }) + '\n'
+        : o.udp.fmt === 'textnl' ? txt + '\r\n' : txt;
+      window.native.udpSend({ kind: 'udp', local: '', host: o.udp.host, port: o.udp.port, data: encoder.encode(body) });
+    }
+  }
+
+  // ------------------------------------------------------------------ audio file playback
+  function loadAudio(url) {
+    return new Promise((resolve, reject) => {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.onloadedmetadata = () => resolve(a);
+      a.onerror = () => reject(new Error('This audio file could not be decoded'));
+      a.src = url;
+    });
+  }
+  function probeDuration(url) {
+    return new Promise((resolve) => {
+      const a = new Audio();
+      a.preload = 'metadata';
+      a.onloadedmetadata = () => resolve(isFinite(a.duration) ? a.duration : 0);
+      a.onerror = () => resolve(0);
+      a.src = url;
+    });
+  }
+  function teardownAudio() {
+    const a = E.audio;
+    E.audio = null;
+    if (a) { try { a.pause(); a.removeAttribute('src'); a.load(); } catch (_) { /* ignore */ } }
+  }
+  function syncToAudio(now) {
+    const a = E.audio, spec = E.active;
+    if (!a || !spec || a.paused || a.ended) return;
+    const target = spec.startPos + a.currentTime + S.fileTrimMs / 1000;
+    const err = target - clockPos(now);
+    if (Math.abs(err) > 0.08) { clockSet(target, true); anchorOutputs(); } // hard re-lock (seek, stall)
+    else E.clock.p0 += err * 0.03;                                         // gentle slew
+  }
+
+  // ------------------------------------------------------------------ transport
+  function anchorOutputs() {
+    E.lastFrame = -1;
+    E.mtcNext = null;
+    const pos = clockPos();
+    ltcStart(pos);
+    sendMtcFullFrame(pos);
+  }
+
+  function manualSpec() {
+    const r = E.rate, m = S.manual;
+    if (m.mode === 'native') {
+      const sf = TC.parseToFrames(m.start, r);
+      if (sf == null) throw new Error('Start timecode is not valid for ' + r.label);
+      return { kind: 'manual', mode: 'native', startFrame: sf, endFrame: null, label: 'Manual · Native generator' };
+    }
+    if (!m.file) throw new Error('Choose an audio file first');
+    const sf = TC.parseToFrames(m.fileStart, r);
+    if (sf == null) throw new Error('File start timecode is not valid for ' + r.label);
+    return { kind: 'manual', mode: 'file', startFrame: sf, endFrame: null, file: m.file, label: 'Manual · ' + m.file.name };
+  }
+  function cueSpec(i) {
+    const c = S.cues[i], r = E.rate;
+    const sf = TC.parseToFrames(c.start, r);
+    if (sf == null) throw new Error(`Cue ${i + 1}: start timecode is not valid for ${r.label}`);
+    let ef = null;
+    if (c.end && c.end.trim()) {
+      ef = TC.parseToFrames(c.end, r);
+      if (ef == null) throw new Error(`Cue ${i + 1}: end timecode is not valid for ${r.label}`);
+      if (ef <= sf) throw new Error(`Cue ${i + 1}: end must be after start`);
+    }
+    if (c.mode === 'file' && !c.file) throw new Error(`Cue ${i + 1}: choose an audio file`);
+    return { kind: 'cue', index: i, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
+  }
+
+  async function begin(spec) {
+    E.busy = true;
+    try {
+      teardownAudio();
+      ltcStop();
+      E.mtcNext = null;
+      E.paused = false;
+      const r = E.rate;
+      spec.startPos = spec.startFrame / r.fps;
+      spec.endPos = spec.endFrame != null ? spec.endFrame / r.fps : Infinity;
+      if (S.out.ltc.on) await initLTC();
+      if (E.ltcCtx && E.ltcCtx.state !== 'running') E.ltcCtx.resume().catch(() => {});
+
+      if (spec.mode === 'file') {
+        const info = await window.native.fileInfo(spec.file.path);
+        if (!info.exists) throw new Error('File not found: ' + spec.file.name);
+        const a = await loadAudio(info.url);
+        a.volume = S.fileVolume;
+        if (a.setSinkId) { try { await a.setSinkId(S.fileDeviceId || ''); } catch (err) { setStatus('Could not switch audio-file output: ' + err.message, 'warn'); } }
+        E.audio = a;
+        a.addEventListener('ended', () => { if (E.audio === a) handleEnd(); });
+        const fileEnd = spec.startPos + a.duration;
+        if (!isFinite(spec.endPos) || spec.endPos > fileEnd) spec.endPos = fileEnd;
+        spec.fileDur = a.duration;
+        await a.play();
+        clockSet(spec.startPos + a.currentTime + S.fileTrimMs / 1000, true);
+      } else {
+        clockSet(spec.startPos, true);
+      }
+      E.active = spec;
+      E.mkPrev = spec.startPos - 1e-6;
+      anchorOutputs();
+      setStatus(spec.label + ' started');
+    } catch (err) {
+      teardownAudio();
+      E.clock.running = false;
+      E.active = null;
+      setStatus(err.message, 'err');
+    } finally {
+      E.busy = false;
+      refreshState();
+    }
+  }
+
+  function stopNow() {
+    teardownAudio();
+    ltcStop();
+    E.mtcNext = null;
+    E.clock.running = false;
+    E.active = null;
+    E.paused = false;
+    E.lastFrame = -1;
+    refreshState();
+    showIdle();
+  }
+
+  function pauseNow() {
+    if (!E.active || !E.clock.running) return;
+    clockSet(clockPos(), false);
+    if (E.audio) E.audio.pause();
+    ltcStop();
+    E.mtcNext = null;
+    E.paused = true;
+    refreshState();
+  }
+
+  async function resumeNow() {
+    if (!E.active || !E.paused) return;
+    E.busy = true;
+    try {
+      if (E.audio) await E.audio.play();
+      clockSet(E.clock.p0, true);
+      E.paused = false;
+      anchorOutputs();
+    } catch (err) { setStatus(err.message, 'err'); }
+    finally { E.busy = false; refreshState(); }
+  }
+
+  async function playManual() {
+    if (E.busy) return;
+    if (E.active && E.paused) return resumeNow();
+    if (E.active && E.clock.running) return;
+    try { await begin(manualSpec()); } catch (err) { setStatus(err.message, 'err'); }
+  }
+  async function togglePause() {
+    if (E.busy) return;
+    if (E.active && E.clock.running) pauseNow();
+    else if (E.active && E.paused) await resumeNow();
+    else await playManual();
+  }
+  async function goCue(i) {
+    if (E.busy || !S.cues[i]) return;
+    try { await begin(cueSpec(i)); } catch (err) { setStatus(err.message, 'err'); }
+    highlightCues();
+  }
+  async function goSelected() {
+    if (!S.cues.length) return;
+    const i = clamp(selected, 0, S.cues.length - 1);
+    await goCue(i);
+    selected = Math.min(i + 1, S.cues.length - 1);
+    highlightCues();
+    scrollSelectedIntoView();
+  }
+
+  let ending = false;
+  async function handleEnd() {
+    if (ending || !E.active || E.busy) return;
+    ending = true;
+    const a = E.active;
+    try {
+      if (a.kind === 'cue' && a.onEnd === 'loop') await begin(cueSpec(a.index));
+      else if (a.kind === 'cue' && a.onEnd === 'next' && a.index + 1 < S.cues.length) { await begin(cueSpec(a.index + 1)); }
+      else { stopNow(); setStatus(a.label + ' finished'); }
+    } catch (err) { setStatus(err.message, 'err'); stopNow(); }
+    finally { ending = false; highlightCues(); }
+  }
+
+  function seekTo(pos) {
+    const spec = E.active;
+    if (!spec) return;
+    const max = isFinite(spec.endPos) ? spec.endPos - 0.01 : Infinity;
+    pos = Math.max(spec.startPos, Math.min(pos, max));
+    if (E.audio) { try { E.audio.currentTime = Math.max(0, pos - spec.startPos - S.fileTrimMs / 1000); } catch (_) { /* ignore */ } }
+    E.mkPrev = pos;
+    clockSet(pos, E.clock.running);
+    if (E.clock.running) anchorOutputs();
+  }
+
+  // ------------------------------------------------------------------ main tick
+  function tick() {
+    if (E.busy) return;
+    const now = performance.now();
+    if (E.clock.running) {
+      if (E.audio) syncToAudio(now);
+      const pos = clockPos(now);
+      if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
+      if (E.active && E.active.kind === 'cue') { fireMarkers(E.mkPrev, pos); }
+      E.mkPrev = pos;
+      const frame = Math.floor(pos * E.rate.fps + 1e-9);
+      if (frame !== E.lastFrame) {
+        E.lastFrame = frame;
+        sendFrameOutputs(TC.framesToTC(frame, E.rate), frame);
+      }
+      scheduleMtc(now, pos);
+      if (S.out.ltc.on && E.ltcNode && now - E.ltcLastSync > 1000 && E.ltcRep && E.ltcRep.running) {
+        const est = E.ltcRep.pos + (now - E.ltcRep.at) / 1000 * E.rate.fps;
+        if (Math.abs(est - ltcX(pos)) > 1.0) ltcStart(pos);   // drifted by more than a frame: re-align
+      }
+    }
+    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); updatePlayhead(now); pushRemoteRun(false); if (E.miniOpen) pushMini(false); }
+  }
+
+  // ------------------------------------------------------------------ UI updates
+  let seeking = false;
+  function showIdle() {
+    const r = E.rate;
+    const m = S.manual;
+    const fr = TC.parseToFrames(m.mode === 'native' ? m.start : m.fileStart, r) || 0;
+    E.shownFrame = -2;
+    $('#tcDisplay').textContent = TC.framesToString(fr, r);
+    $('#seek').disabled = true;
+    $('#seek').value = 0;
+    $('#seekCur').textContent = '0:00.00';
+    $('#seekEnd').textContent = '—';
+    $('#metaRemain').textContent = '';
+    $('#metaSource').textContent = m.mode === 'native' ? 'Manual · Native generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
+    highlightCues();
+    updatePlayhead();
+  }
+
+  function updateUi(now) {
+    const r = E.rate;
+    const spec = E.active;
+    if (!spec) return;
+    const pos = clockPos(now);
+    const frame = Math.max(0, Math.floor(pos * r.fps + 1e-9));
+    if (frame !== E.shownFrame) {
+      E.shownFrame = frame;
+      $('#tcDisplay').textContent = TC.framesToString(frame, r);
+    }
+    $('#metaSource').textContent = spec.label;
+    const dur = spec.endPos - spec.startPos;
+    const el = pos - spec.startPos;
+    if (isFinite(dur)) {
+      $('#seek').disabled = false;
+      if (!seeking) $('#seek').value = Math.round(1000 * Math.min(1, Math.max(0, el / dur)));
+      $('#seekEnd').textContent = fmtDur(dur);
+      $('#metaRemain').textContent = '−' + fmtDur(Math.max(0, dur - el));
+    } else {
+      $('#seek').disabled = true;
+      $('#seek').value = 0;
+      $('#seekEnd').textContent = 'open';
+      $('#metaRemain').textContent = '';
+    }
+    $('#seekCur').textContent = fmtDur(Math.max(0, el));
+    const run = E.clock.running;
+    const lamp = (k, on, bad) => { const l = $(`[data-lamp="${k}"]`); l.className = 'lamp' + (bad ? ' err' : on && run ? ' on' : ''); };
+    lamp('ltc', S.out.ltc.on, S.out.ltc.on && !E.ltcNode);
+    lamp('mtc', S.out.mtc.on, S.out.mtc.on && !E.midiOut);
+    lamp('artnet', S.out.artnet.on);
+    lamp('osc', S.out.osc.on);
+    lamp('udp', S.out.udp.on);
+  }
+
+  function refreshState() {
+    const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
+    document.body.dataset.state = state;
+    $('#statePill').textContent = state.toUpperCase();
+    $('#rate').disabled = state !== 'stopped';
+    $('#btnPlay').textContent = state === 'paused' ? '▶ Resume' : '▶ Play';
+    $('#metaRate').textContent = E.rate.label;
+    if (state === 'stopped') showIdle();
+    highlightCues();
+    if (state === 'stopped') for (const l of $$('.lamp')) l.className = 'lamp';
+  }
+
+  // ------------------------------------------------------------------ cue list UI
+  function cueLen(c) {
+    const r = E.rate;
+    const s = TC.parseToFrames(c.start, r);
+    if (s == null) return { text: 'invalid start', bad: true };
+    const hasEnd = c.end && c.end.trim();
+    const e = hasEnd ? TC.parseToFrames(c.end, r) : null;
+    if (hasEnd && e == null) return { text: 'invalid end', bad: true };
+    if (c.mode === 'file') {
+      if (e == null) return { text: c.dur ? fmtDur(c.dur) : '—' };
+      if (e <= s) return { text: 'end ≤ start', bad: true };
+      return { text: fmtDur(c.dur ? Math.min(c.dur, (e - s) / r.fps) : (e - s) / r.fps) };
+    }
+    if (e == null) return { text: 'open' };
+    if (e <= s) return { text: 'end ≤ start', bad: true };
+    return { text: fmtDur((e - s) / r.fps) };
+  }
+
+  function renderCues() {
+    queueRemoteLayout();
+    inspFor = -1;
+    renderList();
+    renderTimeline();
+    highlightCues();       // also renders the inspector
+  }
+
+  // ---- cue library (left dock)
+  function renderList() {
+    const el = $('#cueList');
+    if (!S.cues.length) { el.innerHTML = '<div class="empty">No cues yet — click ＋ to add one.</div>'; return; }
+    el.innerHTML = S.cues.map((c, i) => {
+      const len = cueLen(c);
+      const mk = c.markers.length;
+      return `<div class="cue-item" role="option" data-i="${i}">
+        <span class="fk">${i < 12 ? 'F' + (i + 1) : i + 1}</span>
+        <span class="nm">${esc(c.name || 'Untitled')}</span>
+        <button class="gobtn" data-act="go" title="Start this cue">GO</button>
+        <span class="sub${len.bad ? ' bad' : ''}">${esc(c.start)}${c.end ? ' → ' + esc(c.end) : ''}${c.mode === 'file' ? ' · ♪' : ''}${mk ? ' · ◆' + mk : ''}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function selectCue(i, opts) {
+    i = clamp(i, 0, Math.max(0, S.cues.length - 1));
+    if (selMk && selMk.i !== i) { selMk = null; syncPtabs(); }
+    selected = i;
+    highlightCues();
+    if (!opts || opts.scroll !== false) scrollSelectedIntoView();
+  }
+
+  function highlightCues() {
+    const act = E.active && E.active.kind === 'cue' ? E.active.index : -1;
+    const mark = (sel) => $$(sel).forEach((el) => {
+      const i = Number(el.dataset.i);
+      el.classList.toggle('selected', i === selected);
+      el.classList.toggle('active', i === act);
+      el.classList.toggle('sel', i === selected);
+      el.classList.toggle('act', i === act);
+    });
+    mark('.cue-item'); mark('.lane'); mark('.clip');
+    updatePlaying(); pushRemoteRun(false);
+    if (inspFor !== selected) renderInspector();
+  }
+  function scrollSelectedIntoView() {
+    const it = $(`.cue-item[data-i="${selected}"]`);
+    if (it) it.scrollIntoView({ block: 'nearest' });
+    const ln = $(`.lane[data-i="${selected}"]`);
+    if (ln) ln.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function pickFileFor(setter) {
+    const f = await window.native.openAudio();
+    if (!f) return;
+    const info = await window.native.fileInfo(f.path);
+    const dur = info.exists ? await probeDuration(info.url) : 0;
+    setter({ path: f.path, name: f.name }, dur);
+    scheduleSave();
+  }
+
+  // ---- cue inspector (right dock, "Cue" tab)
+  let inspFor = -1;
+  function renderInspector() {
+    inspFor = selected;
+    const el = $('#pCue');
+    const c = S.cues[selected];
+    if (!c) { el.innerHTML = '<div class="empty">Select a cue, or add one with ＋.</div>'; return; }
+    const len = cueLen(c);
+    const g = cueGeom(c);
+    el.innerHTML = `
+      <div class="ihead">Cue ${selected + 1}${selected < 12 ? ` <kbd>F${selected + 1}</kbd>` : ''}</div>
+      <label>Name <input type="text" data-f="name" value="${esc(c.name)}" spellcheck="false"></label>
+      <label>Source <select data-f="mode">
+        <option value="native"${c.mode === 'native' ? ' selected' : ''}>Native generator</option>
+        <option value="file"${c.mode === 'file' ? ' selected' : ''}>Audio file</option></select></label>
+      <div class="grid2">
+        <label>Start TC <input class="tcin" data-f="start" value="${esc(c.start)}" spellcheck="false"></label>
+        <label>End TC <input class="tcin" data-f="end" value="${esc(c.end)}" placeholder="${c.mode === 'file' ? 'file end' : 'open'}" spellcheck="false"></label>
+      </div>
+      <div class="ro"><span>Length</span><b data-len class="${len.bad ? 'bad' : ''}">${esc(len.text)}</b></div>
+      <label>At end <select data-f="onEnd">
+        <option value="stop"${c.onEnd === 'stop' ? ' selected' : ''}>Stop</option>
+        <option value="next"${c.onEnd === 'next' ? ' selected' : ''}>Go to next cue</option>
+        <option value="loop"${c.onEnd === 'loop' ? ' selected' : ''}>Loop</option></select></label>
+      ${c.mode === 'file' ? `<div class="filebox"><button class="btn small" data-act="pick">${c.file ? 'Change file…' : 'Choose file…'}</button><span title="${esc(c.file ? c.file.path : '')}">${esc(c.file ? c.file.name : 'no file')}</span></div>` : ''}
+      <div class="mk-head"><h2>Markers</h2><button class="btn small" data-act="addmk">◆ Add marker</button></div>
+      <div class="mk-table">${c.markers.length ? c.markers.map((m) => {
+        const tc = g ? TC.framesToString(Math.round((g.s + m.offset) * E.rate.fps), E.rate) : '—';
+        return `<div class="mk-row${m.on ? '' : ' off'}" data-mk="${m.id}"><span class="dia">◆</span><span class="nm">${esc(m.name || 'Marker')}</span><span class="mono muted">${tc}</span><span class="muted">${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</span></div>`;
+      }).join('') : '<div class="muted pad">No markers. Add one here, or double-click this cue’s lane in the timeline.</div>'}</div>
+      <div class="acts">
+        <button class="btn gocue" data-act="go" title="Start this cue">GO</button>
+        <button class="btn" data-act="up" title="Move up">↑</button>
+        <button class="btn" data-act="down" title="Move down">↓</button>
+        <button class="btn" data-act="dup" title="Duplicate">⧉ Duplicate</button>
+        <button class="btn" data-act="del" title="Delete">✕ Delete</button>
+      </div>`;
+  }
+  function refreshInspectorValues() {      // after a drag / edit elsewhere: update fields without rebuilding
+    const c = S.cues[selected];
+    if (!c || inspFor !== selected) return;
+    const el = $('#pCue');
+    for (const f of ['start', 'end']) { const i = $(`[data-f="${f}"]`, el); if (i && document.activeElement !== i) i.value = c[f]; }
+    const len = cueLen(c), l = $('[data-len]', el);
+    if (l) { l.textContent = len.text; l.classList.toggle('bad', !!len.bad); }
+  }
+
+  function cueAction(i, act) {
+    if (act === 'go') { selectCue(i); goCue(i).then(() => { selected = i; highlightCues(); }); }
+    else if (act === 'del') { S.cues.splice(i, 1); selMk = null; syncPtabs(); selected = Math.max(0, Math.min(selected, S.cues.length - 1)); renderCues(); scheduleSave(); }
+    else if (act === 'dup') { const cp = JSON.parse(JSON.stringify(S.cues[i])); cp.id = mkid(); cp.markers.forEach((m) => { m.id = mkid(); }); S.cues.splice(i + 1, 0, cp); selected = i + 1; renderCues(); scheduleSave(); }
+    else if (act === 'up' && i > 0) { [S.cues[i - 1], S.cues[i]] = [S.cues[i], S.cues[i - 1]]; selected = i - 1; selMk = null; syncPtabs(); renderCues(); scheduleSave(); }
+    else if (act === 'down' && i < S.cues.length - 1) { [S.cues[i + 1], S.cues[i]] = [S.cues[i], S.cues[i + 1]]; selected = i + 1; selMk = null; syncPtabs(); renderCues(); scheduleSave(); }
+    else if (act === 'pick') {
+      pickFileFor((file, dur) => { const c = S.cues[i]; c.file = file; c.dur = dur; if (!c.name || /^Cue \d+$/.test(c.name)) c.name = file.name.replace(/\.[^.]+$/, ''); renderCues(); });
+    } else if (act === 'addmk') addMarker(i);
+  }
+
+  function addCue() {
+    const last = S.cues[S.cues.length - 1];
+    const start = last && last.end && last.end.trim() ? last.end : (last ? last.start : '01:00:00:00');
+    S.cues.push({ id: mkid(), name: `Cue ${S.cues.length + 1}`, mode: 'native', start: softFormat(start, E.rate), end: '', onEnd: 'stop', file: null, dur: 0, markers: [] });
+    selected = S.cues.length - 1;
+    selMk = null; syncPtabs();
+    renderCues(); scheduleSave();
+    $('#cueList').scrollTop = 1e6;
+  }
+
+  function initCueTable() {
+    const list = $('#cueList');
+    list.addEventListener('click', (e) => {
+      const it = e.target.closest('.cue-item');
+      if (!it) return;
+      const i = Number(it.dataset.i);
+      if (e.target.closest('[data-act="go"]')) { cueAction(i, 'go'); return; }
+      selectCue(i, { scroll: false });
+    });
+    list.addEventListener('dblclick', (e) => { const it = e.target.closest('.cue-item'); if (it && !e.target.closest('button')) cueAction(Number(it.dataset.i), 'go'); });
+
+    const insp = $('#pCue');
+    insp.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-mk]');
+      if (row) { selectMarker(selected, row.dataset.mk); return; }
+      const btn = e.target.closest('[data-act]');
+      if (btn) cueAction(selected, btn.dataset.act);
+    });
+    insp.addEventListener('input', (e) => {
+      if (e.target.dataset.f === 'name') {
+        S.cues[selected].name = e.target.value;
+        const nm = $(`.cue-item[data-i="${selected}"] .nm`); if (nm) nm.textContent = e.target.value || 'Untitled';
+        const ln = $(`.lane[data-i="${selected}"] .nm`); if (ln) ln.textContent = e.target.value || 'Untitled';
+        const cn = $(`.clip[data-i="${selected}"] .cl-name`); if (cn) cn.textContent = e.target.value;
+        scheduleSave();
+      }
+    });
+    insp.addEventListener('change', (e) => {
+      const f = e.target.dataset.f;
+      if (!f || f === 'name') return;
+      const c = S.cues[selected];
+      if (f === 'start' || f === 'end') {
+        const v = e.target.value.trim();
+        if (f === 'end' && v === '') c.end = '';
+        else {
+          const fr = TC.parseToFrames(v, E.rate);
+          if (fr == null) { e.target.classList.add('bad'); setStatus('Not a valid timecode for ' + E.rate.label + ' (use HH:MM:SS:FF)', 'err'); return; }
+          e.target.classList.remove('bad');
+          c[f] = TC.framesToString(fr, E.rate);
+          e.target.value = c[f];
+        }
+        renderList(); renderTimeline(); highlightCues(); refreshInspectorValues();
+      } else if (f === 'mode') { c.mode = e.target.value; renderCues(); }
+      else if (f === 'onEnd') c.onEnd = e.target.value;
+      scheduleSave();
+    });
+
+    $('#cueAdd').addEventListener('click', addCue);
+    $('#cueExport').addEventListener('click', async () => {
+      const ok = await window.native.exportCues(JSON.stringify({ app: 'timecode-station', version: 2, rateKey: S.rateKey, cues: S.cues }, null, 2));
+      if (ok) setStatus('Cue list exported');
+    });
+    $('#cueImport').addEventListener('click', async () => {
+      const txt = await window.native.importCues();
+      if (!txt) return;
+      try {
+        const data = JSON.parse(txt);
+        if (!data || !Array.isArray(data.cues)) throw new Error('not a cue list');
+        if (data.rateKey && RATES[data.rateKey] && !E.active) setRate(data.rateKey);
+        S.cues = data.cues.map((c) => cleanCue(c));
+        selected = 0; selMk = null; syncPtabs();
+        renderCues(); scheduleSave();
+        setStatus(`Imported ${S.cues.length} cues`);
+      } catch (err) { setStatus('Could not import cue list: ' + err.message, 'err'); }
+    });
+  }
+
+  // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
+  // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
+  // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', directors: [], nodes: [] }, res: { port: 7000, pcs: [] }, pj: [], hive: { queen: '', port: 8084 } }; }
+  const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
+  function cleanDevices(d) {
+    const out = DEV_DEFAULTS();
+    if (!isObj(d)) return out;
+    const host = (r) => ({ name: String((r && r.name) ?? '').slice(0, 40), ip: String((r && r.ip) ?? '').trim().slice(0, 120), on: !(r && r.on === false) });
+    if (isObj(d.wo)) {
+      out.wo.proto = d.wo.proto === 'http' ? 'http' : 'wo6';
+      if (Array.isArray(d.wo.directors)) out.wo.directors = d.wo.directors.filter(isObj).slice(0, 16).map(host);
+      if (Array.isArray(d.wo.nodes)) out.wo.nodes = d.wo.nodes.filter(isObj).slice(0, 64).map(host);
+    }
+    if (isObj(d.res)) {
+      out.res.port = clamp(Math.round(fnum(d.res.port, 7000)), 1, 65535);
+      if (Array.isArray(d.res.pcs)) out.res.pcs = d.res.pcs.filter(isObj).slice(0, 16).map(host);
+    }
+    if (Array.isArray(d.pj)) {
+      const seen = new Set();
+      out.pj = d.pj.filter(isObj).slice(0, 128).map((p) => {
+        let id = typeof p.id === 'string' && p.id ? p.id.slice(0, 24) : mkid();
+        while (seen.has(id)) id = mkid();
+        seen.add(id);
+        return Object.assign(host(p), { id, port: clamp(Math.round(fnum(p.port, 4352)), 1, 65535), password: String(p.password ?? '').slice(0, 64) });
+      });
+    }
+    if (isObj(d.hive)) { out.hive.queen = String(d.hive.queen ?? '').trim().slice(0, 120); out.hive.port = clamp(Math.round(fnum(d.hive.port, 8084)), 1, 65535); }
+    return out;
+  }
+  const liveHosts = (list) => list.filter((h) => h.on && ipOk(h.ip));
+  const hostName = (h) => h.name ? `${h.name} (${h.ip})` : h.ip;
+
+  // ---- WATCHOUT 7 (Dataton docs): WO6 text protocol on TCP 3040 (timelines by name), or the HTTP API on 3019 (timelines by ID).
+  // Cue sets always use HTTP 3019; restarting services uses the node-management API on 3017.
+  const WO_ACTS = {
+    run: 'Run timeline (play)', halt: 'Halt timeline (pause)', kill: 'Kill timeline (stop + reset)',
+    gototime: 'Go to time', gotocue: 'Go to control cue', setinput: 'Set variable (input) with fade',
+    cueset: 'Set cue set variant', reset: 'Reset (stop all, main timeline to 0)', load: 'Load show file',
+    restart: 'Restart WATCHOUT services'
+  };
+  const WO_TL_ACTS = ['run', 'halt', 'kill', 'gototime', 'gotocue'];
+  const woQ = (s) => '"' + String(s).replace(/"/g, '') + '"';
+  function woTimeMs(t) {
+    const s = String(t ?? '').trim();
+    if (/^\d+(\.\d+)?$/.test(s)) return Math.round(Number(s));
+    const m = /^(?:(\d+):)?(\d+):(\d+)(?:[.,](\d{1,3}))?$/.exec(s);
+    if (!m) return null;
+    return ((Number(m[1] || 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number((m[4] || '0').padEnd(3, '0'));
+  }
+  function woLines(s) {               // WO6 protocol command lines for one step
+    const tl = String(s.tl || '').trim();
+    const tlArg = tl ? ' ' + woQ(tl) : '';
+    switch (s.act) {
+      case 'run': return ['run' + tlArg];
+      case 'halt': return ['halt' + tlArg];
+      case 'kill': return ['kill ' + woQ(tl || 'Main Timeline')];
+      case 'gototime': {
+        const t = String(s.time || '').trim();
+        if (!t || woTimeMs(t) == null) throw new Error('Time must be milliseconds or HH:MM:SS.mmm');
+        const out = ['gotoTime ' + (/^\d+$/.test(t) ? t : woQ(t)) + tlArg];
+        if (s.state === 'play') out.push('run' + tlArg);
+        return out;
+      }
+      case 'gotocue': {
+        if (!String(s.cue || '').trim()) throw new Error('Enter the control cue name');
+        const out = ['gotoControlCue ' + woQ(s.cue.trim()) + (tl ? ' false ' + woQ(tl) : '')];
+        if (s.state === 'play') out.push('run' + tlArg);
+        return out;
+      }
+      case 'setinput':
+        if (!String(s.key || '').trim()) throw new Error('Enter the variable (input) name');
+        return [`setInput ${woQ(s.key.trim())} ${fnum(s.value, 0)}${Number(s.fade) > 0 ? ' ' + Math.round(Number(s.fade)) : ''}`];
+      case 'reset': return ['reset'];
+      case 'load':
+        if (!String(s.path || '').trim()) throw new Error('Enter the show file path');
+        return ['load ' + woQ(s.path.trim())];
+      default: return null;
+    }
+  }
+  function woHttpPath(s) {            // HTTP API path (port 3019) for one step
+    const id = String(s.tl || '').trim();
+    const needId = () => { if (!/^\d+$/.test(id)) throw new Error('The HTTP API needs the timeline ID number (Producer: right-click the timeline ▸ Copy ID), or switch Devices ▸ WATCHOUT to “WO6 commands” to use names'); return id; };
+    const st = s.state === 'play' ? 'play' : 'pause';
+    switch (s.act) {
+      case 'run': return `/v0/play/${needId()}`;
+      case 'halt': return `/v0/pause/${needId()}`;
+      case 'kill': return `/v0/stop/${needId()}`;
+      case 'gototime': { const ms = woTimeMs(s.time); if (ms == null) throw new Error('Time must be milliseconds or HH:MM:SS.mmm'); return `/v0/jump-to-time/${needId()}?time=${ms}&state=${st}`; }
+      case 'gotocue': { const c = String(s.cue || '').trim(); if (!/^\d+$/.test(c)) throw new Error('The HTTP API needs the cue ID number'); return `/v0/jump-to-cue/${needId()}/${c}?state=${st}`; }
+      case 'setinput': {
+        if (!String(s.key || '').trim()) throw new Error('Enter the variable (input) name');
+        return `/v0/input/${encodeURIComponent(s.key.trim())}?value=${fnum(s.value, 0)}${Number(s.fade) > 0 ? '&duration=' + Math.round(Number(s.fade)) : ''}`;
+      }
+      case 'reset': case 'load': throw new Error(`“${WO_ACTS[s.act]}” needs the WO6 protocol (Devices ▸ WATCHOUT ▸ Protocol)`);
+      default: return null;
+    }
+  }
+  function expandWatchout(s, verify) {
+    const W = S.devices.wo;
+    if (s.act === 'restart') {
+      const seen = new Set();
+      const targets = [...liveHosts(W.directors), ...liveHosts(W.nodes)].filter((h) => !seen.has(h.ip) && seen.add(h.ip));
+      if (!targets.length) throw new Error('No WATCHOUT director or node set — open Devices');
+      return targets.map((h) => ({ host: hostName(h), steps: [{ type: 'http', method: 'POST', url: `http://${h.ip}:3017/v0/services/restart`, headers: '', body: '' }] }));
+    }
+    const dirs = liveHosts(W.directors);
+    if (!dirs.length) throw new Error('No WATCHOUT director set — open Devices');
+    if (s.act === 'cueset') {
+      const g = String(s.group || '').trim(), v = String(s.variant || '').trim();
+      if (!g) throw new Error('Enter the cue set name');
+      const path = v ? `/v0/cue-group-state/by-name/${encodeURIComponent(g)}/${encodeURIComponent(v)}` : '/v0/cue-group-state/by-name';
+      return dirs.map((h) => ({ host: hostName(h), steps: [{ type: 'http', method: 'POST', url: `http://${h.ip}:3019${path}`, headers: v ? '' : 'Content-Type: application/json', body: v ? '' : '{}' }] }));
+    }
+    if (W.proto === 'http') {
+      const path = woHttpPath(s);
+      return dirs.map((h) => ({ host: hostName(h), steps: [{ type: 'http', method: 'POST', url: `http://${h.ip}:3019${path}`, headers: '', body: '' }] }));
+    }
+    const lines = woLines(s);
+    const payload = ['authenticate 1', ...lines].join('\r\n') + '\r\n';
+    return dirs.map((h) => ({ host: hostName(h), steps: [{ type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload, readMs: verify ? 400 : 0, timeout: 2500 }] }));
+  }
+
+  // ---- Resolume Arena / Avenue (OSC, default port 7000). Floats are 0–1 of the parameter's range.
+  // Triggers (connect / clear / next …) are sent as 1 then 0 after 50 ms, like a button press.
+  const RES_ACTS = {
+    clip: 'Clip · trigger (play)', clipsel: 'Clip · select', clipdir: 'Clip · play / pause / reverse', clippos: 'Clip · go to position (0 = restart)',
+    clipopacity: 'Clip · opacity', clipvolume: 'Clip · volume', clipspeed: 'Clip · speed',
+    column: 'Column · trigger', colsel: 'Column · select', nextcol: 'Column · next', prevcol: 'Column · previous',
+    layclear: 'Layer · clear (stop)', laynext: 'Layer · next clip', layprev: 'Layer · previous clip', laybypass: 'Layer · bypass', laysolo: 'Layer · solo', laysel: 'Layer · select',
+    layopacity: 'Layer · opacity', laymaster: 'Layer · master', layvolume: 'Layer · volume', layspeed: 'Layer · speed', laytrans: 'Layer · transition duration',
+    grpcol: 'Group · trigger column', grpclear: 'Group · clear layers', grpbypass: 'Group · bypass', grpsolo: 'Group · solo', grpmaster: 'Group · master', grpopacity: 'Group · opacity',
+    clearall: 'Composition · clear all layers (stop all)', compmaster: 'Composition · master', compopacity: 'Composition · opacity', compvolume: 'Composition · volume', compspeed: 'Composition · speed',
+    deck: 'Deck · select', nextdeck: 'Deck · next', prevdeck: 'Deck · previous', tap: 'Tempo · tap', resync: 'Tempo · resync',
+    custom: 'Custom OSC address'
+  };
+  const RES_VALUE_ACTS = ['clippos', 'clipopacity', 'clipvolume', 'clipspeed', 'layopacity', 'laymaster', 'layvolume', 'layspeed', 'laytrans', 'grpmaster', 'grpopacity', 'compmaster', 'compopacity', 'compvolume', 'compspeed'];
+  const RES_FADER = Object.fromEntries(RES_VALUE_ACTS.map((k) => [k, RES_ACTS[k]]));
+  function resMsgs(s) {               // -> [{ a: address, args: [{t,v}], trig: bool }]
+    const L = Math.max(1, Math.round(fnum(s.layer, 1))), C = Math.max(1, Math.round(fnum(s.clip, 1))), N = Math.max(1, Math.round(fnum(s.column, 1)));
+    const G = Math.max(1, Math.round(fnum(s.group, 1))), D = Math.max(1, Math.round(fnum(s.deck, 1)));
+    const f = (a) => [{ a, args: [{ t: 'f', v: fnum(s.value, 0) }] }];
+    const i = (a, v) => [{ a, args: [{ t: 'i', v }] }];
+    const trig = (a) => [{ a, trig: true }];
+    const lay = `/composition/layers/${L}`, clip = `${lay}/clips/${C}`, grp = `/composition/groups/${G}`;
+    const tog = s.toggle === '0' ? 0 : 1;
+    switch (s.act) {
+      case 'clip': return trig(`${clip}/connect`);
+      case 'clipsel': return i(`${clip}/select`, 1);
+      case 'clipdir': return i(`${clip}/transport/position/behaviour/direction`, clamp(Math.round(fnum(s.dir, 2)), 0, 2));
+      case 'clippos': return f(`${clip}/transport/position`);
+      case 'clipopacity': return f(`${clip}/video/opacity`);
+      case 'clipvolume': return f(`${clip}/audio/volume`);
+      case 'clipspeed': return f(`${clip}/transport/position/behaviour/speed`);
+      case 'column': return trig(`/composition/columns/${N}/connect`);
+      case 'colsel': return i(`/composition/columns/${N}/select`, 1);
+      case 'nextcol': return trig('/composition/connectnextcolumn');
+      case 'prevcol': return trig('/composition/connectprevcolumn');
+      case 'layclear': return trig(`${lay}/clear`);
+      case 'laynext': return trig(`${lay}/connectnextclip`);
+      case 'layprev': return trig(`${lay}/connectprevclip`);
+      case 'laybypass': return i(`${lay}/bypassed`, tog);
+      case 'laysolo': return i(`${lay}/solo`, tog);
+      case 'laysel': return i(`${lay}/select`, 1);
+      case 'layopacity': return f(`${lay}/video/opacity`);
+      case 'laymaster': return f(`${lay}/master`);
+      case 'layvolume': return f(`${lay}/audio/volume`);
+      case 'layspeed': return f(`${lay}/speed`);
+      case 'laytrans': return f(`${lay}/transition/duration`);
+      case 'grpcol': return trig(`${grp}/columns/${N}/connect`);
+      case 'grpclear': return trig(`${grp}/disconnectlayers`);
+      case 'grpbypass': return i(`${grp}/bypassed`, tog);
+      case 'grpsolo': return i(`${grp}/solo`, tog);
+      case 'grpmaster': return f(`${grp}/master`);
+      case 'grpopacity': return f(`${grp}/video/opacity`);
+      case 'clearall': return trig('/composition/disconnectall');
+      case 'compmaster': return f('/composition/master');
+      case 'compopacity': return f('/composition/video/opacity');
+      case 'compvolume': return f('/composition/audio/volume');
+      case 'compspeed': return f('/composition/speed');
+      case 'deck': return i(`/composition/decks/${D}/select`, 1);
+      case 'nextdeck': return trig('/composition/selectnextdeck');
+      case 'prevdeck': return trig('/composition/selectprevdeck');
+      case 'tap': return trig('/composition/tempocontroller/tempotap');
+      case 'resync': return trig('/composition/tempocontroller/resync');
+      case 'custom':
+        if (!String(s.address || '').startsWith('/')) throw new Error('OSC address must start with “/”');
+        return [{ a: s.address.trim(), argStr: String(s.args || '') }];
+      default: throw new Error('unknown Resolume action');
+    }
+  }
+
+  // ---- Hive media players (OSC, port 8084, sent to the queen). From Hive's "OSC and Scheduler Command List".
+  const HIVE_ACTS = {
+    file: 'Play file from a folder', filesel: 'File select', foldersel: 'Folder select', playmode: 'Play mode (loop / play once / pause / stop)',
+    intensity: 'Layer intensity', speed: 'Play speed (0.5 = 100%)', volume: 'Volume (%)', blend: 'Blend mode (how layers mix)',
+    transition: 'Transition (duration + mode)', mix: 'Layer mix  L1 ↔ L2  (0 = layer 1, 1 = layer 2)', param: 'Other layer parameter',
+    master: 'Master brightness (all layers)', plrow: 'Playlist · play row', plnext: 'Playlist · play next', plplay: 'Playlist · play', plpause: 'Playlist · pause',
+    plseek: 'Playlist · seek (seconds)', pluse: 'Playlist · use on / off', tcuse: 'Timecode cue list · use on / off', custom: 'Custom OSC address'
+  };
+  const HIVE_MODES = { 2: 'Loop forward', 3: 'Loop reverse', 4: 'Play once forward', 5: 'Play once reverse', 8: 'Bounce', 7: 'Pause', 6: 'Stop', 0: 'Go to in-frame', 1: 'Go to out-frame', 20: 'Sync to timecode', 10: 'Loop forward (pause at zero intensity)', 12: 'Play once forward (pause at zero intensity)', 40: 'Loop forward (restart on intensity)', 42: 'Play once forward (restart on intensity)' };
+  const HIVE_BLENDS = ['Alpha', 'Additive', 'Multiply', 'Difference', 'Screen', 'Preserve Luma', 'Rectangle Wipe', 'Triangle Wipe', 'Minimum', 'Maximum', 'Subtract', 'Darken', 'Lighten', 'Soft Lighten', 'Dark Lighten', 'Exclusion', 'Random', 'Ripple', 'Threshold', 'Sine', 'Invert Mask', 'Noise', 'Swirl', 'Gradient', 'Pixel Sort', 'Checkerboard', 'Pulse', 'Hue Shift', 'Fractal', 'Waveform', 'RGB Split', 'Glitch'];
+  const HIVE_BLEND_OPTS = Object.fromEntries(HIVE_BLENDS.map((n, k) => [k, `${k} · ${n}`]));
+  const HIVE_PARAMS = {   // name: [label, type]
+    PositionX: ['Position X (0.5 = centre)', 'f'], PositionY: ['Position Y (0.5 = centre)', 'f'], Scale: ['Scale (0.5 = 100%)', 'f'], AspectRatio: ['Aspect ratio (0.5 = none)', 'f'],
+    RotationX: ['Rotation X (0.5 = none)', 'f'], RotationY: ['Rotation Y (0.5 = none)', 'f'], RotationZ: ['Rotation Z (0.5 = none)', 'f'],
+    Red: ['Red (0.5 = unchanged)', 'f'], Green: ['Green (0.5 = unchanged)', 'f'], Blue: ['Blue (0.5 = unchanged)', 'f'], Hue: ['Hue (0–1 = 0–360°)', 'f'],
+    Saturation: ['Saturation (0.5 = unchanged)', 'f'], Contrast: ['Contrast (0.5 = unchanged)', 'f'], Strobe: ['Strobe', 'f'],
+    FX1Opacity: ['FX1 opacity', 'f'], 'FX2/Opacity': ['FX2 opacity', 'f'], FX1Select: ['FX1 select (number)', 'i'], 'FX2/Select': ['FX2 select (number)', 'i'],
+    LUT: ['LUT (number)', 'i'], FramingMode: ['Framing (0 letterbox · 1 crop · 2 stretch · 3 multi · 4 centred)', 'i'], InFrame: ['In-frame', 'i'], OutFrame: ['Out-frame', 'i']
+  };
+  const HIVE_PARAM_OPTS = Object.fromEntries(Object.keys(HIVE_PARAMS).map((k) => [k, HIVE_PARAMS[k][0]]));
+  const HIVE_FADER = Object.assign({ intensity: 'Layer intensity', mix: 'Layer mix L1 ↔ L2', speed: 'Play speed', volume: 'Volume (%)', master: 'Master brightness' }, HIVE_PARAM_OPTS);
+  function hiveMsgs(s) {
+    const L = clamp(Math.round(fnum(s.layer, 1)), 1, 2), lay = `/Layer/${L}`;
+    const v = fnum(s.value, 0), int = (a, x) => ({ a, args: [{ t: 'i', v: Math.round(x) }] }), flt = (a, x) => ({ a, args: [{ t: 'f', v: x }] });
+    switch (s.act) {
+      case 'file': {
+        const out = [{ a: `/UI/Media/FileAndFolderSelectLayer${L}`, args: [{ t: 'i', v: clamp(Math.round(fnum(s.file, 0)), 0, 255) }, { t: 'i', v: clamp(Math.round(fnum(s.folder, 0)), 0, 255) }] }];
+        if (s.mode !== 'keep') out.push(int(`${lay}/PlayMode`, fnum(s.mode, 2)));
+        return out;
+      }
+      case 'filesel': return [int(`${lay}/FileSelect`, clamp(fnum(s.file, 0), 0, 255))];
+      case 'foldersel': return [int(`${lay}/FolderSelect`, clamp(fnum(s.folder, 0), 0, 255))];
+      case 'playmode': return [int(`${lay}/PlayMode`, fnum(s.mode === 'keep' ? 2 : s.mode, 2))];
+      case 'intensity': return [flt(`${lay}/Intensity`, clamp(v, 0, 1))];
+      case 'speed': return [flt(`${lay}/PlaySpeed`, clamp(v, 0, 1))];
+      case 'volume': return [int(`${lay}/Volume`, clamp(v, 0, 100) / 100 * 65535)];
+      case 'blend': return [int(`${lay}/BlendMode`, fnum(s.blend, 0))];
+      case 'transition': return [int(`${lay}/TransitionDuration`, clamp(fnum(s.ms, 0), 0, 65535)), int(`${lay}/TransitionMode`, fnum(s.blend, 0))];
+      case 'mix': return [flt('/Layer/1/Intensity', 1 - clamp(v, 0, 1)), flt('/Layer/2/Intensity', clamp(v, 0, 1))];
+      case 'param': { const p = HIVE_PARAMS[s.param] ? s.param : 'PositionX'; return [HIVE_PARAMS[p][1] === 'i' ? int(`${lay}/${p}`, v) : flt(`${lay}/${p}`, v)]; }
+      case 'master': return [flt('/UI/Map/MasterBrightness', clamp(v, 0, 1))];
+      case 'plrow': return [int('/UI/Play/Playlist/RowIndex', Math.max(0, fnum(s.row, 0)))];
+      case 'plnext': return [int('/UI/Play/Playlist/PlayNext', 1)];
+      case 'plplay': return [int('/UI/Play/Playlist/PlayMode', 1)];
+      case 'plpause': return [int('/UI/Play/Playlist/PlayMode', 0)];
+      case 'plseek': return [flt('/UI/Play/Playlist/Seek', Math.max(0, v))];
+      case 'pluse': return [int('/UI/Play/Playlist/UsePlaylist', s.toggle === '0' ? 0 : 1)];
+      case 'tcuse': return [int('/UI/Play/ExternalClock/UseLayer1', s.toggle === '0' ? 0 : 1)];
+      case 'custom':
+        if (!String(s.address || '').startsWith('/')) throw new Error('OSC address must start with “/”');
+        return [{ a: s.address.trim(), argStr: String(s.args || '') }];
+      default: throw new Error('unknown Hive action');
+    }
+  }
+
+  const oscArgStr = (args) => (args || []).map((x) => `${x.t}:${x.v}`).join(' ');
+  function oscLanes(hosts, port, msgs) {
+    return hosts.map((h) => {
+      const steps = [];
+      for (const m of msgs) {
+        if (m.trig) { steps.push({ type: 'osc', host: h.ip, port, address: m.a, args: 'i:1' }, { type: 'wait', ms: 50 }, { type: 'osc', host: h.ip, port, address: m.a, args: 'i:0' }); }
+        else steps.push({ type: 'osc', host: h.ip, port, address: m.a, args: m.argStr !== undefined ? m.argStr : oscArgStr(m.args) });
+      }
+      return { host: hostName(h), steps };
+    });
+  }
+  function resHosts() { const h = liveHosts(S.devices.res.pcs); if (!h.length) throw new Error('No Resolume PC set — open Devices'); return h; }
+  function hiveHost() { const q = S.devices.hive.queen; if (!ipOk(q)) throw new Error('No Hive queen set — open Devices'); return [{ name: 'Queen', ip: q, on: true }]; }
+  function pjTargets(s) {
+    if (!s.dev) return null;
+    const all = S.devices.pj;
+    const list = s.dev === '*' ? liveHosts(all) : all.filter((p) => p.id === s.dev && ipOk(p.ip));
+    if (!list.length) throw new Error(s.dev === '*' ? 'No PJLink devices set — open Devices' : 'That PJLink device was removed or has no IP — open Devices');
+    return list;
+  }
+  // -> null (not a device step) or [{ host, steps:[…] }]
+  function expandDeviceStep(s, verify) {
+    if (s.type === 'watchout') return expandWatchout(s, verify);
+    if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resMsgs(s));
+    if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
+    if (s.type === 'pjlink' && s.dev) return pjTargets(s).map((p) => ({ host: hostName(p), steps: [{ type: 'pjlink', host: p.ip, port: p.port, password: p.password, cls: s.cls, command: s.command, timeout: s.timeout }] }));
+    return null;
+  }
+  async function runLanes(lanes) {
+    const results = await Promise.all(lanes.map(async (lane) => {
+      let last = { ok: true, info: '' };
+      for (const st of lane.steps) {
+        if (st.type === 'wait') { await sleep(st.ms); continue; }
+        last = await window.native.cmdRun(st);
+        if (!last.ok) break;
+      }
+      return { host: lane.host, kind: lane.steps[lane.steps.length - 1].type, ...last };
+    }));
+    const bad = results.filter((r) => !r.ok);
+    const okList = results.filter((r) => r.ok).map((r) => r.host);
+    if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
+    const one = results.length === 1 && results[0].kind === 'pjlink' && results[0].info ? ' · ' + results[0].info : '';
+    return { ok: true, info: `→ ${okList.join(', ')}${one}` };
+  }
+  function deviceSummary(s) {          // one line under a device step: where it will go
+    try {
+      if (s.type === 'pjlink' && !s.dev) return '';
+      const lanes = expandDeviceStep(s, false);
+      if (!lanes) return '';
+      const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
+        : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}` : 'PJLink';
+      return { ok: true, text: `→ ${lanes.map((l) => l.host).join(', ')}  ·  ${via}` };
+    } catch (err) { return { ok: false, text: err.message }; }
+  }
+
+  // ---- Devices drawer
+  function renderDevices() {
+    const D = S.devices, el = $('#devBody');
+    if (!el) return;
+    const rows = (kind, list, extra) => list.map((h, n) => `
+      <div class="devrow" data-kind="${kind}" data-n="${n}">
+        <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
+        <input type="text" data-dv="name" value="${esc(h.name)}" placeholder="Name" spellcheck="false" class="dv-name">
+        <input type="text" data-dv="ip" value="${esc(h.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+        ${extra ? extra(h) : ''}
+        <button class="ibtn" data-dva="del" title="Remove">✕</button>
+      </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
+    el.innerHTML = `
+      <section>
+        <h4>WATCHOUT 7</h4>
+        <label>Protocol <select data-dvs="wo.proto">
+          <option value="wo6"${D.wo.proto === 'wo6' ? ' selected' : ''}>WO6 commands · TCP 3040 · timelines by name</option>
+          <option value="http"${D.wo.proto === 'http' ? ' selected' : ''}>WO7 HTTP API · port 3019 · timelines by ID number</option>
+        </select></label>
+        <div class="devsub">Directors <span class="muted">· every command goes to all ticked directors at the same time</span></div>
+        ${rows('wodir', D.wo.directors)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="wodir">＋ Add director</button><button class="btn small" data-dva="test" data-kind="wo">Test connection</button></div>
+        <div class="devsub">Other nodes <span class="muted">· also get “Restart WATCHOUT services” (port 3017)</span></div>
+        ${rows('wonode', D.wo.nodes)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="wonode">＋ Add node</button></div>
+        <p class="hint">${D.wo.proto === 'wo6' ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.'}</p>
+        <div class="devres muted" data-res="wo"></div>
+      </section>
+      <section>
+        <h4>Resolume Arena / Avenue</h4>
+        <label>OSC input port <input type="number" min="1" max="65535" data-dvs="res.port" value="${D.res.port}"></label>
+        <div class="devsub">PCs <span class="muted">· main and backup get the same command at the same time</span></div>
+        ${rows('respc', D.res.pcs)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="respc">＋ Add PC</button></div>
+        <p class="hint">In Resolume: Preferences ▸ OSC ▸ turn on OSC Input (port 7000 unless you changed it).</p>
+      </section>
+      <section>
+        <h4>PJLink projectors / displays</h4>
+        ${rows('pj', D.pj, (p) => `<input type="number" data-dv="port" value="${p.port}" min="1" max="65535" title="Port" class="dv-port"><input type="text" data-dv="password" value="${esc(p.password)}" placeholder="Password" spellcheck="false" class="dv-pw">`)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="pj">＋ Add projector</button><button class="btn small" data-dva="test" data-kind="pj">Test (power status)</button></div>
+        <p class="hint">PJLink steps can then target one projector or “All PJLink devices”.</p>
+        <div class="devres muted" data-res="pj"></div>
+      </section>
+      <section>
+        <h4>Hive media players</h4>
+        <div class="grid2 wide-first">
+          <label>Queen IP <input type="text" data-dvs="hive.queen" value="${esc(D.hive.queen)}" placeholder="e.g. 192.168.1.80" spellcheck="false"></label>
+          <label>OSC port <input type="number" min="1" max="65535" data-dvs="hive.port" value="${D.hive.port}"></label>
+        </div>
+        <div class="devacts"><button class="btn small" data-dva="test" data-kind="hive">Test connection</button></div>
+        <p class="hint">Commands go to the queen; in queen / worker mode it keeps the workers in step.</p>
+        <div class="devres muted" data-res="hive"></div>
+      </section>`;
+  }
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj }[kind]);
+  function devChanged() { scheduleSave(); refreshDeviceHints(); }
+  let hintTimer = 0;
+  function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { if (selMk) renderMarkerPane(); if (S.ui.fireEdit && fireSel) renderFireInsp(); }, 250);
+  }
+  async function testDevices(kind) {
+    const out = $(`.devres[data-res="${kind}"]`); if (!out) return;
+    out.textContent = 'testing…'; out.classList.remove('bad');
+    let lanes = [];
+    try {
+      if (kind === 'wo') {
+        const dirs = liveHosts(S.devices.wo.directors);
+        if (!dirs.length) throw new Error('Add a director first');
+        lanes = dirs.map((h) => ({ host: hostName(h), steps: [S.devices.wo.proto === 'http'
+          ? { type: 'http', method: 'GET', url: `http://${h.ip}:3019/info`, headers: '', body: '' }
+          : { type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }));
+      } else if (kind === 'pj') {
+        lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
+      } else if (kind === 'hive') {
+        lanes = [{ host: hostName(hiveHost()[0]), steps: [{ type: 'http', method: 'GET', url: `http://${S.devices.hive.queen}/`, headers: '', body: '' }] }];
+      }
+      const r = await runLanes(lanes);
+      out.textContent = (r.ok ? '✓ ' : '✗ ') + r.info; out.classList.toggle('bad', !r.ok);
+    } catch (err) { out.textContent = '✗ ' + err.message; out.classList.add('bad'); }
+  }
+  function openDevices() {
+    closeTheme();
+    renderDevices();
+    $('#devPanel').classList.add('open'); $('#devPanel').setAttribute('aria-hidden', 'false');
+  }
+  function closeDevices() { $('#devPanel').classList.remove('open'); $('#devPanel').setAttribute('aria-hidden', 'true'); }
+  function initDevices() {
+    const body = $('#devBody');
+    $('#devBtn').addEventListener('click', () => ($('#devPanel').classList.contains('open') ? closeDevices() : openDevices()));
+    $('#devClose').addEventListener('click', closeDevices);
+    body.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.dataset.dv && t.type !== 'checkbox') {
+        const row = t.closest('.devrow'), h = devList(row.dataset.kind)[Number(row.dataset.n)];
+        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || 4352), 1, 65535) : (t.dataset.dv === 'ip' ? t.value.trim() : t.value);
+        devChanged();
+      } else if (t.dataset.dvs && t.tagName === 'INPUT') {
+        const [a, b] = t.dataset.dvs.split('.');
+        S.devices[a][b] = t.type === 'number' ? clamp(Math.round(Number(t.value) || 0), 1, 65535) : t.value.trim();
+        devChanged();
+      }
+    });
+    body.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.dataset.dv === 'on') { const row = t.closest('.devrow'); devList(row.dataset.kind)[Number(row.dataset.n)].on = t.checked; devChanged(); }
+      else if (t.dataset.dvs === 'wo.proto') { S.devices.wo.proto = t.value === 'http' ? 'http' : 'wo6'; renderDevices(); devChanged(); }
+    });
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-dva]'); if (!b) return;
+      const act = b.dataset.dva;
+      if (act === 'test') { testDevices(b.dataset.kind); return; }
+      if (act === 'add') {
+        const kind = b.dataset.kind, list = devList(kind);
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : `Projector ${list.length + 1}`;
+        const h = { name, ip: '', on: true };
+        if (kind === 'pj') Object.assign(h, { id: mkid(), port: 4352, password: '' });
+        list.push(h);
+      } else if (act === 'del') {
+        const row = b.closest('.devrow'); devList(row.dataset.kind).splice(Number(row.dataset.n), 1);
+      }
+      renderDevices(); devChanged();
+      if (act === 'add') { const rs = $$(`.devrow[data-kind="${b.dataset.kind}"] .dv-ip`, body); if (rs.length) rs[rs.length - 1].focus(); }
+    });
+  }
+
+  // ================================================================== markers (command sequences)
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive'];
+  const STEP_DEFAULTS = {
+    udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
+    tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
+    osc: { host: '127.0.0.1', port: 8000, address: '/cue/go', args: '' },
+    http: { method: 'GET', url: 'http://127.0.0.1/', headers: '', body: '' },
+    pjlink: { dev: '', host: '192.168.1.50', port: 4352, password: '', cls: '1', command: 'POWR 1' },
+    watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
+    resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, toggle: '1', dir: '2', address: '/composition/', args: '' },
+    hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
+    wait: { ms: 1000 },
+    cue: { cueId: '' },
+    transport: { op: 'toggle' }
+  };
+  const STEP_FIELDS = {
+    udp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area']],
+    tcp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area'], ['readMs', 'Wait for reply (ms)', 'number']],
+    osc: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['address', 'Address', 'text'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1  s:7)', 'text']],
+    http: [['method', 'Method', 'sel', { GET: 'GET', POST: 'POST', PUT: 'PUT', PATCH: 'PATCH', DELETE: 'DELETE' }], ['url', 'URL', 'text'], ['headers', 'Headers (one “Name: value” per line)', 'area'], ['body', 'Body', 'area']],
+    pjlink: [['dev', 'Send to', 'sel', () => Object.assign({ '': 'This IP (type it below)', '*': `All PJLink devices (${liveHosts(S.devices.pj).length})` }, Object.fromEntries(S.devices.pj.map((p) => [p.id, p.name || p.ip || 'Projector'])))],
+      ['host', 'Projector IP', 'text', null, (s) => !s.dev], ['port', 'Port', 'number', null, (s) => !s.dev], ['cls', 'Class', 'sel', { 1: 'Class 1', 2: 'Class 2' }], ['password', 'Password (if set)', 'text', null, (s) => !s.dev], ['command', 'Command', 'text']],
+    watchout: [['act', 'Action', 'sel', (s, ctx) => (ctx && ctx.fire ? WO_ACTS : Object.fromEntries(Object.entries(WO_ACTS).filter(([k]) => k !== 'restart')))],
+      ['tl', 'Timeline (empty = “Main Timeline”; ID number for HTTP API)', 'text', null, (s) => WO_TL_ACTS.includes(s.act)],
+      ['time', 'Time (ms or HH:MM:SS.mmm)', 'text', null, (s) => s.act === 'gototime'],
+      ['cue', 'Control cue name (cue ID for HTTP API)', 'text', null, (s) => s.act === 'gotocue'],
+      ['state', 'Then', 'sel', { pause: 'Stay halted', play: 'Run' }, (s) => s.act === 'gototime' || s.act === 'gotocue'],
+      ['key', 'Variable (input) name', 'text', null, (s) => s.act === 'setinput'], ['value', 'Value', 'float', null, (s) => s.act === 'setinput'], ['fade', 'Fade (ms)', 'number', null, (s) => s.act === 'setinput'],
+      ['group', 'Cue set', 'text', null, (s) => s.act === 'cueset'], ['variant', 'Variant (empty = reset all to default)', 'text', null, (s) => s.act === 'cueset'],
+      ['path', 'Show file path on the director', 'text', null, (s) => s.act === 'load']],
+    resolume: [['act', 'Action', 'sel', RES_ACTS],
+      ['layer', 'Layer', 'number', null, (s) => /^(clip|lay)/.test(s.act)], ['clip', 'Clip (column)', 'number', null, (s) => /^clip/.test(s.act)],
+      ['column', 'Column', 'number', null, (s) => ['column', 'colsel', 'grpcol'].includes(s.act)], ['group', 'Group', 'number', null, (s) => /^grp/.test(s.act)],
+      ['deck', 'Deck', 'number', null, (s) => s.act === 'deck'], ['value', 'Value (0–1)', 'float', null, (s) => RES_VALUE_ACTS.includes(s.act)],
+      ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => /bypass|solo/.test(s.act)], ['dir', 'Direction', 'sel', { 2: 'Play forward', 1: 'Pause', 0: 'Play backward' }, (s) => s.act === 'clipdir'],
+      ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
+    hive: [['act', 'Action', 'sel', HIVE_ACTS],
+      ['layer', 'Layer', 'sel', { 1: 'Layer 1', 2: 'Layer 2' }, (s) => !['mix', 'master', 'custom'].includes(s.act) && !/^(pl|tc)/.test(s.act)],
+      ['folder', 'Folder number', 'number', null, (s) => s.act === 'file' || s.act === 'foldersel'], ['file', 'File number', 'number', null, (s) => s.act === 'file' || s.act === 'filesel'],
+      ['mode', 'Play mode', 'sel', (s) => (s.act === 'file' ? Object.assign({ keep: 'Keep current play mode' }, HIVE_MODES) : HIVE_MODES), (s) => s.act === 'file' || s.act === 'playmode'],
+      ['blend', 'Mode', 'sel', HIVE_BLEND_OPTS, (s) => s.act === 'blend' || s.act === 'transition'], ['ms', 'Transition duration (ms)', 'number', null, (s) => s.act === 'transition'],
+      ['param', 'Parameter', 'sel', HIVE_PARAM_OPTS, (s) => s.act === 'param'],
+      ['value', 'Value', 'float', null, (s) => ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek'].includes(s.act)],
+      ['row', 'Row (first row = 0)', 'number', null, (s) => s.act === 'plrow'], ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'pluse' || s.act === 'tcuse'],
+      ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
+    wait: [['ms', 'Wait (ms)', 'number']],
+    cue: [['cueId', 'Start this cue (GO)', 'cuesel']],
+    transport: [['op', 'Action', 'sel', { toggle: 'Play / pause toggle', play: 'Play (manual source) / resume', pause: 'Pause', stop: 'Stop', go: 'GO selected cue', next: 'Select next cue', prev: 'Select previous cue' }]]
+  };
+  const PJ_COMMANDS = ['POWR 1', 'POWR 0', 'POWR ?', 'AVMT 31', 'AVMT 30', 'AVMT 21', 'AVMT 11', 'AVMT ?', 'INPT 11', 'INPT 21', 'INPT 31', 'INPT 32', 'INPT 33', 'INPT 51', 'INPT ?', 'LAMP ?', 'ERST ?', 'NAME ?', 'INF1 ?', 'INF2 ?', 'CLSS ?', 'FREZ 1', 'FREZ 0'];
+  const pj = (name, command, cls) => ({ name, step: { type: 'pjlink', ...STEP_DEFAULTS.pjlink, command, ...(cls ? { cls } : {}) } });
+  const wo = (name, o, fire) => ({ name, fire: !!fire, step: { type: 'watchout', ...STEP_DEFAULTS.watchout, ...o } });
+  const rs = (name, o) => ({ name, step: { type: 'resolume', ...STEP_DEFAULTS.resolume, ...o } });
+  const hv = (name, o) => ({ name, step: { type: 'hive', ...STEP_DEFAULTS.hive, ...o } });
+  const BUILTIN_PRESETS = [
+    { group: 'WATCHOUT 7 (uses Devices)', items: [
+      wo('Run Main Timeline', { act: 'run' }), wo('Halt Main Timeline', { act: 'halt' }), wo('Kill Main Timeline (stop + reset)', { act: 'kill', tl: 'Main Timeline' }),
+      wo('Go to start, halted', { act: 'gototime', time: '0', state: 'pause' }), wo('Go to start and run', { act: 'gototime', time: '0', state: 'play' }),
+      wo('Go to control cue', { act: 'gotocue', cue: 'Cue 1' }), wo('Set variable · fade over 2 s', { act: 'setinput', key: 'Variable1', value: 1, fade: 2000 }),
+      wo('Set variable · instant', { act: 'setinput', key: 'Variable1', value: 0, fade: 0 }), wo('Set cue set variant', { act: 'cueset', group: 'Language', variant: 'English' }),
+      wo('Reset all timelines', { act: 'reset' }), wo('Restart WATCHOUT services (Fire buttons only)', { act: 'restart' }, true) ] },
+    { group: 'Resolume (uses Devices)', items: [
+      rs('Trigger clip (layer 1, clip 1)', { act: 'clip' }), rs('Trigger column 1', { act: 'column' }), rs('Next column', { act: 'nextcol' }), rs('Previous column', { act: 'prevcol' }),
+      rs('Clear layer 1', { act: 'layclear' }), rs('Clear all layers (stop all)', { act: 'clearall' }), rs('Pause clip (layer 1, clip 1)', { act: 'clipdir', dir: '1' }),
+      rs('Restart clip (position 0)', { act: 'clippos', value: 0 }), rs('Layer 1 opacity 0 (blackout)', { act: 'layopacity', value: 0 }), rs('Layer 1 opacity 100%', { act: 'layopacity', value: 1 }),
+      rs('Composition master 0 (blackout)', { act: 'compmaster', value: 0 }), rs('Composition master 100%', { act: 'compmaster', value: 1 }), rs('Bypass layer 1', { act: 'laybypass', toggle: '1' }),
+      rs('Select deck 1', { act: 'deck' }), rs('Tap tempo', { act: 'tap' }), rs('Resync tempo', { act: 'resync' }) ] },
+    { group: 'Hive (uses Devices)', items: [
+      hv('Play folder 1 · file 1 on layer 1 (loop)', { act: 'file', mode: '2' }), hv('Play folder 1 · file 1 on layer 1 (once)', { act: 'file', mode: '4' }),
+      hv('Layer 1 · loop', { act: 'playmode', mode: '2' }), hv('Layer 1 · pause', { act: 'playmode', mode: '7' }), hv('Layer 1 · stop', { act: 'playmode', mode: '6' }),
+      hv('Layer 1 intensity 100%', { act: 'intensity', value: 1 }), hv('Layer 1 intensity 0', { act: 'intensity', value: 0 }),
+      hv('Mix to layer 2', { act: 'mix', value: 1 }), hv('Mix to layer 1', { act: 'mix', value: 0 }), hv('Layer 2 blend: Additive', { act: 'blend', layer: 2, blend: '1' }),
+      hv('Transition 1 s · Alpha', { act: 'transition', ms: 1000, blend: '0' }), hv('Master brightness 0 (blackout)', { act: 'master', value: 0 }), hv('Master brightness 100%', { act: 'master', value: 1 }),
+      hv('Playlist · play next', { act: 'plnext' }), hv('Playlist · play row 1', { act: 'plrow', row: 0 }), hv('Playlist · pause', { act: 'plpause' }) ] },
+    { group: 'PJLink projector', items: [
+      pj('Power on', 'POWR 1'), pj('Power off', 'POWR 0'), pj('Power status?', 'POWR ?'),
+      pj('Shutter / AV mute ON (video + audio)', 'AVMT 31'), pj('Shutter / AV mute OFF', 'AVMT 30'),
+      pj('Video mute ON', 'AVMT 11'), pj('Input: Digital 1 (HDMI/DVI)', 'INPT 31'), pj('Input: Digital 2', 'INPT 32'),
+      pj('Input: RGB 1', 'INPT 11'), pj('Input: Network 1', 'INPT 51'), pj('Freeze ON (class 2)', 'FREZ 1', '2'), pj('Freeze OFF (class 2)', 'FREZ 0', '2'),
+      pj('Lamp hours?', 'LAMP ?'), pj('Error status?', 'ERST ?'), pj('Projector name?', 'NAME ?') ] },
+    { group: 'PJLink sequences', items: [
+      { name: 'Projector start-up: power on → wait 30 s → Digital 1', steps: [{ type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'POWR 1' }, { type: 'wait', ms: 30000 }, { type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'INPT 31' }] },
+      { name: 'Projector shutdown: shutter → wait 2 s → power off', steps: [{ type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'AVMT 31' }, { type: 'wait', ms: 2000 }, { type: 'pjlink', ...STEP_DEFAULTS.pjlink, command: 'POWR 0' }] } ] },
+    { group: 'OSC', items: [
+      { name: 'QLab · GO (port 53000)', step: { type: 'osc', host: '127.0.0.1', port: 53000, address: '/go', args: '' } },
+      { name: 'QLab · start cue number 1', step: { type: 'osc', host: '127.0.0.1', port: 53000, address: '/cue/1/start', args: '' } },
+      { name: 'Bitfocus Companion · press button 1/1/1 (port 12321)', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/1/1/press', args: '' } },
+      { name: 'ETC Eos · fire cue 1 (port 8000)', step: { type: 'osc', host: '127.0.0.1', port: 8000, address: '/eos/cue/1/fire', args: '' } },
+      { name: 'OSC · float value 0–1', step: { type: 'osc', host: '127.0.0.1', port: 8000, address: '/fader/1', args: 'f:0.75' } },
+      { name: 'OSC · text message', step: { type: 'osc', host: '127.0.0.1', port: 8000, address: '/message', args: '"hello"' } } ] },
+    { group: 'HTTP', items: [
+      { name: 'GET request', step: { type: 'http', method: 'GET', url: 'http://127.0.0.1:8080/trigger', headers: '', body: '' } },
+      { name: 'POST JSON webhook', step: { type: 'http', method: 'POST', url: 'http://127.0.0.1:8080/hook', headers: 'Content-Type: application/json', body: '{"event":"marker","name":"cue"}' } },
+      { name: 'Shelly (Gen1) relay ON', step: { type: 'http', method: 'GET', url: 'http://192.168.1.60/relay/0?turn=on', headers: '', body: '' } },
+      { name: 'Shelly (Gen1) relay OFF', step: { type: 'http', method: 'GET', url: 'http://192.168.1.60/relay/0?turn=off', headers: '', body: '' } },
+      { name: 'Tasmota power ON', step: { type: 'http', method: 'GET', url: 'http://192.168.1.61/cm?cmnd=Power%20On', headers: '', body: '' } },
+      { name: 'Tasmota power OFF', step: { type: 'http', method: 'GET', url: 'http://192.168.1.61/cm?cmnd=Power%20Off', headers: '', body: '' } } ] },
+    { group: 'TCP / UDP', items: [
+      { name: 'TCP · text line + CR LF', step: { type: 'tcp', ...STEP_DEFAULTS.tcp, payload: 'PLAY', eol: 'crlf' } },
+      { name: 'TCP · hex bytes', step: { type: 'tcp', ...STEP_DEFAULTS.tcp, payload: '01 02 03 FF', fmt: 'hex', eol: 'none' } },
+      { name: 'TCP · send and read reply (500 ms)', step: { type: 'tcp', ...STEP_DEFAULTS.tcp, payload: 'STATUS?', eol: 'crlf', readMs: 500 } },
+      { name: 'UDP · text', step: { type: 'udp', ...STEP_DEFAULTS.udp, payload: 'GO', eol: 'none' } },
+      { name: 'UDP · hex bytes', step: { type: 'udp', ...STEP_DEFAULTS.udp, payload: '7E 00 01', fmt: 'hex', eol: 'none' } } ] },
+    { group: 'Wait', items: [
+      { name: 'Wait 500 ms', step: { type: 'wait', ms: 500 } }, { name: 'Wait 1 s', step: { type: 'wait', ms: 1000 } },
+      { name: 'Wait 5 s', step: { type: 'wait', ms: 5000 } }, { name: 'Wait 30 s', step: { type: 'wait', ms: 30000 } } ] }
+  ];
+
+  const newStep = (type) => Object.assign({ type, on: true }, JSON.parse(JSON.stringify(STEP_DEFAULTS[type])));
+  // Run one step. Cue / transport steps act on this app; the rest go to the network engine in the main process.
+  async function execStep(s, opts) {
+    try {
+      const lanes = expandDeviceStep(s, !!(opts && opts.verify));
+      if (lanes) return await runLanes(lanes);
+      if (s.type === 'cue') {
+        const i = S.cues.findIndex((c) => c.id === s.cueId);
+        if (i < 0) return { ok: false, info: 'cue not found (was it deleted?)' };
+        selectCue(i); await goCue(i); selected = i; highlightCues();
+        return { ok: true, info: `GO cue ${i + 1} · ${S.cues[i].name}` };
+      }
+      if (s.type === 'transport') {
+        const op = s.op;
+        if (op === 'toggle') await togglePause();
+        else if (op === 'play') await playManual();
+        else if (op === 'pause') pauseNow();
+        else if (op === 'stop') stopNow();
+        else if (op === 'go') await goSelected();
+        else if (op === 'next') selectCue(selected + 1);
+        else if (op === 'prev') selectCue(selected - 1);
+        return { ok: true, info: 'transport: ' + op };
+      }
+      return await window.native.cmdRun(s);
+    } catch (err) { return { ok: false, info: String(err.message || err) }; }
+  }
+
+  function cleanStep(s) {
+    const type = s && TYPE_LABEL[s.type] ? s.type : null;
+    if (!type) return null;
+    const out = Object.assign({}, STEP_DEFAULTS[type]);
+    if (type === 'transport' && !['toggle','play','pause','stop','go','next','prev'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
+    for (const k of Object.keys(out)) if (s[k] !== undefined && typeof s[k] === typeof out[k]) out[k] = s[k];
+    if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
+    out.type = type;
+    out.on = s.on !== false;
+    return out;
+  }
+  function cleanMarkers(arr) {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set();
+    return arr.filter(isObj).slice(0, 200).map((m, n) => {
+      let id = typeof m.id === 'string' && m.id ? m.id.slice(0, 24) : mkid();
+      while (seen.has(id)) id = mkid();
+      seen.add(id);
+      return {
+        id, name: String(m.name ?? `Marker ${n + 1}`).slice(0, 80),
+        offset: Math.max(0, Number(m.offset) || 0),
+        on: m.on !== false,
+        delay: Math.max(0, Math.min(3600000, Number(m.delay) || 0)),
+        steps: (Array.isArray(m.steps) ? m.steps : []).slice(0, 100).map(cleanStep).filter(Boolean)
+      };
+    });
+  }
+  const findMarker = (i, id) => { const c = S.cues[i]; return c ? c.markers.find((m) => m.id === id) : null; };
+  const markerAbs = (c, m) => { const g = cueGeom(c); return g ? g.s + m.offset : null; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---- running a marker
+  function cmdLog(ok, text) {
+    E.cmdLog.push({ t: new Date(), ok, text });
+    if (E.cmdLog.length > 60) E.cmdLog.shift();
+    if (selMk) renderMkLog();
+  }
+  let abortGen = 0;
+  async function runMarker(m, cueName, only) {
+    const gen = abortGen;
+    const tag = `${cueName || 'cue'} · ${m.name || 'marker'}`;
+    cmdLog(true, `▶ ${tag}`);
+    let allOk = true;
+    try {
+      if (!only && m.delay > 0) { cmdLog(true, `   delay ${m.delay} ms`); await sleep(m.delay); }
+      for (const s of (only ? [only] : m.steps)) {
+        if (gen !== abortGen) { cmdLog(false, `   aborted`); return false; }
+        if (!s.on) continue;
+        if (fireOnly(s) && !m.fire) { cmdLog(false, '   skipped: “Restart WATCHOUT services” only runs from Fire buttons'); continue; }
+        if (s.type === 'wait') { if (!only) { cmdLog(true, `   wait ${s.ms} ms`); await sleep(Math.max(0, Number(s.ms) || 0)); } continue; }
+        const res = await execStep(s);
+        cmdLog(res.ok, `   ${TYPE_LABEL[s.type]} ${res.ok ? '✓' : '✗'} ${res.info}`);
+        if (!res.ok) { allOk = false; setStatus(`${tag}: ${TYPE_LABEL[s.type]} failed — ${res.info}`, 'err'); }
+        if (only) return res;
+      }
+    } catch (err) { allOk = false; cmdLog(false, `   error: ${err.message}`); }
+    return allOk;
+  }
+  function fireMarkers(prev, pos) {
+    const a = E.active;
+    if (!a || a.kind !== 'cue') return;
+    const c = S.cues[a.index];
+    if (!c || !c.markers.length) return;
+    for (const m of c.markers) {
+      if (!m.on || !m.steps.length) continue;
+      const t = a.startPos + m.offset;
+      if (t > prev && t <= pos) runMarker(m, c.name || `Cue ${a.index + 1}`);
+    }
+  }
+
+  // ---- add / select / delete
+  function addMarker(i, atSec) {
+    const c = S.cues[i], g = c && cueGeom(c);
+    if (!c || !g) { setStatus('Fix the cue’s start timecode first', 'err'); return; }
+    if (atSec == null) {
+      const ph = playheadSec();
+      atSec = ph >= g.s && ph <= g.e ? ph : g.s;
+    }
+    const n = c.markers.length + 1;
+    const m = { id: mkid(), name: `Marker ${n}`, offset: Math.max(0, Math.round((atSec - g.s) * E.rate.fps) / E.rate.fps), on: true, delay: 0, steps: [] };
+    c.markers.push(m);
+    renderList(); renderTimeline();
+    selectMarker(i, m.id);
+    scheduleSave();
+    return m;
+  }
+  function deleteMarker(i, id) {
+    const c = S.cues[i];
+    if (!c) return;
+    c.markers = c.markers.filter((m) => m.id !== id);
+    if (selMk && selMk.id === id) { selMk = null; syncPtabs(); setPtab('cue'); }
+    inspFor = -1; renderList(); renderTimeline(); highlightCues();
+    scheduleSave();
+  }
+  function selectMarker(i, id) {
+    selected = i;
+    selMk = { i, id };
+    syncPtabs();
+    setPtab('marker');
+    highlightCues();
+    renderTimeline();
+    renderMarkerPane();
+    scrollSelectedIntoView();
+  }
+  function setPtab(name) {
+    if (name === 'marker' && !selMk) name = 'cue';
+    $$('.ptab').forEach((b) => b.classList.toggle('active', b.dataset.ptab === name));
+    $('#pCue').classList.toggle('hidden', name !== 'cue');
+    $('#pMarker').classList.toggle('hidden', name !== 'marker');
+    $('#pOutputs').classList.toggle('hidden', name !== 'outputs');
+    E.ptab = name;
+  }
+  function syncPtabs() {
+    const b = $('.ptab[data-ptab="marker"]');
+    b.classList.toggle('hidden', !selMk);
+    if (!selMk && E.ptab === 'marker') setPtab('cue');
+  }
+
+  // ---- marker properties pane
+  function stepFieldsHtml(s, ctx) {
+    return STEP_FIELDS[s.type].filter((f) => !f[4] || f[4](s)).map(([k, label, kind, optsDef]) => {
+      const v = s[k];
+      const opts = typeof optsDef === 'function' ? optsDef(s, ctx) : optsDef;
+      let ctl;
+      if (kind === 'cuesel') ctl = `<select data-sf="${k}"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}"${v === c.id ? ' selected' : ''}>${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select>`;
+      else if (kind === 'sel') ctl = `<select data-sf="${k}">${Object.keys(opts).map((o) => `<option value="${esc(o)}"${String(v) === o ? ' selected' : ''}>${esc(opts[o])}</option>`).join('')}</select>`;
+      else if (kind === 'area') ctl = `<textarea data-sf="${k}" rows="${k === 'payload' ? 2 : 3}" spellcheck="false">${esc(v)}</textarea>`;
+      else if (kind === 'number') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" min="0">`;
+      else if (kind === 'float') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" step="any">`;
+      else ctl = `<input type="text" data-sf="${k}" value="${esc(v)}" spellcheck="false"${k === 'command' ? ' list="pjCmds"' : ''}>`;
+      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param'].includes(k) || (k === 'mode' && s.type === 'hive') || (k === 'blend' && s.type === 'hive');
+      return `<label class="sf${wide ? ' wide' : ''}">${esc(label)}${ctl}</label>`;
+    }).join('');
+  }
+  const fireOnly = (st) => st && st.type === 'watchout' && st.act === 'restart';
+  function presetOptions(ctx) {
+    const fire = !!(ctx && ctx.fire);
+    let h = '<option value="">Insert preset…</option>';
+    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => fire || !p.steps.some(fireOnly));
+    if (mine.length) h += `<optgroup label="My presets">${mine.map(([p, i]) => `<option value="u${i}">${esc(p.name)}</option>`).join('')}</optgroup>`;
+    BUILTIN_PRESETS.forEach((g, gi) => { h += `<optgroup label="${esc(g.group)}">${g.items.map((p, pi) => (fire || !p.fire ? `<option value="b${gi}.${pi}">${esc(p.name)}</option>` : '')).join('')}</optgroup>`; });
+    return h;
+  }
+  // The editable list of steps (shared by markers and Fire-page buttons)
+  function stepsSectionHtml(steps, emptyText, ctx) {
+    const devLine = (s) => {
+      const info = deviceSummary(s);
+      if (!info) return '';
+      return `<div class="sdev${info.ok ? '' : ' bad'}"><span>${esc(info.text)}</span><button class="linkbtn" data-ma="devices">Devices…</button></div>`;
+    };
+    return `
+      <div class="steps">${steps.length ? steps.map((s, n) => `
+        <div class="step${s.on ? '' : ' off'}${fireOnly(s) && !(ctx && ctx.fire) ? ' off' : ''}" data-n="${n}">
+          <div class="step-head">
+            <label class="check"><input type="checkbox" data-sk="on"${s.on ? ' checked' : ''} title="Enable step"></label>
+            <b>${n + 1}</b><span class="badge ${s.type}">${TYPE_LABEL[s.type]}</span>
+            <span class="spacer"></span>
+            ${s.type !== 'wait' ? '<button class="ibtn" data-sa="test" title="Run only this step now">▶</button>' : ''}
+            <button class="ibtn" data-sa="star" title="Save step as a preset">★</button>
+            <button class="ibtn" data-sa="up" title="Move up">↑</button><button class="ibtn" data-sa="down" title="Move down">↓</button>
+            <button class="ibtn" data-sa="dup" title="Duplicate">⧉</button><button class="ibtn" data-sa="del" title="Remove">✕</button>
+          </div>
+          <div class="sgrid">${stepFieldsHtml(s, ctx)}</div>
+          ${devLine(s)}
+          <div class="sres muted"></div>
+        </div>`).join('') : `<div class="muted pad">${emptyText || 'No commands yet. Add a step below, or insert a preset.'}</div>`}</div>
+      <div class="addrow">
+        <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
+        <button class="btn small" data-ma="addstep">＋ Add step</button>
+      </div>
+      <div class="addrow">
+        <select data-role="addPreset" aria-label="Preset">${presetOptions(ctx)}</select>
+        <button class="btn small" data-ma="insertpreset">Insert</button>
+      </div>`;
+  }
+
+  // ctx: { steps(): array|null, rerender(), touch(), owner(): string }
+  function attachStepsEditor(root, ctx) {
+    root.addEventListener('input', (e) => {
+      const t = e.target, steps = ctx.steps();
+      if (!steps || !t.dataset.sf) return;
+      const s = steps[Number(t.closest('.step').dataset.n)];
+      s[t.dataset.sf] = t.type === 'number' ? (Number(t.value) || 0) : t.value;
+      ctx.touch();
+    });
+    root.addEventListener('change', (e) => {
+      const t = e.target, steps = ctx.steps();
+      if (!steps) return;
+      if (t.dataset.sk === 'on') { const s = steps[Number(t.closest('.step').dataset.n)]; s.on = t.checked; t.closest('.step').classList.toggle('off', !s.on); ctx.touch(); }
+      else if (t.dataset.sf && t.tagName === 'SELECT') {
+        const st = t.closest('.step'), s = steps[Number(st.dataset.n)];
+        s[t.dataset.sf] = t.value; ctx.touch();
+        if (['transport', 'cue', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
+      }
+    });
+    root.addEventListener('click', async (e) => {
+      const steps = ctx.steps();
+      if (!steps) return;
+      const sa = e.target.closest('[data-sa]'), ma = e.target.closest('[data-ma]');
+      if (sa) {
+        const stepEl = sa.closest('.step'), n = Number(stepEl.dataset.n), s = steps[n], act = sa.dataset.sa;
+        if (act === 'test') {
+          const out = $('.sres', stepEl); out.textContent = 'running…'; out.classList.remove('bad');
+          const res = await execStep(s, { verify: true });
+          out.textContent = res.info; out.classList.toggle('bad', !res.ok);
+          cmdLog(res.ok, `   test ${TYPE_LABEL[s.type]} ${res.ok ? '✓' : '✗'} ${res.info}`);
+          return;
+        }
+        if (act === 'del') steps.splice(n, 1);
+        else if (act === 'dup') steps.splice(n + 1, 0, JSON.parse(JSON.stringify(s)));
+        else if (act === 'up' && n > 0) [steps[n - 1], steps[n]] = [steps[n], steps[n - 1]];
+        else if (act === 'down' && n < steps.length - 1) [steps[n + 1], steps[n]] = [steps[n], steps[n + 1]];
+        else if (act === 'star') {
+          const name = await askText('Save step as preset', `${TYPE_LABEL[s.type]} step`);
+          if (name) { S.cmdPresets.push({ name, steps: [JSON.parse(JSON.stringify(s))] }); scheduleSave(); setStatus(`Preset “${name}” saved`); ctx.rerender(); }
+          return;
+        }
+        ctx.rerender(); ctx.touch();
+        return;
+      }
+      if (!ma) return;
+      const act = ma.dataset.ma;
+      if (act === 'devices') { openDevices(); return; }
+      if (act === 'addstep') {
+        const type = $('[data-role=addType]', root).value;
+        steps.push(newStep(type));
+        ctx.rerender(); ctx.touch();
+        const all = $$('.step', root); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });
+      } else if (act === 'insertpreset') {
+        const v = $('[data-role=addPreset]', root).value;
+        if (!v) return;
+        let list;
+        if (v[0] === 'u') list = S.cmdPresets[Number(v.slice(1))].steps;
+        else { const [gi, pi] = v.slice(1).split('.').map(Number); const pr = BUILTIN_PRESETS[gi].items[pi]; list = pr.steps || [pr.step]; }
+        for (const st of list) { const cs = cleanStep(st); if (cs) steps.push(cs); }
+        ctx.rerender(); ctx.touch();
+      } else if (act === 'savepreset') {
+        if (!steps.length) { setStatus('Add some steps first', 'warn'); return; }
+        const name = await askText('Save sequence as preset', ctx.owner());
+        if (name) { S.cmdPresets.push({ name, steps: JSON.parse(JSON.stringify(steps)) }); scheduleSave(); setStatus(`Preset “${name}” saved`); ctx.rerender(); }
+      }
+    });
+  }
+
+  function renderMarkerPane() {
+    const el = $('#pMarker');
+    const m = selMk && findMarker(selMk.i, selMk.id);
+    if (!m) { el.innerHTML = '<div class="empty">Select a marker in the timeline.</div>'; return; }
+    const c = S.cues[selMk.i];
+    const g = cueGeom(c);
+    const tc = g ? TC.framesToString(Math.round((g.s + m.offset) * E.rate.fps), E.rate) : '';
+    el.innerHTML = `
+      <div class="ihead"><span class="dia">◆</span> Marker <span class="muted">· ${esc(c.name || 'Cue ' + (selMk.i + 1))}</span></div>
+      <label>Name <input type="text" data-mf="name" value="${esc(m.name)}" spellcheck="false"></label>
+      <div class="grid2">
+        <label>Time (timecode) <input class="tcin" data-mf="tc" value="${esc(tc)}" spellcheck="false"></label>
+        <label>Delay after trigger <span class="inl"><input type="number" class="num" min="0" step="100" data-mf="delay" value="${m.delay}"> ms</span></label>
+      </div>
+      <div class="ro"><span>Offset from cue start</span><b data-off>${esc(fmtDur(m.offset))}</b></div>
+      <label class="check"><input type="checkbox" data-mf="on"${m.on ? ' checked' : ''}> Enabled (fires when the playhead passes it)</label>
+      <div class="mk-head"><h2>Command sequence</h2><span class="muted">${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</span></div>
+      ${stepsSectionHtml(m.steps)}
+      <div class="acts">
+        <button class="btn gocue" data-ma="fire" title="Run the whole sequence now">▶ Fire now</button>
+        <button class="btn" data-ma="savepreset" title="Save all steps as one preset">★ Save as preset</button>
+        <button class="btn" data-ma="abort" title="Cancel sequences that are waiting">Abort waits</button>
+        <button class="btn" data-ma="del">✕ Delete marker</button>
+      </div>
+      <div class="mk-head"><h2>Log</h2><button class="btn small" data-ma="clearlog">Clear</button></div>
+      <div id="mkLog" class="mklog"></div>
+      <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
+    renderMkLog();
+  }
+  function renderMkLog() {
+    const el = $('#mkLog');
+    if (!el) return;
+    const two = (n) => String(n).padStart(2, '0');
+    el.innerHTML = E.cmdLog.slice(-40).reverse().map((l) => `<div class="${l.ok ? '' : 'bad'}"><span class="muted">${two(l.t.getHours())}:${two(l.t.getMinutes())}:${two(l.t.getSeconds())}</span> ${esc(l.text)}</div>`).join('') || '<div class="muted">Nothing has run yet.</div>';
+  }
+
+  function askText(title, value) {
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-back';
+      wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><input type="text" id="askIn" value="${esc(value || '')}" spellcheck="false"><div class="modal-actions"><button class="btn small" data-v="0">Cancel</button><button class="btn small primary" data-v="1">OK</button></div></div>`;
+      const inp = $('#askIn', wrap);
+      const done = (ok) => { const v = inp.value.trim(); wrap.remove(); resolve(ok && v ? v : null); };
+      wrap.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) done(b.dataset.v === '1'); });
+      wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });
+      document.body.appendChild(wrap);
+      inp.focus(); inp.select();
+    });
+  }
+
+  function initMarkerPane() {
+    const el = $('#pMarker');
+    const cur = () => (selMk ? { c: S.cues[selMk.i], m: findMarker(selMk.i, selMk.id) } : {});
+    const reflect = () => { renderList(); renderTimeline(); highlightCues(); };
+    attachStepsEditor(el, {
+      steps: () => { const { m } = cur(); return m ? m.steps : null; },
+      rerender: renderMarkerPane, touch: () => scheduleSave(),
+      owner: () => { const { m } = cur(); return m ? m.name : 'Sequence'; }
+    });
+    el.addEventListener('input', (e) => {
+      const { m } = cur(); if (!m) return;
+      const t = e.target;
+      if (t.dataset.mf === 'name') { m.name = t.value; reflect(); scheduleSave(); }
+      else if (t.dataset.mf === 'delay') { m.delay = Math.max(0, Number(t.value) || 0); scheduleSave(); }
+    });
+    el.addEventListener('change', (e) => {
+      const { c, m } = cur(); if (!m) return;
+      const t = e.target;
+      if (t.dataset.mf === 'on') { m.on = t.checked; reflect(); scheduleSave(); }
+      else if (t.dataset.mf === 'tc') {
+        const fr = TC.parseToFrames(t.value, E.rate), g = cueGeom(c);
+        if (fr == null || !g) { t.classList.add('bad'); setStatus('Not a valid timecode for ' + E.rate.label, 'err'); return; }
+        t.classList.remove('bad');
+        m.offset = Math.max(0, fr / E.rate.fps - g.s);
+        t.value = TC.framesToString(Math.round((g.s + m.offset) * E.rate.fps), E.rate);
+        $('[data-off]', el).textContent = fmtDur(m.offset);
+        reflect(); scheduleSave();
+      }
+    });
+    el.addEventListener('click', (e) => {
+      const { c, m } = cur(); if (!m) return;
+      const ma = e.target.closest('[data-ma]');
+      if (!ma) return;
+      const act = ma.dataset.ma;
+      if (act === 'fire') runMarker(m, c.name);
+      else if (act === 'abort') { abortGen++; cmdLog(false, 'sequences aborted'); }
+      else if (act === 'clearlog') { E.cmdLog.length = 0; renderMkLog(); }
+      else if (act === 'del') deleteMarker(selMk.i, selMk.id);
+    });
+  }
+
+  // ================================================================== Fire page (buttons + OSC sliders)
+  const FIRE_COLORS = ['#3b8eea', '#f0a020', '#3fc380', '#f2555a', '#a874ff', '#16b8c8', '#8a8a96', '#ff6fb1'];
+  const SIZE_PRESETS = { S: [1, 1], M: [2, 1], L: [2, 2], XL: [3, 3], Wide: [4, 1], Tall: [1, 3] };
+  let fireSel = null;
+  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13);
+  // Orientation follows the shape you draw: taller than wide = vertical fader, otherwise horizontal (or force one).
+  const isVert = (it) => it.orient === 'v' || (it.orient !== 'h' && it.h > it.w);
+  const fireItem = (id) => S.fire.items.find((i) => i.id === id);
+  const fnum = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+  function cleanFire(f) {
+    const out = { items: [] };
+    if (!isObj(f) || !Array.isArray(f.items)) return out;
+    const seen = new Set();
+    for (const it of f.items.slice(0, 300)) {
+      if (!isObj(it)) continue;
+      let id = typeof it.id === 'string' && it.id ? it.id.slice(0, 24) : mkid();
+      while (seen.has(id)) id = mkid();
+      seen.add(id);
+      const base = {
+        id, kind: ['slider', 'knob'].includes(it.kind) ? it.kind : 'button',
+        label: String(it.label ?? '').slice(0, 60),
+        color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
+        x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60),
+        w: clamp(Math.round(fnum(it.w, 2)), 1, 16), h: clamp(Math.round(fnum(it.h, 2)), 1, 12)
+      };
+      if (base.kind === 'button') {
+        base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
+        base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
+        base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
+        base.state = !!it.state;
+      } else {
+        const mn = fnum(it.min, 0), mx = fnum(it.max, 1);
+        Object.assign(base, {
+          host: String(it.host ?? '127.0.0.1').slice(0, 200), port: clamp(Math.round(fnum(it.port, 8000)), 1, 65535),
+          address: String(it.address ?? '/fader/1').slice(0, 200), min: Math.min(mn, mx), max: Math.max(mn, mx),
+          type: it.type === 'i' ? 'i' : 'f', orient: ['h', 'v'].includes(it.orient) ? it.orient : (it.vertical === true ? 'v' : 'auto'), onRelease: !!it.onRelease, showValue: it.showValue !== false,
+          // what the fader drives: custom OSC, a WATCHOUT variable, a Resolume parameter or a Hive parameter (connections come from Devices)
+          target: ['osc', 'wo', 'res', 'hive'].includes(it.target) ? it.target : 'osc',
+          woKey: String(it.woKey ?? '').slice(0, 80), woFade: clamp(Math.round(fnum(it.woFade, 0)), 0, 600000),
+          resAct: RES_FADER[it.resAct] ? it.resAct : 'layopacity', resLayer: clamp(Math.round(fnum(it.resLayer, 1)), 1, 999), resClip: clamp(Math.round(fnum(it.resClip, 1)), 1, 9999), resGroup: clamp(Math.round(fnum(it.resGroup, 1)), 1, 99),
+          hiveAct: HIVE_FADER[it.hiveAct] ? it.hiveAct : 'intensity', hiveLayer: it.hiveLayer === 2 || it.hiveLayer === '2' ? 2 : 1
+        });
+        base.def = clamp(fnum(it.def, base.min), base.min, base.max);
+        base.value = clamp(fnum(it.value, base.def), base.min, base.max);
+        if (base.kind === 'knob') { base.wrap = !!it.wrap; base.centerBtn = it.centerBtn !== false; }
+      }
+      out.items.push(base);
+    }
+    return out;
+  }
+
+  // ---- knob drawing (same code in remote/index.html): ring of dots lit up to the value, dot on the knob, optional centre button
+  function knobSvg(it) {
+    const span = (it.max - it.min) || 1, t = Math.min(1, Math.max(0, (it.value - it.min) / span));
+    const wrap = !!it.wrap, N = wrap ? 32 : 31, a0 = wrap ? 0 : -135, sweep = wrap ? 360 : 270;
+    const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; };
+    let dots = '';
+    for (let k = 0; k < N; k++) {
+      const f = wrap ? k / N : k / (N - 1), [x, y] = pt(a0 + f * sweep, 44);
+      const on = wrap ? f < t || (t >= 0.999) : f <= t + 1e-9 && t > 0;
+      dots += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${on ? 2.3 : 1.8}" class="${on ? 'kon' : 'koff'}"/>`;
+    }
+    const [ix, iy] = pt(a0 + t * sweep, 22);
+    const centre = it.centerBtn
+      ? `<g class="kbtn${wrap ? ' on' : ''}"><circle cx="50" cy="50" r="13"/><text x="50" y="50" dominant-baseline="central" text-anchor="middle">${wrap ? '↻' : '↔'}</text></g>`
+      : '';
+    return `<svg class="kn" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">${dots}
+      <circle cx="50" cy="50" r="34" class="kring"/><circle cx="50" cy="50" r="30" class="kface"/>
+      <circle cx="${ix.toFixed(2)}" cy="${iy.toFixed(2)}" r="2.6" class="kdot"/>${centre}</svg>`;
+  }
+  const inKnobCentre = (svg, ev) => { const r = svg.getBoundingClientRect(), s = Math.min(r.width, r.height) / 100; const dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2); return Math.hypot(dx, dy) <= 14 * s; };
+  function knobStep(it, v) {             // min–max stops at the ends; circular wraps round
+    const span = it.max - it.min;
+    if (it.wrap && span > 0) v = it.min + ((((v - it.min) % span) + span) % span);
+    else v = Math.min(it.max, Math.max(it.min, v));
+    return it.type === 'i' ? Math.round(v) : v;
+  }
+
+  function setPage(name) {
+    S.ui.page = name === 'fire' ? 'fire' : 'main';
+    document.body.dataset.page = S.ui.page;
+    $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
+    $('#pageFire').classList.toggle('hidden', S.ui.page !== 'fire');
+    $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === (S.ui.page === 'fire' ? 'panel' : 'timeline')));
+    if (S.ui.page === 'main') queueTimeline(); else renderFire();
+    saveUiSoon();
+  }
+
+  function fmtSlider(it, v) { return it.type === 'i' ? String(Math.round(v)) : (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')); }
+  function actionSummary(it) {
+    if (!it.actions.length) return 'no actions';
+    return it.actions.filter((a) => a.type !== 'wait').slice(0, 3).map((a) => {
+      if (a.type === 'cue') { const c = S.cues.find((x) => x.id === a.cueId); return 'GO ' + (c ? c.name || 'cue' : '?'); }
+      if (a.type === 'transport') return a.op;
+      return TYPE_LABEL[a.type];
+    }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
+  }
+
+  function renderFire() {
+    queueRemoteLayout();
+    const grid = $('#fireGrid');
+    if (!grid || S.ui.page !== 'fire') return;
+    const edit = S.ui.fireEdit;
+    const page = $('#pageFire');
+    page.classList.toggle('editing', edit);
+    $$('#fireMode button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'edit') === edit));
+    const cell = fireCell();
+    const items = S.fire.items;
+    const cols = Math.max(16, ...items.map((i) => i.x + i.w + 2)), rows = Math.max(8, ...items.map((i) => i.y + i.h + 2));
+    grid.style.setProperty('--fcell', cell + 'px');
+    grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
+    grid.classList.toggle('edit', edit);
+    grid.innerHTML = items.map((it) => {
+      const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
+      const sel = edit && fireSel === it.id ? ' sel' : '';
+      if (it.kind === 'button') {
+        const tg = it.mode === 'toggle';
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(tg ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      }
+      if (it.kind === 'knob') {
+        return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
+          ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
+      }
+      const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
+      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}" data-id="${it.id}" style="${st}">
+        <span class="flabel">${esc(it.label || 'Slider')}</span>
+        <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
+        ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${edit ? '<i class="rz"></i>' : ''}</div>`;
+    }).join('') || '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Fader</b> or a <b>＋ Knob</b>.</div>';
+    renderFireInsp();
+    updatePlaying();
+  }
+
+  function addFireItem(kind) {
+    const items = S.fire.items;
+    // first free spot scanning left-to-right, top-to-bottom
+    const w = kind === 'slider' ? 5 : 2, h = kind === 'slider' ? 1 : 2;
+    const hit = (x, y) => items.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
+    let px = 0, py = 0;
+    outer: for (let y = 0; y < 40; y++) for (let x = 0; x <= 16 - w; x++) if (!hit(x, y)) { px = x; py = y; break outer; }
+    const n = items.filter((i) => i.kind === kind).length + 1;
+    const it = kind === 'button'
+      ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
+      : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
+        target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
+    items.push(it);
+    fireSel = it.id;
+    if (!S.ui.fireEdit) S.ui.fireEdit = true;
+    renderFire(); scheduleSave();
+  }
+  function deleteFireItem(id) {
+    S.fire.items = S.fire.items.filter((i) => i.id !== id);
+    if (fireSel === id) fireSel = null;
+    renderFire(); scheduleSave();
+  }
+
+  function renderFireInsp() {
+    const el = $('#fireInsp');
+    const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
+    $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
+    if (!S.ui.fireEdit) return;
+    if (!it) { el.innerHTML = '<div class="empty">Select a button or slider to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
+    const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
+    const common = `
+      <div class="ihead">${it.kind === 'button' ? 'Button' : it.kind === 'knob' ? 'Knob' : 'Fader'}</div>
+      <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
+      <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
+      <div class="grid2">
+        <label>Width (cells) <input type="number" min="1" max="16" data-ff="w" value="${it.w}"></label>
+        <label>Height (cells) <input type="number" min="1" max="12" data-ff="h" value="${it.h}"></label>
+      </div>
+      <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}">${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
+    const foot = `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+    if (it.kind === 'button') {
+      el.innerHTML = common + `
+        <div class="mk-head"><h2>Mode</h2></div>
+        <div class="seg bmode" role="tablist">${[['momentary', 'Momentary'], ['release', 'Release'], ['toggle', 'Toggle']].map(([k, l]) => `<button data-bmode="${k}" class="${it.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <p class="hint">${it.mode === 'momentary' ? 'Fires the commands the moment the button is pressed.' : it.mode === 'release' ? 'Fires the commands when the button is released (slide off to cancel).' : 'Each press alternates between the ON and the OFF value, sent in every command’s value field: OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter (POWR 1 / 0), TCP / UDP text, or {value} in an HTTP URL or body.'}</p>
+        ${it.mode === 'toggle' ? `<div class="grid2"><label>ON value <input type="text" data-ff="tOn" value="${esc(it.tOn)}" spellcheck="false"></label><label>OFF value <input type="text" data-ff="tOff" value="${esc(it.tOff)}" spellcheck="false"></label></div>
+        <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
+        <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
+        <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
+        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
+        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>
+        <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
+    } else {
+      const T = it.target;
+      const opt = (map, v) => Object.keys(map).map((k) => `<option value="${esc(k)}"${String(v) === String(k) ? ' selected' : ''}>${esc(map[k])}</option>`).join('');
+      const dest = (() => {
+        try {
+          if (T === 'wo') { const d = liveHosts(S.devices.wo.directors); if (!d.length) throw new Error('No WATCHOUT director set'); return { ok: true, text: `→ ${d.map(hostName).join(', ')} · ${S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · UDP 3040'}` }; }
+          if (T === 'res') return { ok: true, text: `→ ${resHosts().map(hostName).join(', ')} · OSC ${S.devices.res.port}` };
+          if (T === 'hive') return { ok: true, text: `→ ${hostName(hiveHost()[0])} · OSC ${S.devices.hive.port}` };
+        } catch (err) { return { ok: false, text: err.message }; }
+        return null;
+      })();
+      const targetHtml = T === 'osc' ? `
+        <div class="grid2 wide-first"><label>Host / IP <input type="text" data-ff="host" value="${esc(it.host)}" spellcheck="false"></label><label>Port <input type="number" min="1" max="65535" data-ff="port" value="${it.port}"></label></div>
+        <label>Address <input type="text" data-ff="address" value="${esc(it.address)}" spellcheck="false"></label>`
+        : T === 'wo' ? `
+        <label>Variable (input) name <input type="text" data-ff="woKey" value="${esc(it.woKey)}" spellcheck="false" placeholder="as named in WATCHOUT"></label>
+        <label>Fade time (ms) <input type="number" min="0" data-ff="woFade" value="${it.woFade}"></label>
+        <p class="hint">Each move sets the variable, gliding to the new value over the fade time.</p>`
+        : T === 'res' ? `
+        <label>Parameter <select data-ff="resAct">${opt(RES_FADER, it.resAct)}</select></label>
+        <div class="grid2">
+          ${/^(clip|lay)/.test(it.resAct) ? `<label>Layer <input type="number" min="1" data-ff="resLayer" value="${it.resLayer}"></label>` : ''}
+          ${/^clip/.test(it.resAct) ? `<label>Clip (column) <input type="number" min="1" data-ff="resClip" value="${it.resClip}"></label>` : ''}
+          ${/^grp/.test(it.resAct) ? `<label>Group <input type="number" min="1" data-ff="resGroup" value="${it.resGroup}"></label>` : ''}
+        </div>
+        <p class="hint">Resolume takes 0–1 for the full range of the parameter.</p>`
+        : `
+        <label>Parameter <select data-ff="hiveAct">${opt(HIVE_FADER, it.hiveAct)}</select></label>
+        ${['mix', 'master'].includes(it.hiveAct) ? '' : `<label>Layer <select data-ff="hiveLayer"><option value="1"${it.hiveLayer === 1 ? ' selected' : ''}>Layer 1</option><option value="2"${it.hiveLayer === 2 ? ' selected' : ''}>Layer 2</option></select></label>`}
+        <p class="hint">${it.hiveAct === 'mix' ? 'Crossfades layer 1 → layer 2 (0 = all layer 1, 1 = all layer 2).' : it.hiveAct === 'volume' ? 'Volume in % (0–100).' : 'Hive takes 0–1; many parameters sit at 0.5 when unchanged.'}</p>`;
+      el.innerHTML = common + `
+        <div class="mk-head"><h2>Sends to</h2></div>
+        <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter' }, T)}</select></label>
+        ${dest ? `<div class="sdev${dest.ok ? '' : ' bad'}"><span>${esc(dest.text)}</span><button class="linkbtn" data-fa="devices">Devices…</button></div>` : ''}
+        ${targetHtml}
+        <div class="grid2">
+          <label>Minimum <input type="number" step="any" data-ff="min" value="${it.min}"></label>
+          <label>Maximum <input type="number" step="any" data-ff="max" value="${it.max}"></label>
+        </div>
+        <div class="grid2">
+          ${T === 'osc' ? `<label>Value type <select data-ff="type"><option value="f"${it.type === 'f' ? ' selected' : ''}>Float (0.5)</option><option value="i"${it.type === 'i' ? ' selected' : ''}>Integer (50)</option></select></label>` : ''}
+          <label>Start / reset value <input type="number" step="any" data-ff="def" value="${it.def}"></label>
+        </div>
+        ${it.kind === 'knob' ? `<div class="grid2">
+          <label>Behaviour <select data-ff="wrap"><option value="0"${it.wrap ? '' : ' selected'}>Min–max (stops at the ends)</option><option value="1"${it.wrap ? ' selected' : ''}>Circular (wraps round)</option></select></label>
+          <label>Send <select data-ff="onRelease"><option value="0"${it.onRelease ? '' : ' selected'}>While turning</option><option value="1"${it.onRelease ? ' selected' : ''}>On release only</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-ff="centerBtn"${it.centerBtn ? ' checked' : ''}> Centre button (shows ↻ circular / ↔ min–max; press it to switch)</label>
+        <label class="check"><input type="checkbox" data-ff="showValue"${it.showValue ? ' checked' : ''}> Show the value</label>
+        <p class="hint">Drag up / down (or scroll) to turn it; hold Shift for fine steps. Double-click to jump back to the reset value.</p>` : `<div class="grid2">
+          <label>Orientation <select data-ff="orient"><option value="auto"${it.orient === 'auto' ? ' selected' : ''}>Auto (follows size)</option><option value="h"${it.orient === 'h' ? ' selected' : ''}>Always horizontal</option><option value="v"${it.orient === 'v' ? ' selected' : ''}>Always vertical</option></select></label>
+          <label>Send <select data-ff="onRelease"><option value="0"${it.onRelease ? '' : ' selected'}>While dragging</option><option value="1"${it.onRelease ? ' selected' : ''}>On release only</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-ff="showValue"${it.showValue ? ' checked' : ''}> Show the value on the slider</label>
+        <p class="hint">The fader turns vertical when you make it taller than wide, and horizontal when wider. Double-click a slider in Show mode to jump back to its reset value.</p>`}` + foot;
+    }
+  }
+
+  // ---- sending
+  let sliderWarned = false;
+  const enc = new TextEncoder();
+  function sliderErr(it, msg) { if (!sliderWarned) { setStatus(`Fader “${it.label}”: ${msg}`, 'err'); sliderWarned = true; } }
+  // OSC to several machines: fast fire-and-forget while dragging, confirmed send on release
+  function oscOut(it, hosts, port, msgs, final) {
+    for (const h of hosts) for (const m of msgs) {
+      if (final) window.native.cmdRun({ type: 'osc', host: h.ip, port, address: m.a, args: oscArgStr(m.args) }).then((r) => { if (!r.ok) setStatus(`Fader “${it.label}” → ${h.ip}: ${r.info}`, 'err'); });
+      else window.native.udpSend({ kind: 'fader', local: '', host: h.ip, port, data: Array.from(TC.oscMessage(m.a, m.args)) });
+    }
+  }
+  function woFaderSend(it, v, final) {
+    const W = S.devices.wo, dirs = liveHosts(W.directors);
+    if (!dirs.length) return sliderErr(it, 'no WATCHOUT director set — open Devices');
+    if (!it.woKey.trim()) return sliderErr(it, 'enter the WATCHOUT variable name');
+    const fade = it.woFade > 0 ? it.woFade : 0;
+    if (W.proto === 'http') {          // HTTP: at most ~20 requests a second while dragging, always the final value
+      const go = () => { it._woAt = performance.now(); it._woPend = null;
+        for (const h of dirs) window.native.cmdRun({ type: 'http', method: 'POST', url: `http://${h.ip}:3019/v0/input/${encodeURIComponent(it.woKey.trim())}?value=${it._woVal}${fade ? '&duration=' + fade : ''}`, headers: '', body: '' })
+          .then((r) => { if (!r.ok) setStatus(`Fader “${it.label}” → ${h.ip}: ${r.info}`, 'err'); }); };
+      it._woVal = v;
+      clearTimeout(it._woPend);
+      const since = performance.now() - (it._woAt || 0);
+      if (final || since >= 50) go(); else it._woPend = setTimeout(go, 50 - since);
+      return;
+    }
+    const line = `setInput ${woQ(it.woKey.trim())} ${v}${fade ? ' ' + fade : ''}\r\n`;      // WO6 protocol over UDP (fire-and-forget)
+    for (const h of dirs) window.native.udpSend({ kind: 'wo6', local: '', host: h.ip, port: 3040, data: Array.from(enc.encode(line)) });
+  }
+  function sliderSend(it, final) {
+    const v = it.target === 'osc' && it.type === 'i' ? Math.round(it.value) : Math.round(it.value * 1e6) / 1e6;
+    try {
+      if (it.target === 'wo') return woFaderSend(it, v, final);
+      if (it.target === 'res') return oscOut(it, resHosts(), S.devices.res.port, resMsgs({ act: it.resAct, layer: it.resLayer, clip: it.resClip, group: it.resGroup, value: v }), final);
+      if (it.target === 'hive') { const p = HIVE_PARAMS[it.hiveAct]; return oscOut(it, hiveHost(), S.devices.hive.port, hiveMsgs(p ? { act: 'param', param: it.hiveAct, layer: it.hiveLayer, value: v } : { act: it.hiveAct, layer: it.hiveLayer, value: v }), final); }
+    } catch (err) { return sliderErr(it, err.message + ' — open Devices'); }
+    if (!it.address || it.address[0] !== '/') return sliderErr(it, 'OSC address must start with “/”');
+    sliderWarned = false;
+    if (final) {
+      window.native.cmdRun({ type: 'osc', host: it.host, port: it.port, address: it.address, args: `${it.type}:${v}` }).then((r) => { if (!r.ok) setStatus(`Fader “${it.label}”: ${r.info}`, 'err'); });
+    } else {
+      window.native.udpSend({ kind: 'fader', local: '', host: it.host, port: it.port, data: Array.from(TC.oscMessage(it.address, [{ t: it.type, v }])) });
+    }
+  }
+  const fireEl = (id) => $(`#fireGrid .fitem[data-id="${id}"]`);
+  const remoteEvt = (type, data) => { if (E.remote && E.remote.ok) window.native.remoteEvent({ type, data }); };
+  // Toggle buttons: put the ON / OFF value into each command's value field
+  const onish = (v) => !/^(0|off|false|no)?$/i.test(String(v).trim());
+  function withToggleValue(steps, val) {
+    const num = (d) => (Number.isFinite(Number(val)) ? Number(val) : d);
+    return steps.map((st) => {
+      const s2 = Object.assign({}, st);
+      switch (st.type) {
+        case 'osc': s2.args = String(val); break;
+        case 'tcp': case 'udp': s2.payload = String(val); break;
+        case 'http': s2.url = String(st.url).split('{value}').join(encodeURIComponent(val)); s2.body = String(st.body).split('{value}').join(String(val)); break;
+        case 'pjlink': s2.command = String(st.command).trim().split(/\s+/)[0] + ' ' + String(val).trim(); break;
+        case 'watchout': if (st.act === 'setinput') s2.value = num(st.value); break;
+        case 'resolume':
+          if (RES_VALUE_ACTS.includes(st.act)) s2.value = num(st.value);
+          else if (/bypass|solo/.test(st.act)) s2.toggle = onish(val) ? '1' : '0';
+          else if (st.act === 'clipdir') s2.dir = String(clamp(Math.round(num(2)), 0, 2));
+          break;
+        case 'hive':
+          if (['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek'].includes(st.act)) s2.value = num(st.value);
+          else if (st.act === 'pluse' || st.act === 'tcuse') s2.toggle = onish(val) ? '1' : '0';
+          else if (st.act === 'playmode') s2.mode = String(Math.round(num(2)));
+          break;
+        default: break;
+      }
+      return s2;
+    });
+  }
+  async function fireButton(it) {
+    if (!it.actions.some((a) => a.on)) { setStatus(`“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return; }
+    const flash = (cls) => { const e = fireEl(it.id); if (e) { e.classList.add(cls); setTimeout(() => { const e2 = fireEl(it.id); if (e2) e2.classList.remove(cls); }, 650); } };
+    const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
+    remoteEvt('busy', { id: it.id, on: true });
+    let steps = it.actions, name = it.label;
+    if (it.mode === 'toggle') {
+      it.state = !it.state;
+      steps = withToggleValue(it.actions, it.state ? it.tOn : it.tOff);
+      name = `${it.label} (${it.state ? 'ON' : 'OFF'})`;
+      const el = fireEl(it.id);
+      if (el) { el.classList.toggle('on', it.state); const sub = $('.fsub', el); if (sub) sub.textContent = (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it); }
+      if (S.ui.fireEdit && fireSel === it.id) renderFireInsp();
+      queueRemoteLayout(); scheduleSave();
+    }
+    const ok = await runMarker({ name, steps, delay: 0, fire: true }, 'Fire');
+    const e1 = fireEl(it.id); if (e1) e1.classList.remove('busy');
+    flash(ok ? 'ok' : 'bad');
+    remoteEvt('busy', { id: it.id, on: false });
+    remoteEvt('result', { id: it.id, ok });
+  }
+  function updatePlaying() {
+    const cid = E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '';
+    $$('#fireGrid .fbtn').forEach((el) => {
+      const it = fireItem(el.dataset.id);
+      el.classList.toggle('playing', !!(cid && it && it.actions.some((a) => a.type === 'cue' && a.cueId === cid)));
+    });
+  }
+  function paintSliderEl(it) {
+    const el = fireEl(it.id); if (!el) return;
+    if (it.kind === 'knob') { const sv = $('svg.kn', el); if (sv) sv.outerHTML = knobSvg(it); const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value); return; }
+    const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
+    $('.ffill', el).style[isVert(it) ? 'height' : 'width'] = pct + '%';
+    $('.fthumb', el).style[isVert(it) ? 'bottom' : 'left'] = pct + '%';
+    const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value);
+  }
+
+  // ---- remote access (iPad / phone / any browser on the network)
+  let remTimer = 0, remRunKey = '', remRunAt = 0;
+  function remoteLayoutPayload() {
+    return {
+      layout: { items: S.fire.items.map((it) => it.kind === 'button'
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
+        : { id: it.id, kind: it.kind, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }) },
+      theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme) }
+    };
+  }
+  function queueRemoteLayout() {
+    if (!E.remote || !E.remote.ok) return;
+    clearTimeout(remTimer);
+    remTimer = setTimeout(() => window.native.remoteLayout(remoteLayoutPayload()), 80);
+  }
+  function pushRemoteRun(force) {
+    if (!E.remote || !E.remote.ok) return;
+    const now = performance.now();
+    const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
+    const key = run.tc + '|' + run.state + '|' + run.label;
+    if (!force && (key === remRunKey || (now - remRunAt < 100 && run.state === E.remState))) return;
+    remRunKey = key; remRunAt = now; E.remState = run.state;
+    window.native.remoteRun(run);
+  }
+  async function applyRemote() {
+    const r = S.remote;
+    if (r.on) {
+      const res = await window.native.remoteStart({ port: r.port, pin: r.pin });
+      E.remote = res;
+      if (!res.ok) { r.on = false; setStatus(res.error, 'err'); }
+      else { window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); }
+    } else { await window.native.remoteStop(); E.remote = null; }
+    renderRemotePanel();
+  }
+  function renderRemotePanel() {
+    const r = S.remote, ok = E.remote && E.remote.ok;
+    $('#remOn').checked = r.on; $('#remPort').value = r.port; if (document.activeElement !== $('#remPin')) $('#remPin').value = r.pin;
+    $('#remoteBtn').classList.toggle('on', !!ok);
+    $('#remUrls').innerHTML = ok ? E.remote.urls.map((u) => `<button class="url" data-url="${esc(u.url)}" title="Click to copy"><span>${esc(u.url)}</span><small>${esc(u.name)}</small></button>`).join('') || '<div class="muted">No network connection found — connect this PC to the same Wi-Fi / LAN as your iPad.</div>' : '';
+    $('#remMsg').textContent = ok
+      ? (r.pin ? 'PIN protected. ' : '⚠ No PIN: anyone on this network can press your buttons. ') + 'Type one of these addresses into Safari / Chrome on the iPad. On iPad: Share ▸ Add to Home Screen for a full-screen app. The first time, allow Show Captain through the Windows firewall.'
+      : 'Off. Turn it on to control the Fire page from any browser on your network.';
+    $('#remoteCount').textContent = '';
+  }
+  function initRemote() {
+    const pop = $('#remotePop'), btn = $('#remoteBtn');
+    btn.addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('hidden'); renderRemotePanel(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.menu-wrap')) pop.classList.add('hidden'); });
+    $('#remOn').addEventListener('change', (e) => { S.remote.on = e.target.checked; saveUiSoon(); applyRemote(); });
+    $('#remPort').addEventListener('change', (e) => { S.remote.port = clamp(Math.round(Number(e.target.value) || 8088), 1024, 65535); saveUiSoon(); if (S.remote.on) applyRemote(); else renderRemotePanel(); });
+    $('#remPin').addEventListener('change', (e) => { S.remote.pin = e.target.value.trim().slice(0, 32); saveUiSoon(); if (S.remote.on) applyRemote(); });
+    $('#remUrls').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-url]'); if (!b) return;
+      try { navigator.clipboard.writeText(b.dataset.url); setStatus('Address copied: ' + b.dataset.url); } catch (_) { /* */ }
+    });
+    window.native.onRemotePress(({ id, phase }) => {
+      const it = fireItem(id); if (!it) return;
+      if (it.kind === 'knob') { if (phase !== 'up') { it.wrap = !it.wrap; renderFire(); scheduleSave(); } return; }      // knob centre button
+      if (it.kind !== 'button') return;
+      const up = phase === 'up';
+      if (it.mode === 'release' ? up : !up) fireButton(it);
+    });
+    window.native.onRemoteSlider(({ id, value, final }) => {
+      const it = fireItem(id);
+      if (!it || (it.kind !== 'slider' && it.kind !== 'knob') || !Number.isFinite(value)) return;
+      it.value = clamp(it.type === 'i' ? Math.round(value) : value, it.min, it.max);
+      paintSliderEl(it);
+      const el = fireEl(id);
+      if (el) { el.classList.add('active'); clearTimeout(el._t); el._t = setTimeout(() => { const e2 = fireEl(id); if (e2) e2.classList.remove('active'); }, final ? 350 : 250); }
+      if (!it.onRelease || final) sliderSend(it, !!final);
+      if (final) scheduleSave();
+      remoteEvt('value', { id, value: it.value });
+    });
+    setInterval(async () => {
+      if (!E.remote || !E.remote.ok) return;
+      const st = await window.native.remoteStatus();
+      $('#remoteCount').textContent = st.clients ? `· ${st.clients}` : '';
+    }, 2500);
+  }
+
+  // ---- interaction
+  function initFire() {
+    const grid = $('#fireGrid'), insp = $('#fireInsp');
+    $('#fireAddBtn').addEventListener('click', () => addFireItem('button'));
+    $('#fireAddSlider').addEventListener('click', () => addFireItem('slider'));
+    $('#fireAddKnob').addEventListener('click', () => addFireItem('knob'));
+    $$('#fireMode button').forEach((b) => b.addEventListener('click', () => { const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon(); }));
+    $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
+
+    const sliderValue = (it, el, ev) => {
+      const tr = $('.ftrack', el).getBoundingClientRect();
+      let t = isVert(it) ? 1 - (ev.clientY - tr.top) / tr.height : (ev.clientX - tr.left) / tr.width;
+      t = clamp(t, 0, 1);
+      let v = it.min + t * (it.max - it.min);
+      if (it.type === 'i') v = Math.round(v);
+      it.value = clamp(v, it.min, it.max);
+      const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
+      $('.ffill', el).style[isVert(it) ? 'height' : 'width'] = pct + '%';
+      $('.fthumb', el).style[isVert(it) ? 'bottom' : 'left'] = pct + '%';
+      const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value);
+    };
+
+    grid.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      let el = e.target.closest('.fitem');
+      if (!el) { if (S.ui.fireEdit && fireSel) { fireSel = null; renderFire(); } return; }
+      const it = fireItem(el.dataset.id);
+      if (!it) return;
+      e.preventDefault();
+      if (S.ui.fireEdit) {                                   // ---- edit: select, move, resize
+        const resize = !!e.target.closest('.rz');
+        if (fireSel !== it.id) { fireSel = it.id; $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); }
+        const cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
+        let moved = false;
+        const mv = (ev) => {
+          const dx = Math.round((ev.clientX - x0) / cell), dy = Math.round((ev.clientY - y0) / cell);
+          const v0 = it.kind === 'slider' && isVert(it);
+          if (resize) { it.w = clamp(o.w + dx, 1, 16); it.h = clamp(o.h + dy, 1, 12); }
+          else { it.x = clamp(o.x + dx, 0, 60); it.y = clamp(o.y + dy, 0, 60); }
+          if (dx || dy) moved = true;
+          if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
+          Object.assign(el.style, { left: it.x * cell + 'px', top: it.y * cell + 'px', width: it.w * cell + 'px', height: it.h * cell + 'px' });
+        };
+        const up = () => { window.removeEventListener('pointermove', mv); if (moved) { renderFire(); scheduleSave(); } };
+        window.addEventListener('pointermove', mv);
+        window.addEventListener('pointerup', up, { once: true });
+        return;
+      }
+      if (it.kind === 'button') {                            // ---- run: press (momentary / toggle) or release
+        el.classList.add('down');
+        const up = (ev) => {
+          el.classList.remove('down');
+          if (it.mode === 'release' && ev.type === 'pointerup') {
+            const r = el.getBoundingClientRect();
+            if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) fireButton(it, el);
+            else setStatus(`“${it.label}”: released outside the button — not fired`, 'warn');
+          }
+          window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        };
+        window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+        if (it.mode !== 'release') fireButton(it, el);
+        return;
+      }
+      if (it.kind === 'knob') {                              // ---- run: knob (centre button, or drag to turn)
+        const svg = $('svg.kn', el);
+        if (it.centerBtn && svg && inKnobCentre(svg, e)) { it.wrap = !it.wrap; renderFire(); scheduleSave(); setStatus(`“${it.label}”: ${it.wrap ? 'circular' : 'min–max'}`); return; }
+        el.classList.add('active');
+        let lastY = e.clientY, lastX = e.clientX, last = 0, lastV = 0;
+        const mv = (ev) => {
+          const d = (lastY - ev.clientY) + (ev.clientX - lastX) * 0.5;
+          lastY = ev.clientY; lastX = ev.clientX;
+          if (!d) return;
+          it.value = knobStep(it, it.value + d / (ev.shiftKey ? 1600 : 160) * ((it.max - it.min) || 1));
+          paintSliderEl(it);
+          const now = performance.now();
+          if (now - lastV >= 60) { lastV = now; remoteEvt('value', { id: it.id, value: it.value }); }
+          if (!it.onRelease && now - last >= 30) { last = now; sliderSend(it, false); }
+        };
+        const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('active'); el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave(); };
+        window.addEventListener('pointermove', mv);
+        window.addEventListener('pointerup', up, { once: true });
+        return;
+      }
+      // ---- run: slider drag
+      let last = 0, lastV = 0;
+      el.classList.add('active');
+      sliderValue(it, el, e);
+      remoteEvt('value', { id: it.id, value: it.value }); lastV = performance.now();
+      if (!it.onRelease) { sliderSend(it, false); last = performance.now(); }
+      const mv = (ev) => {
+        sliderValue(it, el, ev);
+        const now = performance.now();
+        if (now - lastV >= 60) { lastV = now; remoteEvt('value', { id: it.id, value: it.value }); }
+        if (!it.onRelease && now - last >= 30) { last = now; sliderSend(it, false); }
+      };
+      const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('active'); el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave(); };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up, { once: true });
+    });
+    grid.addEventListener('wheel', (e) => {                // scroll a knob to turn it
+      if (S.ui.fireEdit) return;
+      const el = e.target.closest('.fknob'), it = el && fireItem(el.dataset.id);
+      if (!it) return;
+      e.preventDefault();
+      it.value = knobStep(it, it.value + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.001 : 0.01) * ((it.max - it.min) || 1));
+      paintSliderEl(it); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave();
+    }, { passive: false });
+    grid.addEventListener('dblclick', (e) => {
+      if (S.ui.fireEdit) return;
+      const kn = e.target.closest('.fknob');
+      if (kn) { const it = fireItem(kn.dataset.id), svg = $('svg.kn', kn); if (it && !(it.centerBtn && svg && inKnobCentre(svg, e))) { it.value = it.def; sliderSend(it, true); renderFire(); scheduleSave(); } return; }
+      const el = e.target.closest('.fslider');
+      const it = el && fireItem(el.dataset.id);
+      if (!it) return;
+      it.value = it.def; sliderSend(it, true); renderFire(); scheduleSave();
+    });
+
+    // ---- inspector
+    const cur = () => (fireSel ? fireItem(fireSel) : null);
+    attachStepsEditor(insp, {
+      steps: () => { const it = cur(); return it && it.kind === 'button' ? it.actions : null; },
+      rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = actionSummary(it); },
+      owner: () => { const it = cur(); return it ? it.label : 'Actions'; }
+    });
+    insp.addEventListener('input', (e) => {
+      const it = cur(), f = e.target.dataset.ff;
+      if (!it || !f) return;
+      if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || (it.kind === 'button' ? 'Button' : it.kind === 'knob' ? 'Knob' : 'Fader'); scheduleSave(); }
+      else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
+      else if (f === 'tOn' || f === 'tOff') { it[f] = e.target.value; scheduleSave(); const n = $('.tstate b:last-of-type', insp); if (n) n.textContent = it.state ? it.tOff : it.tOn; }
+    });
+    insp.addEventListener('change', (e) => {
+      const it = cur(), f = e.target.dataset.ff;
+      if (e.target.dataset.role === 'quickcue' && it) {
+        const id = e.target.value;
+        if (!id) return;
+        it.actions.push(Object.assign(newStep('cue'), { cueId: id }));
+        const c = S.cues.find((x) => x.id === id);
+        if (c && /^Button \d+$/.test(it.label)) it.label = c.name || it.label;
+        renderFire(); scheduleSave();
+        return;
+      }
+      if (!it || !f) return;
+      const t = e.target;
+      if (f === 'color') it.color = t.value.toLowerCase();
+      else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16);
+      else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12);
+      else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
+      else if (f === 'min' || f === 'max' || f === 'def') {
+        it[f] = Number(t.value) || 0;
+        if (it.min > it.max) { const m = it.min; it.min = it.max; it.max = m; }
+        it.def = clamp(it.def, it.min, it.max); it.value = clamp(it.value, it.min, it.max);
+      }
+      else if (f === 'type') { it.type = t.value === 'i' ? 'i' : 'f'; }
+      else if (f === 'orient') it.orient = ['h', 'v'].includes(t.value) ? t.value : 'auto';
+      else if (f === 'onRelease') it.onRelease = t.value === '1';
+      else if (f === 'showValue') it.showValue = t.checked;
+      else if (f === 'wrap') { it.wrap = t.value === '1'; it.value = knobStep(it, it.value); }
+      else if (f === 'centerBtn') it.centerBtn = t.checked;
+      else if (f === 'target' || f === 'resAct' || f === 'hiveAct') {
+        it[f] = t.value; sliderWarned = false;
+        const want = it.target === 'hive' && it.hiveAct === 'volume' ? [0, 100] : it.target === 'osc' ? null : [0, 1];      // sensible range for the new target
+        if (want) { it.min = want[0]; it.max = want[1]; it.type = 'f'; it.def = clamp(it.def, it.min, it.max); it.value = clamp(it.value, it.min, it.max); }
+        if (/^(Slider|Fader|Knob) \d+$/.test(it.label) || it.label === '') it.label = it.target === 'wo' ? 'WATCHOUT variable' : it.target === 'res' ? RES_FADER[it.resAct].replace(/^.* · /, 'Resolume ') : it.target === 'hive' ? 'Hive ' + HIVE_FADER[it.hiveAct].replace(/ \(.*$/, '').toLowerCase() : it.label;
+      }
+      else if (f === 'woFade') it.woFade = clamp(Math.round(Number(t.value) || 0), 0, 600000);
+      else if (f === 'resLayer' || f === 'resClip' || f === 'resGroup') it[f] = Math.max(1, Math.round(Number(t.value) || 1));
+      else if (f === 'hiveLayer') it.hiveLayer = t.value === '2' ? 2 : 1;
+      else return;
+      renderFire(); scheduleSave();
+    });
+    insp.addEventListener('click', (e) => {
+      const it = cur();
+      if (!it) return;
+      const sw = e.target.closest('[data-col]');
+      if (sw) { it.color = sw.dataset.col; renderFire(); scheduleSave(); return; }
+      const bm = e.target.closest('[data-bmode]');
+      if (bm) { it.mode = bm.dataset.bmode; renderFire(); scheduleSave(); return; }
+      const sz = e.target.closest('[data-size]');
+      if (sz) { [it.w, it.h] = SIZE_PRESETS[sz.dataset.size]; renderFire(); scheduleSave(); return; }
+      const fa = e.target.closest('[data-fa]');
+      if (!fa) return;
+      const a = fa.dataset.fa;
+      if (a === 'devices') { openDevices(); return; }
+      if (a === 'treset') { it.state = false; renderFire(); scheduleSave(); return; }
+      if (a === 'del') deleteFireItem(it.id);
+      else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      else if (a === 'test') fireButton(it, $(`.fitem[data-id="${it.id}"]`, grid));
+    });
+    new ResizeObserver(() => { if (S.ui.page === 'fire') renderFire(); }).observe($('#fireScroll'));
+  }
+
+  // ================================================================== timeline
+  const TL = { t0: 3590, pps: 8, drag: null, peaks: new Map(), raf: 0 };
+  const trackW = () => Math.max(0, $('#tlRuler').clientWidth);
+  const trackLeft = () => $('#tlRuler').getBoundingClientRect().left;
+  const xOf = (t) => (t - TL.t0) * TL.pps;
+  const tOf = (x) => TL.t0 + x / TL.pps;
+
+  function cueGeom(c) {
+    const r = E.rate;
+    const sf = TC.parseToFrames(c.start, r);
+    if (sf == null) return null;
+    const hasEnd = c.end && c.end.trim();
+    let ef = hasEnd ? TC.parseToFrames(c.end, r) : null;
+    if (ef != null && ef <= sf) ef = null;
+    const s = sf / r.fps;
+    let e, open = false;
+    if (ef != null) { e = ef / r.fps; if (c.mode === 'file' && c.dur) e = Math.min(e, s + c.dur); }
+    else if (c.mode === 'file' && c.dur) e = s + c.dur;
+    else { e = s + 30; open = true; }
+    return { sf, ef, s, e, open };
+  }
+  function playheadSec(now) {
+    if (E.active) return clockPos(now);
+    const m = S.manual;
+    const fr = TC.parseToFrames(m.mode === 'native' ? m.start : m.fileStart, E.rate);
+    return (fr || 0) / E.rate.fps;
+  }
+
+  const NICE = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800];
+  function rulerStep() {
+    const fps = E.rate.fps;
+    const small = [1, 2, 5, 10].map((n) => n / fps);
+    for (const st of small.concat(NICE)) if (st * TL.pps >= 96) return st;
+    return NICE[NICE.length - 1];
+  }
+  function cssv(n, d) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d; }
+  function drawRuler(W) {
+    const cv = $('#tlRulerCv');
+    const dpr = window.devicePixelRatio || 1;
+    const H = $('#tlRuler').clientHeight;
+    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const step = rulerStep(), r = E.rate;
+    const line = cssv('--hoverline', '#555'), txt = cssv('--muted', '#999');
+    g.font = `11px ${cssv('--mono', 'monospace')}`;
+    g.textBaseline = 'top';
+    const sub = 5;
+    const first = Math.floor(TL.t0 / step) * step;
+    for (let t = first; xOf(t) <= W + 100; t += step) {
+      const x = Math.round(xOf(t)) + .5;
+      g.strokeStyle = line; g.beginPath(); g.moveTo(x, H - 11); g.lineTo(x, H); g.stroke();
+      g.fillStyle = txt;
+      g.fillText(TC.framesToString(Math.max(0, Math.round(t * r.fps)), r), x + 4, 3);
+      g.strokeStyle = line; g.globalAlpha = .5;
+      for (let k = 1; k < sub; k++) { const xs = Math.round(xOf(t + step * k / sub)) + .5; g.beginPath(); g.moveTo(xs, H - 5); g.lineTo(xs, H); g.stroke(); }
+      g.globalAlpha = 1;
+    }
+  }
+
+  function renderTimeline() {
+    const lanes = $('#tlLanes');
+    if (!lanes) return;
+    const W = trackW();
+    if (W <= 0) return;
+    drawRuler(W);
+    const fps = E.rate.fps;
+    let html = '';
+    S.cues.forEach((c, i) => {
+      const g = cueGeom(c);
+      let inner = '';
+      if (g) {
+        const L = xOf(g.s), R = xOf(g.e);
+        if (R > -4 && L < W + 4) {
+          const cl = L < -2, cr = R > W + 2;
+          const l = Math.max(L, -2), w = Math.max(3, Math.min(R, W + 2) - l);
+          inner += `<div class="clip${c.mode === 'file' ? ' file' : ''}${g.open ? ' open' : ''}${cl ? ' cl' : ''}${cr ? ' cr' : ''}" data-i="${i}" style="left:${l}px;width:${w}px" title="${esc(c.name)} · ${esc(c.start)}${c.end ? ' → ' + esc(c.end) : ''}">
+            ${cl ? '' : '<i class="h l"></i>'}<span class="cl-name">${esc(c.name)}</span>${cr ? '' : '<i class="h r"></i>'}</div>`;
+        }
+        for (const m of c.markers) {
+          const x = xOf(g.s + m.offset);
+          if (x < -40 || x > W + 4) continue;
+          const sel = selMk && selMk.id === m.id;
+          inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}" data-i="${i}" data-mk="${m.id}" style="left:${x}px" title="${esc(m.name)} · ${m.steps.length} step(s)"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
+        }
+      }
+      html += `<div class="lane" data-i="${i}"><div class="lane-head"><span class="fk">${i < 12 ? 'F' + (i + 1) : i + 1}</span><span class="nm">${esc(c.name || 'Untitled')}</span></div><div class="lane-track">${inner}</div></div>`;
+    });
+    if (!S.cues.length) html = '<div class="empty">Add a cue — each cue gets its own lane here. Drag clips to move, drag their edges to trim, double-click a lane to drop a marker.</div>';
+    lanes.innerHTML = html;
+    $$('.clip', lanes).forEach(paintWave);
+    highlightLanes();
+    updatePlayhead();
+    for (const c of S.cues) if (c.mode === 'file' && c.file && !TL.peaks.has(c.file.path)) loadPeaks(c.file.path);
+  }
+  function highlightLanes() {
+    const act = E.active && E.active.kind === 'cue' ? E.active.index : -1;
+    $$('#tlLanes .lane, #tlLanes .clip').forEach((el) => {
+      const i = Number(el.dataset.i);
+      el.classList.toggle('selected', i === selected); el.classList.toggle('sel', i === selected);
+      el.classList.toggle('active', i === act); el.classList.toggle('act', i === act);
+    });
+  }
+  const queueTimeline = () => { if (!TL.raf) TL.raf = requestAnimationFrame(() => { TL.raf = 0; renderTimeline(); }); };
+
+  function updatePlayhead(now) {
+    const ph = $('#playhead');
+    if (!ph) return;
+    const W = trackW();
+    const pos = playheadSec(now);
+    if (E.clock.running && S.ui.follow && !TL.drag && !TL.scrub && W > 0) {
+      const x = xOf(pos);
+      if (x > W * 0.92 || x < 0) { TL.t0 = pos - (W * 0.1) / TL.pps; renderTimeline(); return; }
+    }
+    ph.style.transform = `translateX(${xOf(pos)}px)`;
+    ph.style.display = xOf(pos) < -2 || xOf(pos) > W + 2 ? 'none' : '';
+    $('#tlPos').textContent = TC.framesToString(Math.max(0, Math.round(pos * E.rate.fps)), E.rate);
+  }
+
+  // ---- waveforms
+  async function loadPeaks(path) {
+    TL.peaks.set(path, 'pending');
+    try {
+      const buf = await window.native.fileRead(path);
+      const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      const d = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(ab);
+      const n = Math.min(24000, Math.max(200, Math.ceil(d.duration * 50)));
+      const peaks = new Float32Array(n);
+      const per = d.length / n;
+      for (let ch = 0; ch < d.numberOfChannels; ch++) {
+        const data = d.getChannelData(ch);
+        const stride = Math.max(1, Math.floor(per / 48));
+        for (let b = 0; b < n; b++) {
+          let mx = peaks[b];
+          const e = Math.min(d.length, Math.floor((b + 1) * per));
+          for (let k = Math.floor(b * per); k < e; k += stride) { const v = Math.abs(data[k]); if (v > mx) mx = v; }
+          peaks[b] = mx;
+        }
+      }
+      TL.peaks.set(path, { peaks, dur: d.duration });
+      queueTimeline();
+    } catch (_) { TL.peaks.set(path, 'fail'); }
+  }
+  function paintWave(clip) {
+    const c = S.cues[Number(clip.dataset.i)];
+    if (!c || c.mode !== 'file' || !c.file) return;
+    const p = TL.peaks.get(c.file.path);
+    if (!p || typeof p === 'string') return;
+    const g = cueGeom(c);
+    const clipL = xOf(g.s);
+    const left = parseFloat(clip.style.left), w = parseFloat(clip.style.width);
+    const cw = Math.max(1, Math.min(Math.round(w), 4000));
+    const cv = document.createElement('canvas');
+    cv.width = cw; cv.height = 40; cv.style.left = '0'; cv.style.width = cw + 'px';
+    const x = cv.getContext('2d');
+    x.fillStyle = cssv('--go', '#fa0');
+    const n = p.peaks.length;
+    for (let px = 0; px < cw; px++) {
+      const tIn = (left + px - clipL) / TL.pps;          // seconds into the file
+      if (tIn < 0 || tIn > p.dur) continue;
+      const b0 = Math.floor(tIn / p.dur * n), b1 = Math.max(b0 + 1, Math.floor((tIn + 1 / TL.pps) / p.dur * n));
+      let mx = 0;
+      for (let b = b0; b < Math.min(n, b1); b++) if (p.peaks[b] > mx) mx = p.peaks[b];
+      const h = Math.max(1, mx * 36);
+      x.fillRect(px, 20 - h / 2, 1, h);
+    }
+    clip.insertBefore(cv, clip.firstChild);
+  }
+
+  // ---- zoom / pan / fit
+  function setView(t0, pps) {
+    TL.pps = clamp(pps, 0.01, 6000);
+    TL.t0 = Math.max(-5, t0);
+    renderTimeline();
+  }
+  function zoomAt(factor, x) {
+    const W = trackW();
+    if (x == null) x = W / 2;
+    const t = tOf(x);
+    const pps = clamp(TL.pps * factor, 0.01, 6000);
+    setView(t - x / pps, pps);
+  }
+  function fitTimeline() {
+    const W = trackW() || 800;
+    let lo = Infinity, hi = -Infinity;
+    for (const c of S.cues) {
+      const g = cueGeom(c);
+      if (!g) continue;
+      lo = Math.min(lo, g.s); hi = Math.max(hi, g.e);
+      for (const m of c.markers) hi = Math.max(hi, g.s + m.offset);
+    }
+    if (!isFinite(lo)) { const p = playheadSec(); lo = p; hi = p + 60; }
+    const span = Math.max(hi - lo, 2);
+    const pps = (W * 0.92) / span;
+    setView(lo - span * 0.04, pps);
+  }
+
+  // ---- snapping
+  function snapFrames(frames, skip) {
+    if (!S.ui.snap) return frames;
+    const fps = E.rate.fps, thr = 8 / TL.pps * fps;
+    const cand = [Math.round(playheadSec() * fps)];
+    const stepF = Math.max(1, Math.round(rulerStep() * fps));
+    cand.push(Math.round(frames / stepF) * stepF);
+    S.cues.forEach((c, i) => {
+      const g = cueGeom(c);
+      if (!g) return;
+      if (i !== skip) { cand.push(g.s * fps, g.e * fps); }
+      c.markers.forEach((m) => { if (!(skip && skip.mk === m.id)) cand.push(Math.round((g.s + m.offset) * fps)); });
+    });
+    let best = frames, bd = thr;
+    for (const k of cand) { const d = Math.abs(k - frames); if (d <= bd) { bd = d; best = Math.round(k); } }
+    return best;
+  }
+
+  // ---- pointer interaction
+  function initTimeline() {
+    const lanes = $('#tlLanes'), ruler = $('#tlRuler'), body = $('#tlBody');
+
+    // clips, markers, empty lane = pan
+    lanes.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const lane = e.target.closest('.lane');
+      if (!lane) return;
+      const i = Number(lane.dataset.i);
+      const mkEl = e.target.closest('.mk');
+      const clip = e.target.closest('.clip');
+      const c = S.cues[i];
+      const g = c && cueGeom(c);
+      if (mkEl) {
+        e.preventDefault();
+        selectMarker(i, mkEl.dataset.mk);
+        const m = findMarker(i, mkEl.dataset.mk);
+        TL.drag = { kind: 'mk', i, id: m.id, x0: e.clientX, off0: m.offset, moved: false };
+        startDrag(e);
+        return;
+      }
+      if (clip && g) {
+        e.preventDefault();
+        if (selMk) { selMk = null; syncPtabs(); }
+        selectCue(i, { scroll: false });
+        const r = clip.getBoundingClientRect();
+        let mode = 'move';
+        if (!clip.classList.contains('cr') && r.right - e.clientX < 8) mode = 'r';
+        else if (!clip.classList.contains('cl') && e.clientX - r.left < 8 && c.mode !== 'file') mode = 'l';
+        TL.drag = { kind: 'clip', mode, i, x0: e.clientX, sf: g.sf, ef: g.ef, ve: Math.round(g.e * E.rate.fps), offs: c.markers.map((m) => m.offset), moved: false };
+        startDrag(e);
+        return;
+      }
+      if (e.target.closest('.lane-track')) {
+        if (selMk) { selMk = null; syncPtabs(); }
+        selectCue(i, { scroll: false });
+        TL.drag = { kind: 'pan', x0: e.clientX, t0: TL.t0 };
+        startDrag(e);
+      } else if (e.target.closest('.lane-head')) selectCue(i, { scroll: false });
+    });
+    lanes.addEventListener('dblclick', (e) => {
+      const lane = e.target.closest('.lane');
+      if (!lane || e.target.closest('.lane-head')) return;
+      const i = Number(lane.dataset.i);
+      if (e.target.closest('.mk')) { selectMarker(i, e.target.closest('.mk').dataset.mk); return; }
+      if (e.target.closest('.clip') && !e.target.closest('.h')) {
+        // double-click on a clip body: add a marker at that time (Alt = GO this cue instead)
+        if (e.altKey) { cueAction(i, 'go'); return; }
+      }
+      const g = cueGeom(S.cues[i]);
+      if (!g) return;
+      const t = tOf(e.clientX - trackLeft());
+      addMarker(i, clamp(snapFrames(Math.round(t * E.rate.fps), { mk: null }) / E.rate.fps, g.s, 1e9));
+    });
+
+    function startDrag(e) {
+      document.body.classList.add('dragging-tl');
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp, { once: true });
+    }
+    function onMove(e) {
+      const d = TL.drag;
+      if (!d) return;
+      const dx = e.clientX - d.x0;
+      if (Math.abs(dx) > 2) d.moved = true;
+      if (d.kind === 'pan') { TL.t0 = Math.max(-5, d.t0 - dx / TL.pps); renderTimeline(); return; }
+      if (!d.moved) return;
+      const fps = E.rate.fps, r = E.rate;
+      if (d.kind === 'mk') {
+        const c = S.cues[d.i], m = findMarker(d.i, d.id), g = cueGeom(c);
+        if (!m || !g) return;
+        const t = tOf(e.clientX - trackLeft());
+        let fr = Math.round(t * fps);
+        if (!e.altKey) fr = snapFrames(fr, { mk: m.id });
+        m.offset = Math.max(0, fr / fps - g.s);
+        renderTimeline(); renderList();
+        const tcf = $('#pMarker [data-mf="tc"]'); if (tcf && document.activeElement !== tcf) tcf.value = TC.framesToString(Math.round((g.s + m.offset) * fps), r);
+        const off = $('#pMarker [data-off]'); if (off) off.textContent = fmtDur(m.offset);
+        scheduleSave();
+        return;
+      }
+      const c = S.cues[d.i];
+      const df = Math.round(dx / TL.pps * fps);
+      const snap = (v) => (e.altKey ? v : snapFrames(v, d.i));
+      let ns = d.sf, ne = d.ef;
+      if (d.mode === 'move') {
+        const len = (d.ef != null ? d.ef : d.ve) - d.sf;
+        let a = Math.max(0, d.sf + df);
+        const s1 = snap(a), s2 = snap(a + len) - len;           // snap either edge, keep whichever is closer
+        ns = Math.abs(s1 - a) <= Math.abs(s2 - a) ? s1 : s2;
+        ns = Math.max(0, ns);
+        ne = d.ef != null ? ns + (d.ef - d.sf) : null;
+      } else if (d.mode === 'l') {
+        const lim = (d.ef != null ? d.ef : d.ve) - 1;
+        ns = clamp(snap(d.sf + df), 0, lim);
+        c.markers.forEach((m, k) => { m.offset = Math.max(0, d.offs[k] - (ns - d.sf) / fps); });   // markers stay put in absolute time
+      } else if (d.mode === 'r') {
+        ne = Math.max(d.sf + 1, snap(d.ve + df));
+      }
+      c.start = TC.framesToString(ns, r);
+      c.end = ne != null ? TC.framesToString(ne, r) : '';
+      renderList(); renderTimeline(); refreshInspectorValues();
+      scheduleSave();
+    }
+    function onUp() {
+      window.removeEventListener('pointermove', onMove);
+      document.body.classList.remove('dragging-tl');
+      const d = TL.drag; TL.drag = null;
+      if (d && d.moved && d.kind === 'mk') { inspFor = -1; highlightCues(); }
+      if (d && d.moved && d.kind === 'clip') { inspFor = -1; highlightCues(); if (selMk) renderMarkerPane(); }
+    }
+
+    // ruler = scrub / locate
+    ruler.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      TL.scrub = true;
+      document.body.classList.add('scrubbing');
+      const go = (ev) => {
+        const t = Math.max(0, tOf(ev.clientX - trackLeft()));
+        const fr = Math.round(t * E.rate.fps);
+        if (E.active) seekTo(fr / E.rate.fps);
+        else {
+          const key = S.manual.mode === 'native' ? 'start' : 'fileStart';
+          S.manual[key] = TC.framesToString(fr, E.rate);
+          const inp = $(`[data-bind="manual.${key}"]`); if (inp) inp.value = S.manual[key];
+          showIdle(); scheduleSave();
+        }
+        updatePlayhead();
+      };
+      go(e);
+      const mv = (ev) => go(ev);
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', () => { window.removeEventListener('pointermove', mv); TL.scrub = false; document.body.classList.remove('scrubbing'); }, { once: true });
+    });
+
+    // wheel: Ctrl = zoom, Shift/horizontal = pan, plain = scroll lanes
+    body.addEventListener('wheel', (e) => {
+      const onTrack = e.clientX >= trackLeft();
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomAt(Math.pow(1.0018, -e.deltaY), e.clientX - trackLeft());
+      } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        e.preventDefault();
+        const dx = (e.deltaX || e.deltaY);
+        TL.t0 = Math.max(-5, TL.t0 + dx / TL.pps);
+        renderTimeline();
+      } else if (onTrack && e.altKey) { e.preventDefault(); zoomAt(Math.pow(1.0018, -e.deltaY), e.clientX - trackLeft()); }
+    }, { passive: false });
+
+    new ResizeObserver(() => queueTimeline()).observe(body);
+
+    $('#tlZoomIn').addEventListener('click', () => zoomAt(1.6));
+    $('#tlZoomOut').addEventListener('click', () => zoomAt(1 / 1.6));
+    $('#tlFit').addEventListener('click', fitTimeline);
+    $('#tlSnap').addEventListener('change', (e) => { S.ui.snap = e.target.checked; saveUiSoon(); });
+    $('#tlFollow').addEventListener('change', (e) => { S.ui.follow = e.target.checked; saveUiSoon(); });
+    $('#tlAddMk').addEventListener('click', () => addMarker(selected));
+  }
+
+  // ---- docks: splitters
+  function applyLayout() {
+    const root = document.documentElement.style, u = S.ui;
+    if (u.leftW > 0) root.setProperty('--lw', u.leftW + 'px'); else root.removeProperty('--lw');
+    if (u.rightW > 0) root.setProperty('--rw', u.rightW + 'px'); else root.removeProperty('--rw');
+    if (u.tlH > 0) root.setProperty('--th', u.tlH + 'px'); else root.removeProperty('--th');
+  }
+  function saveUiSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+  function initSplitters() {
+    const bind = (id, axis, get, set) => {
+      const el = $(id);
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        el.classList.add('drag');
+        const start = axis === 'x' ? e.clientX : e.clientY, v0 = get();
+        const mv = (ev) => { set(v0 + ((axis === 'x' ? ev.clientX : ev.clientY) - start)); applyLayout(); queueTimeline(); };
+        const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('drag'); saveUiSoon(); };
+        window.addEventListener('pointermove', mv);
+        window.addEventListener('pointerup', up, { once: true });
+      });
+      el.addEventListener('dblclick', () => { set(0); applyLayout(); queueTimeline(); saveUiSoon(); });
+    };
+    bind('#splitL', 'x', () => $('.dock-left').getBoundingClientRect().width, (v) => { S.ui.leftW = v ? clamp(v, 180, 560) : 0; });
+    bind('#splitR', 'x', () => $('.dock-right').getBoundingClientRect().width, (v) => { S.ui.rightW = v ? clamp(v, 260, 700) : 0; });
+    bind('#splitB', 'y', () => $('#tlDock').getBoundingClientRect().height, (v) => { S.ui.tlH = v ? clamp(v, 120, window.innerHeight - 260) : 0; });
+    // the bottom splitter drags *up* to grow the timeline
+    const sb = $('#splitB');
+    sb.addEventListener('pointerdown', (e) => {
+      e.stopImmediatePropagation(); e.preventDefault();
+      sb.classList.add('drag');
+      const y0 = e.clientY, h0 = $('#tlDock').getBoundingClientRect().height;
+      const mv = (ev) => { S.ui.tlH = clamp(h0 - (ev.clientY - y0), 120, window.innerHeight - 260); applyLayout(); queueTimeline(); };
+      const up = () => { window.removeEventListener('pointermove', mv); sb.classList.remove('drag'); saveUiSoon(); };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up, { once: true });
+    }, true);
+    $$('.ptab').forEach((b) => b.addEventListener('click', () => setPtab(b.dataset.ptab)));
+  }
+
+  // ---- menus
+  const KEYS_TEXT = 'F1–F12 fire cues 1–12 (Shift+F-key = select only) · Enter GO selected · ↑/↓ select cue · Space pause/resume · Esc stop · Home fit timeline · Delete removes the selected marker · Ctrl+S / O / N project · Timeline: drag clip = move, drag clip edge = trim, double-click a lane = add marker, drag a marker = retime it, click ruler = scrub / locate, Ctrl+wheel = zoom, Shift+wheel = pan, Alt while dragging = no snap · Timecode fields: wheel or ↑/↓ (Shift = ×10).';
+  function doCmd(cmd) {
+    switch (cmd) {
+      case 'add': addCue(); break;
+      case 'dup': if (S.cues.length) cueAction(selected, 'dup'); break;
+      case 'del': if (S.cues.length) cueAction(selected, 'del'); break;
+      case 'go': goSelected(); break;
+      case 'addmk': if (S.cues.length) addMarker(selected); break;
+      case 'import': $('#cueImport').click(); break;
+      case 'export': $('#cueExport').click(); break;
+      case 'theme': openTheme(); break;
+      case 'mini': $('#miniBtn').click(); break;
+      case 'mode': changeMode(); break;
+      case 'fit': fitTimeline(); break;
+      case 'zin': zoomAt(1.6); break;
+      case 'zout': zoomAt(1 / 1.6); break;
+      case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
+      case 'keys': askChoice('Keyboard shortcuts & mouse', KEYS_TEXT, [{ label: 'Close', value: 'ok', primary: true }]); break;
+      default: break;
+    }
+  }
+  // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
+  const VIEW = new URLSearchParams(location.search).get('view') || '';
+  const running = () => document.body.dataset.state !== 'stopped';
+  function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
+  async function goView(v) {
+    if (v === 'home') return changeMode();
+    if (v === 'timeline' || v === 'panel') { setPage(v === 'panel' ? 'fire' : 'main'); window.native.modeGo(v); return; }
+    if (v === 'cue') {
+      if (running()) {
+        const c = await askChoice('Switch to TC Cue', 'Timecode is running. Opening TC Cue reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
+        if (c !== 'go') return;
+        stopNow();
+      }
+      saveNow();
+      window.native.modeGo('cue');
+    }
+  }
+  function closeMenus() {
+    $$('.menu').forEach((m) => m.classList.add('hidden'));
+    $$('.mbtn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  }
+  function initMenus() {
+    $$('#viewSw [data-v]').forEach((b) => b.addEventListener('click', () => goView(b.dataset.v)));
+    window.native.onModeView((v) => setPage(v === 'panel' ? 'fire' : 'main'));
+    window.native.onModeSave(() => saveNow());
+    const tbTc = $('#tbTc');      // small timecode readout in the toolbar (visible in Panel, where the big clock is hidden)
+    new MutationObserver(() => { tbTc.textContent = $('#tcDisplay').textContent; }).observe($('#tcDisplay'), { childList: true, characterData: true, subtree: true });
+    for (const b of $$('.mbtn[data-menu]')) {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const menu = $('#' + b.dataset.menu);
+        const open = menu.classList.contains('hidden');
+        closeMenus();
+        if (open) { menu.classList.remove('hidden'); b.setAttribute('aria-expanded', 'true'); }
+      });
+    }
+    $$('.menu[id$="Menu"]:not(#projMenu)').forEach((menu) => menu.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cmd]');
+      if (!b) return;
+      closeMenus();
+      doCmd(b.dataset.cmd);
+    }));
+    document.addEventListener('click', (e) => { if (!e.target.closest('.menu-wrap')) closeMenus(); });
+  }
+
+  // ------------------------------------------------------------------ timecode field editing (arrow keys / mouse wheel)
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  function charWidth(el) {
+    const cs = getComputedStyle(el);
+    measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return measureCtx.measureText('0').width + (parseFloat(cs.letterSpacing) || 0);
+  }
+  function segAtPointer(el, e) {
+    const cs = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    const cw = charWidth(el);
+    const textW = (el.value.length || 11) * cw;
+    const padL = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth);
+    const inner = rect.width - padL - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+    const start = rect.left + padL + Math.max(0, (inner - textW) / 2);
+    return clamp(Math.floor(Math.floor((e.clientX - start) / cw) / 3), 0, 3);
+  }
+  function stepField(el, seg, delta) {
+    const r = E.rate;
+    const cur = TC.parseToFrames(el.value, r) ?? 0;
+    el.value = TC.framesToString(TC.stepSegment(cur, seg, delta, r), r);
+    el.classList.remove('bad');
+    el.setSelectionRange(seg * 3, seg * 3 + 2);
+    el.dispatchEvent(new Event('change', { bubbles: true }));   // lets the bound field / cue row store the new value
+    el.setSelectionRange(seg * 3, seg * 3 + 2);
+  }
+  function initTcInputs() {
+    document.addEventListener('keydown', (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement) || !el.classList.contains('tcin')) return;
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const seg = clamp(Math.floor((el.selectionStart ?? 0) / 3), 0, 3);
+      stepField(el, seg, (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1));
+    }, true);
+
+    let acc = 0, accAt = 0;
+    document.addEventListener('wheel', (e) => {
+      const el = e.target.closest ? e.target.closest('.tcin') : null;
+      if (!el || el.disabled || el.readOnly) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - accAt > 300) acc = 0;
+      accAt = now;
+      let dy = e.deltaY || e.deltaX;            // Shift+wheel arrives as horizontal on Windows
+      if (e.deltaMode === 1) dy *= 33;
+      acc += dy;
+      const steps = Math.trunc(acc / 100);       // one mouse-wheel notch = one step; touchpads accumulate
+      if (!steps) return;
+      acc -= steps * 100;
+      if (document.activeElement !== el) el.focus();
+      stepField(el, segAtPointer(el, e), -steps * (e.shiftKey ? 10 : 1));
+    }, { passive: false });
+  }
+
+  // ------------------------------------------------------------------ bindings
+  function readEl(el) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'number' || el.type === 'range') { const n = Number(el.value); return Number.isFinite(n) ? n : 0; }
+    return el.value;
+  }
+  function writeEl(el, v) {
+    if (el.type === 'checkbox') el.checked = !!v; else if (v !== undefined) el.value = v;
+  }
+
+  function bindAll() {
+    for (const el of $$('[data-bind]')) {
+      const p = el.dataset.bind;
+      writeEl(el, getPath(S, p));
+      const evt = (el.type === 'range' || el.type === 'number' || (el.type === 'text' && !el.hasAttribute('data-tc'))) ? 'input' : 'change';
+      el.addEventListener(evt, () => {
+        if (el.hasAttribute('data-tc')) {
+          const fr = TC.parseToFrames(el.value, E.rate);
+          if (fr == null) { el.classList.add('bad'); setStatus('Not a valid timecode for ' + E.rate.label + ' (use HH:MM:SS:FF)', 'err'); return; }
+          el.classList.remove('bad');
+          el.value = TC.framesToString(fr, E.rate);
+        }
+        setPath(S, p, readEl(el));
+        scheduleSave();
+        onBound(p);
+      });
+    }
+  }
+
+  function onBound(p) {
+    switch (p) {
+      case 'out.ltc.on':
+        if (S.out.ltc.on) { initLTC().then(() => { if (E.clock.running) ltcStart(clockPos()); }); } else ltcStop();
+        break;
+      case 'out.ltc.deviceId': S.out.ltc.deviceLabel = labelOf($('#ltcDevice')); applyLtcDevice(); break;
+      case 'out.ltc.channel': case 'out.ltc.level': applyLtcParams(); break;
+      case 'out.ltc.offsetFrames': if (E.clock.running) ltcStart(clockPos()); break;
+      case 'out.mtc.portId': S.out.mtc.portLabel = labelOf($('#mtcPort')); rebuildDeviceSelects(); if (E.clock.running) anchorOutputs(); break;
+      case 'out.mtc.on': if (S.out.mtc.on && E.clock.running) anchorOutputs(); break;
+      case 'out.artnet.local': window.native.udpReset(); break;
+      case 'fileDeviceId': S.fileDeviceLabel = labelOf($('#fileDevice')); if (E.audio && E.audio.setSinkId) E.audio.setSinkId(S.fileDeviceId || '').catch(() => {}); break;
+      case 'fileVolume': if (E.audio) E.audio.volume = S.fileVolume; break;
+      case 'manual.start': case 'manual.fileStart': if (!E.active) showIdle(); break;
+      case 'ui.floatAuto': window.native.miniConfig({ auto: S.ui.floatAuto }); break;
+      default: break;
+    }
+  }
+
+  function setRate(key) {
+    if (!RATES[key]) return;
+    S.rateKey = key;
+    E.rate = RATES[key];
+    $('#rate').value = key;
+    const r = E.rate;
+    S.manual.start = softFormat(S.manual.start, r);
+    S.manual.fileStart = softFormat(S.manual.fileStart, r);
+    for (const c of S.cues) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
+    for (const el of $$('[data-tc]')) writeEl(el, getPath(S, el.dataset.bind));
+    $('#jumpTo').value = softFormat($('#jumpTo').value, r);
+    renderCues();
+    refreshState();
+    scheduleSave();
+  }
+
+  function setMode(mode) {
+    S.manual.mode = mode;
+    $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode));
+    $('#paneNative').classList.toggle('hidden', mode !== 'native');
+    $('#paneFile').classList.toggle('hidden', mode !== 'file');
+    if (!E.active) showIdle();
+    scheduleSave();
+  }
+
+  function showManualFile() {
+    const f = S.manual.file;
+    const el = $('#fileName');
+    el.textContent = f ? `${f.name}${S.manual.dur ? '  ·  ' + fmtDur(S.manual.dur) : ''}` : 'No file selected';
+    el.classList.toggle('set', !!f);
+  }
+
+  // Push the whole state object into every control (used at start-up, New and Open).
+  function syncUiFromState() {
+    const wasLoading = E.loading;
+    E.loading = true;
+    E.rate = RATES[S.rateKey] || RATES['25'];
+    S.rateKey = E.rate.key;
+    $('#rate').value = S.rateKey;
+    rebuildDeviceSelects();
+    for (const el of $$('[data-bind]')) writeEl(el, getPath(S, el.dataset.bind));
+    setMode(S.manual.mode === 'file' ? 'file' : 'native');
+    showManualFile();
+    selected = clamp(selected, 0, Math.max(0, S.cues.length - 1));
+    selMk = null; syncPtabs(); fireSel = null;
+    $('#tlSnap').checked = S.ui.snap; $('#tlFollow').checked = S.ui.follow;
+    applyLayout();
+    applyTheme(S.theme);
+    renderCues();
+    refreshThemePanel();
+    window.native.udpReset();
+    if (S.out.ltc.on) { initLTC().then(() => { applyLtcParams(); return applyLtcDevice(); }); }
+    else { ltcStop(); applyLtcParams(); applyLtcDevice(); }
+    showIdle();
+    refreshState();
+    updateProjectUi();
+    E.loading = wasLoading;
+  }
+
+  function initControls() {
+    fillSelect($('#rate'), Object.values(RATES).map((r) => ({ value: r.key, label: r.label })), S.rateKey);
+    $('#rate').addEventListener('change', (e) => setRate(e.target.value));
+
+    $$('.tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
+    $('#btnPlay').addEventListener('click', playManual);
+    $('#btnPause').addEventListener('click', () => { if (E.active && E.clock.running) pauseNow(); else if (E.active && E.paused) resumeNow(); });
+    $('#btnStop').addEventListener('click', stopNow);
+    $('#btnGo').addEventListener('click', goSelected);
+
+    $('#btnTod').addEventListener('click', () => {
+      const d = new Date(Date.now() + E.ntpOffsetMs);
+      const fr = TC.tcToFrames({ h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), f: 0 }, E.rate);
+      S.manual.start = TC.framesToString(fr, E.rate);
+      writeEl($('[data-bind="manual.start"]'), S.manual.start);
+      if (!E.active) showIdle();
+      scheduleSave();
+    });
+    $('#btnNtp').addEventListener('click', async () => {
+      const b = $('#btnNtp'), msg = $('#ntpMsg');
+      b.disabled = true; msg.textContent = 'Contacting time server…'; msg.classList.remove('bad');
+      const r = await window.native.ntpSync('');
+      b.disabled = false;
+      if (!r.ok) { msg.textContent = r.error + ' — check your internet connection.'; msg.classList.add('bad'); return; }
+      E.ntpOffsetMs = r.offsetMs;
+      E.ntpServer = r.server;
+      const off = Math.abs(r.offsetMs) < 1000 ? `${r.offsetMs >= 0 ? '+' : '−'}${Math.abs(r.offsetMs).toFixed(0)} ms` : `${r.offsetMs >= 0 ? '+' : '−'}${(Math.abs(r.offsetMs) / 1000).toFixed(2)} s`;
+      msg.textContent = `Atomic clock via ${r.server} (${r.tz}): this PC is ${r.offsetMs >= 0 ? 'behind by' : 'ahead by'} ${off.slice(1)} · round trip ${r.delayMs.toFixed(0)} ms. “Use time of day” now uses the corrected time.`;
+      $('#btnNtpSys').classList.remove('hidden');
+      setStatus('Atomic clock checked: ' + off);
+    });
+    $('#btnNtpSys').addEventListener('click', async () => {
+      const r = await window.native.ntpSetSystem(E.ntpServer || '');
+      if (r.ok) { $('#ntpMsg').textContent = 'Windows clock resynchronised. ' + (r.info || ''); setStatus('Windows clock synchronised'); }
+      else { $('#ntpMsg').textContent = r.error; $('#ntpMsg').classList.add('bad'); }
+    });
+    $('#btnJump').addEventListener('click', () => {
+      const fr = TC.parseToFrames($('#jumpTo').value, E.rate);
+      if (fr == null) { setStatus('Not a valid timecode for ' + E.rate.label, 'err'); return; }
+      if (E.active) seekTo(fr / E.rate.fps);
+      else { S.manual.start = TC.framesToString(fr, E.rate); writeEl($('[data-bind="manual.start"]'), S.manual.start); showIdle(); scheduleSave(); }
+    });
+    $('#jumpTo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnJump').click(); });
+    $('#btnPick').addEventListener('click', () => pickFileFor((file, dur) => { S.manual.file = file; S.manual.dur = dur; showManualFile(); if (!E.active) showIdle(); }));
+    $('#artAuto').addEventListener('click', () => {
+      const n = E.nets.find((x) => x.address === S.out.artnet.local);
+      S.out.artnet.host = n ? n.broadcast : '255.255.255.255';
+      writeEl($('[data-bind="out.artnet.host"]'), S.out.artnet.host);
+      scheduleSave();
+    });
+
+    const seek = $('#seek');
+    seek.addEventListener('pointerdown', () => { seeking = true; });
+    seek.addEventListener('pointerup', () => { seeking = false; });
+    seek.addEventListener('input', () => {
+      const s = E.active;
+      if (!s || !isFinite(s.endPos)) return;
+      seekTo(s.startPos + (Number(seek.value) / 1000) * (s.endPos - s.startPos));
+    });
+
+    document.addEventListener('keydown', onGlobalKey);
+  }
+
+  // ------------------------------------------------------------------ keyboard
+  function onGlobalKey(e) {
+    if ($('.modal-back')) return;                                  // a dialog is open
+    const tag = (e.target.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
+
+    // Project shortcuts work everywhere
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
+      if (k === 'o') { e.preventDefault(); openProject(); return; }
+      if (k === 'n') { e.preventDefault(); newProject(); return; }
+    }
+
+    // F1–F12 fire cues 1–12 (Shift+F-key only selects). Works even while a field has focus.
+    const fm = /^F(\d{1,2})$/.exec(e.key);
+    if (fm && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const n = Number(fm[1]);
+      if (n >= 1 && n <= 12) {
+        e.preventDefault();
+        if (e.repeat) return;
+        const i = n - 1;
+        if (i >= S.cues.length) { setStatus(`There is no cue ${n} (F${n})`, 'warn'); return; }
+        if (typing && document.activeElement) document.activeElement.blur();
+        selectCue(i);
+        if (!e.shiftKey) goSelected();
+        return;
+      }
+    }
+
+    if (!typing && (e.code === 'NumpadAdd' || e.code === 'NumpadSubtract') && S.ui.page === 'main') {
+      e.preventDefault();
+      const W = trackW(), x = xOf(playheadSec());
+      zoomAt(e.code === 'NumpadAdd' ? 1.5 : 1 / 1.5, x >= 0 && x <= W ? x : W / 2);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if ($('.menu:not(.hidden)')) { closeMenus(); return; }
+      if ($('#themePanel').classList.contains('open')) { closeTheme(); return; }
+      if (typing) { e.target.blur(); return; }
+      stopNow();
+      return;
+    }
+    if (typing) return;
+    if (e.key === ' ') { e.preventDefault(); togglePause(); }
+    else if (e.key === 'Enter') { e.preventDefault(); goSelected(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); selectCue(selected + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); selectCue(selected - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); fitTimeline(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); deleteFireItem(fireSel); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); deleteMarker(selMk.i, selMk.id); }
+  }
+
+  // ------------------------------------------------------------------ dialogs
+  function askChoice(title, text, buttons) {
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-back';
+      wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${esc(text)}</p><div class="modal-actions"></div></div>`;
+      const acts = $('.modal-actions', wrap);
+      const done = (v) => { wrap.remove(); resolve(v); };
+      let primary = null;
+      for (const b of buttons) {
+        const btn = document.createElement('button');
+        btn.className = 'btn small' + (b.primary ? ' primary' : '');
+        btn.textContent = b.label;
+        btn.addEventListener('click', () => done(b.value));
+        acts.appendChild(btn);
+        if (b.primary) primary = btn;
+      }
+      wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('cancel'); } });
+      document.body.appendChild(wrap);
+      (primary || acts.lastElementChild).focus();
+    });
+  }
+
+  // ------------------------------------------------------------------ projects
+  function updateProjectUi() {
+    const p = S.project;
+    $('#projName').textContent = p.name;
+    $('#projDirty').classList.toggle('hidden', !p.dirty);
+    document.title = `${p.dirty ? '● ' : ''}${p.name} — Show Captain`;
+    const box = $('#projRecent');
+    box.innerHTML = '';
+    if (!S.recent.length) { box.innerHTML = '<div class="none">No recent projects</div>'; return; }
+    S.recent.forEach((r, i) => {
+      const b = document.createElement('button');
+      b.className = 'recent-item';
+      b.title = r.path;
+      b.innerHTML = `<span>${esc(r.name)}</span><span class="muted">${i === 0 && r.path === p.path ? 'current' : ''}</span>`;
+      b.addEventListener('click', () => { closeProjMenu(); openProject(r.path); });
+      box.appendChild(b);
+    });
+  }
+  function addRecent(path, name) {
+    S.recent = [{ path, name }].concat(S.recent.filter((r) => r.path.toLowerCase() !== path.toLowerCase())).slice(0, 10);
+  }
+  const closeProjMenu = () => closeMenus();
+
+  function serializeProject() {
+    return JSON.stringify({ app: 'timecode-station', kind: 'project', version: 1, name: S.project.name, savedAt: new Date().toISOString(), settings: projectPayload() }, null, 2);
+  }
+
+  async function saveProject(saveAs) {
+    try {
+      const res = await window.native.projectSave({ path: S.project.path, name: S.project.name, saveAs: !!saveAs || !S.project.path, json: serializeProject() });
+      if (!res) return false;                       // dialog cancelled
+      S.project = { name: res.name, path: res.path, dirty: false };
+      addRecent(res.path, res.name);
+      updateProjectUi();
+      saveNow();
+      setStatus(`Saved project “${res.name}”`);
+      return true;
+    } catch (err) {
+      setStatus('Could not save project: ' + err.message, 'err');
+      return false;
+    }
+  }
+
+  // Resolves true when it is OK to replace the current project.
+  async function confirmDiscard() {
+    if (!S.project.dirty) return true;
+    const c = await askChoice('Unsaved changes', `“${S.project.name}” has changes that are not saved to a project file.`, [
+      { label: 'Save', value: 'save', primary: true }, { label: "Don't save", value: 'discard' }, { label: 'Cancel', value: 'cancel' }
+    ]);
+    if (c === 'save') return saveProject(false);
+    return c === 'discard';
+  }
+
+  function applyProjectState(obj, opts) {
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote };
+    const fresh = buildState(obj);
+    fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project; fresh.cmdPresets = keep.cmdPresets; fresh.remote = keep.remote;
+    if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
+    S = fresh;
+  }
+
+  async function openProject(path) {
+    if (!(await confirmDiscard())) return;
+    const res = await window.native.projectOpen(path || '');
+    if (!res) return;
+    if (res.error) {
+      S.recent = S.recent.filter((r) => r.path !== path);
+      updateProjectUi();
+      setStatus(res.error, 'err');
+      return;
+    }
+    try {
+      const data = JSON.parse(res.json);
+      const settings = isObj(data) && isObj(data.settings) ? data.settings : data;
+      if (!isObj(settings) || !('cues' in settings || 'out' in settings)) throw new Error('this is not a Show Captain project');
+      stopNow();
+      E.loading = true;
+      applyProjectState(settings, { fromProject: true });
+      selected = clamp(Number(settings.selected) || 0, 0, Math.max(0, S.cues.length - 1));
+      S.project = { name: res.name, path: res.path, dirty: false };
+      addRecent(res.path, res.name);
+      syncUiFromState();
+      E.loading = false;
+      updateProjectUi();
+      saveNow();
+      setStatus(`Opened project “${res.name}”`);
+    } catch (err) {
+      E.loading = false;
+      setStatus('Could not open project: ' + err.message, 'err');
+    }
+  }
+
+  async function newProject() {
+    if (!(await confirmDiscard())) return;
+    stopNow();
+    E.loading = true;
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote };
+    S = DEFAULTS();
+    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme; S.cmdPresets = keep.cmdPresets; S.remote = keep.remote;
+    selected = 0;
+    syncUiFromState();
+    E.loading = false;
+    updateProjectUi();
+    saveNow();
+    setStatus('New project');
+  }
+
+  function initProjectUi() {
+    const btn = $('#projBtn'), menu = $('#projMenu');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = menu.classList.contains('hidden');
+      closeMenus();
+      if (wasHidden) { menu.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true'); }
+    });
+    menu.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-p]');
+      if (!b) return;
+      closeProjMenu();
+      ({ new: newProject, open: () => openProject(), save: () => saveProject(false), saveas: () => saveProject(true) })[b.dataset.p]();
+    });
+    $('#projSave').addEventListener('click', () => saveProject(false));
+  }
+
+  // ------------------------------------------------------------------ theme panel
+  function isBuiltin(name) { return !!THEME_PRESETS[name]; }
+  function themeModified() {
+    const ref = getPreset(S.theme.base);
+    if (!ref) return true;
+    return JSON.stringify([S.theme.colors, S.theme.fonts, S.theme.sizes]) !== JSON.stringify([ref.colors, ref.fonts, ref.sizes]);
+  }
+
+  function buildThemePanel() {
+    const colors = $('#themeColors');
+    colors.innerHTML = '';
+    for (const [key, label] of COLOR_FIELDS) {
+      const row = document.createElement('div');
+      row.className = 'colorrow';
+      row.innerHTML = `<span>${esc(label)}</span><input type="color" data-ck="${key}" aria-label="${esc(label)}"><input type="text" data-ct="${key}" maxlength="7" spellcheck="false" aria-label="${esc(label)} hex">`;
+      colors.appendChild(row);
+    }
+    colors.addEventListener('input', (e) => {
+      const k = e.target.dataset.ck;
+      if (!k) return;
+      S.theme.colors[k] = e.target.value.toLowerCase();
+      themeChanged();
+    });
+    colors.addEventListener('change', (e) => {
+      const k = e.target.dataset.ct;
+      if (!k) return;
+      let v = e.target.value.trim();
+      if (!v.startsWith('#')) v = '#' + v;
+      if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + v.slice(1).split('').map((c) => c + c).join('');
+      if (!HEX.test(v)) { setStatus('Colours are written like #1a2b3c', 'err'); refreshThemePanel(); return; }
+      S.theme.colors[k] = v.toLowerCase();
+      themeChanged();
+    });
+
+    const fonts = $('#themeFonts');
+    fonts.innerHTML = '';
+    for (const [key, label] of FONT_FIELDS) {
+      const d = document.createElement('div');
+      d.className = 'fontrow';
+      d.innerHTML = `<label>${esc(label)}<input type="text" list="fontList" data-fk="${key}" spellcheck="false" placeholder="Type or pick a font name"></label>`;
+      fonts.appendChild(d);
+    }
+    fonts.addEventListener('change', (e) => {
+      const k = e.target.dataset.fk;
+      if (!k) return;
+      const v = e.target.value.replace(/["\\]/g, '').trim();
+      if (!v) { refreshThemePanel(); return; }
+      S.theme.fonts[k] = v;
+      themeChanged();
+    });
+    fonts.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.fk) e.target.blur(); });
+
+    const sizes = $('#themeSizes');
+    sizes.innerHTML = '';
+    for (const [key, label, unit, lo, hi, step] of SIZE_FIELDS) {
+      const d = document.createElement('div');
+      d.className = 'sliderrow';
+      d.innerHTML = `<span>${esc(label)}</span><input type="range" min="${lo}" max="${hi}" step="${step}" data-sk="${key}" aria-label="${esc(label)}"><output data-so="${key}">0${unit}</output>`;
+      sizes.appendChild(d);
+    }
+    sizes.addEventListener('input', (e) => {
+      const k = e.target.dataset.sk;
+      if (!k) return;
+      S.theme.sizes[k] = Number(e.target.value);
+      themeChanged();
+    });
+
+    const dl = $('#fontList');
+    dl.innerHTML = COMMON_FONTS.map((f) => `<option value="${esc(f)}"></option>`).join('');
+  }
+
+  function themeChanged() {
+    applyTheme(S.theme);
+    refreshThemePanel();
+    scheduleSave();
+  }
+
+  function refreshThemePanel() {
+    const t = S.theme;
+    for (const [key] of COLOR_FIELDS) {
+      const c = $(`[data-ck="${key}"]`), h = $(`[data-ct="${key}"]`);
+      if (c && document.activeElement !== c) c.value = t.colors[key];
+      if (h && document.activeElement !== h) h.value = t.colors[key];
+    }
+    for (const [key] of FONT_FIELDS) { const el = $(`[data-fk="${key}"]`); if (el && document.activeElement !== el) el.value = t.fonts[key]; }
+    for (const [key, , unit] of SIZE_FIELDS) {
+      const s = $(`[data-sk="${key}"]`), o = $(`[data-so="${key}"]`);
+      if (s && document.activeElement !== s) s.value = t.sizes[key];
+      if (o) o.textContent = t.sizes[key] + unit;
+    }
+    const sel = $('#themePreset');
+    const mod = themeModified();
+    sel.innerHTML = '';
+    const add = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); };
+    if (mod) add(sel, 'cur', `${t.base} (modified)`);
+    const g1 = document.createElement('optgroup'); g1.label = 'Built-in';
+    Object.keys(THEME_PRESETS).forEach((n) => add(g1, 'p:' + n, n));
+    sel.appendChild(g1);
+    if (S.themes.length) {
+      const g2 = document.createElement('optgroup'); g2.label = 'My themes';
+      S.themes.forEach((th) => add(g2, 'c:' + th.name, th.name));
+      sel.appendChild(g2);
+    }
+    sel.value = mod ? 'cur' : (isBuiltin(t.base) ? 'p:' + t.base : 'c:' + t.base);
+    const custom = S.themes.some((th) => th.name === t.base);
+    $('#themeDelete').disabled = !custom;
+    $('#themeReset').disabled = !mod;
+    if (document.activeElement !== $('#themeName')) $('#themeName').value = '';
+    $('#themeName').placeholder = custom ? `Save as… (currently “${t.base}”)` : 'Name your custom theme';
+  }
+
+  function setThemeFrom(name, source) {
+    S.theme = { base: name, colors: Object.assign({}, source.colors), fonts: Object.assign({}, source.fonts), sizes: Object.assign({}, source.sizes) };
+    themeChanged();
+  }
+
+  function openTheme() { $('#themePanel').classList.add('open'); $('#themePanel').setAttribute('aria-hidden', 'false'); refreshThemePanel(); }
+  function closeTheme() { $('#themePanel').classList.remove('open'); $('#themePanel').setAttribute('aria-hidden', 'true'); }
+
+  function initThemePanel() {
+    buildThemePanel();
+    $('#themeBtn').addEventListener('click', () => ($('#themePanel').classList.contains('open') ? closeTheme() : openTheme()));
+    $('#themeClose').addEventListener('click', closeTheme);
+
+    $('#themePreset').addEventListener('change', (e) => {
+      const v = e.target.value;
+      if (v === 'cur') return;
+      const name = v.slice(2);
+      const src = getPreset(name);
+      if (src) setThemeFrom(name, src);
+    });
+    $('#themeReset').addEventListener('click', () => {
+      const ref = getPreset(S.theme.base) || THEME_PRESETS[DEFAULT_PRESET];
+      setThemeFrom(getPreset(S.theme.base) ? S.theme.base : DEFAULT_PRESET, ref);
+    });
+    $('#themeSave').addEventListener('click', () => {
+      let name = $('#themeName').value.trim();
+      if (!name) { const cur = S.themes.find((th) => th.name === S.theme.base); name = cur ? cur.name : ''; }
+      if (!name) { setStatus('Type a name for your theme first', 'warn'); $('#themeName').focus(); return; }
+      if (isBuiltin(name)) { setStatus(`“${name}” is a built-in theme — choose another name`, 'warn'); return; }
+      const entry = { name, colors: Object.assign({}, S.theme.colors), fonts: Object.assign({}, S.theme.fonts), sizes: Object.assign({}, S.theme.sizes) };
+      const i = S.themes.findIndex((th) => th.name === name);
+      if (i >= 0) S.themes[i] = entry; else S.themes.push(entry);
+      S.theme.base = name;
+      refreshThemePanel();
+      scheduleSave();
+      setStatus(`Saved theme “${name}”`);
+    });
+    $('#themeDelete').addEventListener('click', async () => {
+      const name = S.theme.base;
+      if (!S.themes.some((th) => th.name === name)) return;
+      const c = await askChoice('Delete theme', `Delete the saved theme “${name}”? The look stays as it is now.`, [{ label: 'Delete', value: 'yes', primary: true }, { label: 'Cancel', value: 'cancel' }]);
+      if (c !== 'yes') return;
+      S.themes = S.themes.filter((th) => th.name !== name);
+      S.theme.base = DEFAULT_PRESET;
+      refreshThemePanel();
+      scheduleSave();
+    });
+    $('#themeExport').addEventListener('click', async () => {
+      const name = S.theme.base;
+      const ok = await window.native.jsonSave({
+        title: 'Export theme', defaultName: `${name}.theme.json`,
+        json: JSON.stringify({ app: 'timecode-station', kind: 'theme', version: 1, name, theme: { colors: S.theme.colors, fonts: S.theme.fonts, sizes: S.theme.sizes } }, null, 2)
+      });
+      if (ok) setStatus('Theme exported');
+    });
+    $('#themeImport').addEventListener('click', async () => {
+      const txt = await window.native.jsonOpen({ title: 'Import theme' });
+      if (!txt) return;
+      try {
+        const data = JSON.parse(txt);
+        if (!isObj(data) || data.kind !== 'theme' || !isObj(data.theme)) throw new Error('not a Show Captain theme file');
+        const name = String(data.name || 'Imported theme').trim().slice(0, 40) || 'Imported theme';
+        const clean = sanitizeTheme(data.theme);
+        const entry = { name: isBuiltin(name) ? name + ' (imported)' : name, colors: clean.colors, fonts: clean.fonts, sizes: clean.sizes };
+        const i = S.themes.findIndex((th) => th.name === entry.name);
+        if (i >= 0) S.themes[i] = entry; else S.themes.push(entry);
+        setThemeFrom(entry.name, entry);
+        setStatus(`Imported theme “${entry.name}”`);
+      } catch (err) { setStatus('Could not import theme: ' + err.message, 'err'); }
+    });
+    $('#fontScan').addEventListener('click', async () => {
+      const msg = $('#fontScanMsg');
+      if (!window.queryLocalFonts) { msg.textContent = 'Not available here — just type a font name.'; return; }
+      try {
+        const list = await window.queryLocalFonts();
+        const fams = Array.from(new Set(list.map((f) => f.family))).sort((a, b) => a.localeCompare(b));
+        $('#fontList').innerHTML = fams.map((f) => `<option value="${esc(f)}"></option>`).join('');
+        msg.textContent = `${fams.length} fonts loaded — click a font box to choose.`;
+      } catch (err) { msg.textContent = 'Could not read installed fonts (' + err.message + '). Type a name instead.'; }
+    });
+  }
+
+  // ------------------------------------------------------------------ floating mini window
+  function miniLabel() {
+    const st = document.body.dataset.state;
+    if (E.active) return `${E.active.label} · ${E.rate.label}`;
+    return st === 'stopped' ? `Ready · ${E.rate.label}` : E.rate.label;
+  }
+  function pushMini(force) {
+    if (!E.miniOpen) return;
+    const p = { tc: $('#tcDisplay').textContent, state: document.body.dataset.state, label: miniLabel() };
+    const key = p.tc + '|' + p.state + '|' + p.label;
+    if (!force && key === E.miniKey) return;
+    E.miniKey = key;
+    window.native.miniState(p);
+  }
+  function pushMiniTheme() {
+    window.native.miniTheme({ vars: themeVars(S.theme), scheme: schemeOf(S.theme) });
+  }
+  function initMini() {
+    const btn = $('#miniBtn');
+    btn.addEventListener('click', () => {
+      if (E.miniOpen) { S.ui.miniKeep = false; window.native.miniClose(); }
+      else { S.ui.miniKeep = true; window.native.miniOpen(); }
+      scheduleSave();
+    });
+    window.native.onMiniStatus((s) => {
+      E.miniOpen = !!s.open;
+      btn.classList.toggle('on', E.miniOpen);
+      btn.textContent = E.miniOpen ? 'Close mini window' : 'Mini window';
+      if (s.open) { E.miniKey = ''; }
+      if (!s.open && s.by === 'user') { S.ui.miniKeep = false; scheduleSave(); }
+    });
+    window.native.onMiniCmd((cmd) => {
+      if (cmd === 'ready') { pushMiniTheme(); pushMini(true); }
+      else if (cmd === 'play') playManual();
+      else if (cmd === 'pause') pauseNow();
+      else if (cmd === 'stop') stopNow();
+      else if (cmd === 'toggle') togglePause();
+    });
+    window.native.miniConfig({ auto: S.ui.floatAuto });
+    if (S.ui.miniKeep) window.native.miniOpen();
+  }
+
+  // ------------------------------------------------------------------ boot
+  (async function init() {
+    E.loading = true;
+    const saved = await window.native.loadSettings();
+    S = buildState(saved);
+    // first launch of the Producer layout: move untouched "Amber Night" users to the matching Producer look
+    if (saved && saved.layoutV !== 2 && S.theme.base === 'Amber Night' && JSON.stringify(S.theme.colors) === JSON.stringify(THEME_PRESETS['Amber Night'].colors)) {
+      S.theme = Object.assign({ base: 'Producer Dark' }, cloneTheme(THEME_PRESETS['Producer Dark']));
+    }
+    E.rate = RATES[S.rateKey];
+    applyTheme(S.theme);
+    window.native.onUdpError((m) => setStatus(m, 'err'));
+
+    initControls();
+    initTcInputs();
+    initProjectUi();
+    initMenus();
+    initSplitters();
+    initTimeline();
+    initMarkerPane();
+    initFire();
+    initDevices();
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem };   // automated tests only (--sc-test)
+    initRemote();
+    initThemePanel();
+    initMini();
+    E.nets = await window.native.listNets();
+    await fetchAudioDevices(true);
+    await initMIDI();
+    rebuildDeviceSelects();
+    bindAll();
+    initCueTable();
+    syncUiFromState();
+    worker.postMessage('start');
+    fitTimeline();
+    setPage(VIEW === 'panel' ? 'fire' : VIEW === 'timeline' ? 'main' : S.ui.page);
+    if (S.remote.on) await applyRemote(); else renderRemotePanel();
+    E.loading = false;
+    setStatus('Ready');
+  })();
+})();
