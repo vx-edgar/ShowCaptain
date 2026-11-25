@@ -109,8 +109,8 @@
         ${m.insp ? '' : `<button class="wbtn" data-wa="back" title="Back to the timeline list">${I_BACK}</button>`}
         <span class="wtvname"><i class="wdot"></i>${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
         ${transport(t.id)}
-        <span class="wzoom"><button class="wbtn wz" data-wa="zout" title="Zoom out">−</button><button class="wbtn wz" data-wa="zin" title="Zoom in">+</button><button class="wbtn wz wfit${z === 1 ? ' on' : ''}" data-wa="zfit" title="Whole timeline">FIT</button><button class="wbtn wz${m.follow ? ' on' : ''}" data-wa="follow" title="Keep the playhead in view">FOLLOW</button></span>
         <span class="wtvtime"><b data-wcur="${esc(t.id)}">${fmt(c0)}</b> / ${fmt(t.dur || end)}</span>
+        <span class="wzoom"><button class="wbtn wz wzpm" data-wa="zout" title="Zoom out">−</button><button class="wbtn wz wzpm" data-wa="zin" title="Zoom in">+</button><button class="wbtn wz wfit${z === 1 ? ' on' : ''}" data-wa="zfit" title="Whole timeline">FIT</button><button class="wbtn wz${m.follow ? ' on' : ''}" data-wa="follow" title="Keep the playhead in view">FOLLOW</button></span>
       </div>
       <div class="wtvbody">
         <div class="wtvlay" title=""><div class="wlname wrulsp"></div>${names}</div>
@@ -222,10 +222,11 @@
 .wtv { flex:1; min-height:0; display:flex; flex-direction:column; gap:4px; position:relative; }
 .wtvhead { display:flex; align-items:center; gap:.35em; flex-wrap:wrap; }
 .wtvname { display:flex; align-items:center; gap:.4em; font-weight:700; font-size:.95em; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.wzoom { display:inline-flex; gap:2px; margin-left:auto; }
+.wzoom { display:inline-flex; align-items:center; gap:2px; }
 .wbtn.wz { font-size:.62em; min-width:2.2em; }
+.wbtn.wz.wzpm { font-size:1.24em; min-width:1.6em; height:1.6em; padding:0; line-height:1; }   /* − / + twice as big */
 .wbtn.on { background:color-mix(in srgb, var(--fc, var(--accent)) 35%, transparent); border-color:var(--fc, var(--accent)); }
-.wtvtime { font:500 .8em var(--mono); color:var(--muted); white-space:nowrap; }
+.wtvtime { font:500 .8em var(--mono); color:var(--muted); white-space:nowrap; margin-left:auto; }   /* time, then zoom, pushed to the right */
 .wtvtime b { color:var(--text); font-weight:500; }
 .wtvbody { flex:1; min-height:0; display:flex; border:1px solid var(--line); border-radius:6px; overflow-x:hidden; overflow-y:auto; -webkit-overflow-scrolling:touch; align-items:flex-start; background:color-mix(in srgb, var(--bg) 70%, black); --wrh:1.7em; --wrul:1.3em; }
 .wtvlay { flex:none; width:5.5em; min-height:100%; border-right:1px solid var(--line); overflow:hidden; }
