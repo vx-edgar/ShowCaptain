@@ -122,12 +122,12 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    fire: { items: [] },                // Fire page buttons + faders (saved in the project)
+    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 } },   // Panel elements, pages and screen frame (saved in the project)
     devices: DEV_DEFAULTS(),            // WATCHOUT / Resolume / PJLink / Hive connections (saved in the project)
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -1397,8 +1397,8 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)' };
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Panel page' };
   const DEVICE_TYPES = ['watchout', 'resolume', 'hive'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
@@ -1411,9 +1411,12 @@
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     wait: { ms: 1000 },
     cue: { cueId: '' },
-    transport: { op: 'toggle' }
+    transport: { op: 'toggle' },
+    page: { op: 'goto', pageId: '' }
   };
   const STEP_FIELDS = {
+    page: [['op', 'Go to', 'sel', { goto: 'A page', next: 'Next page', prev: 'Previous page' }],
+      ['pageId', 'Page', 'sel', () => Object.assign({ '': '— choose a page —' }, ...S.fire.pages.map((p) => ({ [p.id]: p.name }))), (s) => s.op === 'goto']],
     udp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area']],
     tcp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area'], ['readMs', 'Wait for reply (ms)', 'number']],
     osc: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['address', 'Address', 'text'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1  s:7)', 'text']],
@@ -1520,6 +1523,10 @@
     try {
       const lanes = expandDeviceStep(s, !!(opts && opts.verify));
       if (lanes) return await runLanes(lanes);
+      if (s.type === 'page') {                // Panel page: this window and every remote switch to it
+        if (s.op !== 'goto') { stepPage(s.op === 'next' ? 1 : -1, 'action'); remoteEvt('page', { id: curPage() }); return { ok: true, info: 'page: ' + pageName(curPage()) }; }
+        return goPage(s.pageId, 'action') ? { ok: true, info: 'page: ' + pageName(s.pageId) } : { ok: false, info: 'page not found (was it deleted?)' };
+      }
       if (ENGINE && (s.type === 'cue' || s.type === 'transport')) return await window.native.engineCue(s);   // TC Cue plays the show
       if (s.type === 'cue') {
         const i = S.cues.findIndex((c) => c.id === s.cueId);
@@ -1547,6 +1554,7 @@
     if (!type) return null;
     const out = Object.assign({}, STEP_DEFAULTS[type]);
     if (type === 'transport' && !['toggle','play','pause','stop','go','next','prev'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
+    if (type === 'page' && !['goto', 'next', 'prev'].includes(s.op)) s = Object.assign({}, s, { op: 'goto' });
     for (const k of Object.keys(out)) if (s[k] !== undefined && typeof s[k] === typeof out[k]) out[k] = s[k];
     if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
     out.type = type;
@@ -1709,7 +1717,7 @@
           <div class="sres muted"></div>
         </div>`).join('') : `<div class="muted pad">${emptyText || 'No commands yet. Add a step below, or insert a preset.'}</div>`}</div>
       <div class="addrow">
-        <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
+        <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).filter((t) => t !== 'page' || (ctx && ctx.fire)).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
       <div class="addrow">
@@ -1734,7 +1742,7 @@
       else if (t.dataset.sf && t.tagName === 'SELECT') {
         const st = t.closest('.step'), s = steps[Number(st.dataset.n)];
         s[t.dataset.sf] = t.value; ctx.touch();
-        if (['transport', 'cue', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
+        if (['transport', 'cue', 'page', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
       }
     });
     root.addEventListener('click', async (e) => {
@@ -1881,7 +1889,10 @@
   const FIRE_COLORS = ['#3b8eea', '#f0a020', '#3fc380', '#f2555a', '#a874ff', '#16b8c8', '#8a8a96', '#ff6fb1'];
   const SIZE_PRESETS = { S: [1, 1], M: [2, 1], L: [2, 2], XL: [3, 3], Wide: [4, 1], Tall: [1, 3] };
   let fireSel = null;
-  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13);
+  // Grid density: 1 normal, 2 / 3 / 4 = each normal cell split into 2×2, 3×3, 4×4 (positions and sizes are stored in grid cells)
+  const GRID_NAMES = { 1: 'Normal', 2: 'Fine', 3: 'Finer', 4: 'Finest' };
+  const gridN = () => (S && S.fire && GRID_NAMES[S.fire.grid] ? S.fire.grid : 1);
+  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / gridN();
   // Orientation follows the shape you draw: taller than wide = vertical fader, otherwise horizontal (or force one).
   const isVert = (it) => it.orient === 'v' || (it.orient !== 'h' && it.h > it.w);
   // Stream Deck keys / knobs live inside their deck item, with ids like "<deck id>~k3" / "<deck id>~d0"
@@ -1896,23 +1907,67 @@
     return d ? d.keys.find((x) => x.id === id) || d.dials.find((x) => x.id === id) : undefined;
   };
   const fnum = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  // ---- pages and screen frame
+  const FRAME_RATIOS = { '16:9': 16 / 9, '16:10': 16 / 10, '3:2': 3 / 2, '4:3': 4 / 3 };
+  const FRAME_NAMES = { off: 'No frame', '16:9': '16:9', '16:10': '16:10', '3:2': '3:2', '4:3': '4:3', custom: 'Custom' };
+  const curPage = () => { const P = S.fire.pages; return P.some((p) => p.id === S.ui.firePage) ? S.ui.firePage : P[0].id; };
+  const onPage = (it) => it.page === curPage();
+  const pageName = (id) => { const p = S.fire.pages.find((x) => x.id === id); return p ? p.name : ''; };
+  function goPage(id, from) {
+    if (!S.fire.pages.some((p) => p.id === id)) return false;
+    if (from !== 'remote' && id !== S.ui.firePage) remoteEvt('page', { id });   // a "Go to page" action: remotes follow
+    if (id === curPage()) { S.ui.firePage = id; return true; }
+    S.ui.firePage = id;
+    const top = fireSel && S.fire.items.find((i) => i.id === fireSel.split(SUBSEP)[0]);
+    if (top && top.page !== id) fireSel = null;
+    renderFire(); saveUiSoon();
+    return true;
+  }
+  function stepPage(d, from) {
+    const P = S.fire.pages, i = P.findIndex((p) => p.id === curPage());
+    if (P.length > 1) goPage(P[(i + d + P.length) % P.length].id, from);
+  }
+  const fmtCells = (v) => String(Math.round(v * 10) / 10);
 
   function cleanFire(f) {
-    const out = { items: [] };
-    if (!isObj(f) || !Array.isArray(f.items)) return out;
+    const out = { items: [], pages: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 } };
+    const src = isObj(f) ? f : {};
+    const g = out.grid = GRID_NAMES[src.grid] ? Number(src.grid) : 1;
+    // pages: every element sits on one page; the page bar at the bottom switches between them
+    const pseen = new Set();
+    for (const p of (Array.isArray(src.pages) ? src.pages : []).slice(0, 50)) {
+      if (!isObj(p)) continue;
+      let id = typeof p.id === 'string' && p.id ? p.id.slice(0, 24) : mkid();
+      while (pseen.has(id)) id = mkid();
+      pseen.add(id);
+      out.pages.push({ id, name: String(p.name ?? '').slice(0, 40).trim() || `Page ${out.pages.length + 1}` });
+    }
+    if (!out.pages.length) { out.pages.push({ id: 'p1', name: 'Page 1' }); pseen.add('p1'); }
+    out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
+    if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Panel is made for
+      const fr = src.frame, ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
+      out.frame = { ratio, x: clamp(fnum(fr.x, 0), 0, 60 * g), y: clamp(fnum(fr.y, 0), 0, 60 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
+      if (FRAME_RATIOS[ratio]) out.frame.h = out.frame.w / FRAME_RATIOS[ratio];
+    }
+    if (!Array.isArray(src.items)) return out;
     const seen = new Set();
-    for (const it of f.items.slice(0, 300)) {
+    for (const it of src.items.slice(0, 300)) {
       if (!isObj(it)) continue;
       let id = typeof it.id === 'string' && it.id ? it.id.slice(0, 24) : mkid();
       while (seen.has(id)) id = mkid();
       seen.add(id);
-      if (it.kind === 'deck') { out.items.push(cleanDeck(it, id)); continue; }
+      const page = pseen.has(it.page) ? it.page : out.pages[0].id;
+      if (it.kind === 'deck') {
+        const d = Object.assign(cleanDeck(it, id), { page });
+        Object.assign(d, deckSize(deckLayout(d.model), d.scale, g), { x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g) });
+        out.items.push(d); continue;
+      }
       const base = {
-        id, kind: ['slider', 'knob', 'macro', 'monitor'].includes(it.kind) ? it.kind : 'button',
+        id, page, kind: ['slider', 'knob', 'macro', 'monitor'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
-        x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60),
-        w: clamp(Math.round(fnum(it.w, 2)), 1, 16), h: clamp(Math.round(fnum(it.h, 2)), 1, 12),
+        x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
+        w: clamp(Math.round(fnum(it.w, 2 * g)), 1, 16 * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, 12 * g),
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
@@ -1926,6 +1981,7 @@
         base.devs = (Array.isArray(it.devs) ? it.devs : []).filter((k) => typeof k === 'string').slice(0, 300).map((k) => k.slice(0, 40));
         base.every = clamp(Math.round(fnum(it.every, 5)), 2, 120);            // seconds between checks
         base.detail = it.detail !== false;
+        base.fsz = MON_SIZES[it.fsz] ? it.fsz : 'M';                         // text size
       } else if (base.kind === 'button') {
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
@@ -1979,8 +2035,11 @@
     return it.type === 'i' ? Math.round(v) : v;
   }
 
+  // The mini window pops up on minimise only in TC Timeline (and TC Cue), never in Panel
+  function miniAutoCfg() { if (!ENGINE) window.native.miniConfig({ auto: !!S.ui.floatAuto && S.ui.page !== 'fire' }); }
   function setPage(name) {
     S.ui.page = name === 'fire' ? 'fire' : 'main';
+    miniAutoCfg();
     document.body.dataset.page = S.ui.page;
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
     $('#pageFire').classList.toggle('hidden', S.ui.page !== 'fire');
@@ -1995,6 +2054,7 @@
     return it.actions.filter((a) => a.type !== 'wait').slice(0, 3).map((a) => {
       if (a.type === 'cue') { const c = S.cues.find((x) => x.id === a.cueId); return 'GO ' + (c ? c.name || 'cue' : '?'); }
       if (a.type === 'transport') return a.op;
+      if (a.type === 'page') return a.op === 'goto' ? '→ ' + (pageName(a.pageId) || 'page?') : a.op + ' page';
       return TYPE_LABEL[a.type];
     }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
   }
@@ -2019,9 +2079,13 @@
     page.classList.toggle('editing', edit);
     $$('#fireMode button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'edit') === edit));
     const cell = fireCell();
-    const items = S.fire.items;
-    const shown = edit ? items : items.filter((i) => !i.hidden);        // hidden elements: ghosted while editing, gone in Show mode
-    const cols = Math.max(16, ...items.map((i) => i.x + i.w + 2)), rows = Math.max(8, ...items.map((i) => i.y + i.h + 2));
+    const items = S.fire.items, mine = items.filter(onPage), fr = S.fire.frame, frOn = edit && fr.ratio !== 'off';
+    const shown = edit ? mine : mine.filter((i) => !i.hidden);         // hidden elements: ghosted while editing, gone in Show mode
+    const g = gridN();
+    const cols = Math.ceil(Math.max(16 * g, ...mine.map((i) => i.x + i.w + 2 * g), frOn ? fr.x + fr.w + 2 * g : 0));
+    const rows = Math.ceil(Math.max(8 * g, ...mine.map((i) => i.y + i.h + 2 * g), frOn ? fr.y + fr.h + 2 * g : 0));
+    grid.style.setProperty('--fmajor', cell * g + 'px');
+    grid.classList.toggle('dense', g > 1);
     grid.style.setProperty('--fcell', cell + 'px');
     grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
     grid.classList.toggle('edit', edit);
@@ -2037,7 +2101,7 @@
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
-      if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
           ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2047,30 +2111,152 @@
         <span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
-    }).join('') || (items.length ? '' : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b> or a <b>＋ Monitor</b>, or plug in a <b>Stream Deck</b>.</div>');
+    }).join('') + (frOn ? frameHtml(cell) : '') || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b> or a <b>＋ Monitor</b>, or plug in a <b>Stream Deck</b>.</div>');
     renderFireList();
     renderFireInsp();
+    renderFirePages();
     updatePlaying();
     monKick();
   }
 
+  // ---- screen frame: the outline of the screen the Panel is made for (16:9, 16:10, 3:2, 4:3 or a custom rectangle)
+  const frameTag = (f) => `${f.ratio === 'custom' ? 'Custom' : f.ratio} · ${fmtCells(f.w)} × ${fmtCells(f.h)} cells`;
+  function frameHtml(cell) {
+    const f = S.fire.frame;
+    return `<div class="fframe${f.ratio === 'custom' ? ' custom' : ''}" style="left:${f.x * cell}px;top:${f.y * cell}px;width:${f.w * cell}px;height:${f.h * cell}px">
+      <span class="ffr-tag" title="Drag to move the frame">${esc(frameTag(f))}</span><i class="ffr-rz" title="${f.ratio === 'custom' ? 'Drag to resize' : 'Drag to resize (keeps ' + f.ratio + ')'}"></i></div>`;
+  }
+  function frameDrag(e, resize) {
+    e.preventDefault();
+    const f = S.fire.frame, cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = Object.assign({}, f), r = FRAME_RATIOS[f.ratio];
+    const box = $('#fireGrid .fframe'), tag = box && $('.ffr-tag', box), snap = (v) => Math.round(v * 2) / 2;
+    if (!box) return;
+    box.classList.add('drag');
+    const mv = (ev) => {
+      const dx = (ev.clientX - x0) / cell, dy = (ev.clientY - y0) / cell;
+      const g = gridN();
+      if (!resize) { f.x = clamp(snap(o.x + dx), 0, 60 * g); f.y = clamp(snap(o.y + dy), 0, 60 * g); }
+      else if (r) { const d = Math.abs(dx) >= Math.abs(dy * r) ? dx : dy * r; f.w = clamp(snap(o.w + d), 2, 80 * g); f.h = f.w / r; }
+      else { f.w = clamp(snap(o.w + dx), 1, 80 * g); f.h = clamp(snap(o.h + dy), 1, 80 * g); }
+      Object.assign(box.style, { left: f.x * cell + 'px', top: f.y * cell + 'px', width: f.w * cell + 'px', height: f.h * cell + 'px' });
+      if (tag) tag.textContent = frameTag(f);
+    };
+    const up = () => { window.removeEventListener('pointermove', mv); box.classList.remove('drag'); renderFire(); scheduleSave(); };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up, { once: true });
+  }
+  function setFrameRatio(ratio) {
+    const f = S.fire.frame;
+    if (!FRAME_NAMES[ratio]) return;
+    if (f.ratio === 'off' && ratio !== 'off') {      // turning it on: as big as fits in the visible Panel area
+      const sc = $('#fireScroll'), cell = fireCell(), r = FRAME_RATIOS[ratio] || 16 / 9;
+      const vw = sc ? sc.clientWidth / cell - 0.5 : 16, vh = sc ? sc.clientHeight / cell - 0.5 : 9;
+      f.x = 0; f.y = 0; f.w = Math.max(2, Math.floor(Math.min(vw, vh * r) * 2) / 2); f.h = f.w / r;
+    }
+    f.ratio = ratio;
+    if (FRAME_RATIOS[ratio]) f.h = f.w / FRAME_RATIOS[ratio];
+    renderFire(); scheduleSave();
+    setStatus(ratio === 'off' ? 'Screen frame off' : `Screen frame ${FRAME_NAMES[ratio]}: drag its label to move it, its corner to resize it`);
+  }
+
+  // Changing the density keeps every element, Stream Deck and the frame the same size on screen
+  function setGrid(n) {
+    n = Number(n);
+    const old = gridN();
+    if (!GRID_NAMES[n] || n === old) return;
+    const k = n / old, F = S.fire;
+    for (const it of F.items) {
+      it.x = Math.round(it.x * k); it.y = Math.round(it.y * k);
+      if (it.kind === 'deck') continue;
+      it.w = Math.max(1, Math.round(it.w * k)); it.h = Math.max(1, Math.round(it.h * k));
+    }
+    F.grid = n;
+    for (const it of F.items) if (it.kind === 'deck') Object.assign(it, deckSize(deckLayout(it.model), it.scale));
+    for (const key of ['x', 'y', 'w', 'h']) F.frame[key] *= k;
+    renderFire(); scheduleSave();
+    setStatus(`Grid: ${GRID_NAMES[n]}${n > 1 ? ` (each cell split ${n} × ${n})` : ''}`);
+  }
+
+  // ---- pages: tabs at the bottom of the Panel (always while editing; in Show mode only if "Page bar in Show mode" is on)
+  function renderFirePages() {
+    const bar = $('#firePages');
+    if (!bar) return;
+    const edit = S.ui.fireEdit, P = S.fire.pages, cur = curPage();
+    const show = edit || (S.fire.nav && P.length > 1);
+    bar.classList.toggle('hidden', !show);
+    bar.classList.toggle('navoff', edit && !S.fire.nav);
+    if (!show) return;
+    const n = (id) => S.fire.items.filter((i) => i.page === id).length;
+    const tabs = P.map((p) => `<button class="fpg${p.id === cur ? ' on' : ''}" data-pg="${esc(p.id)}" role="tab" aria-selected="${p.id === cur}"${edit ? ' title="Double-click to rename"' : ''}>${esc(p.name)}${edit ? `<small>${n(p.id)}</small>` : ''}</button>`).join('');
+    const arrows = (side) => (P.length > 1 ? `<button class="fpg-arrow" data-pa="${side}" title="${side === 'prev' ? 'Previous page (Page Up)' : 'Next page (Page Down)'}">${side === 'prev' ? '‹' : '›'}</button>` : '');
+    const ix = P.findIndex((p) => p.id === cur), fr = S.fire.frame.ratio;
+    bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Panel pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
+      <span class="spacer"></span>
+      <div class="fpg-tools">
+        <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
+        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Panel needs at least one page"'}>Delete page</button>
+        <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
+        <label class="fpg-frame" title="Outline of the screen this Panel is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
+        <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Panel page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
+      </div>` : '');
+  }
+  async function firePageAct(a) {
+    const P = S.fire.pages, cur = curPage(), ix = P.findIndex((p) => p.id === cur), page = P[ix];
+    if (a === 'prev' || a === 'next') { stepPage(a === 'next' ? 1 : -1); return; }
+    if (a === 'add') {
+      if (P.length >= 50) { setStatus('50 pages is the most a Panel can have', 'warn'); return; }
+      let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
+      const np = { id: mkid(), name: `Page ${k}` };
+      P.splice(ix + 1, 0, np); scheduleSave(); goPage(np.id); renderFire();
+      return;
+    }
+    if (a === 'left' || a === 'right') {
+      const j = ix + (a === 'left' ? -1 : 1);
+      if (j < 0 || j >= P.length) return;
+      [P[ix], P[j]] = [P[j], P[ix]]; renderFire(); scheduleSave(); return;
+    }
+    if (a === 'rename') {
+      const name = await askText('Rename page', page.name);
+      if (name && name.trim()) { page.name = name.trim().slice(0, 40); renderFire(); scheduleSave(); }
+      return;
+    }
+    if (a === 'del') {
+      if (P.length < 2) return;
+      const on = S.fire.items.filter((i) => i.page === cur), other = P[ix > 0 ? ix - 1 : 1];
+      let how = 'del';
+      if (on.length) {
+        how = await askChoice(`Delete “${page.name}”`, `This page has ${on.length} element${on.length === 1 ? '' : 's'}. Move ${on.length === 1 ? 'it' : 'them'} to “${other.name}”, or delete ${on.length === 1 ? 'it' : 'them'} with the page?`,
+          [{ label: `Move to ${other.name}`, value: 'move', primary: true }, { label: 'Delete with the page', value: 'del' }, { label: 'Cancel', value: 'cancel' }]);
+        if (how !== 'move' && how !== 'del') return;
+      }
+      if (how === 'move') on.forEach((i) => { i.page = other.id; });
+      else {
+        const gone = new Set(on.map((i) => i.id));
+        S.fire.items = S.fire.items.filter((i) => !gone.has(i.id));
+        for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => !gone.has(t.id));
+      }
+      P.splice(ix, 1); fireSel = null; scheduleSave(); goPage(other.id); renderFire();
+      setStatus(`Page “${page.name}” deleted`);
+    }
+  }
+
   function addFireItem(kind) {
-    const items = S.fire.items;
-    // first free spot scanning left-to-right, top-to-bottom
-    const w = kind === 'slider' ? 5 : kind === 'monitor' ? 5 : 2, h = kind === 'slider' ? 1 : kind === 'monitor' ? 3 : 2;
-    const hit = (x, y) => items.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
+    const items = S.fire.items, mine = items.filter(onPage);
+    // first free spot on this page, scanning left-to-right, top-to-bottom
+    const g = gridN(), w = (kind === 'slider' ? 5 : kind === 'monitor' ? 5 : 2) * g, h = (kind === 'slider' ? 1 : kind === 'monitor' ? 3 : 2) * g;
+    const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     let px = 0, py = 0;
-    outer: for (let y = 0; y < 40; y++) for (let x = 0; x <= 16 - w; x++) if (!hit(x, y)) { px = x; py = y; break outer; }
+    outer: for (let y = 0; y < 40 * g; y += g) for (let x = 0; x <= 16 * g - w; x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const n = items.filter((i) => i.kind === kind).length + 1;
     const it = kind === 'macro'
       ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
       : kind === 'monitor'
-      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true }
+      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M' }
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
-    Object.assign(it, { hidden: false, enabled: true });       // every new element starts visible and enabled
+    Object.assign(it, { hidden: false, enabled: true, page: curPage() });   // every new element starts visible and enabled, on this page
     items.push(it);
     fireSel = it.id;
     if (!S.ui.fireEdit) S.ui.fireEdit = true;
@@ -2094,8 +2280,8 @@
     const el = $('#fireList');
     $('#fireListDock').classList.toggle('hidden', !S.ui.fireEdit);
     if (!el || !S.ui.fireEdit) return;
-    const items = S.fire.items;
-    $('#fireListCount').textContent = items.length ? `${items.length}` : '';
+    const items = S.fire.items.filter(onPage);
+    $('#fireListCount').textContent = (S.fire.pages.length > 1 ? pageName(curPage()) + (items.length ? ' · ' : '') : '') + (items.length ? `${items.length}` : '');
     el.innerHTML = items.length ? items.map((it) => `
       <div class="frow${fireSel === it.id ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}" data-id="${it.id}">
         <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
@@ -2103,7 +2289,7 @@
         <i class="fdot" style="background:${it.color}"></i>
         <span class="fname">${esc(it.label || KIND_NAME[it.kind])}</span>
         <small class="fkind">${KIND_NAME[it.kind]}</small>
-      </div>`).join('') : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>';
+      </div>`).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
@@ -2113,6 +2299,9 @@
   // ---- Monitor pane: online / ready / feedback status of the machines set up in Devices
   // The checks run in the main process (monitor.js); results are cached here by device key and painted into every monitor.
   const MON = { st: {}, busy: false, last: 0, timer: 0, again: false };
+  const MON_SIZES = { S: ['Small', 1], M: ['Medium', 1.3], L: ['Large', 1.65], XL: ['Extra large', 2.1] };
+  // checks run while Panel is on screen, or while the web remote is on (an iPad may be showing the monitor)
+  const monLive = () => S.fire.items.some((i) => i.kind === 'monitor') && ((S.ui.page === 'fire' && !document.hidden) || !!(E.remote && E.remote.ok));
   function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
     const D = S.devices, out = [];
     D.wo.directors.forEach((h) => out.push({ key: 'wodir:' + h.id, kind: 'wodir', group: 'WATCHOUT', name: h.name || 'Director', ip: h.ip, proto: D.wo.proto }));
@@ -2134,26 +2323,32 @@
     return { cls: 'warn', text: 'Online · not ready', r };
   }
   const monLed = (v, name, tip) => `<i class="mled ${v === true ? 'y' : v === false ? 'n' : 'q'}" title="${tip}: ${v === true ? 'yes' : v === false ? 'no' : 'can’t tell'}">${name}</i>`;
-  function monInnerHtml(it) {
+  // plain data for one monitor (also sent to the web remote, which draws it with the same markup)
+  function monData(it) {
     const list = monShown(it);
-    let ready = 0;
     const rows = list.map((d) => {
       const m = monState(d), r = m.r;
-      if (m.cls === 'ok') ready++;
-      return `<div class="mrow ${m.cls}" title="${esc(d.group)} · ${esc(d.ip || 'no IP')}${r && r.detail ? '\n' + esc(r.detail) : ''}">
-        <i class="mdot"></i><span class="mname">${esc(d.name)}<small>${esc(d.ip || '—')}</small></span>
-        <span class="mstate">${esc(m.text)}</span>
-        <span class="mleds">${monLed(r ? r.net : undefined, 'NET', 'On the network')}${monLed(r ? r.cmd : undefined, 'CMD', 'Ready to accept commands')}${monLed(r ? r.fb : undefined, 'FB', 'Sends feedback')}</span>
-        ${it.detail && r && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`;
-    }).join('');
-    const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
+      return { name: d.name, ip: d.ip || '', group: d.group, cls: m.cls, text: m.text, net: r ? r.net : null, cmd: r ? r.cmd : null, fb: r ? r.fb : null, detail: r && r.detail ? r.detail : '' };
+    });
+    const ready = rows.filter((r) => r.cls === 'ok').length;
     const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
-    return `<div class="mhead"><span class="flabel">${esc(it.label || 'Monitor')}</span><span class="msum">${list.length ? `${ready}/${list.length} ready` : ''}${MON.busy ? ' · checking' : when ? ' · ' + when : ''}</span></div>
-      <div class="mlist">${rows || `<div class="mempty">${empty}</div>`}</div>`;
+    const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
+    return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
+  }
+  function monInnerHtml(it) {
+    const m = monData(it);
+    const rows = m.rows.map((r) => `<div class="mrow ${r.cls}" title="${esc(r.group)} · ${esc(r.ip || 'no IP')}${r.detail ? '\n' + esc(r.detail) : ''}">
+        <i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
+        <span class="mstate">${esc(r.text)}</span>
+        <span class="mleds">${monLed(r.net, 'NET', 'On the network')}${monLed(r.cmd, 'CMD', 'Ready to accept commands')}${monLed(r.fb, 'FB', 'Sends feedback')}</span>
+        ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
+    return `<div class="mhead"><span class="flabel">${esc(it.label || 'Monitor')}</span><span class="msum">${esc(m.sum)}</span></div>
+      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
   }
   function paintMonitors() {
     for (const it of S.fire.items) {
       if (it.kind !== 'monitor') continue;
+      remoteEvt('monitor', { id: it.id, mon: monData(it) });         // keep iPads / browsers in step
       const el = fireEl(it.id); if (!el) continue;
       const list = $('.mlist', el), top = list ? list.scrollTop : 0;
       const rz = $('.rz', el);
@@ -2174,6 +2369,7 @@
       <div class="acts"><button class="btn small" data-fa="devices">Devices…</button><button class="btn small" data-fa="mcheck">↻ Check now</button></div>
       <div class="mk-head"><h2>Checking</h2></div>
       <label>Check every (seconds) <input type="number" min="2" max="120" data-ff="every" value="${it.every}"></label>
+      <label>Text size <select data-ff="fsz">${Object.keys(MON_SIZES).map((k) => `<option value="${k}"${it.fsz === k ? ' selected' : ''}>${MON_SIZES[k][0]}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" data-ff="detail"${it.detail ? ' checked' : ''}> Show details under each device</label>
       <p class="hint"><b>NET</b> the machine answers on the network · <b>CMD</b> its control port / software is up and will take commands · <b>FB</b> it replied to a status query. A dimmed light means it can’t be told: Resolume and Hive take OSC over UDP, which never answers, so they are checked through their web server instead. Click a monitor in ▶ Show to check again.</p>`;
   }
@@ -2181,7 +2377,7 @@
   async function monRun() {
     clearTimeout(MON.timer); MON.timer = 0;
     const mons = S.fire.items.filter((i) => i.kind === 'monitor');
-    if (!mons.length || S.ui.page !== 'fire' || document.hidden) return;
+    if (!monLive()) return;
     if (MON.busy) { MON.again = true; return; }
     const seen = new Set(), devs = [];
     for (const it of mons) for (const d of monShown(it)) if (ipOk(d.ip) && !seen.has(d.key)) { seen.add(d.key); devs.push(d); }
@@ -2199,7 +2395,7 @@
   function monKick() {                    // make sure the next check is scheduled
     if (MON.timer || MON.busy) return;
     const mons = S.fire.items.filter((i) => i.kind === 'monitor');
-    if (!mons.length || S.ui.page !== 'fire') return;
+    if (!monLive()) return;
     const every = Math.min(...mons.map((i) => i.every)) * 1000;
     MON.timer = setTimeout(monRun, Math.max(0, MON.last + every - Date.now()));
   }
@@ -2218,7 +2414,8 @@
     $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
     if (!S.ui.fireEdit) return;
     if (!it) { el.innerHTML = '<div class="empty">Select a button, fader, knob, monitor or Stream Deck to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
-    if (it.kind === 'deck') { el.innerHTML = deckInspHtml(it); return; }
+    const pageSel = !it.sub && S.fire.pages.length > 1 ? `<label>Page <select data-ff="page">${S.fire.pages.map((p) => `<option value="${esc(p.id)}"${p.id === it.page ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
+    if (it.kind === 'deck') { el.innerHTML = deckInspHtml(it) + pageSel; return; }
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
     const deck = it.sub ? deckOf(it) : null;
     if (deck && it.link) { el.innerHTML = subHeadHtml(it, deck) + linkedSubHtml(it, deck); return; }
@@ -2227,16 +2424,17 @@
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>` : `
       <div class="ihead">${KIND_NAME[it.kind]}</div>
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
+      ${pageSel}
       <div class="grid2">
         <label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>
         <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
       </div>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       <div class="grid2">
-        <label>Width (cells) <input type="number" min="1" max="16" data-ff="w" value="${it.w}"></label>
-        <label>Height (cells) <input type="number" min="1" max="12" data-ff="h" value="${it.h}"></label>
+        <label>Width (cells) <input type="number" min="1" max="${16 * gridN()}" data-ff="w" value="${it.w}"></label>
+        <label>Height (cells) <input type="number" min="1" max="${12 * gridN()}" data-ff="h" value="${it.h}"></label>
       </div>
-      <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}">${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
+      <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}"${it.w === SIZE_PRESETS[k][0] * gridN() && it.h === SIZE_PRESETS[k][1] * gridN() ? ' title="current size"' : ''}>${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
     const foot = (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
     if (it.kind === 'macro') {
       const btns = S.fire.items.filter((b) => b.kind === 'button');
@@ -2259,7 +2457,7 @@
         <div class="mk-head"><h2>Buttons to press</h2><span class="muted">${it.targets.length}</span></div>
         <div class="mtlist">${rows || '<div class="muted pad">No buttons yet. Add Panel buttons below.</div>'}</div>
         <div class="addrow">
-          <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Panel buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}</option>`).join('')}</select>
+          <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Panel buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}${S.fire.pages.length > 1 ? ' · ' + esc(pageName(b.page)) : ''}</option>`).join('')}</select>
           ${btns.length ? '<button class="btn small" data-fa="macroall">＋ All buttons</button>' : ''}
         </div>
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
@@ -2489,9 +2687,9 @@
   // Size on the Panel: one cell per key + a title row at 1×; the picture scales from ½× to 4× (corner handle or Size buttons)
   const DECK_SCALES = [0.5, 0.75, 1, 1.5, 2, 3];
   const deckScale = (v) => clamp(Math.round(fnum(v, 1) * 4) / 4, 0.5, 4);
-  const deckSize = (L, scale = 1) => {
+  const deckSize = (L, scale = 1, g = gridN()) => {
     const b = L ? { w: Math.max(2, L.cols), h: L.rows + 1 } : { w: 4, h: 3 };
-    return { w: Math.max(1, Math.round(b.w * scale)), h: Math.max(2, Math.round(b.h * scale)) };
+    return { w: Math.max(1, Math.round(b.w * scale * g)), h: Math.max(2, Math.round(b.h * scale * g)) };
   };
   const deckShape = (L) => (L ? `${L.cols}x${L.rows}:${L.keys.length}:${L.encoders.length}:${L.lcds.length}` : '');
   function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
@@ -2625,13 +2823,14 @@
   function addDeckItem(model, serial) {
     const L = deckLayout(model);
     if (!L) return;
-    const items = S.fire.items, { w, h } = deckSize(L);
-    const hit = (x, y) => items.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
+    const items = S.fire.items, mine = items.filter(onPage), { w, h } = deckSize(L);
+    const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     let px = 0, py = 0;
-    outer: for (let y = 0; y < 60; y++) for (let x = 0; x <= Math.max(0, 16 - w); x++) if (!hit(x, y)) { px = x; py = y; break outer; }
+    const g = gridN();
+    outer: for (let y = 0; y < 60 * g; y += g) for (let x = 0; x <= Math.max(0, 16 * g - w); x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const id = mkid();
     const same = items.filter((i) => i.kind === 'deck' && i.model === model).length;
-    const it = cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id);
+    const it = Object.assign(cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id), { page: curPage() });
     items.push(it);
     fireSel = it.id;
     S.ui.fireEdit = true;
@@ -2970,7 +3169,9 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'monitor' && it.kind !== 'deck').map((it) => Object.assign(it.kind === 'macro'
+      layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame, items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'monitor'
+        ? { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) }
+        : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
@@ -2998,7 +3199,7 @@
       const res = await window.native.remoteStart({ port: r.port, pin: r.pin });
       E.remote = res;
       if (!res.ok) { r.on = false; setStatus(res.error, 'err'); }
-      else { window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); }
+      else { window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); monKick(); }
     } else { await window.native.remoteStop(); E.remote = null; }
     renderRemotePanel();
   }
@@ -3031,6 +3232,7 @@
     };
     window.native.onRemotePress(({ id, phase }) => {
       const it = remoteTarget(id); if (!it || it.hidden) return;
+      if (it.kind === 'monitor') { if (phase !== 'up') monCheckNow(); return; }      // tap a monitor on the iPad: check again now
       if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); return; }
       if (it.sub === 'dial') { if (phase !== 'up') deckPush(it); return; }
       if (it.enabled === false) { if (phase !== 'up') remoteEvt('result', { id, ok: false }); return; }
@@ -3081,6 +3283,19 @@
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
+    const pbar = $('#firePages');
+    pbar.addEventListener('click', (e) => {
+      const pg = e.target.closest('[data-pg]'), pa = e.target.closest('button[data-pa]');
+      if (pg) goPage(pg.dataset.pg);
+      else if (pa && !pa.disabled) firePageAct(pa.dataset.pa);
+    });
+    pbar.addEventListener('dblclick', (e) => { if (S.ui.fireEdit && e.target.closest('[data-pg]')) firePageAct('rename'); });
+    pbar.addEventListener('change', (e) => {
+      const a = e.target.dataset.pa;
+      if (a === 'frame') setFrameRatio(e.target.value);
+      else if (a === 'grid') setGrid(e.target.value);
+      else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Panel page” buttons still switch pages)'); }
+    });
     $$('#fireMode button').forEach((b) => b.addEventListener('click', () => { const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon(); }));
     $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
 
@@ -3099,6 +3314,8 @@
 
     grid.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      const frh = S.ui.fireEdit && e.target.closest('.ffr-tag, .ffr-rz');
+      if (frh) { frameDrag(e, frh.classList.contains('ffr-rz')); return; }
       let el = e.target.closest('.fitem');
       if (!el) { if (S.ui.fireEdit && fireSel) { fireSel = null; renderFire(); } return; }
       const it = fireItem(el.dataset.id);
@@ -3123,8 +3340,8 @@
             it.scale = deckScale(Math.max((o.w + dx) / b.w, (o.h + dy) / b.h));
             Object.assign(it, deckSize(L, it.scale));
           }
-          else if (resize) { it.w = clamp(o.w + dx, 1, 16); it.h = clamp(o.h + dy, 1, 12); }
-          else { it.x = clamp(o.x + dx, 0, 60); it.y = clamp(o.y + dy, 0, 60); }
+          else if (resize) { it.w = clamp(o.w + dx, 1, 16 * gridN()); it.h = clamp(o.h + dy, 1, 12 * gridN()); }
+          else { it.x = clamp(o.x + dx, 0, 60 * gridN()); it.y = clamp(o.y + dy, 0, 60 * gridN()); }
           if (dx || dy) moved = true;
           if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
           Object.assign(el.style, { left: it.x * cell + 'px', top: it.y * cell + 'px', width: it.w * cell + 'px', height: it.h * cell + 'px' });
@@ -3250,6 +3467,7 @@
       }
       if (!it || !f) return;
       const t = e.target;
+      if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'color') it.color = t.value.toLowerCase();
@@ -3257,8 +3475,9 @@
       else if (f === 'mall') { it.all = t.value === 'all'; if (!it.all && !it.devs.length) it.devs = monDevices().map((d) => d.key); monCheckNow(); }
       else if (f === 'every') { it.every = clamp(Math.round(Number(t.value) || 5), 2, 120); clearTimeout(MON.timer); MON.timer = 0; }
       else if (f === 'detail') it.detail = t.checked;
-      else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16);
-      else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12);
+      else if (f === 'fsz') it.fsz = MON_SIZES[t.value] ? t.value : 'M';
+      else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, 16 * gridN());
+      else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, 12 * gridN());
       else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
       else if (f === 'min' || f === 'max' || f === 'def') {
         it[f] = Number(t.value) || 0;
@@ -3311,7 +3530,7 @@
       const ds = e.target.closest('[data-dscale]');
       if (ds && it.kind === 'deck') { it.scale = deckScale(ds.dataset.dscale); Object.assign(it, deckSize(deckLayout(it.model), it.scale)); renderFire(); scheduleSave(); return; }
       const sz = e.target.closest('[data-size]');
-      if (sz) { [it.w, it.h] = SIZE_PRESETS[sz.dataset.size]; renderFire(); scheduleSave(); return; }
+      if (sz) { [it.w, it.h] = SIZE_PRESETS[sz.dataset.size].map((v) => v * gridN()); renderFire(); scheduleSave(); return; }
       const fa = e.target.closest('[data-fa]');
       if (!fa) return;
       const a = fa.dataset.fa;
@@ -3918,7 +4137,7 @@
       case 'fileDeviceId': S.fileDeviceLabel = labelOf($('#fileDevice')); if (E.audio && E.audio.setSinkId) E.audio.setSinkId(S.fileDeviceId || '').catch(() => {}); break;
       case 'fileVolume': if (E.audio) E.audio.volume = S.fileVolume; break;
       case 'manual.start': case 'manual.fileStart': if (!E.active) showIdle(); break;
-      case 'ui.floatAuto': window.native.miniConfig({ auto: S.ui.floatAuto }); break;
+      case 'ui.floatAuto': miniAutoCfg(); break;
       default: break;
     }
   }
@@ -4097,6 +4316,7 @@
     else if (e.key === 'ArrowDown') { e.preventDefault(); selectCue(selected + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); selectCue(selected - 1); }
     else if (e.key === 'Home') { e.preventDefault(); fitTimeline(); }
+    else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.ui.page === 'fire') { e.preventDefault(); stepPage(e.key === 'PageDown' ? 1 : -1); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); deleteFireItem(fireSel); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); deleteMarker(selMk.i, selMk.id); }
   }
@@ -4479,7 +4699,7 @@
       else if (cmd === 'stop') stopNow();
       else if (cmd === 'toggle') togglePause();
     });
-    window.native.miniConfig({ auto: S.ui.floatAuto });
+    miniAutoCfg();
     if (S.ui.miniKeep) window.native.miniOpen();
   }
 
@@ -4506,7 +4726,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
@@ -4520,7 +4740,7 @@
     if (!ENGINE) worker.postMessage('start');
     fitTimeline();
     setPage(VIEW === 'panel' ? 'fire' : VIEW === 'timeline' ? 'main' : S.ui.page);
-    if (ENGINE) { E.remote = { ok: true, urls: [] }; window.native.remoteLayout(remoteLayoutPayload()); }   // main already serves the remote
+    if (ENGINE) { E.remote = { ok: true, urls: [] }; window.native.remoteLayout(remoteLayoutPayload()); monKick(); }   // main already serves the remote
     else if (S.remote.on) await applyRemote(); else renderRemotePanel();
     E.loading = false;
     setStatus('Ready');
