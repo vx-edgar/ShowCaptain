@@ -112,7 +112,7 @@
         <span class="wtvtime"><b data-wcur="${esc(t.id)}">${fmt(c0)}</b> / ${fmt(t.dur || end)}</span>
       </div>
       <div class="wtvbody">
-        <div class="wtvlay"><div class="wlname wrulsp"></div>${names}</div>
+        <div class="wtvlay" title=""><div class="wlname wrulsp"></div>${names}</div>
         <div class="wtvscroll"><div class="wtvcanvas" style="width:${z * 100}%">
           <div class="wruler">${ticks}</div>
           <div class="wlanes">${lanes}${cues}</div>
@@ -134,7 +134,7 @@
     for (const r of el.querySelectorAll('.wrow[data-tl], .wtv[data-tl]')) { const st = stOf(m, r.dataset.tl).st; if (r.dataset.st !== st) r.dataset.st = st; }
     const sum = el.querySelector('.wsum'); if (sum) { const v = summary(m, now); if (sum.textContent !== v) sum.textContent = v; }
     const ph = el.querySelector('[data-wph]');
-    if (ph) {
+    if (ph && !ph.classList.contains('drag')) {
       const s = stOf(m, ph.dataset.wph), c = cur(s, now) || 0, span = Number(ph.dataset.span) || 1;
       ph.style.left = (c / span * 100).toFixed(4) + '%';
       const sc = el.querySelector('.wtvscroll');
@@ -156,6 +156,30 @@
     if (a === 'pp') return { tl, act: stOf(m, tl).st === 'run' ? 'pause' : 'play' };
     if (a === 'stop') return { tl, act: 'stop' };
     return null;
+  }
+
+  // drag the playhead (or press / drag on the ruler) to move the timeline: onSeek(timelineId, ms, final) runs while dragging
+  // (at most every 150 ms) and once more on release. Returns false when the press was not on the ruler / playhead.
+  function drag(el, e, onSeek) {
+    const grab = e.target.closest && e.target.closest('.wruler, .wph');
+    const ph = el.querySelector('[data-wph]'), cv = el.querySelector('.wtvcanvas');
+    if (!grab || !ph || !cv) return false;
+    const id = ph.dataset.wph, span = Number(ph.dataset.span) || 1, label = el.querySelector(`.wtvtime [data-wcur]`);
+    let last = 0, ms = 0;
+    const at = (ev) => { const r = cv.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (ev.clientX - r.left) / (r.width || 1))) * span); };
+    const show = (ev) => { ms = at(ev); ph.style.left = (ms / span * 100).toFixed(4) + '%'; if (label) label.textContent = fmt(ms); };
+    ph.classList.add('drag');
+    try { el.setPointerCapture && el.setPointerCapture(e.pointerId); } catch (_) { /* */ }
+    show(e);
+    const mv = (ev) => { show(ev); const n = Date.now(); if (n - last >= 150) { last = n; onSeek(id, ms, false); } };
+    const up = (ev) => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (ev.type === 'pointerup') show(ev);
+      onSeek(id, ms, true);
+      setTimeout(() => ph.classList.remove('drag'), 400);        // let WATCHOUT's answer arrive before the clock takes over again
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    return true;
   }
 
   const CSS = `
@@ -223,7 +247,10 @@
 .wcue.ctl span { font-size:.62em; background:color-mix(in srgb, var(--ok) 70%, black); padding:0 .4em; border-radius:3px; color:#fff; height:100%; display:flex; align-items:center; }
 .wcue.ctl.pause span { background:color-mix(in srgb, var(--go) 70%, black); } .wcue.ctl.stop span { background:color-mix(in srgb, var(--danger) 70%, black); }
 .wcue.mark { border-left:2px solid var(--danger); padding-left:.25em; font-weight:700; overflow:visible; }
-.wph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--danger); pointer-events:none; z-index:3; }
+.wph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--danger); z-index:3; cursor:ew-resize; touch-action:none; pointer-events:auto; }
+.wph::after { content:""; position:absolute; top:0; bottom:0; left:-9px; width:20px; }
+.wph.drag { background:#fff; box-shadow:0 0 6px var(--danger); }
+.wruler { cursor:ew-resize; touch-action:none; pointer-events:auto; }
 .wph::before { content:""; position:absolute; top:0; left:-4px; width:10px; height:.55em; border-radius:2px; background:var(--danger); }
 .wtvempty { position:absolute; left:50%; top:60%; transform:translate(-50%,-50%); color:var(--muted); font-size:.8em; pointer-events:none; }
 `;
@@ -232,5 +259,5 @@
     if (doc.getElementById('wotl-css')) return;
     const st = doc.createElement('style'); st.id = 'wotl-css'; st.textContent = CSS; doc.head.appendChild(st);
   }
-  root.WOTL = { html, tick, act, fmt, injectCss, cur };
+  root.WOTL = { html, tick, act, drag, fmt, injectCss, cur };
 })(typeof window !== 'undefined' ? window : globalThis);

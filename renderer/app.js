@@ -3061,12 +3061,12 @@
     woLocal(snap, L);
     woPaint(snap.host, false);
   }
-  async function woTransport(it, tl, act) {
+  async function woTransport(it, tl, act, time, final = true) {
     const dir = woDirOf(it); if (!dir) { setStatus('No WATCHOUT director set (Devices)', 'err'); return; }
     const t = woModel(it).tls.find((x) => x.id === String(tl)); if (!t) return;
-    const r = await window.native.woCmd({ host: dir.ip, id: t.id, act });
+    const r = await window.native.woCmd({ host: dir.ip, id: t.id, act, time });
     if (r && r.ok === false) setStatus(`WATCHOUT ${act} “${t.name}”: ${r.error}`, 'err');
-    else setStatus(`WATCHOUT ${act} “${t.name}”`);
+    else if (final) setStatus(`WATCHOUT ${act === 'seek' ? 'jump to ' + WOTL.fmt(time) : act} “${t.name}”`);
   }
   // a click on a data-wa part of a WATCHOUT monitor (Panel ▶ Show)
   function woClick(it, b) {
@@ -4006,7 +4006,7 @@
     };
     window.native.onRemotePress(({ id, phase, wo }) => {
       const it = remoteTarget(id); if (!it || it.hidden) return;
-      if (it.kind === 'monitor' && it.mode === 'wo') { if (wo && it.enabled !== false) woTransport(it, wo.tl, wo.act); return; }   // iPad: play / pause / stop a WATCHOUT timeline
+      if (it.kind === 'monitor' && it.mode === 'wo') { if (wo && it.enabled !== false) woTransport(it, wo.tl, wo.act, wo.time); return; }   // iPad: play / pause / stop a WATCHOUT timeline
       if (it.kind === 'monitor') { if (phase !== 'up') monCheckNow(); return; }      // tap a monitor on the iPad: check again now
       if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); return; }
       if (it.sub === 'dial') { if (phase !== 'up') deckPush(it); return; }
@@ -4130,7 +4130,10 @@
       }
       if (!it.enabled) { setStatus(`“${it.label || KIND_NAME[it.kind]}” is disabled`, 'warn'); return; }
       if (it.kind === 'deck') { deckPointer(it, e); return; }   // ---- run: the Stream Deck picture works like the device
-      if (it.kind === 'monitor' && it.mode === 'wo') { const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return; }   // ---- run: WATCHOUT timelines
+      if (it.kind === 'monitor' && it.mode === 'wo') {        // ---- run: WATCHOUT timelines (buttons, or drag the playhead / ruler to move the time)
+        if (WOTL.drag(el, e, (tl, ms, fin) => woTransport(it, tl, 'seek', ms, fin))) return;
+        const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
+      }
       if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
       if (it.kind === 'button' || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press
         el.classList.add('down');

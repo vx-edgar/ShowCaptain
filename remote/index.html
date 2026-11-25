@@ -361,6 +361,9 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
     if (it.kind === 'text' || it.kind === 'image') return;
+    if (it.kind === 'monitor' && it.mode === 'wo' && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
+      if (WOTL.drag(el, e, (tl, ms, fin) => post('/api/press', { id: it.id, phase: 'down', wo: { act: 'seek', tl, time: ms } }))) { e.preventDefault(); return; }
+    }
     if (it.kind === 'monitor') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;

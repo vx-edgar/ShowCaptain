@@ -308,16 +308,20 @@ class WoHub {
     if (this.t.get(link.host)) return;
     this.t.set(link.host, setTimeout(() => { this.t.delete(link.host); this.send('wo:state', link.snapshot(false)); }, 80));
   }
-  async cmd(host, id, act) {
+  async cmd(host, id, act, time) {
     if (!HOST_OK.test(String(host || ''))) throw new Error('no WATCHOUT director');
-    if (!['play', 'pause', 'stop'].includes(act) || !/^[\w-]+$/.test(String(id))) throw new Error('bad timeline command');
-    const r = await request(host, `/v0/${act}/${encodeURIComponent(id)}`, { method: 'POST', ms: 2500 });
+    if (!['play', 'pause', 'stop', 'seek'].includes(act) || !/^[\w-]+$/.test(String(id))) throw new Error('bad timeline command');
+    const l0 = this.links.get(host), s0 = l0 && l0.state[id];
+    const ms = Math.max(0, Math.round(Number(time) || 0));
+    // seek: jump-to-time keeps it playing if it was playing, otherwise it waits there paused
+    const path = act === 'seek' ? `/v0/jump-to-time/${encodeURIComponent(id)}?time=${ms}&state=${s0 && s0.st === 'run' ? 'play' : 'pause'}` : `/v0/${act}/${encodeURIComponent(id)}`;
+    const r = await request(host, path, { method: 'POST', ms: 2500 });
     if (r.status >= 400) throw new Error(`WATCHOUT replied ${r.status}${r.body ? ': ' + r.body.slice(0, 120) : ''}`);
     const l = this.links.get(host);
     if (l) {                                                 // show it at once; the next state update confirms
       const s = l.state[id] || { st: 'stop', time: 0, at: Date.now() };
       const now = Date.now(), cur = s.st === 'run' ? s.time + (now - s.at) : s.time;
-      l.state[id] = act === 'play' ? { st: 'run', time: cur, at: now } : act === 'pause' ? { st: 'pause', time: cur, at: now } : { st: 'stop', time: 0, at: now };
+      l.state[id] = act === 'seek' ? { st: s.st === 'run' ? 'run' : 'pause', time: ms, at: now } : act === 'play' ? { st: 'run', time: cur, at: now } : act === 'pause' ? { st: 'pause', time: cur, at: now } : { st: 'stop', time: 0, at: now };
       this.send('wo:state', l.snapshot(false));
       setTimeout(() => l.loadState(), 300);
     }

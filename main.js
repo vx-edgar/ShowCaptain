@@ -382,7 +382,7 @@ ipcMain.on('wo:watch', (e, hosts) => {
   e.sender.once('destroyed', () => { woSubs.delete(e.sender); if (!woSubs.size) wo.watch([]); });
   wo.watch(hosts);
 });
-ipcMain.handle('wo:cmd', (_e, o) => wo.cmd(o && o.host, o && o.id, o && o.act).catch((err) => ({ ok: false, error: String(err.message || err) })));
+ipcMain.handle('wo:cmd', (_e, o) => wo.cmd(o && o.host, o && o.id, o && o.act, o && o.time).catch((err) => ({ ok: false, error: String(err.message || err) })));
 ipcMain.handle('wo:raw', (_e, o) => wo.raw(o && o.host).catch((err) => ({ error: String(err.message || err) })));
 app.on('before-quit', () => wo.stopAll());
 ipcMain.handle('mon:check', (_e, o) => checkDevices(o && o.devices, o && o.timeout));   // Panel ▸ Monitor pane
