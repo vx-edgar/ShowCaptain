@@ -38,7 +38,7 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 * **Show Captain → Companion**: enable OSC in Companion (port 12321) and use the *Bitfocus Companion* presets in any command list: press, hold / release, rotate left / right, set button text, set a custom variable, rescan surfaces.
 
 ## Devices and media-server commands (TC Timeline and Panel)
-**Devices** (toolbar) holds every connection once, saved in the project. Commands and faders just pick an action and go to all ticked machines at the same time.
+**Devices** (toolbar) holds every connection once, saved in the project. Commands and faders just pick an action and go to all ticked machines at the same time. It has four folding sections: **Media servers** (WATCHOUT, Resolume, Hive), **Video switchers**, **Projectors** (PJLink) and **Custom**.
 
 | Device | Settings | How commands are sent |
 |---|---|---|
@@ -46,6 +46,13 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 | Resolume | PCs (main, backup, …), OSC port 7000 | OSC; triggers sent as 1 then 0 (50 ms) |
 | PJLink | Projectors: name, IP, port, password | PJLink steps target one projector or all of them |
 | Hive | Queen IP, OSC port 8084 | OSC to the queen |
+| Analog Way LivePremier / Zenith | Switchers: name, IP, port 10606 | AWJ (JSON + 0x04) over TCP: screen memory to PVW/PGM, master memory, TAKE per screen, multiviewer memory, custom AWJ path |
+| Barco Event Master | IP, port 9999 (the master unit) | JSON-RPC over HTTP: activatePreset (number or name, PVW/PGM), allTrans, cut, recallNextPreset, activateCue, freezeDestSource, changeAuxContent, any method |
+| PixelHue P10 / P20 / P80 / Q8 | IP, port 19998 | Unico API (same as Bitfocus Companion): token from the device, preset to PVW/PGM by number, TAKE, CUT, FTB, freeze per screen |
+| IDK MSD / FDX-S | IP, port 1100 | `@SSW,in,out` (+ `@SSV` / `@SSA` on MSD), `@RCM` / `@SCM` crosspoint memories, `@SSC`, any `@` command; `@ERR` replies show as failures |
+| Custom | Name, IP, port, TCP / UDP / OSC / HTTP, named commands | Each command is sent as written (text with \r \n \xHH, or hex). A **Custom device command** step picks device + command |
+
+The video switcher commands come from the makers' public protocol documents and are **not yet tried on real hardware**.
 
 **Commands** (markers and Fire buttons)
 * WATCHOUT: run, halt, kill, go to time, go to control cue, set variable with fade (ms), set cue set variant, reset, load show. *Restart WATCHOUT services* is offered on Fire buttons only (a marker skips it).
@@ -67,7 +74,7 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 | 1.6.0 | Devices panel (WATCHOUT directors, Resolume PCs, PJLink projectors, Hive queen); WATCHOUT / Resolume / Hive commands and presets; faders for WATCHOUT variables, Resolume and Hive parameters |
 | 1.7.0 | Start screen with three views of one show: TC Cue, TC Timeline, Panel; shared session; instant TC Timeline ↔ Panel switch |
 | 1.7.1 | Panel: knobs (min–max or circular, optional centre button); button modes momentary / release / toggle |
-| 1.7.2 | Stream Deck on the Panel (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Panel items; Bitfocus Companion both ways (HTTP press by label, OSC presets) |
+| 1.7.2 | Stream Deck on the Panel (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Panel items; Bitfocus Companion both ways (HTTP press by label, OSC presets); Panel pages and screen frame; video switchers (LivePremier, Zenith, Event Master, PixelHue, IDK MSD, IDK FDX-S); custom devices; Devices in four sections; Insert preset groups fold open / closed; every PJLink class 1 + 2 command as a preset |
 
 ## Files
 | File | Role |
