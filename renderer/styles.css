@@ -380,7 +380,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .fslider.vert .flabel { text-align: center; }
 /* Monitor pane: device status (NET / CMD / FB) */
 .fmon { display: flex; flex-direction: column; padding: 10px 12px; cursor: pointer; font-size: calc(var(--mscale, 1) * 1rem); }
-.fmon::before { background: var(--panel-2); border: 1px solid var(--line); border-top: 3px solid var(--fc); box-shadow: none; }
+.fmon::before { background: var(--panel-2); border: 1px solid var(--line); box-shadow: none; }
 .fire-grid.edit .fmon { cursor: move; }
 .fmon .mhead { display: flex; align-items: baseline; gap: .5em; padding: 0 2px 4px; }
 .fmon .flabel { font: 600 .95em var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
