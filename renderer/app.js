@@ -3386,6 +3386,7 @@
           <label>Send <select data-ff="onRelease"><option value="0"${it.onRelease ? '' : ' selected'}>While turning</option><option value="1"${it.onRelease ? ' selected' : ''}>On release only</option></select></label>
         </div>
         ${it.sub === 'dial' ? `<label>Clicks for the full range <input type="number" min="4" max="2000" data-ff="ticks" value="${it.ticks}"></label>
+        <label>Acceleration <select data-ff="accel">${DECK_ACCEL.map((a) => `<option value="${a}"${it.accel === a ? ' selected' : ''}>${a === 1 ? 'Off (every click = 1 step)' : 'Up to ' + a + '× when turned fast'}</option>`).join('')}</select></label>
         <p class="hint">Each click of the Stream Deck knob moves the value by 1/${it.ticks} of the range. Pushing the knob (or tapping the touch strip above it) runs the commands below, or jumps back to the reset value when there are none.</p>
         <div class="mk-head"><h2>When pushed</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
         ${stepsSectionHtml(it.actions, 'No commands: pushing the knob jumps back to the reset value.', { fire: true })}` : `<label class="check"><input type="checkbox" data-ff="centerBtn"${it.centerBtn ? ' checked' : ''}> Centre button (shows ↻ circular / ↔ min–max; press it to switch)</label>
@@ -3549,6 +3550,7 @@
   const deckLayout = (m) => DECK_MODELS.get(m) || null;
   // Size on the Panel: one cell per key + a title row at 1×; the picture scales from ½× to 4× (corner handle or Size buttons)
   const DECK_SCALES = [0.5, 0.75, 1, 1.5, 2, 3];
+  const DECK_ACCEL = [1, 2, 5, 10];         // knob acceleration: maximum multiplier when turned fast
   const deckScale = (v) => clamp(Math.round(fnum(v, 1) * 4) / 4, 0.5, 4);
   const deckSize = (L, scale = 1, g = gridN()) => {
     const b = L ? { w: Math.max(2, L.cols), h: L.rows + 1 } : { w: 4, h: 3 };
@@ -3558,7 +3560,7 @@
   function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
   function blankDial(deckId, i) {
     return { id: subId(deckId, 'd', i), sub: 'dial', kind: 'knob', link: '', label: `Knob ${i + 1}`, color: '#3fc380', host: '127.0.0.1', port: 8000, address: `/knob/${i + 1}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
-      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, wrap: false, centerBtn: false, ticks: 100, actions: [] };
+      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, wrap: false, centerBtn: false, ticks: 100, accel: 1, actions: [] };
   }
   function cleanDeck(it, id) {
     const model = typeof it.model === 'string' && it.model ? it.model.slice(0, 40) : 'original-mk2';
@@ -3579,9 +3581,10 @@
       const src = isObj(din[i]) ? din[i] : null, d = blankDial(id, i);
       if (src) {
         const c = cleanFire({ items: [Object.assign({}, src, { kind: 'knob', id: 'x' })] }).items[0];
-        for (const f of Object.keys(d)) if (!['id', 'sub', 'kind', 'link', 'ticks', 'actions', 'centerBtn'].includes(f) && f in c) d[f] = c[f];
+        for (const f of Object.keys(d)) if (!['id', 'sub', 'kind', 'link', 'ticks', 'accel', 'actions', 'centerBtn'].includes(f) && f in c) d[f] = c[f];
         d.link = typeof src.link === 'string' ? src.link.slice(0, 24) : '';
         d.ticks = clamp(Math.round(fnum(src.ticks, 100)), 4, 2000);
+        d.accel = DECK_ACCEL.includes(Number(src.accel)) ? Number(src.accel) : 1;
         d.actions = (Array.isArray(src.actions) ? src.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
       }
       dials.push(d);
@@ -3742,7 +3745,8 @@
     return `
       <label>Label ${isKey ? 'on the key' : ''} <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false" placeholder="${esc(t ? t.label : '')}"></label>
       <p class="hint">${isKey ? `Pressing this key presses ${what} on the Panel: same commands, same mode and toggle state, same colour. Change the button and the key follows.` : `Turning this knob moves ${what} on the Panel and sends its value. Pushing it jumps back to the reset value.`}</p>
-      ${isKey ? '' : `<label>Clicks for the full range <input type="number" min="4" max="2000" data-ff="ticks" value="${it.ticks}"></label>`}
+      ${isKey ? '' : `<label>Clicks for the full range <input type="number" min="4" max="2000" data-ff="ticks" value="${it.ticks}"></label>
+      <label>Acceleration <select data-ff="accel">${DECK_ACCEL.map((a) => `<option value="${a}"${it.accel === a ? ' selected' : ''}>${a === 1 ? 'Off (every click = 1 step)' : 'Up to ' + a + '× when turned fast'}</option>`).join('')}</select></label>`}
       <div class="acts">${isKey && t ? '<button class="btn gocue" data-fa="test">▶ Fire now</button>' : ''}${t ? `<button class="btn" data-fa="goto" data-id="${esc(t.id)}">Edit ${esc(t.label)}</button>` : ''}<button class="btn" data-fa="del">✕ Clear this ${isKey ? 'key' : 'knob'}</button></div>`;
   }
   function companionHtml(it) {
@@ -3901,12 +3905,24 @@
     const up = phase === 'up';
     if (t.mode === 'release' ? up : !up) fireButton(t);
   }
+  // Acceleration: turn slowly for single steps; the faster the knob turns, the bigger each click, up to the chosen 2× / 5× / 10×
+  const deckAccelAt = new WeakMap();
+  function deckAccel(d, amount) {
+    const max = d.accel || 1, now = performance.now(), last = deckAccelAt.get(d) || 0;
+    deckAccelAt.set(d, now);
+    if (max <= 1) return 1;
+    const dt = now - last;                                     // ms since the previous click
+    const f = clamp((160 - dt) / 120, 0, 1);                   // ≥160 ms apart: 1×, ≤40 ms apart: full
+    const burst = Math.abs(amount) > 1 ? 1 : 0;                // the deck reports several clicks at once when spun fast
+    return 1 + (max - 1) * Math.max(f, burst);
+  }
   function deckTurn(d, amount) {
     const t = deckTarget(d);
     if (!t || (t.kind !== 'knob' && t.kind !== 'slider') || !amount) return;
     const span = (t.max - t.min) || 1, ticks = d.ticks || 100;
     const step = t.type === 'i' ? Math.max(1, Math.round(span / ticks)) : span / ticks;
-    const v = t.value + amount * step;
+    const k = deckAccel(d, amount), moveBy = t.type === 'i' ? Math.round(amount * k) || Math.sign(amount) : amount * k;
+    const v = t.value + moveBy * step;
     t.value = t.kind === 'knob' ? knobStep(t, v) : clamp(t.type === 'i' ? Math.round(v) : v, t.min, t.max);
     paintSliderEl(t);
     const tm = deckTimers.get(t) || {}, now = performance.now();
@@ -4419,6 +4435,7 @@
       else if (f === 'hiveLayer') it.hiveLayer = t.value === '2' ? 2 : 1;
       else if (f === 'link') it.link = t.value;                                       // Stream Deck key / knob
       else if (f === 'ticks') it.ticks = clamp(Math.round(Number(t.value) || 100), 4, 2000);
+      else if (f === 'accel') it.accel = DECK_ACCEL.includes(Number(t.value)) ? Number(t.value) : 1;
       else if (f === 'model' && it.kind === 'deck' && deckLayout(t.value)) {
         const was = deckLayout(it.model), label = was && it.label === was.name ? deckLayout(t.value).name : it.label;
         Object.assign(it, cleanDeck(Object.assign({}, it, { model: t.value, label }), it.id));

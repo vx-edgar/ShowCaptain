@@ -46,7 +46,9 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) logs.push(msg); });
   const run = (js) => win.webContents.executeJavaScript(js);
 
-  check('Panel page shown', await run('document.body.dataset.page === "fire"'));
+  let onPanel = false;
+  for (let n = 0; n < 25 && !onPanel; n++) { onPanel = await run('document.body.dataset.page === "fire" && !!window.__sc'); if (!onPanel) await sleep(200); }
+  check('Panel page shown', onPanel, await run('document.body.dataset.page + " " + document.title'));
   const nModels = await run('window.__sc.DECK_MODELS.size');
   check('Stream Deck model table loaded', nModels >= 15, nModels);
   const st = await run('window.native.deckStatus()');
@@ -121,6 +123,22 @@ app.whenReady().then(async () => {
   await sleep(400);
   const back = got.filter((b) => oscAddr(b) === '/deck/knob1').map(oscFloat);
   check('push knob 1 → reset value 0.2', back.length && Math.abs(back[back.length - 1] - 0.2) < 1e-4, back.join(','));
+
+  // ---- acceleration: slow clicks move 1 step, fast clicks up to 10×
+  const acc = await run(`(async () => {
+    const d = window.__sc.S.fire.items.find(i => i.kind === 'deck').dials[2];
+    Object.assign(d, { min: 0, max: 1000, value: 500, def: 500, ticks: 1000, type: 'i', accel: 10, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob3' });
+    const turn = (a) => window.__sc.onDeckInput({ serial: 'FAKE1', type: 'rotate', ctl: 'encoder', index: 2, amount: a });
+    const out = [];
+    await new Promise(r => setTimeout(r, 300)); turn(1); out.push(d.value);
+    await new Promise(r => setTimeout(r, 300)); turn(1); out.push(d.value);
+    await new Promise(r => setTimeout(r, 10)); turn(1); out.push(d.value);
+    await new Promise(r => setTimeout(r, 10)); turn(1); out.push(d.value);
+    d.accel = 1;
+    await new Promise(r => setTimeout(r, 10)); turn(1); out.push(d.value);
+    return out.join(',');
+  })()`);
+  check('acceleration 10×: slow clicks +1, fast clicks +10, off = +1', acc === '501,502,512,522,523', acc);
 
   got.length = 0;
   await run(`window.__sc.onDeckInput({ serial: 'FAKE1', type: 'tap', ctl: 'lcd', index: 0, x: 300, y: 50 })`);
