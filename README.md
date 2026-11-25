@@ -113,7 +113,7 @@ The video switcher commands come from the makers' public protocol documents and 
 | `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC. `test/panel-pages.js` — Panel pages, page bar and screen frame (`xvfb-run -a npx electron --no-sandbox test/panel-pages.js --panel --sc-test`). `test/streamdeck-e2e.js` — Stream Deck end-to-end in the real app with a simulated deck (`xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test` on Linux, `npm run test:deck` on Windows) |
 
 ## Build
-Needs Node.js 20+. Run `build.bat` (or `npm install && npm test && npm run dist`); the portable .exe and the installer land in `dist/`. `npm start` runs it without building.
+Needs Node.js 20+. Run `build.bat` (or `npm install && npm test && npm run dist`); the portable .exe lands in `dist/` (the installer target is off for now; add `nsis` back to the `dist` script to build it). `npm start` runs it without building.
 macOS: `npm run dist:mac` makes `Show-Captain-<version>-mac-arm64.zip` (Apple Silicon) and `-mac-x64.zip` (Intel). They are not signed with an Apple Developer ID.
 
 ## Running on macOS

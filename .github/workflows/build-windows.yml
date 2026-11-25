@@ -1,4 +1,4 @@
-# Builds the Windows app (portable .exe + installer) on GitHub's Windows machines.
+# Builds the Windows app (portable .exe only; the installer is off until Edgar asks for it again) on GitHub's Windows machines.
 # The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
 name: Build Windows .exe
 
@@ -29,8 +29,8 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build portable .exe and installer
-        run: npx electron-builder --win portable nsis --x64 --publish never
+      - name: Build portable .exe
+        run: npx electron-builder --win portable --x64 --publish never
 
       - name: Upload
         uses: actions/upload-artifact@v4
