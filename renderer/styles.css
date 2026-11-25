@@ -474,6 +474,9 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .viewsw { display: flex; align-items: stretch; margin: 0 .8rem; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; height: 1.9rem; }
 .viewsw button { font: 600 .82rem var(--sans); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 0 .85rem; cursor: pointer; white-space: nowrap; }
 .viewsw button:last-child { border-right: 0; }
+/* Panel-only test build: only the Panel tab, with a "TEST" tag so it is never mistaken for a full build */
+.panel-only .viewsw button:not([data-v="panel"]) { display: none; }
+.panel-only .viewsw::after { content: "PANEL TEST BUILD"; align-self: center; padding: 0 .7rem; font: 700 .7rem var(--sans); letter-spacing: .06em; color: var(--go); }
 .viewsw button:hover { color: var(--text); background: var(--hover); }
 .viewsw button.on { color: var(--on-accent); background: var(--accent); }
 .viewsw .vhome { padding: 0 .6rem; font-size: .95rem; }

@@ -10,6 +10,7 @@
     "start": "electron .",
     "test": "node test/test-core.js && node test/test-monitor.js",
     "dist": "electron-builder --win portable --x64",
+    "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
     "pack": "electron-builder --win dir --x64",
     "dist:mac": "electron-builder --mac zip --arm64 --x64",
     "test:deck": "electron test/streamdeck-e2e.js --panel --sc-test"
@@ -42,12 +43,6 @@
       "target": [
         {
           "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "nsis",
           "arch": [
             "x64"
           ]

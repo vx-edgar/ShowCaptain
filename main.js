@@ -37,7 +37,10 @@ const MODES = {
   panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Panel' }
 };
 const OLD_MODE = { basic: 'cue', advanced: 'timeline' };     // names used by 1.5 / 1.6
-const normMode = (m) => (MODES[m] ? m : OLD_MODE[m] || null);
+// Panel-only test builds (build-panel.js stamps "scBuild": "panel" into the packaged package.json): the app always
+// opens in Panel and TC Cue / TC Timeline are switched off. Normal and full builds don't have the stamp.
+const PANEL_ONLY = (() => { try { return require('./package.json').scBuild === 'panel'; } catch (_) { return false; } })();
+const normMode = (m) => { const n = MODES[m] ? m : OLD_MODE[m] || null; return PANEL_ONLY && n ? 'panel' : n; };
 let mode = 'timeline';
 let launcher = null;
 const modeFile = () => path.join(app.getPath('userData'), 'mode.json');
@@ -85,6 +88,7 @@ function createWindow(m) {
   const query = {};
   if (MODES[mode].view) query.view = MODES[mode].view;
   if (process.argv.includes('--sc-test')) query.test = '1';
+  if (PANEL_ONLY) query.only = 'panel';
   win.loadFile(path.join(__dirname, MODES[mode].dir, 'index.html'), { query });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
@@ -185,6 +189,7 @@ function openLauncher(switching) {
 }
 
 function startUp() {
+  if (PANEL_ONLY) { createWindow('panel'); return; }
   const cli = cliMode();
   const pref = readModePref();
   if (cli && cli !== 'choose') createWindow(cli);
@@ -196,7 +201,7 @@ ipcMain.handle('mode:info', () => {
   const pref = readModePref();
   return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').version };
 });
-ipcMain.on('mode:change', () => openLauncher(true));          // "Start screen": the picker, over the current window
+ipcMain.on('mode:change', () => { if (!PANEL_ONLY) openLauncher(true); });          // "Start screen": the picker, over the current window
 ipcMain.on('mode:cancel', () => { if (launcher && !launcher.isDestroyed()) launcher.close(); });
 function goMode(m) {
   const old = win && !win.isDestroyed() ? win : null;

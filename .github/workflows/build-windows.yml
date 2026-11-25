@@ -1,4 +1,6 @@
 # Builds the Windows app (portable .exe only; the installer is off until Edgar asks for it again) on GitHub's Windows machines.
+# TEST BUILDS ARE PANEL-ONLY by default (Edgar, 2026-11-25): TC Cue and TC Timeline are left out and the app opens in Panel.
+# For a full build: Actions tab > "Build Windows .exe" > Run workflow > pick "full". (Or change the default below to full.)
 # The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
 name: Build Windows .exe
 
@@ -6,6 +8,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'panel = quick Panel-only test build, full = the whole app'
+        type: choice
+        options: [panel, full]
+        default: panel
 
 concurrency:
   group: build-windows-${{ github.ref }}
@@ -15,6 +23,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      BUILD_TYPE: ${{ inputs.build_type || 'panel' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -23,13 +33,26 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Keep Electron downloads between builds (faster)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install
         run: npm ci
 
       - name: Test
         run: npm test
 
-      - name: Build portable .exe
+      - name: Build portable .exe (Panel-only test)
+        if: env.BUILD_TYPE != 'full'
+        run: npx electron-builder --config build-panel.js --win portable --x64 --publish never
+
+      - name: Build portable .exe (full app)
+        if: env.BUILD_TYPE == 'full'
         run: npx electron-builder --win portable --x64 --publish never
 
       - name: Upload
