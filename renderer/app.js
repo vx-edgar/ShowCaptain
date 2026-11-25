@@ -125,6 +125,7 @@
     fire: { items: [] },                // Fire page buttons + faders (saved in the project)
     devices: DEV_DEFAULTS(),            // WATCHOUT / Resolume / PJLink / Hive connections (saved in the project)
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
+    streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
     ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true },
     recent: [],                         // recent project files
@@ -227,7 +228,7 @@
     return { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, fire, devices, selected };
   }
   function sessionPayload() {
-    return Object.assign(projectPayload(), { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, cmdPresets: S.cmdPresets, remote: S.remote, layoutV: 2 });
+    return Object.assign(projectPayload(), { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, layoutV: 2 });
   }
 
   let saveTimer = null;
@@ -279,6 +280,7 @@
         .map((p) => ({ name: p.name.slice(0, 80), steps: p.steps.map(cleanStep).filter(Boolean) })).filter((p) => p.steps.length);
     }
     if (Array.isArray(obj.recent)) fresh.recent = obj.recent.filter((x) => x && typeof x.path === 'string').slice(0, 10).map((x) => ({ path: x.path, name: String(x.name || x.path) }));
+    fresh.streamdeck = { on: fresh.streamdeck.on !== false, brightness: clamp(Math.round(fnum(fresh.streamdeck.brightness, 70)), 0, 100) };
     if (typeof obj.selected === 'number') selected = clamp(obj.selected | 0, 0, Math.max(0, fresh.cues.length - 1));
     return fresh;
   }
@@ -1482,10 +1484,18 @@
     { group: 'OSC', items: [
       { name: 'QLab · GO (port 53000)', step: { type: 'osc', host: '127.0.0.1', port: 53000, address: '/go', args: '' } },
       { name: 'QLab · start cue number 1', step: { type: 'osc', host: '127.0.0.1', port: 53000, address: '/cue/1/start', args: '' } },
-      { name: 'Bitfocus Companion · press button 1/1/1 (port 12321)', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/1/1/press', args: '' } },
       { name: 'ETC Eos · fire cue 1 (port 8000)', step: { type: 'osc', host: '127.0.0.1', port: 8000, address: '/eos/cue/1/fire', args: '' } },
       { name: 'OSC · float value 0–1', step: { type: 'osc', host: '127.0.0.1', port: 8000, address: '/fader/1', args: 'f:0.75' } },
       { name: 'OSC · text message', step: { type: 'osc', host: '127.0.0.1', port: 8000, address: '/message', args: '"hello"' } } ] },
+    { group: 'Bitfocus Companion (OSC, port 12321)', items: [
+      { name: 'Companion · press button page 1 / row 0 / column 0', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/0/0/press', args: '' } },
+      { name: 'Companion · button down (hold)', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/0/0/down', args: '' } },
+      { name: 'Companion · button up (release)', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/0/0/up', args: '' } },
+      { name: 'Companion · rotate knob right', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/3/0/rotate-right', args: '' } },
+      { name: 'Companion · rotate knob left', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/3/0/rotate-left', args: '' } },
+      { name: 'Companion · set button text', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/location/1/0/0/style/text', args: '"LIVE"' } },
+      { name: 'Companion · set custom variable', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/custom-variable/showcaptain/value', args: '"1"' } },
+      { name: 'Companion · rescan USB surfaces', step: { type: 'osc', host: '127.0.0.1', port: 12321, address: '/surfaces/rescan', args: '' } } ] },
     { group: 'HTTP', items: [
       { name: 'GET request', step: { type: 'http', method: 'GET', url: 'http://127.0.0.1:8080/trigger', headers: '', body: '' } },
       { name: 'POST JSON webhook', step: { type: 'http', method: 'POST', url: 'http://127.0.0.1:8080/hook', headers: 'Content-Type: application/json', body: '{"event":"marker","name":"cue"}' } },
@@ -1874,7 +1884,17 @@
   const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13);
   // Orientation follows the shape you draw: taller than wide = vertical fader, otherwise horizontal (or force one).
   const isVert = (it) => it.orient === 'v' || (it.orient !== 'h' && it.h > it.w);
-  const fireItem = (id) => S.fire.items.find((i) => i.id === id);
+  // Stream Deck keys / knobs live inside their deck item, with ids like "<deck id>~k3" / "<deck id>~d0"
+  const SUBSEP = '~';
+  const DECK_MODELS = new Map();          // model id -> { id, name, cols, rows, keys, encoders, lcds, pedal } (from the main process)
+  const subId = (deckId, kind, i) => `${deckId}${SUBSEP}${kind}${i}`;
+  const fireItem = (id) => {
+    if (typeof id !== 'string') return undefined;
+    const k = id.indexOf(SUBSEP);
+    if (k < 0) return S.fire.items.find((i) => i.id === id);
+    const d = S.fire.items.find((i) => i.id === id.slice(0, k) && i.kind === 'deck');
+    return d ? d.keys.find((x) => x.id === id) || d.dials.find((x) => x.id === id) : undefined;
+  };
   const fnum = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
   function cleanFire(f) {
@@ -1886,6 +1906,7 @@
       let id = typeof it.id === 'string' && it.id ? it.id.slice(0, 24) : mkid();
       while (seen.has(id)) id = mkid();
       seen.add(id);
+      if (it.kind === 'deck') { out.items.push(cleanDeck(it, id)); continue; }
       const base = {
         id, kind: ['slider', 'knob', 'macro', 'monitor'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
@@ -1984,12 +2005,13 @@
     return (it.run === 'all' ? 'all at once · ' : '') + list.slice(0, 3).map((b) => b.label || 'Button').join(' → ') + (list.length > 3 ? ' …' : '');
   }
   const itemSummary = (it) => (it.kind === 'macro' ? macroSummary(it) : it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it));
-  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor' };
+  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', deck: 'Stream Deck' };
   const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
   function renderFire() {
     queueRemoteLayout();
+    deckPaintSoon();
     const grid = $('#fireGrid');
     if (!grid || S.ui.page !== 'fire') return;
     const edit = S.ui.fireEdit;
@@ -2005,8 +2027,9 @@
     grid.classList.toggle('edit', edit);
     grid.innerHTML = shown.map((it) => {
       const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
-      const sel = (edit && fireSel === it.id ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
+      const sel = (edit && (fireSel === it.id || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
+      if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
@@ -2024,7 +2047,7 @@
         <span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
-    }).join('') || (items.length ? '' : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b> or a <b>＋ Monitor</b>.</div>');
+    }).join('') || (items.length ? '' : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b> or a <b>＋ Monitor</b>, or plug in a <b>Stream Deck</b>.</div>');
     renderFireList();
     renderFireInsp();
     updatePlaying();
@@ -2054,9 +2077,15 @@
     renderFire(); scheduleSave();
   }
   function deleteFireItem(id) {
+    const it = fireItem(id);
+    if (it && it.sub) {                     // a Stream Deck key / knob: clear it, the deck stays
+      const deck = deckOf(it), n = subIndex(it);
+      if (deck) { if (it.sub === 'key') deck.keys[n] = blankKey(deck.id, n); else deck.dials[n] = blankDial(deck.id, n); }
+      renderFire(); scheduleSave(); return;
+    }
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
     for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id);   // drop it from any macro
-    if (fireSel === id) fireSel = null;
+    if (fireSel === id || (fireSel || '').startsWith(id + SUBSEP)) fireSel = null;
     renderFire(); scheduleSave();
   }
 
@@ -2188,9 +2217,14 @@
     const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
     $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
     if (!S.ui.fireEdit) return;
-    if (!it) { el.innerHTML = '<div class="empty">Select a button, fader, knob or monitor to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
+    if (!it) { el.innerHTML = '<div class="empty">Select a button, fader, knob, monitor or Stream Deck to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
+    if (it.kind === 'deck') { el.innerHTML = deckInspHtml(it); return; }
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
-    const common = `
+    const deck = it.sub ? deckOf(it) : null;
+    if (deck && it.link) { el.innerHTML = subHeadHtml(it, deck) + linkedSubHtml(it, deck); return; }
+    const common = deck ? subHeadHtml(it, deck) + `
+      <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"${it.sub === 'key' ? ' placeholder="text on the key"' : ''}></label>
+      <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>` : `
       <div class="ihead">${KIND_NAME[it.kind]}</div>
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       <div class="grid2">
@@ -2203,7 +2237,7 @@
         <label>Height (cells) <input type="number" min="1" max="12" data-ff="h" value="${it.h}"></label>
       </div>
       <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}">${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
-    const foot = `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+    const foot = (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
     if (it.kind === 'macro') {
       const btns = S.fire.items.filter((b) => b.kind === 'button');
       const rows = it.targets.map((t, n) => {
@@ -2241,7 +2275,7 @@
         <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
         <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
         ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
-        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>
+        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
     } else {
       const T = it.target;
@@ -2290,9 +2324,12 @@
           <label>Behaviour <select data-ff="wrap"><option value="0"${it.wrap ? '' : ' selected'}>Min–max (stops at the ends)</option><option value="1"${it.wrap ? ' selected' : ''}>Circular (wraps round)</option></select></label>
           <label>Send <select data-ff="onRelease"><option value="0"${it.onRelease ? '' : ' selected'}>While turning</option><option value="1"${it.onRelease ? ' selected' : ''}>On release only</option></select></label>
         </div>
-        <label class="check"><input type="checkbox" data-ff="centerBtn"${it.centerBtn ? ' checked' : ''}> Centre button (shows ↻ circular / ↔ min–max; press it to switch)</label>
+        ${it.sub === 'dial' ? `<label>Clicks for the full range <input type="number" min="4" max="2000" data-ff="ticks" value="${it.ticks}"></label>
+        <p class="hint">Each click of the Stream Deck knob moves the value by 1/${it.ticks} of the range. Pushing the knob (or tapping the touch strip above it) runs the commands below, or jumps back to the reset value when there are none.</p>
+        <div class="mk-head"><h2>When pushed</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
+        ${stepsSectionHtml(it.actions, 'No commands: pushing the knob jumps back to the reset value.', { fire: true })}` : `<label class="check"><input type="checkbox" data-ff="centerBtn"${it.centerBtn ? ' checked' : ''}> Centre button (shows ↻ circular / ↔ min–max; press it to switch)</label>
         <label class="check"><input type="checkbox" data-ff="showValue"${it.showValue ? ' checked' : ''}> Show the value</label>
-        <p class="hint">Drag up / down (or scroll) to turn it; hold Shift for fine steps. Double-click to jump back to the reset value.</p>` : `<div class="grid2">
+        <p class="hint">Drag up / down (or scroll) to turn it; hold Shift for fine steps. Double-click to jump back to the reset value.</p>`}` : `<div class="grid2">
           <label>Orientation <select data-ff="orient"><option value="auto"${it.orient === 'auto' ? ' selected' : ''}>Auto (follows size)</option><option value="h"${it.orient === 'h' ? ' selected' : ''}>Always horizontal</option><option value="v"${it.orient === 'v' ? ' selected' : ''}>Always vertical</option></select></label>
           <label>Send <select data-ff="onRelease"><option value="0"${it.onRelease ? '' : ' selected'}>While dragging</option><option value="1"${it.onRelease ? ' selected' : ''}>On release only</option></select></label>
         </div>
@@ -2379,6 +2416,7 @@
     if (!it.actions.some((a) => a.on)) { setStatus(`“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const flash = (cls) => { const e = fireEl(it.id); if (e) { e.classList.add(cls); setTimeout(() => { const e2 = fireEl(it.id); if (e2) e2.classList.remove(cls); }, 650); } };
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
+    deckFx(it.id, { busy: true, flash: '' });
     remoteEvt('busy', { id: it.id, on: true });
     let steps = it.actions, name = it.label;
     if (it.mode === 'toggle') {
@@ -2393,6 +2431,8 @@
     const ok = await runMarker({ name, steps, delay: 0, fire: true }, 'Fire');
     const e1 = fireEl(it.id); if (e1) e1.classList.remove('busy');
     flash(ok ? 'ok' : 'bad');
+    deckFx(it.id, { busy: false, flash: ok ? 'ok' : 'bad' }, 650);
+    if (it.mode === 'toggle') refreshDeckEls();
     remoteEvt('busy', { id: it.id, on: false });
     remoteEvt('result', { id: it.id, ok });
     return ok;
@@ -2424,6 +2464,7 @@
   }
   const pressItem = (it) => (it.kind === 'macro' ? fireMacro(it) : fireButton(it));
   function updatePlaying() {
+    deckPaintSoon();
     const cid = E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '';
     $$('#fireGrid .fbtn').forEach((el) => {
       const it = fireItem(el.dataset.id);
@@ -2431,6 +2472,7 @@
     });
   }
   function paintSliderEl(it) {
+    paintDeckDials(it);
     const el = fireEl(it.id); if (!el) return;
     if (it.kind === 'knob') { const sv = $('svg.kn', el); if (sv) sv.outerHTML = knobSvg(it); const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value); return; }
     const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
@@ -2439,11 +2481,486 @@
     const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value);
   }
 
+  // ================================================================== Stream Deck (USB · every model, incl. the + / + XL / Studio knobs)
+  // A "deck" item on the Panel is a picture of one Stream Deck. Each key works like a Panel button (its own commands, or the
+  // same as a button already on the Panel); each knob works like a Panel knob (its own target, or the same as a Panel knob /
+  // fader). Show Captain draws the key images, the touch strip and the LED rings itself and sends them over USB.
+  const deckLayout = (m) => DECK_MODELS.get(m) || null;
+  const deckSize = (L) => (L ? { w: Math.max(2, L.cols), h: L.rows + 1 } : { w: 4, h: 3 });        // one cell per key + a title row
+  const deckShape = (L) => (L ? `${L.cols}x${L.rows}:${L.keys.length}:${L.encoders.length}:${L.lcds.length}` : '');
+  function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
+  function blankDial(deckId, i) {
+    return { id: subId(deckId, 'd', i), sub: 'dial', kind: 'knob', link: '', label: `Knob ${i + 1}`, color: '#3fc380', host: '127.0.0.1', port: 8000, address: `/knob/${i + 1}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
+      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, wrap: false, centerBtn: false, ticks: 100, actions: [] };
+  }
+  function cleanDeck(it, id) {
+    const model = typeof it.model === 'string' && it.model ? it.model.slice(0, 40) : 'original-mk2';
+    const L = deckLayout(model);
+    const kin = Array.isArray(it.keys) ? it.keys : [], din = Array.isArray(it.dials) ? it.dials : [];
+    const nk = L ? L.keys.length : Math.min(64, kin.length), nd = L ? L.encoders.length : Math.min(8, din.length);
+    const keys = [], dials = [];
+    for (let i = 0; i < nk; i++) {
+      const src = isObj(kin[i]) ? kin[i] : null, k = blankKey(id, i);
+      if (src) {
+        const c = cleanFire({ items: [Object.assign({}, src, { kind: 'button', id: 'x' })] }).items[0];
+        for (const f of ['label', 'color', 'actions', 'mode', 'tOn', 'tOff', 'state']) k[f] = c[f];
+        k.link = typeof src.link === 'string' ? src.link.slice(0, 24) : '';
+      }
+      keys.push(k);
+    }
+    for (let i = 0; i < nd; i++) {
+      const src = isObj(din[i]) ? din[i] : null, d = blankDial(id, i);
+      if (src) {
+        const c = cleanFire({ items: [Object.assign({}, src, { kind: 'knob', id: 'x' })] }).items[0];
+        for (const f of Object.keys(d)) if (!['id', 'sub', 'kind', 'link', 'ticks', 'actions', 'centerBtn'].includes(f) && f in c) d[f] = c[f];
+        d.link = typeof src.link === 'string' ? src.link.slice(0, 24) : '';
+        d.ticks = clamp(Math.round(fnum(src.ticks, 100)), 4, 2000);
+        d.actions = (Array.isArray(src.actions) ? src.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
+      }
+      dials.push(d);
+    }
+    const sz = deckSize(L);
+    return {
+      id, kind: 'deck', label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
+      x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60), w: sz.w, h: sz.h,
+      model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials,
+      hidden: !!it.hidden, enabled: it.enabled !== false
+    };
+  }
+  const deckOf = (sub) => (sub && sub.sub ? S.fire.items.find((i) => i.kind === 'deck' && sub.id.startsWith(i.id + SUBSEP)) : null);
+  const subIndex = (sub) => Number(sub.id.slice(sub.id.lastIndexOf(SUBSEP) + 2));
+  const deckTarget = (s) => (s.link ? fireItem(s.link) : s);
+
+  // What a key / knob shows: its own settings, or those of the Panel item it points to
+  function keyView(deck, i) {
+    const k = deck.keys[i];
+    if (!k) return null;
+    const t = k.link ? fireItem(k.link) : k;
+    if (k.link && (!t || t.kind !== 'button')) return { k, t: null, label: k.label || 'missing', color: '#3a3a3a', empty: false, missing: true, toggle: false, on: false };
+    const empty = !k.link && !k.actions.length;
+    return { k, t, label: (k.label || (k.link ? t.label : '')) || (empty ? '' : `Key ${i + 1}`), color: k.link ? t.color : k.color, empty, missing: false, toggle: t.mode === 'toggle', on: t.mode === 'toggle' && !!t.state };
+  }
+  function dialView(deck, i) {
+    const d = deck.dials[i];
+    if (!d) return null;
+    const t = d.link ? fireItem(d.link) : d;
+    if (d.link && (!t || (t.kind !== 'knob' && t.kind !== 'slider'))) return { d, t: null, label: d.label || 'missing', color: '#3a3a3a', text: '—', frac: 0, knob: { min: 0, max: 1, value: 0, wrap: false, centerBtn: false } };
+    const frac = clamp((t.value - t.min) / ((t.max - t.min) || 1), 0, 1);
+    return { d, t, label: (d.link ? t.label : d.label) || `Knob ${i + 1}`, color: t.color, text: fmtSlider(t, t.value), frac, knob: { min: t.min, max: t.max, value: t.value, wrap: !!t.wrap, centerBtn: false } };
+  }
+
+  // ---- the picture on the Panel
+  const deckDevs = () => ((E.deckSt && E.deckSt.enabled && E.deckSt.devices) || []).filter((d) => !d.error);
+  function deckBindings() {             // serial -> deck item. A deck item with a serial takes that unit; otherwise the first free unit of the same layout.
+    const map = new Map(), devs = deckDevs(), items = S.fire.items.filter((i) => i.kind === 'deck');
+    for (const it of items) if (it.serial) { const d = devs.find((x) => x.serial === it.serial); if (d && !map.has(d.serial)) map.set(d.serial, it); }
+    for (const it of items) if (!it.serial && ![...map.values()].includes(it)) {
+      const want = deckShape(deckLayout(it.model)), d = devs.find((x) => !map.has(x.serial) && (x.model === it.model || deckShape(deckLayout(x.model)) === want));
+      if (d) map.set(d.serial, it);
+    }
+    return map;
+  }
+  const deckDevFor = (it, binds) => { for (const [serial, x] of (binds || deckBindings())) if (x === it) return deckDevs().find((d) => d.serial === serial) || null; return null; };
+  function deckKeyHtml(it, i, edit) {
+    const L = deckLayout(it.model), k = L.keys[i], v = keyView(it, i), sel = edit && fireSel === subId(it.id, 'k', i) ? ' sel' : '';
+    const pos = `grid-row:${k.row + 1};grid-column:${k.col + 1}`;
+    if (v.empty) return `<div class="dkey empty${sel}" data-sub="k${i}" style="${pos}" title="Key ${i + 1}${edit ? ' · click to programme' : ''}"></div>`;
+    const badge = v.missing ? 'LINK?' : v.toggle ? (v.on ? 'ON' : 'OFF') : v.k.link ? '⇢' : '';
+    return `<div class="dkey${v.toggle ? ' toggle' : ''}${v.on ? ' on' : ''}${v.missing ? ' missing' : ''}${sel}" data-sub="k${i}" style="${pos};--fc:${v.color};--on:${contrastOn(v.color)}" title="Key ${i + 1}${v.k.link && v.t ? ' · same as “' + esc(v.t.label) + '”' : ''}"><span>${esc(v.label)}</span>${badge ? `<i>${badge}</i>` : ''}</div>`;
+  }
+  function deckDialHtml(it, i, edit) {
+    const L = deckLayout(it.model), e = L.encoders[i], v = dialView(it, i), sel = edit && fireSel === subId(it.id, 'd', i) ? ' sel' : '';
+    return `<div class="ddial${sel}${v.t ? '' : ' missing'}" data-sub="d${i}" style="grid-row:${e.row + 1};grid-column:${e.col + 1};--fc:${v.color}" title="Knob ${i + 1}${v.d.link && v.t ? ' · same as “' + esc(v.t.label) + '”' : ''}">${knobSvg(v.knob)}<span>${esc(v.label)}</span></div>`;
+  }
+  const zoneHtml = (v) => `<b>${esc(v.label)}</b><span>${esc(v.text)}</span><i style="width:${(v.frac * 100).toFixed(1)}%"></i>`;
+  function deckHtml(it, st, edit, sel) {
+    const L = deckLayout(it.model), dev = deckDevFor(it);
+    const status = !E.deckSt || !E.deckSt.available ? 'USB driver missing' : !S.streamdeck.on ? 'USB off' : dev ? 'connected' : 'not connected';
+    let body;
+    if (!L) body = '<div class="dk-miss">Unknown Stream Deck model</div>';
+    else {
+      const cells = L.keys.map((_, i) => deckKeyHtml(it, i, edit));
+      for (const l of L.lcds) {
+        const zones = L.encoders.length ? L.encoders.map((_, i) => `<div class="dzone" data-zone="${i}" data-sub="d${i}">${zoneHtml(dialView(it, i))}</div>`).join('') : `<div class="dzone tc">${it.tcStrip ? 'Timecode' : ''}</div>`;
+        cells.push(`<div class="dlcd" style="grid-row:${l.row + 1} / span ${l.rs};grid-column:${l.col + 1} / span ${l.cs}">${zones}</div>`);
+      }
+      L.encoders.forEach((_, i) => cells.push(deckDialHtml(it, i, edit)));
+      body = `<div class="dk-grid${L.pedal ? ' pedal' : ''}" style="grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr)">${cells.join('')}</div>`;
+    }
+    return `<div class="fitem fdeck${sel}" data-id="${it.id}" style="${st}"><div class="dk-head"><span class="flabel">${esc(it.label || 'Stream Deck')}</span><i class="dk-dot${dev ? ' on' : ''}"></i><small>${esc(status)}${dev && it.serial === '' ? '' : ''}</small></div>${body}</div>`;
+  }
+  function refreshDeckEls() {             // redraw only the deck pictures (keeps the inspector and its focus)
+    const grid = $('#fireGrid');
+    if (grid && S.ui.page === 'fire') {
+      const cell = fireCell(), edit = S.ui.fireEdit;
+      for (const it of S.fire.items) {
+        if (it.kind !== 'deck') continue;
+        const el = fireEl(it.id);
+        if (!el) continue;
+        const sel = edit && (fireSel === it.id || (fireSel || '').startsWith(it.id + SUBSEP)) ? ' sel' : '';
+        el.outerHTML = deckHtml(it, `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color}`, edit, sel);
+      }
+    }
+    deckPaintSoon();
+  }
+  function paintDeckDials(t) {           // a knob / fader value moved: update every Stream Deck knob that shows it
+    for (const it of S.fire.items) {
+      if (it.kind !== 'deck') continue;
+      it.dials.forEach((d, i) => {
+        if (d !== t && d.link !== t.id) return;
+        const box = fireEl(it.id); if (!box) return;
+        const v = dialView(it, i), el = $(`.ddial[data-sub="d${i}"]`, box), z = $(`.dzone[data-zone="${i}"]`, box);
+        if (el) { const sv = $('svg.kn', el); if (sv) sv.outerHTML = knobSvg(v.knob); }
+        if (z) z.innerHTML = zoneHtml(v);
+      });
+    }
+    deckPaintSoon();
+  }
+  function addDeckItem(model, serial) {
+    const L = deckLayout(model);
+    if (!L) return;
+    const items = S.fire.items, { w, h } = deckSize(L);
+    const hit = (x, y) => items.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
+    let px = 0, py = 0;
+    outer: for (let y = 0; y < 60; y++) for (let x = 0; x <= Math.max(0, 16 - w); x++) if (!hit(x, y)) { px = x; py = y; break outer; }
+    const id = mkid();
+    const same = items.filter((i) => i.kind === 'deck' && i.model === model).length;
+    const it = cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id);
+    items.push(it);
+    fireSel = it.id;
+    S.ui.fireEdit = true;
+    if (S.ui.page !== 'fire') setPage('fire'); else renderFire();
+    scheduleSave();
+    setStatus(`${L.name} added to the Panel: click a key or knob to programme it`);
+  }
+
+  // ---- inspector parts for decks and their keys / knobs
+  function deckInspHtml(it) {
+    const L = deckLayout(it.model), binds = deckBindings(), dev = deckDevFor(it, binds);
+    const shape = deckShape(L);
+    const units = deckDevs().filter((d) => d.model === it.model || deckShape(deckLayout(d.model)) === shape);
+    const opts = [`<option value="">Any connected ${esc(L ? L.name : 'Stream Deck')}</option>`]
+      .concat(units.map((d) => `<option value="${esc(d.serial)}"${it.serial === d.serial ? ' selected' : ''}>${esc(d.name)} · ${esc(d.serial)}${binds.get(d.serial) && binds.get(d.serial) !== it ? ' (used by another deck)' : ''}</option>`));
+    if (it.serial && !units.some((d) => d.serial === it.serial)) opts.push(`<option value="${esc(it.serial)}" selected>${esc(it.serial)} (not connected)</option>`);
+    const progKeys = it.keys.filter((k) => k.link || k.actions.length).length, progDials = it.dials.filter((d) => d.link || d.actions.length || d.address !== blankDial('', 0).address).length;
+    return `
+      <div class="ihead">Stream Deck</div>
+      <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
+      <label>Model <select data-ff="model">${[...DECK_MODELS.values()].map((m) => `<option value="${esc(m.id)}"${m.id === it.model ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+      <label>Unit <select data-ff="serial">${opts.join('')}</select></label>
+      <div class="sdev${dev ? '' : ' bad'}"><span>${dev ? `Live on ${esc(dev.name)} · ${esc(dev.serial)}` : !S.streamdeck.on ? 'USB is off (Stream Deck button above)' : 'Not connected: you can still programme it'}</span><button class="linkbtn" data-fa="deckpop">Stream Deck…</button></div>
+      ${L && L.lcds.length && !L.encoders.length ? `<label class="check"><input type="checkbox" data-ff="tcStrip"${it.tcStrip ? ' checked' : ''}> Show the timecode on the info bar</label>` : ''}
+      <p class="hint">Click a key${L && L.encoders.length ? ' or a knob' : ''} in the picture to programme it. A key can run its own commands or do the same as a button already on the Panel; a knob can drive its own target or follow a Panel knob / fader. ${progKeys} of ${it.keys.length} keys${L && L.encoders.length ? ` and ${progDials} of ${it.dials.length} knobs` : ''} programmed.</p>
+      <p class="hint">In ▶ Show mode the picture works too: click keys, scroll or drag knobs.</p>
+      <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+  }
+  function subHeadHtml(it, deck) {
+    const n = subIndex(it), isKey = it.sub === 'key';
+    const pool = S.fire.items.filter((i) => (isKey ? i.kind === 'button' : i.kind === 'knob' || i.kind === 'slider'));
+    return `
+      <div class="ihead">${esc(deck.label)} · ${isKey ? 'key' : 'knob'} ${n + 1} <button class="linkbtn" data-fa="deckback">← whole deck</button></div>
+      <label>${isKey ? 'This key' : 'This knob'} <select data-ff="link">
+        <option value="">${isKey ? 'Runs its own commands (below)' : 'Drives its own target (below)'}</option>
+        ${pool.length ? `<optgroup label="${isKey ? 'Does the same as Panel button' : 'Turns Panel knob / fader'}">${pool.map((p) => `<option value="${esc(p.id)}"${it.link === p.id ? ' selected' : ''}>${esc(p.label || p.kind)}</option>`).join('')}</optgroup>` : ''}
+      </select></label>`;
+  }
+  function linkedSubHtml(it, deck) {
+    const t = fireItem(it.link), isKey = it.sub === 'key';
+    const what = t ? `“${esc(t.label)}”` : 'a Panel item that no longer exists';
+    return `
+      <label>Label ${isKey ? 'on the key' : ''} <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false" placeholder="${esc(t ? t.label : '')}"></label>
+      <p class="hint">${isKey ? `Pressing this key presses ${what} on the Panel: same commands, same mode and toggle state, same colour. Change the button and the key follows.` : `Turning this knob moves ${what} on the Panel and sends its value. Pushing it jumps back to the reset value.`}</p>
+      ${isKey ? '' : `<label>Clicks for the full range <input type="number" min="4" max="2000" data-ff="ticks" value="${it.ticks}"></label>`}
+      <div class="acts">${isKey && t ? '<button class="btn gocue" data-fa="test">▶ Fire now</button>' : ''}${t ? `<button class="btn" data-fa="goto" data-id="${esc(t.id)}">Edit ${esc(t.label)}</button>` : ''}<button class="btn" data-fa="del">✕ Clear this ${isKey ? 'key' : 'knob'}</button></div>`;
+  }
+  function companionHtml(it) {
+    const slider = it.kind !== 'button';
+    const body = slider ? `{"id":"${it.id}","value":0.5,"final":true}` : `{"id":"${it.id}"}`;
+    return `<details class="companion"><summary>Trigger from Bitfocus Companion / HTTP</summary>
+      <p class="hint">Turn on <b>Remote</b>, then in Companion add a <b>Generic HTTP</b> connection and a <b>POST</b> action:</p>
+      <code>POST ${esc(E.remote && E.remote.ok && E.remote.urls[0] ? E.remote.urls[0].url.replace(/\/$/, '') : 'http://<this PC>:' + S.remote.port)}/api/${slider ? 'slider' : 'press'}</code>
+      <code>Header  x-sc: 1${S.remote.pin ? '   x-pin: <your PIN>' : ''}</code>
+      <code>Body  ${esc(body)}</code>
+      <p class="hint">${it.sub ? 'Use this id: it stays the same when you rename the key.' : `You can also use the label instead of the id: {"id":"${esc(it.label)}"}.`}</p>
+      <button class="btn small" data-fa="copybody" data-body="${esc(body)}">Copy body</button></details>`;
+  }
+
+  // ---- drawing the hardware (renderer draws, main sends over USB)
+  const DECKFX = new Map();               // Panel item id -> { busy, flash }
+  const deckCanvases = new Map();
+  const deckTimers = new WeakMap();
+  function deckFx(id, patch, ms) {
+    DECKFX.set(id, Object.assign({}, DECKFX.get(id), patch));
+    if (ms) setTimeout(() => { const f = DECKFX.get(id); if (f) { f.flash = ''; deckPaintSoon(); } }, ms);
+    deckPaintSoon();
+  }
+  const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) || 0);
+  const mixHex = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+  function deckCtx(w, h) {
+    const k = w + 'x' + h;
+    let c = deckCanvases.get(k);
+    if (!c) { c = new OffscreenCanvas(w, h); deckCanvases.set(k, c); }
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    return g;
+  }
+  function deckRgb(g, w, h) {
+    const d = g.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h * 3);
+    for (let i = 0, j = 0; i < d.length; i += 4) { out[j++] = d[i]; out[j++] = d[i + 1]; out[j++] = d[i + 2]; }
+    return out;
+  }
+  const DECK_FONT = '"Segoe UI", system-ui, sans-serif';
+  function fitLines(g, text, maxW, maxH) {      // largest font where the label fits in at most 3 lines
+    const words = String(text).trim().split(/\s+/).filter(Boolean);
+    for (let px = Math.round(maxH * 0.3); px >= 9; px -= 1) {
+      g.font = `700 ${px}px ${DECK_FONT}`;
+      const lines = [];
+      let cur = '';
+      for (const wd of words) {
+        const tryL = cur ? cur + ' ' + wd : wd;
+        if (g.measureText(tryL).width <= maxW || !cur) cur = tryL; else { lines.push(cur); cur = wd; }
+      }
+      if (cur) lines.push(cur);
+      if (lines.length * px * 1.15 <= maxH && lines.every((l) => g.measureText(l).width <= maxW)) return { px, lines };
+      if (px === 9) return { px, lines: lines.slice(0, 3) };
+    }
+    return { px: 9, lines: [] };
+  }
+  function drawKey(w, h, v, fx, down, playing) {
+    const g = deckCtx(w, h);
+    if (v.empty) return deckRgb(g, w, h);
+    const bg = v.toggle && !v.on ? mixHex(v.color, '#000000', 0.7) : v.color;
+    const r = Math.round(w * 0.12);
+    g.fillStyle = bg; g.beginPath(); g.roundRect(1, 1, w - 2, h - 2, r); g.fill();
+    if (v.toggle) {
+      const bh = Math.round(h * 0.2);
+      g.fillStyle = v.on ? '#ffffff' : '#00000080'; g.beginPath(); g.roundRect(w * 0.25, h - bh - h * 0.06, w * 0.5, bh, bh / 2); g.fill();
+      g.fillStyle = v.on ? '#10141a' : '#ffffffb0'; g.font = `800 ${Math.round(bh * 0.7)}px ${DECK_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(v.on ? 'ON' : 'OFF', w / 2, h - bh / 2 - h * 0.06 + 1);
+    }
+    const areaH = v.toggle ? h * 0.66 : h * 0.86, top = v.toggle ? h * 0.06 : h * 0.07;
+    const { px, lines } = fitLines(g, v.label, w * 0.86, areaH);
+    g.fillStyle = v.missing ? '#ff9a9a' : contrastOn(bg); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const lh = px * 1.15, y0 = top + areaH / 2 - (lines.length * lh) / 2 + lh / 2;
+    lines.forEach((l, n) => g.fillText(l, w / 2, y0 + n * lh));
+    if (playing) { g.fillStyle = '#3fc380'; g.fillRect(w * 0.1, h - Math.max(4, h * 0.05), w * 0.8, Math.max(4, h * 0.05)); }
+    const ring = fx.flash === 'bad' ? '#f2555a' : fx.flash === 'ok' ? '#3fc380' : fx.busy ? '#ffffff' : '';
+    if (ring) { g.lineWidth = Math.max(4, w * 0.06); g.strokeStyle = ring; g.beginPath(); g.roundRect(g.lineWidth / 2, g.lineWidth / 2, w - g.lineWidth, h - g.lineWidth, r); g.stroke(); }
+    if (down) { g.fillStyle = '#ffffff40'; g.fillRect(0, 0, w, h); }
+    return deckRgb(g, w, h);
+  }
+  function drawZone(w, h, v) {
+    const g = deckCtx(w, h);
+    if (!v) return deckRgb(g, w, h);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#b8c0cc'; g.font = `600 ${Math.round(h * 0.2)}px ${DECK_FONT}`;
+    let lab = v.label; while (lab.length > 1 && g.measureText(lab).width > w * 0.92) lab = lab.slice(0, -1);
+    g.fillText(lab, w / 2, h * 0.2);
+    g.fillStyle = v.t ? '#ffffff' : '#ff9a9a'; g.font = `700 ${Math.round(h * 0.34)}px ${DECK_FONT}`;
+    g.fillText(v.text, w / 2, h * 0.52);
+    const bx = w * 0.1, bw = w * 0.8, by = h * 0.8, bh = Math.max(6, h * 0.1);
+    g.fillStyle = '#2a2f38'; g.beginPath(); g.roundRect(bx, by, bw, bh, bh / 2); g.fill();
+    g.fillStyle = v.color; g.beginPath(); g.roundRect(bx, by, Math.max(bh, bw * v.frac), bh, bh / 2); g.fill();
+    g.fillStyle = '#ffffff22'; g.fillRect(w - 1, 0, 1, h);          // divider between knobs
+    return deckRgb(g, w, h);
+  }
+  function drawStrip(w, h, text, state) {
+    const g = deckCtx(w, h);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = state === 'running' ? '#3fc380' : state === 'paused' ? '#f0a020' : '#e6e9ee';
+    g.font = `700 ${Math.round(h * 0.55)}px "Cascadia Mono", Consolas, monospace`;
+    let px = Math.round(h * 0.55);
+    while (px > 8 && g.measureText(text).width > w * 0.94) { px -= 1; g.font = `700 ${px}px "Cascadia Mono", Consolas, monospace`; }
+    g.fillText(text, w / 2, h / 2 + 1);
+    return deckRgb(g, w, h);
+  }
+  let deckPaintT = 0;
+  function deckPaintSoon() { if (deckPaintT) return; deckPaintT = setTimeout(() => { deckPaintT = 0; deckPaint(); }, 20); }
+  function deckPaint() {
+    const devs = deckDevs();
+    if (!devs.length) return;
+    const binds = deckBindings();
+    const cid = E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '';
+    for (const dev of devs) {
+      const L = deckLayout(dev.model);
+      if (!L) continue;
+      const it = binds.get(dev.serial) || null;
+      let cache = E.deckCache.get(dev.serial);
+      if (!cache) { cache = new Map(); E.deckCache.set(dev.serial, cache); }
+      const ops = [], put = (key, sig, make) => { if (cache.get(key) === sig) return; cache.set(key, sig); const op = make(); if (op) ops.push(op); };
+      for (const [i, k] of L.keys.entries()) {
+        if (k.fb === 'none') continue;
+        const v = it ? keyView(it, i) : null;
+        const fx = (v && v.t && DECKFX.get(v.t.id)) || {};
+        const down = E.deckDown.has(dev.serial + ':' + i);
+        const playing = !!(v && v.t && cid && v.t.actions.some((a) => a.type === 'cue' && a.cueId === cid));
+        const sig = v ? JSON.stringify([v.label, v.color, v.empty, v.on, v.toggle, v.missing, !!fx.busy, fx.flash || '', down, playing]) : '-';
+        put('k' + i, sig, () => {
+          if (k.fb === 'rgb') { const c = v && !v.empty ? hexRgb(v.toggle && !v.on ? mixHex(v.color, '#000000', 0.75) : v.color) : [0, 0, 0]; return { t: 'color', i: k.i, r: c[0], g: c[1], b: c[2] }; }
+          return v && !v.empty ? { t: 'key', i: k.i, rgb: drawKey(k.w, k.h, v, fx, down, playing) } : { t: 'clearkey', i: k.i };
+        });
+      }
+      for (const l of L.lcds) {
+        if (L.encoders.length && l.regions) {
+          const zw = Math.floor(l.w / L.encoders.length);
+          L.encoders.forEach((_, i) => {
+            const v = it ? dialView(it, i) : null;
+            put(`l${l.i}z${i}`, v ? JSON.stringify([v.label, v.text, v.color, Math.round(v.frac * 200), !!v.t]) : '-', () => ({ t: 'lcd', i: l.i, x: i * zw, y: 0, w: zw, h: l.h, rgb: drawZone(zw, l.h, v) }));
+          });
+        } else {
+          const txt = it && it.tcStrip ? $('#tcDisplay').textContent : '', state = document.body.dataset.state;
+          put('l' + l.i, txt + '|' + state, () => ({ t: 'lcd', i: l.i, full: true, rgb: drawStrip(l.w, l.h, txt, state) }));
+        }
+      }
+      L.encoders.forEach((e, i) => {
+        if (!e.ring) return;
+        const v = it ? dialView(it, i) : null, lit = v ? Math.round(v.frac * e.ring) : 0, c = v ? hexRgb(v.color) : [0, 0, 0];
+        put('r' + i, lit + (v ? v.color : ''), () => { const a = []; for (let n = 0; n < e.ring; n++) a.push(...(n < lit ? c : [0, 0, 0])); return { t: 'ring', i: e.i, colors: a }; });
+      });
+      if (ops.length) window.native.deckDraw({ serial: dev.serial, ops });
+    }
+  }
+
+  // ---- input: hardware keys / knobs / touch strip (and the picture on screen in Show mode)
+  function deckKeyPress(key, phase) {
+    const t = deckTarget(key);
+    if (!t || t.kind !== 'button') { if (phase === 'down') setStatus(`Stream Deck key ${subIndex(key) + 1}: the Panel button it points to no longer exists`, 'warn'); return; }
+    if (!key.link && !t.actions.length) return;                  // empty key: nothing to do
+    const up = phase === 'up';
+    if (t.mode === 'release' ? up : !up) fireButton(t);
+  }
+  function deckTurn(d, amount) {
+    const t = deckTarget(d);
+    if (!t || (t.kind !== 'knob' && t.kind !== 'slider') || !amount) return;
+    const span = (t.max - t.min) || 1, ticks = d.ticks || 100;
+    const step = t.type === 'i' ? Math.max(1, Math.round(span / ticks)) : span / ticks;
+    const v = t.value + amount * step;
+    t.value = t.kind === 'knob' ? knobStep(t, v) : clamp(t.type === 'i' ? Math.round(v) : v, t.min, t.max);
+    paintSliderEl(t);
+    const tm = deckTimers.get(t) || {}, now = performance.now();
+    if (!t.onRelease && now - (tm.at || 0) >= 30) { tm.at = now; sliderSend(t, false); }
+    if (now - (tm.ev || 0) >= 60) { tm.ev = now; remoteEvt('value', { id: t.id, value: t.value }); }
+    clearTimeout(tm.end);
+    tm.end = setTimeout(() => { sliderSend(t, true); remoteEvt('value', { id: t.id, value: t.value }); scheduleSave(); }, 200);
+    deckTimers.set(t, tm);
+  }
+  async function deckPush(d) {
+    const t = deckTarget(d);
+    if (!d.link && d.actions.some((a) => a.on)) { await runMarker({ name: d.label, steps: d.actions, delay: 0, fire: true }, 'Stream Deck'); return; }
+    if (!t || (t.kind !== 'knob' && t.kind !== 'slider')) return;
+    t.value = t.def; paintSliderEl(t); sliderSend(t, true); remoteEvt('value', { id: t.id, value: t.value }); scheduleSave();
+  }
+  function onDeckInput(p) {
+    const it = deckBindings().get(p.serial);
+    if (!it) return;
+    const L = deckLayout(it.model);
+    if (!L) return;
+    if (p.ctl === 'button') {
+      const ki = L.keys.findIndex((k) => k.i === p.index), key = it.keys[ki];
+      if (!key) return;
+      const dk = p.serial + ':' + ki;
+      if (p.type === 'down') E.deckDown.add(dk); else E.deckDown.delete(dk);
+      const box = fireEl(it.id), el = box && $(`.dkey[data-sub="k${ki}"]`, box);
+      if (el) el.classList.toggle('down', p.type === 'down');
+      deckPaintSoon();
+      deckKeyPress(key, p.type === 'up' ? 'up' : 'down');
+    } else if (p.ctl === 'encoder') {
+      const ei = L.encoders.findIndex((e) => e.i === p.index), d = it.dials[ei];
+      if (!d) return;
+      if (p.type === 'rotate') deckTurn(d, Number(p.amount) || 0);
+      else if (p.type === 'down') deckPush(d);
+    } else if (p.ctl === 'lcd' && p.type === 'tap' && L.encoders.length) {
+      const l = L.lcds.find((x) => x.i === p.index) || L.lcds[0];
+      const d = it.dials[clamp(Math.floor((Number(p.x) || 0) / (l.w / L.encoders.length)), 0, L.encoders.length - 1)];
+      if (d) deckPush(d);
+    }
+  }
+
+  function deckPointer(it, e) {          // Show mode: click keys, drag / click knobs, tap the strip
+    const subEl = e.target.closest('[data-sub]');
+    if (!subEl) return;
+    const sb = subEl.dataset.sub, n = Number(sb.slice(1));
+    if (sb[0] === 'k') {
+      const key = it.keys[n];
+      if (!key) return;
+      subEl.classList.add('down');
+      deckKeyPress(key, 'down');
+      const up = () => { subEl.classList.remove('down'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); deckKeyPress(key, 'up'); };
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      return;
+    }
+    const d = it.dials[n];
+    if (!d) return;
+    let lastY = e.clientY, acc = 0, moved = 0;
+    const mv = (ev) => { const dy = lastY - ev.clientY; lastY = ev.clientY; acc += dy; moved += Math.abs(dy); const k = Math.trunc(acc / 6); if (k) { acc -= k * 6; deckTurn(d, k); } };
+    const up = () => { window.removeEventListener('pointermove', mv); if (moved < 4) deckPush(d); };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up, { once: true });
+  }
+
+  // ---- the Stream Deck pop-up (USB on/off, brightness, detected units, Companion)
+  function renderDeckPanel() {
+    const st = E.deckSt || { enabled: false, available: false, devices: [] };
+    $('#dkOn').checked = !!S.streamdeck.on;
+    $('#dkBri').value = S.streamdeck.brightness;
+    $('#dkBriV').textContent = S.streamdeck.brightness + '%';
+    const binds = deckBindings();
+    const n = deckDevs().length;
+    $('#deckBtn').classList.toggle('on', n > 0);
+    $('#deckCount').textContent = n ? `· ${n}` : '';
+    let h = '';
+    if (!st.available) h = `<div class="sdev bad"><span>The USB driver for Stream Deck could not load${st.error ? ': ' + esc(st.error) : ''}. Bitfocus Companion mode below still works.</span></div>`;
+    else if (!S.streamdeck.on) h = '<div class="muted">USB is off: Show Captain leaves your Stream Decks alone (for Companion or the Elgato app).</div>';
+    else if (!st.devices.length) h = '<div class="muted">No Stream Deck found. Plug one in; it shows up here within a couple of seconds.</div>';
+    else h = st.devices.map((d) => {
+      if (d.error) return `<div class="dkdev bad"><div><b>${esc(d.name)}</b><small>In use by another app (close the Elgato Stream Deck app, or turn off the device in Companion) · ${esc(d.error)}</small></div><button class="btn small" data-dk="retry">Retry</button></div>`;
+      const it = binds.get(d.serial);
+      return `<div class="dkdev"><div><b>${esc(d.name)}</b><small>Serial ${esc(d.serial)}${it ? ' · on the Panel as “' + esc(it.label) + '”' : ''}</small></div>${it ? `<button class="btn small" data-dk="show" data-id="${esc(it.id)}">Show</button>` : `<button class="btn small" data-dk="add" data-model="${esc(d.model)}" data-serial="${esc(d.serial)}">＋ Add to Panel</button>`}</div>`;
+    }).join('');
+    $('#dkList').innerHTML = h;
+    const sel = $('#dkModel');
+    if (!sel.options.length) sel.innerHTML = [...DECK_MODELS.values()].map((m) => `<option value="${esc(m.id)}">${esc(m.name)} (${m.keys.length} keys${m.encoders.length ? ', ' + m.encoders.length + ' knobs' : ''}${m.lcds.length ? ', touch strip' : ''})</option>`).join('');
+    const port = S.remote.port, ip = E.remote && E.remote.ok && E.remote.urls[0] ? E.remote.urls[0].url.replace(/\/$/, '') : `http://<this PC>:${port}`;
+    $('#dkCompUrl').textContent = ip + '/api/press';
+    $('#dkCompRem').textContent = E.remote && E.remote.ok ? 'The Remote server is on.' : 'Turn on Remote first (the button next to this one): Companion uses the same address.';
+  }
+  function initDecks() {
+    E.deckSt = null; E.deckCache = new Map(); E.deckDown = new Set();
+    const pop = $('#deckPop'), btn = $('#deckBtn');
+    btn.addEventListener('click', (e) => { e.stopPropagation(); $('#remotePop').classList.add('hidden'); pop.classList.toggle('hidden'); renderDeckPanel(); });
+    $('#remoteBtn').addEventListener('click', () => pop.classList.add('hidden'));
+    document.addEventListener('click', (e) => { if (!e.target.closest('#deckPop') && !e.target.closest('#deckBtn')) pop.classList.add('hidden'); });
+    $('#dkOn').addEventListener('change', (e) => { S.streamdeck.on = e.target.checked; saveUiSoon(); window.native.deckEnable(S.streamdeck.on); renderDeckPanel(); });
+    $('#dkBri').addEventListener('input', (e) => { S.streamdeck.brightness = clamp(Math.round(Number(e.target.value) || 0), 0, 100); $('#dkBriV').textContent = S.streamdeck.brightness + '%'; window.native.deckBrightness({ serial: '', value: S.streamdeck.brightness }); saveUiSoon(); });
+    pop.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-dk]');
+      if (!b) return;
+      const a = b.dataset.dk;
+      if (a === 'retry') window.native.deckRetry();
+      else if (a === 'add') { addDeckItem(b.dataset.model, b.dataset.serial); renderDeckPanel(); }
+      else if (a === 'addmodel') { addDeckItem($('#dkModel').value, ''); renderDeckPanel(); }
+      else if (a === 'show') { fireSel = b.dataset.id; S.ui.fireEdit = true; if (S.ui.page !== 'fire') setPage('fire'); else renderFire(); pop.classList.add('hidden'); }
+      else if (a === 'copybody') { try { navigator.clipboard.writeText('{"id":"Button 1"}'); setStatus('Copied: {"id":"Button 1"}: change the name to your button'); } catch (_) { /* */ } }
+    });
+    window.native.onDeckDevices((st) => {
+      const before = new Set(deckDevs().map((d) => d.serial));
+      E.deckSt = st;
+      const now = deckDevs();
+      for (const s of [...E.deckCache.keys()]) if (!now.some((d) => d.serial === s)) E.deckCache.delete(s);
+      for (const d of now) if (!before.has(d.serial)) { E.deckCache.delete(d.serial); window.native.deckBrightness({ serial: d.serial, value: S.streamdeck.brightness }); }
+      renderDeckPanel(); refreshDeckEls();
+    });
+    window.native.onDeckInput(onDeckInput);
+    setInterval(() => { if (deckDevs().some((d) => { const L = deckLayout(d.model); return L && L.lcds.length && !L.encoders.length; })) deckPaint(); }, 200);   // Neo info bar: timecode
+    window.native.deckStatus().then((st) => { E.deckSt = st; renderDeckPanel(); refreshDeckEls(); }).catch(() => { /* */ });
+    window.native.deckEnable(!!S.streamdeck.on);
+  }
+
   // ---- remote access (iPad / phone / any browser on the network)
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'monitor').map((it) => Object.assign(it.kind === 'macro'
+      layout: { items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'monitor' && it.kind !== 'deck').map((it) => Object.assign(it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
@@ -2496,9 +3013,17 @@
       const b = e.target.closest('[data-url]'); if (!b) return;
       try { navigator.clipboard.writeText(b.dataset.url); setStatus('Address copied: ' + b.dataset.url); } catch (_) { /* */ }
     });
+    // Bitfocus Companion (Generic HTTP) and other tools may name a button by its label instead of its id
+    const remoteTarget = (id) => {
+      const it = fireItem(id); if (it) return it;
+      const n = String(id || '').trim().toLowerCase();
+      return n ? S.fire.items.find((i) => i.kind !== 'deck' && String(i.label).trim().toLowerCase() === n) : undefined;
+    };
     window.native.onRemotePress(({ id, phase }) => {
-      const it = fireItem(id); if (!it || it.hidden) return;
-      if (!it.enabled) { if (phase !== 'up') remoteEvt('result', { id, ok: false }); return; }
+      const it = remoteTarget(id); if (!it || it.hidden) return;
+      if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); return; }
+      if (it.sub === 'dial') { if (phase !== 'up') deckPush(it); return; }
+      if (it.enabled === false) { if (phase !== 'up') remoteEvt('result', { id, ok: false }); return; }
       if (it.kind === 'knob') { if (phase !== 'up') { it.wrap = !it.wrap; renderFire(); scheduleSave(); } return; }      // knob centre button
       if (it.kind === 'macro') { if (phase !== 'up') fireMacro(it); return; }
       if (it.kind !== 'button') return;
@@ -2506,9 +3031,9 @@
       if (it.mode === 'release' ? up : !up) fireButton(it);
     });
     window.native.onRemoteSlider(({ id, value, final }) => {
-      const it = fireItem(id);
+      const it = remoteTarget(id);
       if (!it || (it.kind !== 'slider' && it.kind !== 'knob') || !Number.isFinite(value)) return;
-      if (!it.enabled || it.hidden) { remoteEvt('value', { id, value: it.value }); return; }      // snap the remote's fader back
+      if (it.enabled === false || it.hidden) { remoteEvt('value', { id, value: it.value }); return; }      // snap the remote's fader back
       it.value = clamp(it.type === 'i' ? Math.round(value) : value, it.min, it.max);
       paintSliderEl(it);
       const el = fireEl(id);
@@ -2570,8 +3095,14 @@
       if (!it) return;
       e.preventDefault();
       if (S.ui.fireEdit) {                                   // ---- edit: select, move, resize
+        const subEl = it.kind === 'deck' && e.target.closest('[data-sub]');
+        if (subEl) { const sb = subEl.dataset.sub; fireSel = subId(it.id, sb[0], Number(sb.slice(1))); renderFire(); return; }   // a Stream Deck key / knob
         const resize = !!e.target.closest('.rz');
-        if (fireSel !== it.id) { fireSel = it.id; $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); }
+        if (fireSel !== it.id) {
+          fireSel = it.id;
+          if (it.kind === 'deck') { renderFire(); el = fireEl(it.id) || el; }
+          else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); }
+        }
         const cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
         let moved = false;
         const mv = (ev) => {
@@ -2589,6 +3120,7 @@
         return;
       }
       if (!it.enabled) { setStatus(`“${it.label || KIND_NAME[it.kind]}” is disabled`, 'warn'); return; }
+      if (it.kind === 'deck') { deckPointer(it, e); return; }   // ---- run: the Stream Deck picture works like the device
       if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
       if (it.kind === 'button' || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press
         el.classList.add('down');
@@ -2643,6 +3175,8 @@
     });
     grid.addEventListener('wheel', (e) => {                // scroll a knob to turn it
       if (S.ui.fireEdit) return;
+      const dd = e.target.closest('.fdeck [data-sub^="d"]');
+      if (dd) { const dk = fireItem(dd.closest('.fdeck').dataset.id), d = dk && dk.dials[Number(dd.dataset.sub.slice(1))]; if (d) { e.preventDefault(); deckTurn(d, e.deltaY < 0 ? 1 : -1); } return; }
       const el = e.target.closest('.fknob'), it = el && fireItem(el.dataset.id);
       if (!it || !it.enabled) return;
       e.preventDefault();
@@ -2662,14 +3196,14 @@
     // ---- inspector
     const cur = () => (fireSel ? fireItem(fireSel) : null);
     attachStepsEditor(insp, {
-      steps: () => { const it = cur(); return it && it.kind === 'button' ? it.actions : null; },
+      steps: () => { const it = cur(); return it && (it.kind === 'button' || it.sub === 'dial') ? it.actions : null; },
       rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
       owner: () => { const it = cur(); return it ? it.label : 'Actions'; }
     });
     insp.addEventListener('input', (e) => {
       const it = cur(), f = e.target.dataset.ff;
       if (!it || !f) return;
-      if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; scheduleSave(); }
+      if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; refreshDeckEls(); scheduleSave(); }
       else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
       else if (f === 'tOn' || f === 'tOff') { it[f] = e.target.value; scheduleSave(); const n = $('.tstate b:last-of-type', insp); if (n) n.textContent = it.state ? it.tOff : it.tOn; }
     });
@@ -2680,7 +3214,7 @@
         if (!id) return;
         it.actions.push(Object.assign(newStep('cue'), { cueId: id }));
         const c = S.cues.find((x) => x.id === id);
-        if (c && /^Button \d+$/.test(it.label)) it.label = c.name || it.label;
+        if (c && (/^Button \d+$/.test(it.label) || (it.sub && !it.label))) it.label = c.name || it.label;
         renderFire(); scheduleSave();
         return;
       }
@@ -2731,6 +3265,14 @@
       else if (f === 'woFade') it.woFade = clamp(Math.round(Number(t.value) || 0), 0, 600000);
       else if (f === 'resLayer' || f === 'resClip' || f === 'resGroup') it[f] = Math.max(1, Math.round(Number(t.value) || 1));
       else if (f === 'hiveLayer') it.hiveLayer = t.value === '2' ? 2 : 1;
+      else if (f === 'link') it.link = t.value;                                       // Stream Deck key / knob
+      else if (f === 'ticks') it.ticks = clamp(Math.round(Number(t.value) || 100), 4, 2000);
+      else if (f === 'model' && it.kind === 'deck' && deckLayout(t.value)) {
+        const was = deckLayout(it.model), label = was && it.label === was.name ? deckLayout(t.value).name : it.label;
+        Object.assign(it, cleanDeck(Object.assign({}, it, { model: t.value, label }), it.id));
+      }
+      else if (f === 'serial' && it.kind === 'deck') it.serial = t.value;
+      else if (f === 'tcStrip') it.tcStrip = t.checked;
       else return;
       renderFire(); scheduleSave();
     });
@@ -2758,6 +3300,10 @@
       if (a === 'devices') { openDevices(); return; }
       if (a === 'mcheck') { monCheckNow(); return; }
       if (a === 'mpick') { it.devs = fa.dataset.v === 'none' ? [] : monDevices().map((d) => d.key); renderFire(); scheduleSave(); monCheckNow(); return; }
+      if (a === 'deckback') { const d = deckOf(it); if (d) { fireSel = d.id; renderFire(); } return; }
+      if (a === 'deckpop') { e.stopPropagation(); $('#deckBtn').click(); return; }
+      if (a === 'goto') { fireSel = fa.dataset.id; renderFire(); return; }
+      if (a === 'copybody') { try { navigator.clipboard.writeText(fa.dataset.body); setStatus('Copied: ' + fa.dataset.body); } catch (_) { /* */ } return; }
       if (a === 'treset') { it.state = false; renderFire(); scheduleSave(); return; }
       if (a === 'macroall' && it.kind === 'macro') {
         const have = new Set(it.targets.map((t) => t.id));
@@ -2765,6 +3311,8 @@
         renderFire(); scheduleSave(); return;
       }
       if (a === 'del') deleteFireItem(it.id);
+      else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      else if (a === 'test' && it.sub) { deckKeyPress(it, 'down'); deckKeyPress(it, 'up'); }
       else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test') pressItem(it);
     });
@@ -3612,9 +4160,9 @@
   }
 
   function applyProjectState(obj, opts) {
-    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote };
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck };
     const fresh = buildState(obj);
-    fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project; fresh.cmdPresets = keep.cmdPresets; fresh.remote = keep.remote;
+    fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project; fresh.cmdPresets = keep.cmdPresets; fresh.remote = keep.remote; fresh.streamdeck = keep.streamdeck;
     if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
     S = fresh;
   }
@@ -3654,9 +4202,9 @@
     if (!(await confirmDiscard())) return;
     stopNow();
     E.loading = true;
-    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote };
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck };
     S = DEFAULTS();
-    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme; S.cmdPresets = keep.cmdPresets; S.remote = keep.remote;
+    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme; S.cmdPresets = keep.cmdPresets; S.remote = keep.remote; S.streamdeck = keep.streamdeck;
     selected = 0;
     syncUiFromState();
     E.loading = false;
@@ -3920,6 +4468,7 @@
   // ------------------------------------------------------------------ boot
   (async function init() {
     E.loading = true;
+    try { for (const m of await window.native.deckModels()) DECK_MODELS.set(m.id, m); } catch (_) { /* Stream Deck layouts unavailable */ }
     const saved = await window.native.loadSettings();
     S = buildState(saved);
     // first launch of the Producer layout: move untouched "Amber Night" users to the matching Producer look
@@ -3939,8 +4488,9 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
     initRemote();
+    initDecks();
     initThemePanel();
     if (!ENGINE) initMini();
     E.nets = await window.native.listNets();

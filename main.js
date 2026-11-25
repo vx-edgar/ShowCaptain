@@ -206,6 +206,8 @@ function goMode(m) {
     return;
   }
   // The iPad / browser remote keeps running across views: in TC Cue a hidden Panel engine answers it (see syncEngine).
+  // Stream Decks are let go with the Panel window; in TC Cue the engine (when the remote is on) takes them back.
+  if (old && MODES[mode].dir === 'renderer') decks.setEnabled(false);
   createWindow(m);                                                // new window first, so the app never has zero windows
   if (old) old.destroy();
 }
@@ -334,7 +336,16 @@ ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
   if (fromPanel(e) && p && ['busy', 'result', 'value'].includes(p.type)) remote.event(p.type, p.data);
 });
-app.on('before-quit', () => { stopEngine(); remote.stop(); });
+// ---------------------------------------------------------------- Stream Deck (USB)
+const { DeckManager, modelList } = require('./streamdeck.js');
+const decks = new DeckManager(toRenderer);
+ipcMain.handle('deck:models', () => modelList());
+ipcMain.handle('deck:status', () => decks.status());
+ipcMain.on('deck:enable', (_e, on) => { decks.setEnabled(!!on); });
+ipcMain.on('deck:retry', () => { decks.retry(); });
+ipcMain.on('deck:draw', (_e, p) => { if (p && typeof p.serial === 'string') decks.draw(p.serial, p.ops); });
+ipcMain.on('deck:brightness', (_e, p) => { if (p) decks.brightness(p.serial || '', p.value); });
+app.on('before-quit', () => { stopEngine(); remote.stop(); decks.setEnabled(false); });
 const ntp = require('./ntp.js');
 const { execFile } = require('child_process');
 ipcMain.handle('ntp:sync', async (_e, preferred) => {
