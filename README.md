@@ -4,18 +4,24 @@ Windows show-control app (Electron). One master clock drives every timecode outp
 
 ## Three views of one show
 On start-up Show Captain asks which view to open:
+* **Panel**: the Fire page: buttons and faders, pages, Show / Edit mode, iPad remote.
 * **TC Cue**: the simple cue-list screen (cues, timecode outputs, audio files, mini window).
 * **TC Timeline**: the same cues on a timeline, with markers that fire commands, and Devices.
-* **Panel**: the Fire page: buttons and faders, Show / Edit mode, iPad remote.
 
 All three share one session and the same project files, so a cue made in TC Cue or TC Timeline is right there in Panel (Quick link to a cue), and Panel buttons, markers and Devices survive a trip through TC Cue.
-Switch with the **TC Cue | TC Timeline | Panel** control in the top bar. TC Timeline ↔ Panel switch instantly in the same window and timecode keeps running; going to or from TC Cue reloads the window (it asks first if timecode is running). **⌂** opens the start screen, where *Remember my choice* skips it next time (the app then opens in the view you used last).
+Switch with the **Panel | TC Cue | TC Timeline** control in the top bar. TC Timeline ↔ Panel switch instantly in the same window and timecode keeps running; going to or from TC Cue reloads the window (it asks first if timecode is running). **⌂** opens the start screen, where *Remember my choice* skips it next time (the app then opens in the view you used last).
 Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choose`.
 
 ## Panel: buttons, faders and knobs
 * **Buttons** have a mode: **Momentary** fires on press; **Release** fires when you let go (slide off to cancel); **Toggle** alternates an ON and an OFF value, sent in each command's value field (OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter such as POWR 1 / 0, TCP / UDP text, or `{value}` in an HTTP URL or body).
 * **Knobs** drive the same targets as faders. **Min–max** stops at the ends; **Circular** wraps round past the maximum. Optional **centre button** shows ↻ circular / ↔ min–max and switches between them when pressed. Drag up / down or scroll to turn (Shift = fine), double-click to reset.
 * All of it works on the iPad / browser remote too.
+
+## Panel: pages and screen frame (1.7.2)
+* **Pages**: the bar at the bottom of the Panel switches pages. In Edit mode add (＋ Page), rename (double-click a tab), reorder (◀ ▶) and delete pages; move an element with **Page** in its Properties. Page Up / Page Down switch pages, and a button action **Go to a Panel page** (a page, next or previous) switches the Panel and every remote.
+* **Page bar in Show mode** (Edit mode, bottom bar): untick it to hide the bar while performing; it stays visible in Edit mode.
+* **Frame**: outline of the screen the Panel is made for: 16:9, 16:10, 3:2, 4:3 or Custom. Drag its label to move it and its corner to resize it (presets keep their ratio). Shown only in Edit mode. On the remote the frame fills the screen.
+* The mini window pops up on minimise only in TC Cue and TC Timeline, not in Panel.
 
 ## Panel: Stream Deck (1.7.2)
 Press **Stream Deck** on the Panel. Every Elgato model is supported: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, the 6 / 15 / 32 modules, and the ones with knobs and a touch strip (**Stream Deck +** and **+ XL**).
@@ -75,7 +81,7 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 | `launcher/index.html` | Start screen: TC Cue / TC Timeline / Panel |
 | `renderer/` | TC Timeline + Panel UI (`app.js`), styles, LTC AudioWorklet, mini window (shared) |
 | `renderer-basic/` | TC Cue UI (from v1.1.0) |
-| `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC. `test/streamdeck-e2e.js` — Stream Deck end-to-end in the real app with a simulated deck (`xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test` on Linux, `npm run test:deck` on Windows) |
+| `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC. `test/panel-pages.js` — Panel pages, page bar and screen frame (`xvfb-run -a npx electron --no-sandbox test/panel-pages.js --panel --sc-test`). `test/streamdeck-e2e.js` — Stream Deck end-to-end in the real app with a simulated deck (`xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test` on Linux, `npm run test:deck` on Windows) |
 
 ## Build
 Needs Node.js 20+. Run `build.bat` (or `npm install && npm test && npm run dist`); the portable .exe and the installer land in `dist/`. `npm start` runs it without building.
