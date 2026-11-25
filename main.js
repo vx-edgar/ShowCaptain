@@ -240,6 +240,7 @@ function getSocket(kind, local) {
 }
 
 const { runStep } = require('./commands.js');
+const { checkDevices } = require('./monitor.js');
 const { RemoteServer } = require('./remote.js');
 const toRenderer = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
 const remote = new RemoteServer({
@@ -251,7 +252,7 @@ ipcMain.handle('remote:stop', async () => { await remote.stop(); return true; })
 ipcMain.handle('remote:status', () => ({ on: !!remote.server, port: remote.port, clients: remote.count() }));
 ipcMain.on('remote:layout', (_e, p) => { if (p) remote.setLayout(p.layout, p.theme); });
 ipcMain.on('remote:run', (_e, p) => remote.setRun(p));
-ipcMain.on('remote:event', (_e, p) => { if (p && ['busy', 'result', 'value'].includes(p.type)) remote.event(p.type, p.data); });
+ipcMain.on('remote:event', (_e, p) => { if (p && ['busy', 'result', 'value', 'monitor'].includes(p.type)) remote.event(p.type, p.data); });
 app.on('before-quit', () => { remote.stop(); });
 const ntp = require('./ntp.js');
 const { execFile } = require('child_process');
@@ -273,6 +274,7 @@ ipcMain.handle('ntp:setsystem', (_e, server) => new Promise((resolve) => {
   });
 }));
 ipcMain.handle('cmd:run', (_e, step) => runStep(step));
+ipcMain.handle('mon:check', (_e, o) => checkDevices(o && o.devices, o && o.timeout));   // Panel ▸ Monitor pane
 ipcMain.handle('file:read', (_e, p) => {
   const st = fs.statSync(p);
   if (!st.isFile() || st.size > 200 * 1024 * 1024) throw new Error('file too large to analyse');

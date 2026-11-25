@@ -8,7 +8,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js",
+    "test": "node test/test-core.js && node test/test-monitor.js",
     "dist": "electron-builder --win portable nsis --x64",
     "pack": "electron-builder --win dir --x64",
     "dist:mac": "electron-builder --mac zip --arm64 --x64"
@@ -24,6 +24,7 @@
       "preload.js",
       "tc.js",
       "commands.js",
+      "monitor.js",
       "ntp.js",
       "remote.js",
       "remote/**/*",
