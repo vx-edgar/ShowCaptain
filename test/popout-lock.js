@@ -15,8 +15,11 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
   rateKey: '25',
   remote: { on: false, port: 18790, pin: '1234' },
   ui: { page: 'fire', fireEdit: true },
-  fire: { items: [
-    { id: 'b1', kind: 'button', label: 'Hit', color: '#3b8eea', x: 0, y: 0, w: 2, h: 2, mode: 'momentary', actions: [{ type: 'udp', on: true, host: '127.0.0.1', port: UDP, payload: 'HIT', fmt: 'text', eol: 'none' }] }
+  fire: { media: { m1: { name: 'bg.png', type: 'image/png', w: 2, h: 2, data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP8z8Dwn4GBgYGJAQoAAP//AwBOHwP9kEYH4QAAAABJRU5ErkJggg==' } },
+    pages: [{ id: 'p1', name: 'Main', bg: { media: 'm1', fit: 'stretch', blur: 12 } }],
+    items: [
+    { id: 'g1', page: 'p1', kind: 'image', label: 'Pic', color: '#8a8a96', x: 4, y: 0, w: 2, h: 2, media: 'm1', fit: 'contain', opacity: 100, blur: 6 },
+    { id: 'b1', page: 'p1', kind: 'button', label: 'Hit', color: '#3b8eea', x: 0, y: 0, w: 2, h: 2, mode: 'momentary', actions: [{ type: 'udp', on: true, host: '127.0.0.1', port: UDP, payload: 'HIT', fmt: 'text', eol: 'none' }] }
   ] }
 }));
 process.argv.push('--panel');
@@ -46,11 +49,15 @@ app.whenReady().then(async () => {
   check('Lock button hidden in Edit', await run(`getComputedStyle(document.querySelector('#fireLock')).display === 'none'`));
   await run(`document.querySelector('#fireMode [data-mode="show"]').click()`);
   check('Lock button shown in Show', await run(`getComputedStyle(document.querySelector('#fireLock')).display !== 'none'`));
+  check('PC: page background blurred (Gaussian)', await run(`/blur\\(\\d/.test(getComputedStyle(document.querySelector('.fpgblur')).backdropFilter)`), await run(`document.querySelector('.fpgblur') && getComputedStyle(document.querySelector('.fpgblur')).backdropFilter`));
+  check('PC: Graphic blurred', await run(`/blur\\(\\d/.test(getComputedStyle(document.querySelector('.fimg .fblur')).backdropFilter)`));
   check('Show opens the pop-out window', await until(() => popWin() && !popWin().webContents.isLoading()));
   const p = popWin(), prun = (js) => p.webContents.executeJavaScript(js);
   check('pop-out loads from this PC only', /^http:\/\/127\.0\.0\.1:\d+\/\?pop=1&k=[0-9a-f]+$/.test(p.webContents.getURL()), p.webContents.getURL());
   check('pop-out is live without the PIN (network remote off)', await until(() => prun(`document.body.classList.contains('live') && !!document.querySelector('.fbtn[data-id="b1"]')`)));
   check('pop-out is a normal window (resizable, maximizable, minimizable)', p.isResizable() && p.isMaximizable() && p.isMinimizable());
+  check('pop-out: page background blurred', await until(() => prun(`/blur\\(\\d/.test(getComputedStyle(document.querySelector('#bgblur')).backdropFilter) && getComputedStyle(document.querySelector('#bgblur')).display === 'block'`)));
+  check('pop-out: Graphic blurred', await prun(`!!document.querySelector('.fimg .bgblur')`));
   check('not on top at first, no glow', !p.isAlwaysOnTop() && !(await prun(`document.body.classList.contains('ontop')`)));
   await prun(`document.querySelector('#topsw').click()`);
   check('switch turns Always on top on', await until(() => p.isAlwaysOnTop()));

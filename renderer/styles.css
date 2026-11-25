@@ -676,6 +676,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 
 /* ---- Panel: page background, Text and Graphic elements */
 .fbg { position: absolute; pointer-events: none; z-index: 0; }
+.fblur { position: absolute; pointer-events: none; z-index: 0; }
 .fitem.ftext, .fitem.fimg { padding: 0; }
 .ftext::before, .fimg::before { display: none; }
 .ftext { display: flex; flex-direction: column; overflow: hidden; }

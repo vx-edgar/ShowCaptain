@@ -108,6 +108,10 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
    the top bar and page bar float over it, see-through */
 #bgl { position:fixed; inset:0; z-index:0; pointer-events:none; background-repeat:no-repeat; background-size:100% 100%; background-position:center; display:none; }
 body.hasbg #bgl { display:block; }
+/* Gaussian blur of the background (page background / Graphic): see-through layers with a backdrop filter, sharp edges */
+#bgblur { position:fixed; inset:0; z-index:0; pointer-events:none; display:none; }
+body.hasbg #bgblur { display:block; }
+.bgblur { position:absolute; inset:0; pointer-events:none; z-index:0; }
 header, main, #pages { position:relative; z-index:1; }
 body.hasbg header, body.hasbg #pages { background:color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
 body.hasbg header { border-bottom-color:transparent; }
@@ -147,6 +151,7 @@ body.ontop #glow { display:block; }
 </head>
 <body data-state="stopped">
 <div id="bgl"></div>
+<div id="bgblur"></div>
 <header>
   <span class="brand">Show Captain</span>
   <span class="tc" id="tc">--:--:--:--</span>
@@ -303,19 +308,24 @@ body.ontop #glow { display:block; }
     document.body.classList.toggle('hasbg', !!bgSrc);
     bgl.style.backgroundImage = bgSrc ? `url("${mediaSrc(bgSrc)}")` : '';
     bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
+    const bpx = (v) => (v > 0 ? `blur(${(v * k).toFixed(1)}px)` : '');
+    const bgb = $('#bgblur'); bgb.style.webkitBackdropFilter = bgb.style.backdropFilter = bgSrc ? bpx(full ? bg.blur : bgItem ? bgItem.blur : 0) : '';
     const bgOn = S.frame ? g : $('#main'), bgOff = S.frame ? $('#main') : g;
+    let mb = $('#mblur'); if (!mb) { mb = document.createElement('i'); mb.id = 'mblur'; mb.className = 'bgblur'; $('#main').prepend(mb); }
+    const onMain = !!(bm && !full && !S.frame);
+    mb.style.webkitBackdropFilter = mb.style.backdropFilter = onMain ? bpx(bg.blur) : '';
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
     Object.assign(bgOn.style, bm && !full
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
-    g.innerHTML = S.items.map((it) => {
+    g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.map((it) => {
       const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}`;
       if (it.kind === 'text') {
         const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';
         return `<div class="fitem ftext" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
       }
       if (it === bgItem) return '';
-      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}"></div>` : '';
+      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';

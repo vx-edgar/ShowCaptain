@@ -8,7 +8,7 @@
   'use strict';
   const CSS = `
 .sclk, .sclk-ask { position:fixed; inset:0; z-index:9999; display:flex; flex-direction:column; align-items:center; justify-content:center; font-family:var(--sans, "Segoe UI", system-ui, sans-serif); color:var(--text, #e6e6ea); -webkit-user-select:none; user-select:none; touch-action:none; }
-.sclk { background:color-mix(in srgb, var(--bg, #111) 88%, transparent); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); gap:1.4rem; padding:2rem 1rem calc(2rem + env(safe-area-inset-bottom)); animation:sclkIn .18s ease-out; }
+.sclk { background:color-mix(in srgb, var(--bg, #111) 55%, transparent); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); gap:1.4rem; padding:2rem 1rem calc(2rem + env(safe-area-inset-bottom)); animation:sclkIn .18s ease-out; }
 .sclk.out { animation:sclkOut .22s ease-in forwards; }
 @keyframes sclkIn { from { opacity:0; } } @keyframes sclkOut { to { opacity:0; } }
 .sclk-ico { width:64px; height:64px; color:var(--muted, #8b8b94); }
