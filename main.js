@@ -480,22 +480,24 @@ ipcMain.on('settings:save', (e, json) => {
   } catch (_) { /* ignore */ }
 });
 
-// ---------------------------------------------------------------- projects (.tcproj) and generic JSON files
+// ---------------------------------------------------------------- projects (.edg; older .tcproj still open) and generic JSON files
 const projectsDir = () => path.join(app.getPath('documents'), 'Show Captain');
-const stripExt = (p) => path.basename(p).replace(/\.(tcproj|json)$/i, '');
+const stripExt = (p) => path.basename(p).replace(/\.(edg|tcproj|json)$/i, '');
+const PROJ_EXT = '.edg';
 
 ipcMain.handle('project:save', async (_e, { path: p, json, name, saveAs }) => {
-  let target = p;
+  // projects are saved as .edg; an older .tcproj / .json project is saved next to it as <name>.edg
+  let target = p && !/\.edg$/i.test(p) ? p.replace(/\.(tcproj|json)$/i, '') + PROJ_EXT : p;
   if (!target || saveAs) {
     try { fs.mkdirSync(projectsDir(), { recursive: true }); } catch (_) { /* ignore */ }
     const safe = String(name || 'Untitled').replace(/[\\/:*?"<>|]+/g, '_');
     const r = await dialog.showSaveDialog(win, {
       title: 'Save project',
-      defaultPath: target && saveAs ? target : path.join(projectsDir(), safe + '.tcproj'),
-      filters: [{ name: 'Show Captain project', extensions: ['tcproj'] }]
+      defaultPath: target && saveAs ? target : path.join(projectsDir(), safe + PROJ_EXT),
+      filters: [{ name: 'Show Captain project', extensions: ['edg'] }]
     });
     if (r.canceled || !r.filePath) return null;
-    target = /\.tcproj$/i.test(r.filePath) ? r.filePath : r.filePath + '.tcproj';
+    target = /\.edg$/i.test(r.filePath) ? r.filePath : r.filePath.replace(/\.(tcproj|json)$/i, '') + PROJ_EXT;
   }
   fs.writeFileSync(target, json, 'utf8');
   return { path: target, name: stripExt(target) };
@@ -509,7 +511,7 @@ ipcMain.handle('project:open', async (_e, p) => {
       title: 'Open project',
       defaultPath: projectsDir(),
       properties: ['openFile'],
-      filters: [{ name: 'Show Captain project', extensions: ['tcproj', 'json'] }]
+      filters: [{ name: 'Show Captain project', extensions: ['edg', 'tcproj', 'json'] }]
     });
     if (r.canceled || !r.filePaths.length) return null;
     target = r.filePaths[0];
