@@ -4632,7 +4632,30 @@
     if (ef != null) { e = ef / r.fps; if (c.mode === 'file' && c.dur) e = Math.min(e, s + c.dur); }
     else if (c.mode === 'file' && c.dur) e = s + c.dur;
     else { e = s + 30; open = true; }
+    // an open cue (no end) grows with the playhead while it is the one playing
+    if (open && E.active && E.active.kind === 'cue' && S.cues[E.active.index] === c && E.clock.running) e = Math.max(e, clockPos());
     return { sf, ef, s, e, open };
+  }
+  // what the timeline holds: first cue start .. last cue end (markers count); while playing, the playhead stretches it.
+  // The view can't scroll or zoom out past that, so a cue that ends at 40 min gives a 40 min timeline.
+  function tlRange() {
+    let lo = Infinity, hi = -Infinity;
+    for (const c of S.cues) {
+      const g = cueGeom(c);
+      if (!g) continue;
+      lo = Math.min(lo, g.s); hi = Math.max(hi, g.e);
+      for (const m of c.markers || []) hi = Math.max(hi, g.s + m.offset);
+    }
+    if (E.active && E.clock.running) { const p = clockPos(); if (isFinite(lo)) hi = Math.max(hi, p); else { lo = p; hi = p + 60; } }
+    if (!isFinite(lo)) { const p = playheadSec(); lo = p; hi = p + 60; }
+    return { lo, hi: Math.max(hi, lo + 2) };
+  }
+  function clampView(W) {
+    const { lo, hi } = tlRange(), span = hi - lo, pad = span * 0.03;
+    const minPps = W / (span + 2 * pad);
+    if (TL.pps < minPps) TL.pps = minPps;
+    const maxT0 = hi + pad - W / TL.pps;
+    TL.t0 = Math.max(lo - pad, Math.min(maxT0, TL.t0));
   }
   function playheadSec(now) {
     if (E.active) return clockPos(now);
@@ -4679,6 +4702,7 @@
     if (!lanes) return;
     const W = trackW();
     if (W <= 0) return;
+    clampView(W);
     drawRuler(W);
     const fps = E.rate.fps;
     let html = '';
@@ -4726,7 +4750,12 @@
     const pos = playheadSec(now);
     if (E.clock.running && S.ui.follow && !TL.drag && !TL.scrub && W > 0) {
       const x = xOf(pos);
-      if (x > W * 0.92 || x < 0) { TL.t0 = pos - (W * 0.1) / TL.pps; renderTimeline(); return; }
+      if (x > W * 0.92 || x < 0) { const old = TL.t0; TL.t0 = pos - (W * 0.1) / TL.pps; clampView(W); if (Math.abs(TL.t0 - old) > 1e-6) { renderTimeline(); return; } }   // at the end of the timeline already: just move the playhead
+    }
+    // an open cue that is playing (or a playhead past the last cue) makes the timeline longer: redraw twice a second
+    if (E.clock.running && E.active && !TL.drag && (now || performance.now()) - (TL.grewAt || 0) > 500) {
+      const c = E.active.kind === 'cue' ? S.cues[E.active.index] : null, g = c && cueGeom(c);
+      if ((g && g.open) || pos > tlRange().hi - 0.6) { TL.grewAt = now || performance.now(); renderTimeline(); }
     }
     ph.style.transform = `translateX(${xOf(pos)}px)`;
     ph.style.display = xOf(pos) < -2 || xOf(pos) > W + 2 ? 'none' : '';
@@ -5784,7 +5813,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
