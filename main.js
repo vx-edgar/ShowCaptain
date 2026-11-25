@@ -334,7 +334,7 @@ const fromWin = (e) => !!(win && !win.isDestroyed() && e.sender === win.webConte
 ipcMain.on('remote:layout', (e, p) => { if (p && fromPanel(e)) remote.setLayout(p.layout, p.theme); });
 ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
-  if (fromPanel(e) && p && ['busy', 'result', 'value', 'page'].includes(p.type)) remote.event(p.type, p.data);
+  if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
 });
 // ---------------------------------------------------------------- Stream Deck (USB)
 const { DeckManager, modelList } = require('./streamdeck.js');

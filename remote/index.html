@@ -55,6 +55,29 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .kn .kbtn.on circle { stroke:var(--fc); } .kn .kbtn.on text { fill:var(--fc); }
 .fknob.active::before { border-color:var(--fc); box-shadow:0 0 0 3px color-mix(in srgb, var(--fc) 45%, transparent); }
 .fknob.sent::before { box-shadow:0 0 0 3px var(--ok); }
+/* Monitor pane: device status, drawn from the PC's results */
+.fmon { display:flex; flex-direction:column; padding:10px 12px; font-size:calc(var(--mscale,1.3) * var(--fs,1.2rem) * .75); }
+.fmon::before { background:var(--panel-2); border:1px solid var(--line); border-top:3px solid var(--fc); box-shadow:none; }
+.fmon .mhead { display:flex; align-items:baseline; gap:.5em; padding:0 2px 4px; }
+.fmon .flabel { font-weight:600; font-size:1.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
+.fmon .msum { color:var(--muted); font:.8em var(--mono); white-space:nowrap; }
+.fmon .mlist { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; display:flex; flex-direction:column; gap:3px; pointer-events:auto; }
+.fmon .mempty { color:var(--muted); font-size:.9em; padding:.3em .1em; }
+.mrow { display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; column-gap:.5em; padding:.3em .45em; border-radius:6px; background:color-mix(in srgb, var(--bg) 55%, var(--panel)); }
+.mrow .mdot { width:.75em; height:.75em; border-radius:50%; background:var(--muted); opacity:.5; }
+.mrow.ok .mdot { background:var(--ok); opacity:1; box-shadow:0 0 6px var(--ok); }
+.mrow.warn .mdot { background:var(--go); opacity:1; }
+.mrow.off .mdot { background:var(--danger); opacity:1; }
+.mrow.wait .mdot { animation:pulse 1s ease-in-out infinite alternate; }
+.mrow .mname { font-weight:600; font-size:.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mrow .mname small { font:.8em var(--mono); color:var(--muted); margin-left:.4em; font-weight:400; }
+.mrow .mstate { font-size:.82em; color:var(--muted); white-space:nowrap; }
+.mrow.ok .mstate { color:var(--ok); } .mrow.warn .mstate { color:var(--go); } .mrow.off .mstate { color:var(--danger); }
+.mrow .mleds { display:flex; gap:3px; }
+.mled { font:700 .66em/1 var(--mono); font-style:normal; padding:.25em .35em; border-radius:3px; border:1px solid var(--line); color:var(--muted); opacity:.55; }
+.mled.y { background:var(--ok); border-color:var(--ok); color:#06150d; opacity:1; }
+.mled.n { border-color:var(--danger); color:var(--danger); opacity:1; }
+.mrow .mdetail { grid-column:2 / -1; color:var(--muted); font-size:.78em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .fbtn .fmode { position:absolute; top:9px; right:11px; font:700 .58rem var(--mono); letter-spacing:.08em; opacity:.75; font-style:normal; }
 .fbtn.toggle:not(.on)::before { filter:saturate(.35) brightness(.62); }
 .fbtn.toggle.on::before { box-shadow:0 0 0 3px #fff, 0 0 22px var(--fc); }
@@ -202,12 +225,27 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
       }
+      if (it.kind === 'monitor') return `<div class="fitem fmon" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
       if (it.kind === 'knob') return `<div class="fitem fknob${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
       return `<div class="fitem fslider${it.vertical ? ' vert' : ''}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${it.vertical ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${it.vertical ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div>`;
     }).join('');
+  }
+  const led = (v, n) => `<i class="mled ${v === true ? 'y' : v === false ? 'n' : 'q'}">${n}</i>`;
+  function monHtml(it) {
+    const m = it.mon || { rows: [], sum: '', empty: '' };
+    const rows = m.rows.map((r) => `<div class="mrow ${esc(r.cls)}"><i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
+      <span class="mstate">${esc(r.text)}</span><span class="mleds">${led(r.net, 'NET')}${led(r.cmd, 'CMD')}${led(r.fb, 'FB')}</span>
+      ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
+    return `<div class="mhead"><span class="flabel">${esc(it.label || 'Monitor')}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+  }
+  function paintMon(it) {
+    const el = document.querySelector(`.fmon[data-id="${it.id}"]`); if (!el) return;
+    const l = el.querySelector('.mlist'), top = l ? l.scrollTop : 0;
+    el.innerHTML = monHtml(it);
+    const l2 = el.querySelector('.mlist'); if (l2) l2.scrollTop = top;
   }
   const fmt = (it, v) => (it.type === 'i' ? String(Math.round(v)) : (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')));
   function paintSlider(it) {
@@ -251,6 +289,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       es.addEventListener('page', (e) => { const d = JSON.parse(e.data); if (d && typeof d.id === 'string') goPage(d.id); });
       es.addEventListener('run', (e) => { S.run = JSON.parse(e.data); paintRun(); });
       es.addEventListener('value', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && S.dragging !== d.id) { it.value = d.value; paintSlider(it); } });
+      es.addEventListener('monitor', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && d.mon) { it.mon = d.mon; paintMon(it); } });
       es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
       es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
     }).catch(() => { setLive(false); setTimeout(connect, 1500); });
@@ -267,6 +306,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
   grid.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
+    if (it.kind === 'monitor') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;
     if (it.kind === 'button') {
@@ -324,6 +364,7 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
+  grid.addEventListener('click', (e) => { const el = e.target.closest('.fmon'); if (el) post('/api/press', { id: el.dataset.id, phase: 'down' }); });
   grid.addEventListener('dblclick', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
