@@ -54,7 +54,12 @@ const sse = new Set();
 const push = () => { const msg = `data: ${JSON.stringify({ kind: 'playbackState', value: { clockTime: Date.now(), timelines: Object.entries(st).map(([id, v]) => Object.assign({ id }, v)) } })}\n\n`; for (const r of sse) r.write(msg); };
 http.createServer((req, res) => {
   const send = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (req.method === 'GET' && req.url === '/v0/show') return send(SHOW);
+  if (req.method === 'GET' && req.url === '/v0/show') {      // keep WATCHOUT's order in the text (a JS object would sort the number keys)
+    const T = SHOW.show.timelines, order = ['5', '0', '3', '2'];
+    const tl = '{' + order.map((k) => JSON.stringify(k) + ':' + JSON.stringify(T[k])).join(',') + '}';
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(Object.assign({}, SHOW, { show: Object.assign({}, SHOW.show, { timelines: '@TL@' }) })).replace('"@TL@"', tl));
+  }
   if (req.method === 'GET' && req.url === '/v0/state') return send({ value: { timelines: Object.entries(st).map(([id, v]) => Object.assign({ id }, v)) }, clockTime: Date.now() });
   if (req.method === 'GET' && req.url === '/v2/sse') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); sse.add(res); push(); req.on('close', () => sse.delete(res)); return; }
   const j = /^\/v0\/jump-to-time\/(\d+)\?time=(\d+)&state=(play|pause)$/.exec(req.url);
@@ -112,7 +117,12 @@ app.whenReady().then(async () => {
   const folders = await run(`[...document.querySelectorAll('.fmon[data-id="m1"] .wfold span')].map((e) => e.textContent)`);
   check('folders from WATCHOUT: Main show ▸ Loops', JSON.stringify(folders) === JSON.stringify(['Main show', 'Loops']), folders);
   const order = await run(`[...document.querySelectorAll('.fmon[data-id="m1"] .wrow .wname')].map((e) => e.firstChild.textContent)`);
-  check('timelines grouped by folder', JSON.stringify(order) === JSON.stringify(['Venetian', 'ProjectionShow', 'Patterns', 'Reset']), order);
+  check('order as in WATCHOUT, folders kept together', JSON.stringify(order) === JSON.stringify(['Reset', 'Venetian', 'Patterns', 'ProjectionShow']), order);
+  const ids = () => run(`[...document.querySelectorAll('.fmon[data-id="m1"] .wrow')].map((e) => e.dataset.tl)`);
+  await run(`(() => { __sc.S.fire.items[0].woSort = 'id'; __sc.renderFire(); })()`); await sleep(200);
+  const byId = await ids();
+  check('By ID: one flat list 0, 2, 3, 5', JSON.stringify(byId) === JSON.stringify(['0', '2', '3', '5']) && await q('.fmon[data-id="m1"] .wfold') === 0, byId);
+  await run(`(() => { __sc.S.fire.items[0].woSort = 'wo'; __sc.renderFire(); })()`); await sleep(200);
   check('Venetian shows playing', await run(`document.querySelector('.fmon[data-id="m1"] .wrow[data-tl="0"]').dataset.st`) === 'run');
   const t1 = await run(`document.querySelector('.fmon[data-id="m1"] [data-wcur="0"]').textContent`);
   await sleep(1200);

@@ -2538,7 +2538,8 @@
         base.fsz = MON_SIZES[it.fsz] ? it.fsz : 'M';                         // text size
         base.mode = it.mode === 'wo' ? 'wo' : 'dev';                         // what it watches: Devices, or WATCHOUT timelines
         base.woDir = String(it.woDir ?? '').slice(0, 24);                      // WATCHOUT director (Devices id); '' = the first one
-        base.woAll = it.woAll !== false;                                      // every timeline, or only the ticked ones
+        base.woAll = it.woAll !== false;
+        base.woSort = it.woSort === 'id' ? 'id' : 'wo';                     // list order: as in WATCHOUT, or by timeline ID                                      // every timeline, or only the ticked ones
         base.woTls = (Array.isArray(it.woTls) ? it.woTls : []).filter((k) => typeof k === 'string' || typeof k === 'number').slice(0, 500).map((k) => String(k).slice(0, 40));
       } else if (base.kind === 'button') {
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
@@ -2829,7 +2830,7 @@
       : kind === 'macro'
       ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
       : kind === 'monitor'
-      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [] }
+      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
@@ -3017,7 +3018,7 @@
       : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
-      tls, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+      tls, sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   function woSync() {
@@ -3078,11 +3079,12 @@
   function woInspHtml(it) {
     const dirs = S.devices.wo.directors.filter((h) => ipOk(h.ip)), dir = woDirOf(it);
     const L = dir ? WO.links[dir.ip] : null, all = L && L.show ? L.show.tls : [];
-    let picks = '', lastPath = '';
-    for (const t of all) {
-      const p = t.path.join(' ▸ ');
-      if (p !== lastPath) { picks += `<div class="devsub">${esc(p || 'Not in a folder')}</div>`; lastPath = p; }
-      picks += `<label class="check"><input type="checkbox" data-wotl="${esc(t.id)}"${it.woTls.includes(t.id) ? ' checked' : ''}> ${esc(t.name)} <span class="muted">${esc(WOTL.fmt(t.dur))}</span></label>`;
+    const groups = new Map();                          // one group per folder, in WATCHOUT order
+    for (const t of all) { const p = t.path.join(' ▸ '); if (!groups.has(p)) groups.set(p, []); groups.get(p).push(t); }
+    let picks = '';
+    for (const [p, list] of groups) {
+      picks += `<div class="devsub">${esc(p || 'Not in a folder')}</div>`;
+      for (const t of list) picks += `<label class="check"><input type="checkbox" data-wotl="${esc(t.id)}"${it.woTls.includes(t.id) ? ' checked' : ''}> ${esc(t.name)} <span class="muted">${esc(t.id)} · ${esc(WOTL.fmt(t.dur))}</span></label>`;
     }
     const f = L && L.show ? L.show.found : null;
     const conn = !dir ? 'No WATCHOUT director in Devices.' : !L ? 'Connecting…' : L.ok ? `Connected to ${esc(dir.name || dir.ip)} (${esc(dir.ip)}:3019)${L.via ? ' · live ' + esc(L.via === 'poll' ? 'by polling' : L.via) : ''}${L.show && L.show.name ? ' · show “' + esc(L.show.name) + '”' : ''}` : esc(L.err || 'not connected');
@@ -3094,6 +3096,7 @@
       <div class="mk-head"><h2>Timelines to show</h2><span class="muted">${it.woAll ? all.length : it.woTls.filter((k) => all.some((t) => t.id === k)).length} of ${all.length}</span></div>
       <label><select data-ff="woall"><option value="all"${it.woAll ? ' selected' : ''}>All timelines (new ones appear automatically)</option><option value="pick"${it.woAll ? '' : ' selected'}>Only the timelines I choose</option></select></label>
       ${it.woAll ? '' : (all.length ? `<div class="mpicks">${picks}</div><div class="acts"><button class="btn small" data-fa="wopick" data-v="all">Tick all</button><button class="btn small" data-fa="wopick" data-v="none">Untick all</button></div>` : '<p class="hint">The list fills in once WATCHOUT answers.</p>')}
+      <label>Order <select data-ff="wosort"><option value="wo"${it.woSort === 'id' ? '' : ' selected'}>As in WATCHOUT (with its folders)</option><option value="id"${it.woSort === 'id' ? ' selected' : ''}>By timeline ID</option></select></label>
       <div class="mk-head"><h2>Look</h2></div>
       <label>Text size <select data-ff="fsz">${Object.keys(MON_SIZES).map((k) => `<option value="${k}"${it.fsz === k ? ' selected' : ''}>${MON_SIZES[k][0]}</option>`).join('')}</select></label>
       <p class="hint">In ▶ Show: ▶ / ❚❚ plays or pauses a timeline and ■ stops it. The eye opens the live timeline view; ‹ goes back to the list. <b>TOP</b> = always on top, <b>AUTO</b> = autorun (a dashed tag means WATCHOUT did not report it).</p>
@@ -3935,7 +3938,7 @@
         ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, color: it.color }
         : it.kind === 'monitor'
         ? (it.mode === 'wo'
-          ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls } }
+          ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
           : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
@@ -4279,6 +4282,7 @@
       else if (f === 'fsz') it.fsz = MON_SIZES[t.value] ? t.value : 'M';
       else if (f === 'mmode') { it.mode = t.value === 'wo' ? 'wo' : 'dev'; woSync(); monCheckNow(); }
       else if (f === 'wodir') { it.woDir = t.value; woSync(); }
+      else if (f === 'wosort') it.woSort = t.value === 'id' ? 'id' : 'wo';
       else if (f === 'woall') {
         it.woAll = t.value === 'all';
         if (!it.woAll && !it.woTls.length) { const d = woDirOf(it), L = d && WO.links[d.ip]; it.woTls = L && L.show ? L.show.tls.map((x) => x.id) : []; }
