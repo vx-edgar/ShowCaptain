@@ -15,6 +15,7 @@ const crypto = require('crypto');
 
 const PAGE = path.join(__dirname, 'remote', 'index.html');
 const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Panel
+const ICONS = path.join(__dirname, 'renderer', 'icons.js');       // AV icon set shared with the Panel
 const LOCK = path.join(__dirname, 'renderer', 'lock.js');         // lock cover with slide to unlock, shared with the Panel
 
 function lanUrls(port) {
@@ -122,8 +123,8 @@ class RemoteServer {
       });
       return;
     }
-    if (q.method === 'GET' && (url.pathname === '/wo-tl.js' || url.pathname === '/lock.js')) {
-      fs.readFile(url.pathname === '/lock.js' ? LOCK : WOTL, (err, buf) => {
+    if (q.method === 'GET' && (url.pathname === '/wo-tl.js' || url.pathname === '/lock.js' || url.pathname === '/icons.js')) {
+      fs.readFile(url.pathname === '/lock.js' ? LOCK : url.pathname === '/icons.js' ? ICONS : WOTL, (err, buf) => {
         if (err) { r.writeHead(404); return r.end(); }
         r.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
         r.end(buf);

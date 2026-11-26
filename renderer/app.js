@@ -2508,6 +2508,16 @@
     return `--tsz:${(it.size * cell * gridN() / PX_CELL).toFixed(2)}px;color:${it.color};font-family:${fontCss(it.font)};font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${it.align};justify-content:${{ top: 'flex-start', middle: 'center', bottom: 'flex-end' }[it.valign]}`;
   }
 
+  // AV icon on a Panel element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
+  let icoOpen = false;                 // the icon picker stays open while you try icons
+  function icoHtml(it, cls) { return it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
+  function iconPickHtml(it) {
+    if (typeof SCIcons !== 'object' || !['button', 'macro', 'slider', 'knob'].includes(it.kind)) return '';
+    const groups = [...new Set(SCIcons.list.map((i) => i.g))];
+    return `<details class="icopick"${icoOpen ? ' open' : ''}><summary>Icon <span class="muted">${it.icon ? esc((SCIcons.list.find((i) => i.k === it.icon) || {}).n || '') : 'none'}</span></summary>
+      <div class="icogrid"><button class="ico${it.icon ? '' : ' on'}" data-ico="" title="No icon">∅</button></div>
+      ${groups.map((g) => `<div class="icogrp">${esc(g)}</div><div class="icogrid">${SCIcons.list.filter((i) => i.g === g).map((i) => `<button class="ico${it.icon === i.k ? ' on' : ''}" data-ico="${i.k}" title="${esc(i.n)}">${SCIcons.svg(i.k)}</button>`).join('')}</div>`).join('')}</details>`;
+  }
   function cleanFire(f) {
     const out = { items: [], pages: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} };
     const src = isObj(f) ? f : {};
@@ -2563,6 +2573,7 @@
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
+      if (['button', 'macro', 'slider', 'knob'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
       if (base.kind === 'macro') {           // multi-task button: presses other Panel buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
@@ -2723,21 +2734,21 @@
         return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
-        return `<div class="fitem fbtn fmacro${sel}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'button') {
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'knob') {
-        return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
-          ${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
+          ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}" data-id="${it.id}" style="${st}">
-        <span class="flabel">${esc(it.label || 'Slider')}</span>
+      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">
+        <span class="flabel">${it.icon ? icoHtml(it) : ''}${esc(it.label || 'Slider')}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
     }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
@@ -3390,6 +3401,7 @@
         <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
       </div>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
+      ${iconPickHtml(it)}
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
         <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
@@ -4161,10 +4173,10 @@
           ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
           : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false }
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '' }
         : it.kind === 'button'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state }
-        : { id: it.id, kind: it.kind, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '' }
+        : { id: it.id, kind: it.kind, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme) }
     };
   }
@@ -4582,6 +4594,7 @@
       else return;
       renderFire(); scheduleSave();
     });
+    insp.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('icopick')) icoOpen = e.target.open; }, true);
     insp.addEventListener('click', (e) => {
       const it = cur();
       const pb = e.target.closest('button[data-pgbg]');
@@ -4601,6 +4614,8 @@
       }
       const sw = e.target.closest('[data-col]');
       if (sw) { it.color = sw.dataset.col; renderFire(); scheduleSave(); return; }
+      const ic = e.target.closest('[data-ico]');
+      if (ic) { if (ic.dataset.ico) it.icon = ic.dataset.ico; else delete it.icon; icoOpen = true; renderFire(); scheduleSave(); return; }
       const bm = e.target.closest('[data-bmode]');
       if (bm) { it.mode = bm.dataset.bmode; renderFire(); scheduleSave(); return; }
       const mr = e.target.closest('[data-mrun]');
