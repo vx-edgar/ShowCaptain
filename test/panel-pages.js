@@ -129,6 +129,21 @@ app.whenReady().then(async () => {
   await run(`__sc.setGrid(1)`);
   check('back to Normal', (await run(`__sc.S.fire.grid`)) === 1 && (await run(`(() => { const b = __sc.S.fire.items[__sc.S.fire.items.length - 1]; return b.w === 2 && b.h === 2; })()`)));
 
+  // ---- Elements list folders
+  await run(`document.querySelector('#fireAddFolder').click()`); await sleep(300);
+  await run(`(() => { const i = document.querySelector('.modal input'); i.value = 'Stage'; document.querySelector('.modal-actions .primary').click(); })()`); await sleep(300);
+  check('+ Folder adds a folder to this page', (await run(`__sc.S.fire.folders.filter((f) => f.page === __sc.curPage()).map((f) => f.name).join()`)) === 'Stage');
+  await run(`(() => { const f = __sc.S.fire.folders[0], it = __sc.S.fire.items.filter((i) => i.page === __sc.curPage()).slice(0, 2); it.forEach((i) => { i.folder = f.id; }); __sc.renderFire(); })()`);
+  const nIn = await run(`__sc.S.fire.items.filter((i) => i.folder).length`);
+  check('elements show inside the folder', nIn > 0 && (await run(`document.querySelectorAll('#fireList .frow.infold').length`)) === nIn, nIn);
+  await run(`document.querySelector('#fireList .ffold [data-fl="feye"]').click()`);
+  check('the folder eye hides everything inside', await run(`__sc.S.fire.items.filter((i) => i.folder).every((i) => i.hidden)`));
+  await run(`document.querySelector('#fireList .ffold [data-fl="feye"]').click()`);
+  check('...and shows it again', await run(`__sc.S.fire.items.filter((i) => i.folder).every((i) => !i.hidden)`));
+  await run(`document.querySelector('#fireList .ffold [data-fl="fopen"]').click()`);
+  check('collapsing hides the rows', (await run(`document.querySelectorAll('#fireList .frow.infold').length`)) === 0);
+  await run(`document.querySelector('#fireList .ffold [data-fl="fdel"]').click()`);
+  check('deleting a folder keeps its elements', (await run(`__sc.S.fire.folders.length`)) === 0 && (await run(`__sc.S.fire.items.every((i) => !i.folder)`)));
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? 'FAILED' : 'all ok');
   app.exit(failed ? 1 : 0);

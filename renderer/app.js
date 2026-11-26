@@ -2519,7 +2519,7 @@
       ${groups.map((g) => `<div class="icogrp">${esc(g)}</div><div class="icogrid">${SCIcons.list.filter((i) => i.g === g).map((i) => `<button class="ico${it.icon === i.k ? ' on' : ''}" data-ico="${i.k}" title="${esc(i.n)}">${SCIcons.svg(i.k)}</button>`).join('')}</div>`).join('')}</details>`;
   }
   function cleanFire(f) {
-    const out = { items: [], pages: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} };
+    const out = { items: [], pages: [], folders: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} };
     const src = isObj(f) ? f : {};
     const g = out.grid = GRID_NAMES[src.grid] ? Number(src.grid) : 1;
     if (isObj(src.media)) {                  // pictures used by page backgrounds and Graphic elements
@@ -2540,6 +2540,15 @@
       out.pages.push(pg);
     }
     if (!out.pages.length) { out.pages.push({ id: 'p1', name: 'Page 1' }); pseen.add('p1'); }
+    // folders organise the Elements list (one page each); they never change how the Panel looks or works
+    const fpage = new Map();
+    for (const f of (Array.isArray(src.folders) ? src.folders : []).slice(0, 200)) {
+      if (!isObj(f) || !pseen.has(f.page)) continue;
+      let id = typeof f.id === 'string' && f.id ? f.id.slice(0, 24) : mkid();
+      while (fpage.has(id) || pseen.has(id)) id = mkid();
+      fpage.set(id, f.page);
+      out.folders.push({ id, page: f.page, name: String(f.name ?? '').slice(0, 40).trim() || 'Folder', open: f.open !== false });
+    }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
     if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Panel is made for
       const fr = src.frame, ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
@@ -2570,6 +2579,7 @@
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
         w: clamp(Math.round(fnum(it.w, 2 * g)), 1, (isFree(it) ? 80 : 16) * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, (isFree(it) ? 80 : 12) * g),
+        folder: typeof it.folder === 'string' && fpage.get(it.folder) === page ? it.folder : '',     // Elements-list folder ('' = none)
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
@@ -2734,21 +2744,21 @@
         return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
-        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'button') {
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label || 'Button')}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
-          ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+          ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
       return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">
-        <span class="flabel">${it.icon ? icoHtml(it) : ''}${esc(it.label || 'Slider')}</span>
+        <span class="flabel">${it.icon ? icoHtml(it) : ''}${esc(it.label)}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
     }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
@@ -2871,13 +2881,13 @@
           [{ label: `Move to ${other.name}`, value: 'move', primary: true }, { label: 'Delete with the page', value: 'del' }, { label: 'Cancel', value: 'cancel' }]);
         if (how !== 'move' && how !== 'del') return;
       }
-      if (how === 'move') on.forEach((i) => { i.page = other.id; });
+      if (how === 'move') on.forEach((i) => { i.page = other.id; i.folder = ''; });
       else {
         const gone = new Set(on.map((i) => i.id));
         S.fire.items = S.fire.items.filter((i) => !gone.has(i.id));
         for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => !gone.has(t.id));
       }
-      P.splice(ix, 1); gcMedia(); fireSel = null; scheduleSave(); goPage(other.id); renderFire();
+      P.splice(ix, 1); S.fire.folders = (S.fire.folders || []).filter((f) => f.page !== cur); gcMedia(); fireSel = null; scheduleSave(); goPage(other.id); renderFire();
       setStatus(`Page “${page.name}” deleted`);
     }
   }
@@ -2934,14 +2944,26 @@
     if (!el || !S.ui.fireEdit) return;
     const items = S.fire.items.filter(onPage);
     $('#fireListCount').textContent = (S.fire.pages.length > 1 ? pageName(curPage()) + (items.length ? ' · ' : '') : '') + (items.length ? `${items.length}` : '');
-    el.innerHTML = items.length ? items.map((it) => `
-      <div class="frow${fireSel === it.id ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}" data-id="${it.id}">
+    const folders = (S.fire.folders || []).filter((f) => f.page === curPage());
+    const inF = (it) => folders.some((f) => f.id === it.folder);
+    const row = (it) => `
+      <div class="frow${fireSel === it.id ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}${inF(it) ? ' infold' : ''}" data-id="${it.id}" draggable="true">
         <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
         <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
         <i class="fdot" style="background:${it.color}"></i>
-        <span class="fname">${esc(itemName(it))}</span>
+        <span class="fname${it.label || it.kind === 'text' ? '' : ' noname'}" title="${it.label || it.kind === 'text' ? '' : 'No label: nothing is written on this element'}">${esc(itemName(it))}</span>
         <small class="fkind">${KIND_NAME[it.kind]}</small>
-      </div>`).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
+      </div>`;
+    const folderRow = (f) => {
+      const mem = items.filter((i) => i.folder === f.id), allHid = mem.length > 0 && mem.every((i) => i.hidden);
+      return `<div class="ffold${f.open ? ' open' : ''}" data-fid="${f.id}">
+        <button class="ibtn chev" data-fl="fopen" title="${f.open ? 'Collapse' : 'Expand'}" aria-expanded="${f.open}">▸</button>
+        <button class="ibtn eye${allHid ? '' : ' on'}" data-fl="feye" title="${allHid ? 'Everything in this folder is hidden — click to show it' : 'Hide everything in this folder'}">${allHid ? EYE_OFF : EYE}</button>
+        <span class="fname" title="Double-click to rename">${esc(f.name)}</span><small class="fkind">${mem.length}</small>
+        <button class="ibtn" data-fl="fdel" title="Delete this folder (its elements stay, outside any folder)">✕</button>
+      </div>${f.open ? mem.map(row).join('') : ''}`;
+    };
+    el.innerHTML = items.length || folders.length ? folders.map(folderRow).join('') + items.filter((i) => !inF(i)).map(row).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
@@ -2998,7 +3020,7 @@
         <span class="mstate">${esc(r.text)}</span>
         <span class="mleds">${monLed(r.net, 'NET', 'On the network')}${monLed(r.cmd, 'CMD', 'Ready to accept commands')}${monLed(r.fb, 'FB', 'Sends feedback')}</span>
         ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
-    return `<div class="mhead"><span class="flabel">${esc(it.label || 'Monitor')}</span><span class="msum">${esc(m.sum)}</span></div>
+    return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div>
       <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
   }
   function paintMonitors() {
@@ -3385,6 +3407,8 @@
     if (!S.ui.fireEdit) return;
     if (!it) { el.innerHTML = pageInspHtml() + '<div class="empty">Select an element to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
     const pageSel = !it.sub && S.fire.pages.length > 1 ? `<label>Page <select data-ff="page">${S.fire.pages.map((p) => `<option value="${esc(p.id)}"${p.id === it.page ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
+    const myFolders = (S.fire.folders || []).filter((f) => f.page === it.page);
+    const folderSel = !it.sub && it.kind !== 'deck' && myFolders.length ? `<label>Folder <select data-ff="folder"><option value="">— none —</option>${myFolders.map((f) => `<option value="${esc(f.id)}"${f.id === it.folder ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : '';
     if (it.kind === 'deck') { el.innerHTML = deckInspHtml(it) + pageSel; return; }
     if (isDeco(it)) { el.innerHTML = decoInspHtml(it, pageSel); return; }
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
@@ -3395,7 +3419,7 @@
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>` : `
       <div class="ihead">${KIND_NAME[it.kind]}</div>
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
-      ${pageSel}
+      ${pageSel}${folderSel}
       <div class="grid2">
         <label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>
         <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
@@ -4293,13 +4317,64 @@
     $('#fireAddKnob').addEventListener('click', () => addFireItem('knob'));
     $('#fireAddMacro').addEventListener('click', () => addFireItem('macro'));
     const list = $('#fireList');
+    const folderOf = (id) => (S.fire.folders || []).find((f) => f.id === id);
     list.addEventListener('click', (e) => {
+      const fr = e.target.closest('.ffold'), fo = fr && folderOf(fr.dataset.fid);
+      if (fo) {
+        const b = e.target.closest('[data-fl]'), a = b && b.dataset.fl;
+        if (a === 'feye') { const mem = S.fire.items.filter((i) => i.folder === fo.id), hide = !mem.every((i) => i.hidden); mem.forEach((i) => { i.hidden = hide; }); renderFire(); scheduleSave(); setStatus(`Folder “${fo.name}”: ${hide ? 'hidden' : 'shown'}`); }
+        else if (a === 'fdel') { S.fire.items.forEach((i) => { if (i.folder === fo.id) i.folder = ''; }); S.fire.folders = S.fire.folders.filter((f) => f !== fo); renderFire(); scheduleSave(); setStatus(`Folder “${fo.name}” deleted (its elements are still there)`); }
+        else { fo.open = !fo.open; renderFireList(); scheduleSave(); }
+        return;
+      }
       const row = e.target.closest('.frow'), it = row && fireItem(row.dataset.id);
       if (!it) return;
       if (e.target.closest('[data-fl="eye"]')) { setFireFlag(it, 'hidden', !it.hidden); return; }
       if (e.target.closest('label.check')) return;            // the enable tick has its own change handler
       fireSel = it.id; renderFire();
       const el = fireEl(it.id); if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    list.addEventListener('dblclick', async (e) => {      // rename a folder
+      const fr = e.target.closest('.ffold'), fo = fr && folderOf(fr.dataset.fid);
+      if (!fo || e.target.closest('button')) return;
+      const name = await askText('Rename folder', fo.name);
+      if (name && name.trim()) { fo.name = name.trim().slice(0, 40); renderFireList(); scheduleSave(); }
+    });
+    // drag an element onto a folder to file it there; drop on the empty part of the list to take it out
+    let dragId = null;
+    const dropFolder = (e) => { const fr = e.target.closest('.ffold'); if (fr) return fr.dataset.fid; const r = e.target.closest('.frow.infold'); return r ? (fireItem(r.dataset.id) || {}).folder || null : null; };
+    list.addEventListener('dragstart', (e) => { const r = e.target.closest('.frow'); if (!r) return; dragId = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch (_) {} });
+    list.addEventListener('dragend', () => { dragId = null; list.querySelectorAll('.dropt').forEach((n) => n.classList.remove('dropt')); list.classList.remove('dropt'); });
+    list.addEventListener('dragover', (e) => {
+      if (!dragId) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      list.querySelectorAll('.dropt').forEach((n) => n.classList.remove('dropt'));
+      const fid = dropFolder(e);
+      if (fid) { const n = list.querySelector(`.ffold[data-fid="${fid}"]`); if (n) n.classList.add('dropt'); list.classList.remove('dropt'); } else list.classList.add('dropt');
+    });
+    list.addEventListener('drop', (e) => {
+      if (!dragId) return;
+      e.preventDefault();
+      const it = fireItem(dragId), fid = dropFolder(e) || '';
+      dragId = null;
+      list.querySelectorAll('.dropt').forEach((n) => n.classList.remove('dropt')); list.classList.remove('dropt');
+      if (!it || (it.folder || '') === fid) return;
+      it.folder = fid;
+      const fo = folderOf(fid); if (fo) fo.open = true;
+      renderFire(); scheduleSave(); setStatus(fid ? `“${itemName(it)}” moved into “${fo.name}”` : `“${itemName(it)}” taken out of its folder`);
+    });
+    $('#fireAddFolder').addEventListener('click', async () => {
+      const mine = (S.fire.folders || []).filter((f) => f.page === curPage());
+      if (mine.length >= 50) { setStatus('50 folders is the most a page can have', 'warn'); return; }
+      let k = mine.length + 1; while (mine.some((f) => f.name === `Folder ${k}`)) k++;
+      const name = await askText('New folder', `Folder ${k}`);
+      if (!name || !name.trim()) return;
+      const f = { id: mkid(), page: curPage(), name: name.trim().slice(0, 40), open: true };
+      if (!S.fire.folders) S.fire.folders = [];
+      S.fire.folders.push(f);
+      const sel = fireSel && fireItem(fireSel);       // a selected element goes straight into the new folder
+      if (sel && sel.page === f.page && !sel.sub && sel.kind !== 'deck') sel.folder = f.id;
+      renderFire(); scheduleSave(); setStatus(`Folder “${f.name}” added: drag elements onto it`);
     });
     list.addEventListener('change', (e) => {
       if (e.target.dataset.fl !== 'en') return;
@@ -4535,7 +4610,8 @@
       }
       if (!it || !f) return;
       const t = e.target;
-      if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
+      if (f === 'folder') { it.folder = (S.fire.folders || []).some((x) => x.id === t.value && x.page === it.page) ? t.value : ''; const fo = (S.fire.folders || []).find((x) => x.id === it.folder); if (fo) fo.open = true; renderFire(); scheduleSave(); return; }
+      if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.folder = ''; it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'color') it.color = t.value.toLowerCase();

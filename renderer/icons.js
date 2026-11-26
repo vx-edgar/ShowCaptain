@@ -62,7 +62,8 @@
     ['up', 'Up', 'Control', 'M6 14.5l6-6 6 6'],
     ['down', 'Down', 'Control', 'M6 9.5l6 6 6-6'],
     ['left', 'Left', 'Control', 'M14.5 6l-6 6 6 6'],
-    ['right', 'Right', 'Control', 'M9.5 6l6 6-6 6']
+    ['right', 'Right', 'Control', 'M9.5 6l6 6-6 6'],
+    ['middle-finger', 'Middle finger', 'Fun', 'M10.5 12V4.5a1.5 1.5 0 0 1 3 0V12|M10.5 11.5V10.5a1.5 1.5 0 0 0-3 0V14|M13.5 11v-.5a1.5 1.5 0 0 1 3 0V14|M16.5 12a1.5 1.5 0 0 1 3 0v3|M7.5 14v1.5A5.5 5.5 0 0 0 13 21h.5a6 6 0 0 0 6-6|M7.5 14.5 5.8 13.2a1.3 1.3 0 0 0-2 1.6L6 18']
   ];
   const BY = Object.create(null);
   for (const [k, n, g, d] of I) BY[k] = { k, n, g, d };
