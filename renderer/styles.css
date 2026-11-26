@@ -817,3 +817,6 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 /* several elements selected: shared Properties */
 .multigrid { display: flex; flex-direction: column; gap: .5rem; }
 .multigrid .lbl { color: var(--muted); font-size: .8rem; }
+
+/* Fire header: Edit / Show, Lock, Stream Deck and Remote sit at the right end */
+.fire-dock > .dock-head #fireMode { margin-left: auto; }
