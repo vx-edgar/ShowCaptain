@@ -251,8 +251,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .viewsw button.on { color: var(--on-accent); background: var(--accent); }
 .viewsw .vhome { padding: 0 .6rem; font-size: .95rem; }
 
-/* help ticker (hints.js): bottom-right of the status bar describes what the mouse is over */
-.statusbar { display: flex; align-items: center; gap: 1.5rem; }
+/* help ticker (hints.js): bottom-right of the status bar describes what the mouse is over.
+   The bar is a fixed, single line so nothing above it ever moves when the text changes. */
+.statusbar { display: flex; align-items: center; gap: 1.5rem; flex: none; box-sizing: border-box; height: 2.1rem; min-height: 2.1rem; max-height: 2.1rem; padding-top: 0; padding-bottom: 0; overflow: hidden; white-space: nowrap; line-height: 1.2; }
 .statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hint-ticker { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); }
-.hint-ticker .hint-text { display: inline-block; }
+.hint-ticker { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); height: 1.2em; line-height: 1.2; contain: layout paint size; }
+.hint-ticker .hint-text { display: inline-block; white-space: nowrap; }
