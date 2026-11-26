@@ -123,7 +123,7 @@ html[data-ui="win11"] #fireAddMonitor::before, html[data-ui="win11"] #fireAddTli
 html[data-ui="win11"] .ibtn { height: 28px; min-width: 28px; width: auto; padding: 0 6px; border-radius: 4px; border: 1px solid transparent; color: var(--w-text); }
 html[data-ui="win11"] .ibtn:hover { background: var(--w-sub-h); border-color: transparent; }
 html[data-ui="win11"] .ibtn:active { background: var(--w-sub-p); color: var(--w-text2); }
-html[data-ui="win11"] .ibtn.tlz { height: 36px; min-width: 40px; border-color: transparent; font-size: 1rem; }
+html[data-ui="win11"] .ibtn.tlz { height: 40px; min-width: 44px; border-color: transparent; font-size: 1rem; }
 html[data-ui="win11"] .ibtn.tlz .fi { font-size: 20px; }
 html[data-ui="win11"] .mode-btn, html[data-ui="win11"] .linkbtn { color: var(--accent); }
 html[data-ui="win11"] .mode-btn { border-radius: 4px; border-color: var(--w-ctl-line); background: var(--w-ctl); }

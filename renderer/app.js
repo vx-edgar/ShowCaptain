@@ -68,7 +68,7 @@
       sizes: { ui: 14, tc: 110, glow: 0 }
     }
   };
-  const DEFAULT_PRESET = 'Producer Dark';
+  const DEFAULT_PRESET = 'Windows 11 Dark';
   const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11' };
   const SYS = { accent: '' };          // the Windows accent colour (#rrggbb), for themes with sysAccent
   const COLOR_FIELDS = [
@@ -168,7 +168,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true, backdrop: 'mica' },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -5937,6 +5937,18 @@
   }
 
   // ------------------------------------------------------------------ boot
+
+  // Windows 11 is the default look: new installs, and untouched "Producer Dark" / "Amber Night" users, move to it once
+  // (dark or light like Windows itself); anything the user picked or changed is left alone.
+  function w11Default(saved) {
+    if (S.ui.w11default) return;
+    S.ui.w11default = true;
+    const ref = THEME_PRESETS[S.theme.base], light = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const untouched = ['Producer Dark', 'Amber Night'].includes(S.theme.base) && ref && JSON.stringify(S.theme.colors) === JSON.stringify(ref.colors);
+    if (saved && saved.theme && !untouched) return;
+    const name = light ? 'Windows 11 Light' : 'Windows 11 Dark';
+    S.theme = Object.assign({ base: name }, cloneTheme(THEME_PRESETS[name]));
+  }
   (async function init() {
     E.loading = true;
     try { for (const m of await window.native.deckModels()) DECK_MODELS.set(m.id, m); } catch (_) { /* Stream Deck layouts unavailable */ }
@@ -5946,6 +5958,7 @@
     if (saved && saved.layoutV !== 2 && S.theme.base === 'Amber Night' && JSON.stringify(S.theme.colors) === JSON.stringify(THEME_PRESETS['Amber Night'].colors)) {
       S.theme = Object.assign({ base: 'Producer Dark' }, cloneTheme(THEME_PRESETS['Producer Dark']));
     }
+    w11Default(saved);
     E.rate = RATES[S.rateKey];
     applyTheme(S.theme);
     if (window.native.getAccent) {           // Windows accent colour, for the Windows 11 look (follows changes in Windows settings)

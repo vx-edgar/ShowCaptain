@@ -25,7 +25,7 @@ button { -webkit-app-region: no-drag; font: inherit; color: inherit; cursor: poi
 
 .readout { flex: 1; min-width: 0; overflow: hidden; }
 .tc {
-  font: 500 32px/1 var(--tcfont); color: var(--tc); letter-spacing: .02em; white-space: nowrap;
+  font: 500 clamp(24px, min(7.2vw, 29vh), 150px)/1 var(--tcfont); color: var(--tc); letter-spacing: .02em; white-space: nowrap;
   text-shadow: 0 0 18px var(--glow); font-variant-numeric: tabular-nums;
 }
 body[data-state="stopped"] .tc { color: var(--tc-dim); text-shadow: none; }
@@ -39,7 +39,7 @@ body[data-state="paused"] .dot { background: var(--go); }
 
 .btns { display: flex; gap: 6px; }
 .b {
-  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2);
+  width: clamp(36px, min(8.1vw, 32vh), 84px); height: clamp(36px, min(8.1vw, 32vh), 84px); border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2);
   display: grid; place-items: center; transition: background .12s, transform .05s;
 }
 .b:hover { background: var(--hover); border-color: var(--hoverline); }
@@ -69,3 +69,8 @@ html[data-ui="win11"] body[data-state="paused"] #pause { color: var(--accent); b
 html[data-ui="win11"] .b.stop { color: var(--danger); }
 html[data-ui="win11"] .t { border-radius: 4px; }
 html[data-ui="win11"] button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: 4px; }
+
+.b svg { width: 50%; height: 50%; }
+.sub { font-size: clamp(12px, min(2.7vw, 11vh), 30px); }
+html[data-ui="win11"] .tc { font-size: clamp(24px, min(6.8vw, 27vh), 140px); }
+html[data-ui="win11"] .b { width: clamp(38px, min(8.6vw, 31vh), 90px); height: clamp(34px, min(7.6vw, 28vh), 80px); }

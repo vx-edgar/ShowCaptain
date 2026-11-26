@@ -62,12 +62,11 @@
     html[data-ui="win11"] .card:hover { background: var(--w-ctl-h); }
     html[data-ui="win11"] .card:active { transform: none; background: var(--w-ctl-p); }
     html[data-ui="win11"] .card.sel { background: var(--w-card); border-color: var(--w-cardline); box-shadow: inset 0 0 0 1px var(--accent); }
-    html[data-ui="win11"] .card.sel::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px; border-radius: 3px; background: var(--accent); }
     html[data-ui="win11"] .card:focus-visible { outline: 2px solid var(--w-text); outline-offset: 2px; }
     html[data-ui="win11"] .name { font: 600 20px "Segoe UI Variable Display", var(--sans); letter-spacing: 0; }
     html[data-ui="win11"] .tag { color: var(--accent); }
     html[data-ui="win11"] li.plus { color: var(--w-text); }
-    html[data-ui="win11"] .now { border-radius: 4px; }
+    html[data-ui="win11"] .now, html[data-ui="win11"] .card.current .now { display: none; }
     html[data-ui="win11"] footer { margin: 18px -32px -22px; padding: 16px 32px; background: var(--w-dialog-foot); border-top: 1px solid var(--w-divider); }
     html[data-ui="win11"].mica footer { background: color-mix(in srgb, var(--w-solid) 55%, transparent); }
     html[data-ui="win11"] .btn { padding: 0 20px; min-height: 32px; border-radius: 4px; }

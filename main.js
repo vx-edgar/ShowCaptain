@@ -628,7 +628,7 @@ ipcMain.handle('json:open', async (_e, { title }) => {
 });
 
 // ---------------------------------------------------------------- floating mini window (always on top)
-const MINI_W = 444, MINI_H = 112;
+const MINI_W = 444, MINI_H = 112, MINI_MIN_W = 330, MINI_MIN_H = 84;
 const miniBoundsFile = () => path.join(app.getPath('userData'), 'mini-bounds.json');
 
 function miniStartPosition() {
@@ -639,11 +639,11 @@ function miniStartPosition() {
         const w = d.workArea;
         return b.x + 60 > w.x && b.x < w.x + w.width - 60 && b.y + 30 > w.y && b.y < w.y + w.height - 30;
       });
-      if (ok) return { x: b.x, y: b.y };
+      if (ok) return { x: b.x, y: b.y, w: Number.isFinite(b.w) ? Math.max(MINI_MIN_W, Math.min(1600, b.w)) : MINI_W, h: Number.isFinite(b.h) ? Math.max(MINI_MIN_H, Math.min(900, b.h)) : MINI_H };
     }
   } catch (_) { /* first run */ }
   const wa = screen.getPrimaryDisplay().workArea;
-  return { x: wa.x + wa.width - MINI_W - 24, y: wa.y + 24 };
+  return { x: wa.x + wa.width - MINI_W - 24, y: wa.y + 24, w: MINI_W, h: MINI_H };
 }
 
 function tellMain(channel, payload) {
@@ -654,9 +654,9 @@ function openMini() {
   if (mini && !mini.isDestroyed()) { mini.showInactive(); return; }
   const pos = miniStartPosition();
   mini = new BrowserWindow({
-    width: MINI_W, height: MINI_H, x: pos.x, y: pos.y,
+    width: pos.w, height: pos.h, x: pos.x, y: pos.y, minWidth: MINI_MIN_W, minHeight: MINI_MIN_H,
     frame: false, transparent: true, hasShadow: false,
-    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    resizable: true, maximizable: false, minimizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: true, show: false,
     title: 'Show Captain — mini',
     webPreferences: {
@@ -669,12 +669,13 @@ function openMini() {
   mini.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
   mini.once('ready-to-show', () => { if (mini && !mini.isDestroyed()) mini.showInactive(); });   // don't steal focus
   let moveTimer = null;
+  mini.on('resize', () => mini.emit('move'));
   mini.on('move', () => {
     clearTimeout(moveTimer);
     moveTimer = setTimeout(() => {
       if (!mini || mini.isDestroyed()) return;
-      const [x, y] = mini.getPosition();
-      try { fs.writeFileSync(miniBoundsFile(), JSON.stringify({ x, y })); } catch (_) { /* ignore */ }
+      const [x, y] = mini.getPosition(), [w, h] = mini.getSize();
+      try { fs.writeFileSync(miniBoundsFile(), JSON.stringify({ x, y, w, h })); } catch (_) { /* ignore */ }
     }, 300);
   });
   let closedBy = 'user';

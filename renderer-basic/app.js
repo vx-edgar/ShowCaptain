@@ -64,7 +64,7 @@
       sizes: { ui: 14, tc: 110, glow: 0 }
     }
   };
-  const DEFAULT_PRESET = 'Producer Dark';
+  const DEFAULT_PRESET = 'Windows 11 Dark';
   const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11' };
   const SYS = { accent: '' };          // the Windows accent colour (#rrggbb), for themes with sysAccent
   const COLOR_FIELDS = [
@@ -158,7 +158,7 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica' },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -1628,10 +1628,22 @@
   }
 
   // ------------------------------------------------------------------ boot
+  // Windows 11 is the default look: new installs, and untouched "Producer Dark" / "Amber Night" users, move to it once
+  // (dark or light like Windows itself); anything the user picked or changed is left alone.
+  function w11Default(saved) {
+    if (S.ui.w11default) return;
+    S.ui.w11default = true;
+    const ref = THEME_PRESETS[S.theme.base], light = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const untouched = ['Producer Dark', 'Amber Night'].includes(S.theme.base) && ref && JSON.stringify(S.theme.colors) === JSON.stringify(ref.colors);
+    if (saved && saved.theme && !untouched) return;
+    const name = light ? 'Windows 11 Light' : 'Windows 11 Dark';
+    S.theme = Object.assign({ base: name }, cloneTheme(THEME_PRESETS[name]));
+  }
   (async function init() {
     E.loading = true;
     const saved = await window.native.loadSettings();
     S = buildState(saved);
+    w11Default(saved);
     E.rate = RATES[S.rateKey];
     applyTheme(S.theme);
     window.native.onUdpError((m) => setStatus(m, 'err'));
