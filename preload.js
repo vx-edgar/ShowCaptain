@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('native', {
   // start-up mode (Basic / Advanced)
   changeMode: () => ipcRenderer.send('mode:change'),
+  winTop: (on) => ipcRenderer.send('win:top', !!on),
   modeGo: (m) => ipcRenderer.send('mode:go', m),
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),

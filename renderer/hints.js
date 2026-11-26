@@ -37,6 +37,7 @@
     ['.mk', 'Marker: fires its commands when the playhead passes. Drag to move it.'],
     ['#fireMode [data-mode="edit"]', 'Edit mode: add, move, resize and set up Panel elements.'],
     ['#fireMode [data-mode="show"]', 'Show mode: the Panel is live and elements fire when pressed.'],
+    ['#fireTop', 'Always on top: keep the Panel window above all other windows.'],
     ['#fireAddBtn', 'Add a button that runs one or more commands.'],
     ['#fireAddSlider', 'Add a fader that sends a value while you drag it.'],
     ['#fireAddKnob', 'Add a knob that sends a value while you turn it.'],

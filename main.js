@@ -414,6 +414,7 @@ function closePop() { if (popAlive()) pop.close(); }
 ipcMain.handle('pop:open', (e) => (fromWin(e) ? openPop() : { ok: false }));
 ipcMain.on('pop:close', (e) => { if (fromWin(e)) closePop(); });
 ipcMain.handle('pop:status', () => ({ on: popAlive() }));
+ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Panel window stays above other windows
 ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
 // ---------------------------------------------------------------- Stream Deck (USB)
 const { DeckManager, modelList } = require('./streamdeck.js');

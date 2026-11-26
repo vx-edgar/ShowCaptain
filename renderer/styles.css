@@ -361,8 +361,8 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .fbtn:hover::before { filter: brightness(1.12); }
 .fbtn.down::before { transform: scale(.965); filter: brightness(.85); }
 .fbtn.fired::before { filter: brightness(1.45); }
-.fbtn.ok::before { box-shadow: 0 0 0 3px var(--ok), 0 0 14px var(--ok); }
-.fbtn.bad::before { box-shadow: 0 0 0 3px var(--danger), 0 0 14px var(--danger); }
+.fbtn.ok::before { box-shadow: 0 0 0 3px var(--ok), 0 0 8px color-mix(in srgb, var(--ok) 25%, transparent); }
+.fbtn.bad::before { box-shadow: 0 0 0 3px var(--danger), 0 0 8px color-mix(in srgb, var(--danger) 25%, transparent); }
 .fire-grid.edit .fitem { cursor: move; }
 .fitem.sel::after { content: ""; position: absolute; inset: 2px; border: 2px dashed #fff; border-radius: 12px; pointer-events: none; }
 .fitem .rz { position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; cursor: nwse-resize; z-index: 3; background: linear-gradient(135deg, transparent 50%, #fff 50%, #fff 62%, transparent 62%, transparent 74%, #fff 74%, #fff 86%, transparent 86%); opacity: .9; }
@@ -423,7 +423,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .firepage.editing .show-only { display: none; }
 .firepage:not(.editing) #fireLock { display: inline-flex; align-items: center; gap: .35em; }
 #fireLock .lockico { width: 1em; height: 1em; }
-.firepage:not(.editing) .fire-dock { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), 0 0 18px color-mix(in srgb, var(--ok) 35%, transparent); }
+.firepage:not(.editing) .fire-dock { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 35%, transparent), 0 0 8px color-mix(in srgb, var(--ok) 12%, transparent); }
 .firepage:not(.editing) .fire-scroll { background: color-mix(in srgb, var(--bg) 70%, #000); }
 .fbtn.down::before { transform: scale(.93); filter: brightness(1.55) saturate(1.2); box-shadow: 0 0 0 4px #ffffffaa, 0 0 26px var(--fc); }
 .fbtn.busy::before { background-image: repeating-linear-gradient(135deg, #ffffff38 0 12px, transparent 12px 24px); background-size: 34px 34px; animation: stripes .7s linear infinite; box-shadow: 0 0 0 3px #fff9; }
@@ -432,7 +432,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 @keyframes fpulse { 50% { opacity: .25; } }
 .fire-grid.edit .fbtn.playing::after { display: none; }
 .fslider::before { transition: box-shadow .12s, border-color .12s; }
-.fslider.active::before { border-color: var(--fc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc) 55%, transparent), 0 0 24px var(--fc); }
+.fslider.active::before { border-color: var(--fc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc) 40%, transparent), 0 0 10px color-mix(in srgb, var(--fc) 22%, transparent); }
 .fslider.active .ffill { opacity: 1; filter: brightness(1.25); }
 .fslider.active .fthumb { transform: scaleX(1.6); }
 .fslider.active .fval { color: #fff; font-size: 1.12rem; }
@@ -825,3 +825,5 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 .frow.dro-up, .ffold.dro-up { box-shadow: inset 0 2px 0 var(--accent); }
 .frow.dro-dn, .ffold.dro-dn { box-shadow: inset 0 -2px 0 var(--accent); }
 .frow.dropt { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+#fireTop.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

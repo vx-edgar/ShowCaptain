@@ -168,7 +168,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, fireL: 0, fireR: 0, snap: true, follow: true, backdrop: 'mica', w11default: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, fireL: 0, fireR: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -2734,9 +2734,16 @@
 
   // The mini window pops up on minimise only in TC Timeline (and TC Cue), never in Panel
   function miniAutoCfg() { if (!ENGINE) window.native.miniConfig({ auto: !!S.ui.floatAuto && S.ui.page !== 'fire' }); }
+  // Panel: optional "Always on top" for the window (only while the Panel page is showing)
+  function applyTop() {
+    const on = !!S.ui.panelTop && S.ui.page === 'fire';
+    try { if (window.native && window.native.winTop) window.native.winTop(on); } catch (_) { /* ok */ }
+    const b = $('#fireTop'); if (b) { b.classList.toggle('on', !!S.ui.panelTop); b.setAttribute('aria-pressed', String(!!S.ui.panelTop)); }
+  }
   function setPage(name) {
     S.ui.page = ONLY === 'panel' ? 'fire' : ONLY === 'timeline' ? 'main' : name === 'fire' ? 'fire' : 'main';
     miniAutoCfg();
+    applyTop();
     document.body.dataset.page = S.ui.page;
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
     $('#pageFire').classList.toggle('hidden', S.ui.page !== 'fire');
@@ -4546,6 +4553,7 @@
       const it = fireItem(e.target.closest('.frow').dataset.id);
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
+    $('#fireTop').addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Panel stays on top of other windows' : 'Panel no longer stays on top'); });
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
     $('#fireAddTli').addEventListener('click', () => addFireItem('tlinsp'));
     $('#fireAddText').addEventListener('click', () => addFireItem('text'));
