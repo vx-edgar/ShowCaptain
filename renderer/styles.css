@@ -223,6 +223,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .vsplit:hover, .hsplit:hover, .vsplit.drag, .hsplit.drag { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .ibtn { background: none; border: 1px solid transparent; color: var(--text); width: 1.7rem; height: 1.5rem; border-radius: 4px; cursor: pointer; font: inherit; line-height: 1; padding: 0; }
 .ibtn.wide { width: auto; padding: 0 .6rem; }
+.ibtn.tlz { width: 2.6rem; height: 2.2rem; font-size: 1.6rem; font-weight: 600; border-color: var(--line); }   /* TC Timeline zoom − / +: twice as big */
 .ibtn:hover { background: var(--hover); border-color: var(--line); }
 .hint.small { font-size: .85rem; padding: .5rem .7rem; margin: 0; border-top: 1px solid var(--line); }
 label.check.small { font-size: .88rem; color: var(--muted); }
@@ -419,6 +420,9 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .seg button.on[data-mode=edit] { background: var(--accent); color: var(--on-accent); }
 .seg button.on[data-mode=show] { background: var(--ok); color: var(--on-ok); }
 .firepage:not(.editing) .edit-only { display: none; }
+.firepage.editing .show-only { display: none; }
+.firepage:not(.editing) #fireLock { display: inline-flex; align-items: center; gap: .35em; }
+#fireLock .lockico { width: 1em; height: 1em; }
 .firepage:not(.editing) .fire-dock { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), 0 0 18px color-mix(in srgb, var(--ok) 35%, transparent); }
 .firepage:not(.editing) .fire-scroll { background: color-mix(in srgb, var(--bg) 70%, #000); }
 .fbtn.down::before { transform: scale(.93); filter: brightness(1.55) saturate(1.2); box-shadow: 0 0 0 4px #ffffffaa, 0 0 26px var(--fc); }
@@ -474,6 +478,11 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .viewsw { display: flex; align-items: stretch; margin: 0 .8rem; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; height: 1.9rem; }
 .viewsw button { font: 600 .82rem var(--sans); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 0 .85rem; cursor: pointer; white-space: nowrap; }
 .viewsw button:last-child { border-right: 0; }
+/* One-view test builds: only that view's tab, with a "TEST" tag so it is never mistaken for a full build */
+.only-panel .viewsw button:not([data-v="panel"]), .only-timeline .viewsw button:not([data-v="timeline"]) { display: none; }
+.only-panel .viewsw::after { content: "PANEL TEST BUILD"; }
+.only-timeline .viewsw::after { content: "TC TIMELINE TEST BUILD"; }
+.only-panel .viewsw::after, .only-timeline .viewsw::after { align-self: center; padding: 0 .7rem; font: 700 .7rem var(--sans); letter-spacing: .06em; color: var(--go); }
 .viewsw button:hover { color: var(--text); background: var(--hover); }
 .viewsw button.on { color: var(--on-accent); background: var(--accent); }
 .viewsw .vhome { padding: 0 .6rem; font-size: .95rem; }
@@ -670,6 +679,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 
 /* ---- Panel: page background, Text and Graphic elements */
 .fbg { position: absolute; pointer-events: none; z-index: 0; }
+.fblur { position: absolute; pointer-events: none; z-index: 0; }
 .fitem.ftext, .fitem.fimg { padding: 0; }
 .ftext::before, .fimg::before { display: none; }
 .ftext { display: flex; flex-direction: column; overflow: hidden; }

@@ -108,6 +108,10 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
    the top bar and page bar float over it, see-through */
 #bgl { position:fixed; inset:0; z-index:0; pointer-events:none; background-repeat:no-repeat; background-size:100% 100%; background-position:center; display:none; }
 body.hasbg #bgl { display:block; }
+/* Gaussian blur of the background (page background / Graphic): see-through layers with a backdrop filter, sharp edges */
+#bgblur { position:fixed; inset:0; z-index:0; pointer-events:none; display:none; }
+body.hasbg #bgblur { display:block; }
+.bgblur { position:absolute; inset:0; pointer-events:none; z-index:0; }
 header, main, #pages { position:relative; z-index:1; }
 body.hasbg header, body.hasbg #pages { background:color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
 body.hasbg header { border-bottom-color:transparent; }
@@ -129,26 +133,46 @@ body.hasbg #pages { border-top-color:transparent; }
 .fimg { overflow:hidden; }
 .fimg > img { position:absolute; inset:0; width:100%; height:100%; }
 #pin .err { color:var(--danger); min-height:1.2em; font-size:.9rem; }
+.hbtn { display:inline-flex; align-items:center; gap:.4em; font:600 .9rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:.45rem .8rem; cursor:pointer; white-space:nowrap; flex:none; }
+.hbtn svg { width:1.05em; height:1.05em; }
+.hbtn:active { transform:translateY(1px); }
+/* pop-out Show window on the PC: "Always on top" switch, and a glow round the whole window while it is on */
+.topsw { display:none; align-items:center; gap:.5em; font:600 .85rem var(--sans); color:var(--muted); cursor:pointer; white-space:nowrap; flex:none; }
+body.pop .topsw { display:inline-flex; }
+.topsw i { position:relative; width:2.4em; height:1.35em; border-radius:1em; background:var(--panel-2); border:1px solid var(--line); transition:background .15s; }
+.topsw i::after { content:""; position:absolute; top:2px; left:2px; width:calc(1.35em - 6px); height:calc(1.35em - 6px); border-radius:50%; background:var(--muted); transition:left .15s, background .15s; }
+body.ontop .topsw { color:var(--text); }
+body.ontop .topsw i { background:color-mix(in srgb, var(--accent) 45%, var(--panel-2)); border-color:var(--accent); }
+body.ontop .topsw i::after { left:calc(100% - 1.35em + 4px); background:#fff; }
+#glow { position:fixed; inset:0; pointer-events:none; z-index:10000; display:none; border:2px solid var(--accent); box-shadow:inset 0 0 14px 2px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); animation:glow 2.4s ease-in-out infinite alternate; }
+body.ontop #glow { display:block; }
+@keyframes glow { from { opacity:.75; } to { opacity:1; } }
 </style>
 </head>
 <body data-state="stopped">
 <div id="bgl"></div>
+<div id="bgblur"></div>
 <header>
   <span class="brand">Show Captain</span>
   <span class="tc" id="tc">--:--:--:--</span>
   <span class="pill" id="pill">STOPPED</span>
   <span class="lbl" id="lbl">Connecting…</span>
+  <label class="topsw" id="topsw" title="Keep this window above every other window"><i></i>Always on top</label>
+  <button class="hbtn" id="lockBtn" title="Lock the controls until someone slides to unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Lock</button>
   <i class="dot" id="dot" title="Connection"></i>
 </header>
 <main id="main"><div id="grid"></div><div id="msg">Connecting to Show Captain…</div></main>
 <nav id="pages" aria-label="Pages"></nav>
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
+<div id="glow"></div>
 <script src="/wo-tl.js"></script>
+<script src="/lock.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  let pin = ''; try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
+  const QS = new URLSearchParams(location.search), POP = QS.get('pop') === '1';      // POP: the pop-out Show window on the PC (key in the address, not the PIN)
+  let pin = ''; if (POP) pin = QS.get('k') || ''; else try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
   const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false, media: {} };
   // WATCHOUT timeline monitors: the PC sends each director's show + playback; this device keeps its own view (list / timeline, zoom)
   const WO = { links: {}, ui: {} }, hasWO = typeof window.WOTL === 'object';
@@ -166,7 +190,7 @@ body.hasbg #pages { border-top-color:transparent; }
     const tls = w.all !== false ? all : all.filter((t) => (w.tls || []).includes(t.id));
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     const empty = !w.host ? 'No WATCHOUT director set on the PC (Devices).' : !L ? 'Waiting for WATCHOUT…' : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen on the PC.';
-    return { label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, sort: w.sort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+    return { label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, folders: L && L.show ? L.show.folders : [], sort: w.sort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   function woData(type, d) {
     if (!d || !d.host) return;
@@ -284,19 +308,24 @@ body.hasbg #pages { border-top-color:transparent; }
     document.body.classList.toggle('hasbg', !!bgSrc);
     bgl.style.backgroundImage = bgSrc ? `url("${mediaSrc(bgSrc)}")` : '';
     bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
+    const bpx = (v) => (v > 0 ? `blur(${(v * k).toFixed(1)}px)` : '');
+    const bgb = $('#bgblur'); bgb.style.webkitBackdropFilter = bgb.style.backdropFilter = bgSrc ? bpx(full ? bg.blur : bgItem ? bgItem.blur : 0) : '';
     const bgOn = S.frame ? g : $('#main'), bgOff = S.frame ? $('#main') : g;
+    let mb = $('#mblur'); if (!mb) { mb = document.createElement('i'); mb.id = 'mblur'; mb.className = 'bgblur'; $('#main').prepend(mb); }
+    const onMain = !!(bm && !full && !S.frame);
+    mb.style.webkitBackdropFilter = mb.style.backdropFilter = onMain ? bpx(bg.blur) : '';
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
     Object.assign(bgOn.style, bm && !full
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
-    g.innerHTML = S.items.map((it) => {
+    g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.map((it) => {
       const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}`;
       if (it.kind === 'text') {
         const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';
         return `<div class="fitem ftext" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
       }
       if (it === bgItem) return '';
-      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}"></div>` : '';
+      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';
@@ -381,6 +410,24 @@ body.hasbg #pages { border-top-color:transparent; }
   $('#pinForm').addEventListener('submit', (e) => {
     e.preventDefault(); pin = $('#pinIn').value; try { localStorage.setItem('sc-pin', pin); } catch (_) { /* */ } connect();
   });
+
+  // ---------------------------------------------------------------- lock (this device only; stays locked after a reload)
+  const LOCK_KEY = 'sc-lock';
+  function doLock(msg) {
+    if (typeof SCLock !== 'object') return;
+    if (!POP) try { localStorage.setItem(LOCK_KEY, JSON.stringify({ msg })); } catch (_) { /* */ }
+    SCLock.lock(msg, () => { try { localStorage.removeItem(LOCK_KEY); } catch (_) { /* */ } });
+  }
+  $('#lockBtn').addEventListener('click', () => { if (typeof SCLock === 'object') SCLock.ask(doLock); });
+  if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || '')); } catch (_) { /* */ }
+
+  // ---------------------------------------------------------------- pop-out Show window: Always on top
+  if (POP) {
+    document.body.classList.add('pop');
+    const sw = $('#topsw');
+    sw.addEventListener('click', (e) => { e.preventDefault(); if (window.scPop) window.scPop.setTop(!document.body.classList.contains('ontop')); });
+    if (window.scPop) window.scPop.onTop((on) => document.body.classList.toggle('ontop', on));
+  }
 
   // ---------------------------------------------------------------- touch input
   const grid = $('#grid');

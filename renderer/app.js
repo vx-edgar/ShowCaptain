@@ -12,6 +12,9 @@
   // keeps firing the Panel's buttons, sliders and knobs. It runs no timecode, audio or MIDI of its own, never writes the
   // session (only the Panel's live state: toggle ON/OFF, slider values) and hands cue / transport actions to TC Cue.
   const ENGINE = new URLSearchParams(location.search).get('engine') === '1';
+  // One-view test build (Panel-only or TC Timeline-only): the other views are switched off and the window stays on its page.
+  const ONLY = new URLSearchParams(location.search).get('only') || '';
+  if (ONLY) document.documentElement.classList.add('only-' + ONLY);
 
   // ------------------------------------------------------------------ themes
   const THEME_PRESETS = {
@@ -2454,6 +2457,9 @@
     const url = mediaUrl(bg.media), sz = `${Math.round(m.w * k)}px ${Math.round(m.h * k)}px`;
     return { backgroundImage: `url('${url}')`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : sz, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' };
   }
+  // Gaussian blur of whatever is behind (page background, or the picture in a Graphic): a see-through layer with a backdrop
+  // filter keeps the edges sharp. px is for a 60 px cell, so it grows and shrinks with the Panel like the picture does.
+  const blurCss = (px) => (px > 0 ? `-webkit-backdrop-filter:blur(${px.toFixed(1)}px);backdrop-filter:blur(${px.toFixed(1)}px)` : '');
   const cssText = (o) => (o ? Object.entries(o).map(([k, v]) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ':' + v).join(';') : '');
   function textStyle(it, cell) {
     return `--tsz:${(it.size * cell * gridN() / PX_CELL).toFixed(2)}px;color:${it.color};font-family:${fontCss(it.font)};font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${it.align};justify-content:${{ top: 'flex-start', middle: 'center', bottom: 'flex-end' }[it.valign]}`;
@@ -2477,7 +2483,7 @@
       while (pseen.has(id)) id = mkid();
       pseen.add(id);
       const pg = { id, name: String(p.name ?? '').slice(0, 40).trim() || `Page ${out.pages.length + 1}` };
-      if (isObj(p.bg) && out.media[p.bg.media]) pg.bg = { media: p.bg.media, fit: BG_FITS[p.bg.fit] ? p.bg.fit : 'stretch' };   // background picture
+      if (isObj(p.bg) && out.media[p.bg.media]) pg.bg = { media: p.bg.media, fit: BG_FITS[p.bg.fit] ? p.bg.fit : 'stretch', blur: clamp(Math.round(fnum(p.bg.blur, 0)), 0, 40) };   // background picture
       out.pages.push(pg);
     }
     if (!out.pages.length) { out.pages.push({ id: 'p1', name: 'Page 1' }); pseen.add('p1'); }
@@ -2535,6 +2541,7 @@
         base.media = typeof it.media === 'string' && out.media[it.media] ? it.media : '';
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
         base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
+        base.blur = clamp(Math.round(fnum(it.blur, 0)), 0, 40);      // Gaussian blur, px at a 60 px cell
       } else if (base.kind === 'monitor') {
         base.all = it.all !== false;                                          // every device in Devices, or only the ticked ones
         base.devs = (Array.isArray(it.devs) ? it.devs : []).filter((k) => typeof k === 'string').slice(0, 300).map((k) => k.slice(0, 40));
@@ -2602,7 +2609,7 @@
   // The mini window pops up on minimise only in TC Timeline (and TC Cue), never in Panel
   function miniAutoCfg() { if (!ENGINE) window.native.miniConfig({ auto: !!S.ui.floatAuto && S.ui.page !== 'fire' }); }
   function setPage(name) {
-    S.ui.page = name === 'fire' ? 'fire' : 'main';
+    S.ui.page = ONLY === 'panel' ? 'fire' : ONLY === 'timeline' ? 'main' : name === 'fire' ? 'fire' : 'main';
     miniAutoCfg();
     document.body.dataset.page = S.ui.page;
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
@@ -2658,7 +2665,9 @@
     const pg = S.fire.pages.find((p) => p.id === curPage()), bgk = cell * g / PX_CELL, inFrame = fr.ratio !== 'off';
     const bgc = pg && bgCss(pg.bg, bgk), scr = $('#fireScroll');
     for (const k of ['backgroundImage', 'backgroundRepeat', 'backgroundSize', 'backgroundPosition']) scr.style[k] = !inFrame && bgc ? bgc[k] : '';
-    const bgHtml = inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '';
+    const bgBlur = bgc ? (pg.bg.blur || 0) * bgk : 0;
+    const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
+      + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
       const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
       const sel = (edit && (fireSel === it.id || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
@@ -2667,7 +2676,7 @@
       if (it.kind === 'text') return `<div class="fitem ftext${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}">` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Macro')}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2890,7 +2899,7 @@
   const MON_SIZES = { S: ['Small', 1], M: ['Medium', 1.3], L: ['Large', 1.65], XL: ['Extra large', 2.1] };
   // checks run while Panel is on screen, or while the web remote is on (an iPad may be showing the monitor)
   const devMons = () => S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo');
-  const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || !!(E.remote && E.remote.ok));
+  const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || remLive());
   function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
     const D = S.devices, out = [];
     D.wo.directors.forEach((h) => out.push({ key: 'wodir:' + h.id, kind: 'wodir', group: 'WATCHOUT', name: h.name || 'Director', ip: h.ip, proto: D.wo.proto }));
@@ -3035,7 +3044,7 @@
       : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
-      tls, sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+      tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   function woSync() {
@@ -3157,6 +3166,7 @@
       ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(bg.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No background picture on this page.</p>'}
       <div class="acts"><button class="btn small" data-pgbg="pick">${m ? 'Replace picture…' : '＋ Upload picture…'}</button>${m ? '<button class="btn small" data-pgbg="clear">✕ Remove</button>' : ''}</div>
       ${m ? `<label>Fit <select data-pgbg="fit">${Object.keys(BG_FITS).map((k) => `<option value="${k}"${bg.fit === k ? ' selected' : ''}>${BG_FITS[k]}</option>`).join('')}</select></label>
+      <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-pgbg="blur" value="${bg.blur || 0}"><b>${bg.blur || 0}</b></span></label>
       ${S.fire.pages.length > 1 ? '<div class="acts"><button class="btn small" data-pgbg="all">Use on every page</button></div>' : ''}` : ''}
       <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Panel area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
   }
@@ -3200,7 +3210,8 @@
       ${pageSel}${vis}
       <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
-      <p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file.</p>
+      <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-ff="blur" value="${it.blur || 0}"><b>${it.blur || 0}</b></span></label>
+      <p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file. Blur softens the picture (Gaussian), e.g. behind buttons.</p>
       ${sizes}${tail}`;
   }
   // ---- font picker (like Word's): a scrolling list of the installed text fonts, each drawn in its own face.
@@ -3489,7 +3500,8 @@
     }
   }
   const fireEl = (id) => $(`#fireGrid .fitem[data-id="${id}"]`);
-  const remoteEvt = (type, data) => { if (E.remote && E.remote.ok) window.native.remoteEvent({ type, data }); };
+  const remLive = () => !!(E.remote && E.remote.ok) || !!E.pop;     // someone shows the remote page: an iPad / browser, or the pop-out Show window
+  const remoteEvt = (type, data) => { if (remLive()) window.native.remoteEvent({ type, data }); };
   // Toggle buttons: put the ON / OFF value into each command's value field
   const onish = (v) => !/^(0|off|false|no)?$/i.test(String(v).trim());
   function withToggleValue(steps, val) {
@@ -4097,7 +4109,7 @@
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font }
         : it.kind === 'image'
-        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, color: it.color }
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color }
         : it.kind === 'tlinsp'
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
@@ -4113,7 +4125,7 @@
     };
   }
   function queueRemoteLayout() {
-    if (!E.remote || !E.remote.ok) return;
+    if (!remLive()) return;
     clearTimeout(remTimer);
     remTimer = setTimeout(() => { pushRemoteMedia(); window.native.remoteLayout(remoteLayoutPayload()); }, 80);
   }
@@ -4126,7 +4138,7 @@
     window.native.remoteMedia(Object.fromEntries(Object.entries(M).map(([k, m]) => [k, m.data])));
   }
   function pushRemoteRun(force) {
-    if (!E.remote || !E.remote.ok) return;
+    if (!remLive()) return;
     const now = performance.now();
     const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
     const key = run.tc + '|' + run.state + '|' + run.label;
@@ -4154,7 +4166,17 @@
       : 'Off. Turn it on to control the Fire page from any browser on your network.';
     $('#remoteCount').textContent = '';
   }
+  // ---- pop-out Show window (PC): it shows the remote page, so it is fed like an iPad
+  async function popOpen() {
+    const r = await window.native.popOpen().catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+    if (!r || !r.ok) setStatus('Could not open the Show window' + (r && r.error ? ': ' + r.error : ''), 'err');
+  }
+  function popState(on) {
+    E.pop = !!on;
+    if (on) { pushRemoteMedia(true); window.native.remoteLayout(remoteLayoutPayload()); pushRemoteRun(true); monKick(); }
+  }
   function initRemote() {
+    if (window.native.onPopState) { window.native.onPopState((p) => popState(p && p.on)); window.native.popStatus().then((p) => { if (p && p.on) popState(true); }).catch(() => {}); }
     const pop = $('#remotePop'), btn = $('#remoteBtn');
     btn.addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('hidden'); renderRemotePanel(); });
     document.addEventListener('click', (e) => { if (!e.target.closest('.menu-wrap')) pop.classList.add('hidden'); });
@@ -4245,7 +4267,12 @@
       else if (a === 'grid') setGrid(e.target.value);
       else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Panel page” buttons still switch pages)'); }
     });
-    $$('#fireMode button').forEach((b) => b.addEventListener('click', () => { const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon(); }));
+    $$('#fireMode button').forEach((b) => b.addEventListener('click', () => {
+      const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon();
+      if (!edit && !ENGINE && window.native.popOpen) popOpen();       // Show: the Panel pops out in a window of its own
+    }));
+    // Lock (Show mode): covers the whole window until someone slides to unlock; an optional message shows on the cover
+    $('#fireLock').addEventListener('click', () => SCLock.ask((msg) => { SCLock.lock(msg); setStatus(msg ? 'Controls locked: ' + msg : 'Controls locked'); }));
     $$('.pagetab').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
 
     const sliderValue = (it, el, ev) => {
@@ -4387,6 +4414,12 @@
     });
     insp.addEventListener('input', (e) => {
       const it = cur(), f = e.target.dataset.ff;
+      if (e.target.dataset.pgbg === 'blur') {         // page background blur: live while dragging
+        const pg = S.fire.pages.find((p) => p.id === curPage()), v = clamp(Math.round(Number(e.target.value) || 0), 0, 40);
+        if (pg && pg.bg) { pg.bg.blur = v; const l = $('.fpgblur', grid); if (l) l.style.cssText = l.style.cssText.replace(/;?\s*(-webkit-)?backdrop-filter:[^;]*/g, '') + ';' + blurCss(v * fireCell() * gridN() / PX_CELL); queueRemoteLayout(); scheduleSave(); }
+        const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = v;
+        return;
+      }
       if (!it || !f) return;
       if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; refreshDeckEls(); scheduleSave(); }
       else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
@@ -4394,6 +4427,12 @@
         it.text = e.target.value.slice(0, 2000);
         const t = $(`.fitem[data-id="${it.id}"] .ftx`, grid); if (t) t.textContent = it.text;
         const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = itemName(it);
+        queueRemoteLayout(); scheduleSave();
+      }
+      else if (f === 'blur' && it.kind === 'image') {
+        it.blur = clamp(Math.round(Number(e.target.value) || 0), 0, 40);
+        const l = $(`.fitem[data-id="${it.id}"] .fblur`, grid); if (l) l.style.cssText = 'inset:0;' + blurCss(it.blur * fireCell() * gridN() / PX_CELL);
+        const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = it.blur;
         queueRemoteLayout(); scheduleSave();
       }
       else if (f === 'opacity' && it.kind === 'image') {
@@ -4464,6 +4503,7 @@
       else if (f === 'text' && it.kind === 'text') it.text = t.value.slice(0, 2000);
       else if (f === 'fit' && it.kind === 'image') it.fit = IMG_FITS[t.value] ? t.value : 'contain';
       else if (f === 'opacity' && it.kind === 'image') it.opacity = clamp(Math.round(Number(t.value) || 0), 0, 100);
+      else if (f === 'blur' && it.kind === 'image') it.blur = clamp(Math.round(Number(t.value) || 0), 0, 40);
       else if (f === 'port') it.port = clamp(Math.round(Number(t.value) || 8000), 1, 65535);
       else if (f === 'min' || f === 'max' || f === 'def') {
         it[f] = Number(t.value) || 0;
@@ -4503,7 +4543,7 @@
       const pb = e.target.closest('button[data-pgbg]');
       if (pb) {
         const a = pb.dataset.pgbg;
-        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch' }; }); setStatus(`Background: ${m.name}`); });
+        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch', blur: pg.bg ? pg.bg.blur || 0 : 0 }; }); setStatus(`Background: ${m.name}`); });
         else if (a === 'clear') setPageBg((pg) => { delete pg.bg; });
         else if (a === 'all') { const pg = S.fire.pages.find((p) => p.id === curPage()); if (pg && pg.bg) { S.fire.pages.forEach((p) => { p.bg = Object.assign({}, pg.bg); }); renderFire(); scheduleSave(); setStatus('Background used on every page'); } }
         return;
@@ -4592,7 +4632,30 @@
     if (ef != null) { e = ef / r.fps; if (c.mode === 'file' && c.dur) e = Math.min(e, s + c.dur); }
     else if (c.mode === 'file' && c.dur) e = s + c.dur;
     else { e = s + 30; open = true; }
+    // an open cue (no end) grows with the playhead while it is the one playing
+    if (open && E.active && E.active.kind === 'cue' && S.cues[E.active.index] === c && E.clock.running) e = Math.max(e, clockPos());
     return { sf, ef, s, e, open };
+  }
+  // what the timeline holds: first cue start .. last cue end (markers count); while playing, the playhead stretches it.
+  // The view can't scroll or zoom out past that, so a cue that ends at 40 min gives a 40 min timeline.
+  function tlRange() {
+    let lo = Infinity, hi = -Infinity;
+    for (const c of S.cues) {
+      const g = cueGeom(c);
+      if (!g) continue;
+      lo = Math.min(lo, g.s); hi = Math.max(hi, g.e);
+      for (const m of c.markers || []) hi = Math.max(hi, g.s + m.offset);
+    }
+    if (E.active && E.clock.running) { const p = clockPos(); if (isFinite(lo)) hi = Math.max(hi, p); else { lo = p; hi = p + 60; } }
+    if (!isFinite(lo)) { const p = playheadSec(); lo = p; hi = p + 60; }
+    return { lo, hi: Math.max(hi, lo + 2) };
+  }
+  function clampView(W) {
+    const { lo, hi } = tlRange(), span = hi - lo, pad = span * 0.03;
+    const minPps = W / (span + 2 * pad);
+    if (TL.pps < minPps) TL.pps = minPps;
+    const maxT0 = hi + pad - W / TL.pps;
+    TL.t0 = Math.max(lo - pad, Math.min(maxT0, TL.t0));
   }
   function playheadSec(now) {
     if (E.active) return clockPos(now);
@@ -4639,6 +4702,7 @@
     if (!lanes) return;
     const W = trackW();
     if (W <= 0) return;
+    clampView(W);
     drawRuler(W);
     const fps = E.rate.fps;
     let html = '';
@@ -4686,7 +4750,12 @@
     const pos = playheadSec(now);
     if (E.clock.running && S.ui.follow && !TL.drag && !TL.scrub && W > 0) {
       const x = xOf(pos);
-      if (x > W * 0.92 || x < 0) { TL.t0 = pos - (W * 0.1) / TL.pps; renderTimeline(); return; }
+      if (x > W * 0.92 || x < 0) { const old = TL.t0; TL.t0 = pos - (W * 0.1) / TL.pps; clampView(W); if (Math.abs(TL.t0 - old) > 1e-6) { renderTimeline(); return; } }   // at the end of the timeline already: just move the playhead
+    }
+    // an open cue that is playing (or a playhead past the last cue) makes the timeline longer: redraw twice a second
+    if (E.clock.running && E.active && !TL.drag && (now || performance.now()) - (TL.grewAt || 0) > 500) {
+      const c = E.active.kind === 'cue' ? S.cues[E.active.index] : null, g = c && cueGeom(c);
+      if ((g && g.open) || pos > tlRange().hi - 0.6) { TL.grewAt = now || performance.now(); renderTimeline(); }
     }
     ph.style.transform = `translateX(${xOf(pos)}px)`;
     ph.style.display = xOf(pos) < -2 || xOf(pos) > W + 2 ? 'none' : '';
@@ -5015,6 +5084,7 @@
   const running = () => document.body.dataset.state !== 'stopped';
   function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
   async function goView(v) {
+    if (ONLY && v !== ONLY) return;
     if (v === 'home') return changeMode();
     if (v === 'timeline' || v === 'panel') { setPage(v === 'panel' ? 'fire' : 'main'); window.native.modeGo(v); return; }
     if (v === 'cue') {
@@ -5743,7 +5813,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

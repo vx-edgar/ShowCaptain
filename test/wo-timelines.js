@@ -28,6 +28,7 @@ process.argv.push('--panel', '--sc-test');
 const SHOW = {
   showName: 'Gala.watch', revision: 7,
   show: {
+    compositions: { 0: { name: 'Intro comp' } },
     timelineFolders: { f1: { name: 'Main show', parent: null }, f2: { name: 'Loops', parent: 'f1' } },
     timelines: {
       0: { name: 'Venetian', duration: 5000000, alwaysOnTop: true, autoRun: false, folderId: 'f1', cues: {} },
@@ -44,7 +45,10 @@ const SHOW = {
           8: { start: 195000, state: 'pause', layer: 'L5', type: 'control' }
         } },
       3: { name: 'Patterns', duration: 600000, folderId: 'f2', cues: {} },
-      5: { name: 'Reset', duration: 200000, cues: {} }
+      5: { name: 'Reset', duration: 200000, stackingOrder: 'Default', autoRun: false,    // shaped like a real WATCHOUT 7 show file
+        layers: { 1: { name: null, order: 1 }, 0: { name: null, order: 0 } },
+        cues: { 0: { start: 0, layer: '1', type: 'media', duration: 20000, mediaSource: { asset: 'aaaa-1111' } },
+          1: { start: 25000, layer: '0', type: 'media', duration: 10000, mediaSource: { composition: '0' } } } }
     }
   }
 };
@@ -79,6 +83,11 @@ http.createServer((req, res) => {
   res.writeHead(404); res.end();
 }).listen(WOP, '127.0.0.1');
 
+// the Asset Manager's media names (port 3023), where the show file only has asset IDs
+http.createServer((req, res) => {
+  if (req.url === '/asset_infos') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ infos: { 'aaaa-1111': { key: 'aaaa-1111', orig_name: 'video.mp4', kind: 'video', path: [] } } })); }
+  res.writeHead(404); res.end();
+}).listen(3023, '127.0.0.1');
 require('../main.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -187,6 +196,11 @@ app.whenReady().then(async () => {
   await click('.fmon[data-id="ti1"] .wtvhead .wpp'); await sleep(500);
   check('play from the Timeline inspector', got.filter((g) => g === 'play 2').length === 2, got.slice(-3));
   check('inspector remembers its timeline', await run(`__sc.S.fire.items.find((i) => i.id === 'ti1').tl`) === '2');
+  await click('.fmon[data-id="m1"] .wrow[data-tl="5"] .weye'); await sleep(400);
+  const n5 = await run(`[...document.querySelectorAll('.fmon[data-id="ti1"] .wcue.media span')].map((e) => e.textContent)`);
+  check('real show format: asset cue named from the Asset Manager, composition cue by its name', n5.includes('video.mp4') && n5.includes('Intro comp'), n5);
+  check('real show format: layers in their order', await run(`[...document.querySelectorAll('.fmon[data-id="ti1"] .wtvlay .wlname:not(.wrulsp)')].map((e) => e.textContent).join(',')`) === 'Layer 2,Layer 1');
+  await click('.fmon[data-id="m1"] .wrow[data-tl="2"] .weye'); await sleep(400);
   if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, 'wo-inspector-pc.png'), (await mainWin().webContents.capturePage()).toPNG());
   // edit mode: inspector
   await run(`(() => { __sc.S.ui.fireEdit = true; __sc.renderFire(); })()`); await sleep(200);

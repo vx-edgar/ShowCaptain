@@ -37,7 +37,11 @@ const MODES = {
   panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Panel' }
 };
 const OLD_MODE = { basic: 'cue', advanced: 'timeline' };     // names used by 1.5 / 1.6
-const normMode = (m) => (MODES[m] ? m : OLD_MODE[m] || null);
+// One-view test builds (build-panel.js / build-cue.js / build-timeline.js stamp "scBuild": "panel" | "cue" | "timeline"
+// into the packaged package.json): the app always opens in that view and the other views are switched off.
+// Full builds ("build all") don't have the stamp.
+const ONLY = (() => { try { const b = require('./package.json').scBuild; return MODES[b] ? b : null; } catch (_) { return null; } })();
+const normMode = (m) => { const n = MODES[m] ? m : OLD_MODE[m] || null; return ONLY && n ? ONLY : n; };
 let mode = 'timeline';
 let launcher = null;
 const modeFile = () => path.join(app.getPath('userData'), 'mode.json');
@@ -85,6 +89,7 @@ function createWindow(m) {
   const query = {};
   if (MODES[mode].view) query.view = MODES[mode].view;
   if (process.argv.includes('--sc-test')) query.test = '1';
+  if (ONLY) query.only = ONLY;
   win.loadFile(path.join(__dirname, MODES[mode].dir, 'index.html'), { query });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
@@ -96,7 +101,7 @@ function createWindow(m) {
   win.on('restore', restored);
   win.on('focus', restored);
   const me = win;
-  me.on('closed', () => { if (win === me) { win = null; stopEngine(); } closeMini('app'); });
+  me.on('closed', () => { if (win === me) { win = null; stopEngine(); closePop(); } closeMini('app'); });
   syncEngine();
 }
 
@@ -185,6 +190,7 @@ function openLauncher(switching) {
 }
 
 function startUp() {
+  if (ONLY) { createWindow(ONLY); return; }
   const cli = cliMode();
   const pref = readModePref();
   if (cli && cli !== 'choose') createWindow(cli);
@@ -196,7 +202,7 @@ ipcMain.handle('mode:info', () => {
   const pref = readModePref();
   return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').version };
 });
-ipcMain.on('mode:change', () => openLauncher(true));          // "Start screen": the picker, over the current window
+ipcMain.on('mode:change', () => { if (!ONLY) openLauncher(true); });          // "Start screen": the picker, over the current window
 ipcMain.on('mode:cancel', () => { if (launcher && !launcher.isDestroyed()) launcher.close(); });
 function goMode(m) {
   const old = win && !win.isDestroyed() ? win : null;
@@ -338,6 +344,53 @@ ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
   if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
 });
+// ---------------------------------------------------------------- Pop-out Show window (PC)
+// ▶ Show on the Panel opens the Panel in a window of its own, beside the main app: a normal window (move, resize,
+// maximise, minimise) with an "Always on top" switch. It is the remote page, served to this PC only (remote.startLocal),
+// so it always shows exactly what an iPad shows and presses go through the same path.
+let pop = null;
+const popFile = () => path.join(app.getPath('userData'), 'popout.json');
+function readPop() { try { return JSON.parse(fs.readFileSync(popFile(), 'utf8')) || {}; } catch (_) { return {}; } }
+function writePop(o) { try { fs.writeFileSync(popFile(), JSON.stringify(Object.assign(readPop(), o))); } catch (_) { /* ignore */ } }
+const popAlive = () => !!(pop && !pop.isDestroyed());
+function tellPanel(ch, p) { const to = engineAlive() ? engine : win; if (to && !to.isDestroyed()) to.webContents.send(ch, p); }
+function popSetTop(on) {
+  if (!popAlive()) return;
+  pop.setAlwaysOnTop(!!on, 'floating');
+  writePop({ top: !!on });
+  pop.webContents.send('pop:top', !!on);
+}
+async function openPop() {
+  if (popAlive()) { if (pop.isMinimized()) pop.restore(); pop.show(); pop.focus(); return { ok: true }; }
+  const srv = await remote.startLocal();
+  if (!srv.ok) return srv;
+  const saved = readPop(), b = saved.bounds;
+  const onScreen = b && screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width - 40 && b.x + b.width > a.x + 40 && b.y >= a.y - 10 && b.y < a.y + a.height - 40; });
+  pop = new BrowserWindow(Object.assign({ width: 1024, height: 680 }, onScreen ? { x: b.x, y: b.y, width: b.width, height: b.height } : {}, {
+    minWidth: 360, minHeight: 260, backgroundColor: '#0d0f12', title: 'Show Captain — Show', autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'pop-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  }));
+  const me = pop;
+  me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  me.webContents.on('will-navigate', (e) => e.preventDefault());
+  me.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') me.webContents.toggleDevTools();
+  });
+  me.loadURL(`http://127.0.0.1:${srv.port}/?pop=1&k=${srv.key}`);
+  me.once('ready-to-show', () => { if (!me.isDestroyed()) { if (saved.max) me.maximize(); me.show(); } });
+  me.webContents.on('did-finish-load', () => { if (!me.isDestroyed()) { me.setAlwaysOnTop(!!readPop().top, 'floating'); me.webContents.send('pop:top', !!readPop().top); } });
+  let t = null;
+  const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!me.isDestroyed() && !me.isMinimized()) writePop(me.isMaximized() ? { max: true } : { max: false, bounds: me.getBounds() }); }, 300); };
+  me.on('move', keep); me.on('resize', keep); me.on('maximize', keep); me.on('unmaximize', keep);
+  me.on('closed', () => { if (pop === me) { pop = null; tellPanel('pop:state', { on: false }); } });
+  tellPanel('pop:state', { on: true });
+  return { ok: true };
+}
+function closePop() { if (popAlive()) pop.close(); }
+ipcMain.handle('pop:open', (e) => (fromWin(e) ? openPop() : { ok: false }));
+ipcMain.on('pop:close', (e) => { if (fromWin(e)) closePop(); });
+ipcMain.handle('pop:status', () => ({ on: popAlive() }));
+ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
 // ---------------------------------------------------------------- Stream Deck (USB)
 const { DeckManager, modelList } = require('./streamdeck.js');
 const decks = new DeckManager(toRenderer);

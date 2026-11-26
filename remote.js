@@ -15,6 +15,7 @@ const crypto = require('crypto');
 
 const PAGE = path.join(__dirname, 'remote', 'index.html');
 const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Panel
+const LOCK = path.join(__dirname, 'renderer', 'lock.js');         // lock cover with slide to unlock, shared with the Panel
 
 function lanUrls(port) {
   const out = [];
@@ -40,6 +41,20 @@ class RemoteServer {
     this.media = new Map();
     this.pin = '';
     this.port = 0;
+    this.local = null;                     // second listener on 127.0.0.1 only, for the pop-out Show window on this PC
+    this.localPort = 0;
+    this.localKey = '';
+  }
+  // the pop-out Show window loads the remote page from here: this PC only, a random key instead of the PIN,
+  // and it works whether or not the network remote is on
+  startLocal() {
+    return new Promise((resolve) => {
+      if (this.local) return resolve({ ok: true, port: this.localPort, key: this.localKey });
+      this.localKey = crypto.randomBytes(18).toString('hex');
+      const srv = http.createServer((q, r) => this._handle(q, r, true));
+      srv.on('error', (err) => { this.local = null; resolve({ ok: false, error: err.message }); });
+      srv.listen(0, '127.0.0.1', () => { this.local = srv; this.localPort = srv.address().port; resolve({ ok: true, port: this.localPort, key: this.localKey }); });
+    });
   }
   start(port, pin) {
     return new Promise((resolve) => {
@@ -52,15 +67,14 @@ class RemoteServer {
   }
   stop() {
     return new Promise((resolve) => {
-      for (const c of this.clients) { try { c.end(); } catch (_) { /* */ } }
-      this.clients.clear();
+      for (const c of [...this.clients]) { if (c._scLocal) continue; try { c.end(); } catch (_) { /* */ } this.clients.delete(c); }
       if (!this.server) return resolve();
       const s = this.server; this.server = null;
       s.close(() => resolve());
       if (s.closeAllConnections) s.closeAllConnections();
     });
   }
-  count() { return this.clients.size; }
+  count() { let n = 0; for (const c of this.clients) if (!c._scLocal) n++; return n; }
 
   setPin(pin) { this.pin = pin ? String(pin) : ''; }
   // ---- data pushed from the app
@@ -88,14 +102,16 @@ class RemoteServer {
     for (const c of this.clients) { try { c.write(msg); } catch (_) { this.clients.delete(c); } }
   }
 
-  _authed(q, url) {
+  _authed(q, url, local) {
+    if (local) { const k = q.headers['x-pin'] !== undefined ? q.headers['x-pin'] : url.searchParams.get('k'); return k != null && !!this.localKey && same(k, this.localKey); }
     if (!this.pin) return true;
     const k = q.headers['x-pin'] !== undefined ? q.headers['x-pin'] : url.searchParams.get('k');
     return k != null && same(k, this.pin);
   }
   _json(r, code, obj) { r.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); r.end(JSON.stringify(obj)); }
 
-  _handle(q, r) {
+  _handle(q, r, local) {
+    if (!local && !this.server) { r.writeHead(503); return r.end(); }     // the network remote is off: only the pop-out listener answers
     let url;
     try { url = new URL(q.url, 'http://x'); } catch (_) { r.writeHead(400); return r.end(); }
     if (q.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
@@ -106,21 +122,22 @@ class RemoteServer {
       });
       return;
     }
-    if (q.method === 'GET' && url.pathname === '/wo-tl.js') {
-      fs.readFile(WOTL, (err, buf) => {
+    if (q.method === 'GET' && (url.pathname === '/wo-tl.js' || url.pathname === '/lock.js')) {
+      fs.readFile(url.pathname === '/lock.js' ? LOCK : WOTL, (err, buf) => {
         if (err) { r.writeHead(404); return r.end(); }
         r.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
         r.end(buf);
       });
       return;
     }
-    if (url.pathname === '/api/ping') return this._json(r, 200, { app: 'show-captain', pin: !!this.pin, ok: this._authed(q, url) });
-    if (!this._authed(q, url)) return this._json(r, 401, { error: 'PIN required' });
+    if (url.pathname === '/api/ping') return this._json(r, 200, { app: 'show-captain', pin: !!this.pin, ok: this._authed(q, url, local) });
+    if (!this._authed(q, url, local)) return this._json(r, 401, { error: 'PIN required' });
 
     if (q.method === 'GET' && url.pathname === '/api/events') {
       r.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       r.write('retry: 1500\n\n');
       r.write(`event: hello\ndata: ${JSON.stringify(this.snap)}\n\n`);
+      if (local) r._scLocal = true;
       this.clients.add(r);
       const ka = setInterval(() => { try { r.write(': keep-alive\n\n'); } catch (_) { /* */ } }, 15000);
       q.on('close', () => { clearInterval(ka); this.clients.delete(r); });
