@@ -14,7 +14,20 @@
   ];
   const SYMBOLS = /^[\s←-⯿■-◿✀-➿＋−+➕-➗⌂–-]+/;   // leading ▶ ❚❚ ■ ＋ − ⤓ ✎ ◆ ⌂ …
   let on = false;
+  // only swap in icons when the icon font is really there (Windows 11: Segoe Fluent Icons, Windows 10: Segoe MDL2 Assets);
+  // without it the glyph is blank and the label would look pushed off-centre
+  let fontOk = null;
+  function hasIconFont() {
+    if (fontOk !== null) return fontOk;
+    try {
+      const g = document.createElement('canvas').getContext('2d'), ch = String.fromCharCode(0xE768) + String.fromCharCode(0xE71A);
+      const w = (f) => { g.font = '32px ' + f; return g.measureText(ch).width; };
+      fontOk = ['"Segoe Fluent Icons"', '"Segoe MDL2 Assets"'].some((f) => w(f + ', monospace') !== w('monospace') || w(f + ', serif') !== w('serif'));
+    } catch (e) { fontOk = false; }
+    return fontOk;
+  }
   function iconize(want) {
+    if (want && !hasIconFont()) return;
     for (const [sel, cp] of ICONS) {
       const el = document.querySelector(sel);
       if (!el) continue;

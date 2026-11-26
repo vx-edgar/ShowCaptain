@@ -70,7 +70,7 @@ html[data-ui="win11"] body[data-state="stopped"] .tc { color: var(--w-text3); }
 
 /* ---------- icons (Segoe Fluent Icons; win11.js puts them in) ---------- */
 html[data-ui="win11"] .fi { font: normal 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-style: normal; display: inline-block; vertical-align: -3px; speak: never; }
-html[data-ui="win11"] button:has(> .fi):not(.fi-only) { display: inline-flex; align-items: center; gap: 8px; }
+html[data-ui="win11"] button:has(> .fi):not(.fi-only) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 html[data-ui="win11"] .fi-only .fi { vertical-align: middle; }
 
 /* ---------- menu bar + toolbar: straight on Mica ---------- */
