@@ -332,3 +332,13 @@ html[data-ui="win11"] .fire-grid.edit { background-image: linear-gradient(to rig
 
 /* keep the Panel's Edit-only / Show-only buttons hidden when an icon makes them inline-flex */
 html[data-ui="win11"] .firepage.editing .show-only, html[data-ui="win11"] .firepage:not(.editing) .edit-only { display: none; }
+
+/* Devices window: a ContentDialog-style card on a smoke layer */
+html[data-ui="win11"] .devback { background: var(--w-smoke); }
+html[data-ui="win11"] .devwin { background: var(--w-dialog); border: 1px solid var(--w-flyline); border-radius: 8px; box-shadow: 0 32px 64px rgba(0,0,0,.37); }
+html[data-ui="win11"] .devwin-head { border-bottom-color: var(--w-divider); padding: 16px 24px; }
+html[data-ui="win11"] .devwin-head h2 { font: 600 1.43rem "Segoe UI Variable Display", var(--sans); }
+html[data-ui="win11"] .devwin-body { padding: 16px 24px 24px; }
+html[data-ui="win11"] .devgrp { background: var(--w-card); border: 1px solid var(--w-cardline); border-left: 4px solid var(--gc); border-radius: 8px; }
+html[data-ui="win11"] .devgrp > summary span { font-weight: 600; text-transform: none; letter-spacing: 0; font-size: 1.07rem; }
+html[data-ui="win11"] .devgrp-body h4 { font-size: .93rem; }

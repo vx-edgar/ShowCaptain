@@ -134,10 +134,12 @@
     const de = document.documentElement, look = LOOKS[t.look] ? t.look : 'classic', scheme = schemeOf(t);
     de.dataset.ui = look; de.dataset.scheme = scheme;
     if (typeof W11 === 'object') W11.set(look === 'win11');
-    const key = look + '|' + scheme + '|' + t.colors.bg;
+    const backdrop = S.ui && S.ui.backdrop === 'acrylic' ? 'acrylic' : 'mica';
+    de.dataset.backdrop = backdrop;
+    const key = look + '|' + scheme + '|' + t.colors.bg + '|' + backdrop;
     if (key === lookKey || !window.native || !window.native.setLook) return;
     lookKey = key;
-    window.native.setLook({ look, dark: scheme === 'dark', bg: t.colors.bg }).then((r) => de.classList.toggle('mica', !!(r && r.mica))).catch(() => {});
+    window.native.setLook({ look, dark: scheme === 'dark', bg: t.colors.bg, backdrop }).then((r) => de.classList.toggle('mica', !!(r && r.mica))).catch(() => {});
   }
 
   // ------------------------------------------------------------------ state
@@ -166,7 +168,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true, backdrop: 'mica' },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -1508,7 +1510,7 @@
         <button class="ibtn" data-dva="del" title="Remove">✕</button>
       </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
     const grp = (key, title, sub, inner) => `
-      <details class="devgrp" data-grp="${key}"${devOpen[key] !== false ? ' open' : ''}>
+      <details class="devgrp g-${key}" data-grp="${key}"${devOpen[key] !== false ? ' open' : ''}>
         <summary><span>${title}</span><small class="muted">${sub}</small></summary>
         <div class="devgrp-body">${inner}</div>
       </details>`;
@@ -1657,12 +1659,15 @@
     closeTheme();
     renderDevices();
     $('#devPanel').classList.add('open'); $('#devPanel').setAttribute('aria-hidden', 'false');
+    const f = $('#devBody input, #devClose'); if (f && f.focus) { try { $('#devClose').focus({ preventScroll: true }); } catch (_) {} }
   }
   function closeDevices() { $('#devPanel').classList.remove('open'); $('#devPanel').setAttribute('aria-hidden', 'true'); }
   function initDevices() {
     const body = $('#devBody');
     $('#devBtn').addEventListener('click', () => ($('#devPanel').classList.contains('open') ? closeDevices() : openDevices()));
     $('#devClose').addEventListener('click', closeDevices);
+    $('#devPanel').addEventListener('mousedown', (e) => { if (e.target === $('#devPanel')) closeDevices(); });      // click outside the window
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#devPanel').classList.contains('open')) { e.stopPropagation(); closeDevices(); } }, true);
     body.addEventListener('input', (e) => {
       const t = e.target;
       if (t.dataset.dv && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
@@ -5664,6 +5669,7 @@
     const lk = $('#themeLook');
     lk.innerHTML = Object.keys(LOOKS).map((k) => `<option value="${k}">${esc(LOOKS[k])}</option>`).join('');
     lk.addEventListener('change', () => { S.theme.look = LOOKS[lk.value] ? lk.value : 'classic'; themeChanged(); });
+    $('#themeBackdrop').addEventListener('change', (e) => { S.ui.backdrop = e.target.value === 'acrylic' ? 'acrylic' : 'mica'; saveUiSoon(); applyTheme(S.theme); });
     $('#themeSysAccent').addEventListener('change', (e) => { S.theme.sysAccent = e.target.checked; themeChanged(); });
 
     const dl = $('#fontList');
@@ -5692,6 +5698,8 @@
     $('#themeLook').value = LOOKS[t.look] ? t.look : 'classic';
     $('#themeSysAccent').checked = !!t.sysAccent;
     $('#themeSysAccentRow').classList.toggle('hidden', !SYS.accent);
+    $('#themeBackdrop').value = S.ui.backdrop === 'acrylic' ? 'acrylic' : 'mica';
+    $('#themeBackdropRow').classList.toggle('hidden', t.look !== 'win11');
     const sel = $('#themePreset');
     const mod = themeModified();
     sel.innerHTML = '';

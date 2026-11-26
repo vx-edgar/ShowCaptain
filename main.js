@@ -361,7 +361,7 @@ ipcMain.handle('look:set', (e, o) => {
   nativeTheme.themeSource = win11 ? (o.dark ? 'dark' : 'light') : 'system';     // title bar follows the look
   const mica = win11 && micaOk() && typeof w.setBackgroundMaterial === 'function';
   try {
-    if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial('mica'); }
+    if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial(o.backdrop === 'acrylic' ? 'acrylic' : 'mica'); }
     else { if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
   } catch (_) { return { mica: false }; }
   return { mica };
