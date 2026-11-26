@@ -1,4 +1,4 @@
-# Show Captain 1.7.5 — source
+# Show Captain 1.7.6 — source
 
 Windows show-control app (Electron). One master clock drives every timecode output at once, with a cue list, a timeline with command markers, and a Fire page of buttons and sliders that can also run from a browser or iPad on the network.
 
@@ -102,6 +102,7 @@ The video switcher commands come from the makers' public protocol documents and 
 | 1.7.3 | First build with everything together: all 1.7.2 work plus Panel backgrounds, text and graphics with a Word-style font picker, grid density, macro button and element list, Monitor pane with WATCHOUT timelines and the Timeline inspector, PJLink network scan, Stream Deck picture scaling and knob acceleration, web remote fixes (works in TC Cue, Monitor on the iPad, full-window background), projects saved as .edg; portable .exe only |
 | 1.7.4 | Windows 11 Dark / Light looks (Mica or Acrylic, Windows accent colour) on every screen: Panel, TC Cue, TC Timeline, Mini window, start screen and the iPad / browser remote; AV icon set for Panel buttons, faders and knobs; help ticker at the bottom right; Devices as a pop-up window; larger view switch with the project name beside the menus; folders in the Panel Elements list; larger left-aligned Fire header |
 | 1.7.5 | Fixes to 1.7.4: Devices window floats again and the icon picker shows its icons (styles had been lost); Windows 11 is the default look; Mini window resizable; start screen shows only a border on the selected mode; toolbar transport bigger and hidden in Panel mode |
+| 1.7.6 | iPad / browser fader and monitor look like the PC Panel; Timeline inspector and monitor titles stay small; TC Timeline markers without glow and with their own colour; Panel panes resizable; select several Panel elements or markers (Ctrl / Shift + click) and edit what they share; Elements list works as layers (top = front, drag elements and folders); Panel header Edit / Show, Stream Deck and Remote aligned right |
 
 ## Files
 | File | Role |
