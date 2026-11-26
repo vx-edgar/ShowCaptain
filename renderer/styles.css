@@ -719,3 +719,12 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hint-ticker { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); height: 1.2em; line-height: 1.2; contain: layout paint size; }
 .hint-ticker .hint-text { display: inline-block; white-space: nowrap; }
+
+/* Fire header: larger, everything left-aligned (wraps onto a second row, still from the left) */
+.fire-dock > .dock-head { height: auto; min-height: 3.1rem; flex-wrap: wrap; justify-content: flex-start; gap: .45rem .5rem; padding: .5rem .9rem; }
+.fire-dock > .dock-head h2 { font-size: 1.05rem; margin-right: .5rem; }
+.fire-dock > .dock-head .spacer { flex: 0 0 0; }
+.fire-dock > .dock-head .btn.small { min-height: 2.25rem; padding: 0 1rem; font-size: 1rem; }
+.fire-dock > .dock-head .seg { margin: 0 .3rem 0 0; }
+.fire-dock > .dock-head .seg button { min-height: 2.25rem; padding: 0 1.15rem; font-size: 1rem; }
+.fire-dock > .dock-head .menu-wrap { margin-left: 0; }

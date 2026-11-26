@@ -114,7 +114,9 @@ html[data-ui="win11"] .dock-head .btn.small:hover { background: var(--w-sub-h); 
 html[data-ui="win11"] .dock-head .btn.small:active { background: var(--w-sub-p); }
 html[data-ui="win11"] .dock-head .btn.small .fi { font-size: 14px; }
 /* the Fire header holds many commands: it wraps to a second row instead of hiding Edit / Show */
-html[data-ui="win11"] .fire-dock > .dock-head { height: auto; min-height: 40px; flex-wrap: wrap; row-gap: 0; padding-top: 2px; padding-bottom: 2px; }
+html[data-ui="win11"] .fire-dock > .dock-head { height: auto; min-height: 52px; flex-wrap: wrap; justify-content: flex-start; gap: 6px; padding: 8px 14px; }
+html[data-ui="win11"] .fire-dock > .dock-head .btn.small { min-height: 36px; padding: 0 14px; font-size: 1rem; }
+html[data-ui="win11"] .fire-dock > .dock-head .seg button { min-height: 34px; font-size: 1rem; padding: 0 16px; }
 html[data-ui="win11"] #fireAddBtn::before, html[data-ui="win11"] #fireAddMacro::before, html[data-ui="win11"] #fireAddSlider::before, html[data-ui="win11"] #fireAddKnob::before,
 html[data-ui="win11"] #fireAddMonitor::before, html[data-ui="win11"] #fireAddTli::before, html[data-ui="win11"] #fireAddText::before, html[data-ui="win11"] #fireAddImage::before { content: none; }
 /* subtle buttons (icon buttons in dock headers): no fill until hover */
