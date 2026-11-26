@@ -262,3 +262,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .topbar .viewsw { margin: 0 auto; height: 2.3rem; }
 .topbar .viewsw button { font-size: 1rem; padding: 0 1.2rem; }
 .topbar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }
+
+/* transport (Play / Pause / Stop / GO selected cue): bigger */
+.transport .btn { min-height: 2.8rem; padding: 0 1.3rem; font-size: 1.1rem; min-width: 6.4rem; }
+.transport .btn.go { min-width: 12rem; }

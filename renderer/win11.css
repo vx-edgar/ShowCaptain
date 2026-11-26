@@ -352,3 +352,10 @@ html[data-ui="win11"] .viewsw button { font-size: 1.07rem; padding: 0 16px 5px; 
 html[data-ui="win11"] .viewsw button.on { color: var(--accent); font-weight: 600; }
 html[data-ui="win11"] .viewsw .vhome { font-size: 1.1rem; }
 html[data-ui="win11"] .doc-title { font-size: .93rem; }
+
+/* toolbar buttons: larger, transport hidden in Panel mode (styles.css) */
+html[data-ui="win11"] .toolbar-bar .tbtn { min-height: 40px; padding: 0 18px; font-size: 1.07rem; }
+html[data-ui="win11"] .toolbar-bar .tbtn.tport { min-width: 104px; }
+html[data-ui="win11"] .toolbar-bar .tbtn.go { min-width: 180px; }
+html[data-ui="win11"] body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
+html[data-ui="win11"] .transport .btn { min-height: 42px; padding: 0 20px; font-size: 1.1rem; }
