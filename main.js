@@ -200,7 +200,9 @@ function startUp() {
 
 ipcMain.handle('mode:info', () => {
   const pref = readModePref();
-  return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').version };
+  const st = readSettings() || {}, th = st.theme && typeof st.theme === 'object' ? st.theme : null;     // the start screen follows the saved theme / look
+  return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').version,
+    theme: th, backdrop: st.ui && st.ui.backdrop === 'acrylic' ? 'acrylic' : 'mica' };
 });
 ipcMain.on('mode:change', () => { if (!ONLY) openLauncher(true); });          // "Start screen": the picker, over the current window
 ipcMain.on('mode:cancel', () => { if (launcher && !launcher.isDestroyed()) launcher.close(); });

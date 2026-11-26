@@ -15,6 +15,7 @@ const crypto = require('crypto');
 
 const PAGE = path.join(__dirname, 'remote', 'index.html');
 const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Panel
+const W11CSS = path.join(__dirname, 'remote', 'win11-remote.css');   // Windows 11 look of the remote page
 const ICONS = path.join(__dirname, 'renderer', 'icons.js');       // AV icon set shared with the Panel
 const LOCK = path.join(__dirname, 'renderer', 'lock.js');         // lock cover with slide to unlock, shared with the Panel
 
@@ -119,6 +120,14 @@ class RemoteServer {
       fs.readFile(PAGE, (err, buf) => {
         if (err) { r.writeHead(500); return r.end('page missing'); }
         r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        r.end(buf);
+      });
+      return;
+    }
+    if (q.method === 'GET' && url.pathname === '/win11-remote.css') {
+      fs.readFile(W11CSS, (err, buf) => {
+        if (err) { r.writeHead(404); return r.end(); }
+        r.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
         r.end(buf);
       });
       return;

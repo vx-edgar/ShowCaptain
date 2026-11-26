@@ -344,3 +344,11 @@ html[data-ui="win11"] .devwin-body { padding: 16px 24px 24px; }
 html[data-ui="win11"] .devgrp { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 8px; }
 html[data-ui="win11"] .devgrp > summary span { font-weight: 600; text-transform: none; letter-spacing: 0; font-size: 1.07rem; color: color-mix(in srgb, var(--gc) 55%, var(--w-text)); }
 html[data-ui="win11"] .devgrp-body h4 { font-size: .93rem; }
+
+/* View switch: larger, the current view in the accent colour (text + the sliding pill) */
+html[data-ui="win11"] .menubar { height: 48px; }
+html[data-ui="win11"] .menubar .viewsw, html[data-ui="win11"] .topbar .viewsw { height: 42px; margin: 0 auto; }
+html[data-ui="win11"] .viewsw button { font-size: 1.07rem; padding: 0 16px 5px; }
+html[data-ui="win11"] .viewsw button.on { color: var(--accent); font-weight: 600; }
+html[data-ui="win11"] .viewsw .vhome { font-size: 1.1rem; }
+html[data-ui="win11"] .doc-title { font-size: .93rem; }

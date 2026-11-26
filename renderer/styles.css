@@ -728,3 +728,11 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fire-dock > .dock-head .seg { margin: 0 .3rem 0 0; }
 .fire-dock > .dock-head .seg button { min-height: 2.25rem; padding: 0 1.15rem; font-size: 1rem; }
 .fire-dock > .dock-head .menu-wrap { margin-left: 0; }
+
+/* View switch (Panel | TC Cue | TC Timeline): bigger, centred, sits where the project name was; the project name
+   sits next to the menus. */
+.doc-title { margin: 0 .9rem 0 .6rem; }
+.menubar { height: 2.9rem; }
+.menubar .viewsw { margin: 0 auto; height: 2.2rem; }
+.menubar .viewsw button { font-size: 1rem; padding: 0 1.2rem; }
+.menubar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }

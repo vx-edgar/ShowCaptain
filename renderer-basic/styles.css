@@ -257,3 +257,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hint-ticker { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); height: 1.2em; line-height: 1.2; contain: layout paint size; }
 .hint-ticker .hint-text { display: inline-block; white-space: nowrap; }
+
+/* View switch (Panel | TC Cue | TC Timeline): bigger and centred; the project sits next to the logo */
+.topbar .viewsw { margin: 0 auto; height: 2.3rem; }
+.topbar .viewsw button { font-size: 1rem; padding: 0 1.2rem; }
+.topbar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }

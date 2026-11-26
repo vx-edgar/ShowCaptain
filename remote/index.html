@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Show Captain">
 <meta name="theme-color" content="#161618">
 <title>Show Captain</title>
+<link rel="stylesheet" href="/win11-remote.css">
 <style>
 :root { --bg:#161618; --panel:#232326; --panel-2:#2c2c30; --line:#38383d; --text:#d9d9de; --muted:#8b8b94; --accent:#3b8eea; --go:#f0a020; --tc:#6cb6ff; --ok:#3fc380; --danger:#f2555a;
   --sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif; --mono:"SF Mono",Consolas,Menlo,monospace; --tcfont:"SF Mono",Consolas,Menlo,monospace; }
@@ -230,6 +231,8 @@ body.ontop #glow { display:block; }
     const st = document.documentElement.style;
     for (const k of Object.keys(t.vars)) if (k !== '--tc-size') st.setProperty(k, t.vars[k]);
     st.colorScheme = t.scheme || 'dark';
+    const de = document.documentElement;
+    de.dataset.ui = t.look === 'win11' ? 'win11' : 'classic'; de.dataset.scheme = t.scheme === 'light' ? 'light' : 'dark';
     const m = document.querySelector('meta[name=theme-color]'); if (m && t.vars['--bg']) m.content = t.vars['--bg'];
   }
   function contrast(hex) {

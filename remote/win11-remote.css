@@ -1,0 +1,92 @@
+/* Windows 11 look for the iPad / browser remote. Same design language as the app (renderer/win11.css):
+   Fluent layers, 8 px cards, 4 px controls, thin elevation borders, no glow, WinUI slider / selector bar.
+   Everything is scoped to html[data-ui="win11"]; the classic remote is untouched. */
+html[data-ui="win11"][data-scheme="dark"] body {
+  --w-text: #ffffff; --w-text2: rgba(255,255,255,.786); --w-text3: rgba(255,255,255,.544);
+  --w-solid: #202020; --w-card: #2b2b2b; --w-card2: #323232; --w-cardline: rgba(255,255,255,.0698);
+  --w-ctl: rgba(255,255,255,.0605); --w-ctl-line: rgba(255,255,255,.0698); --w-strong: rgba(255,255,255,.5442);
+  --w-divider: rgba(255,255,255,.0837); --w-on-accent: #000000; --w-smoke: rgba(0,0,0,.45); --w-dialog: #2b2b2b;
+}
+html[data-ui="win11"][data-scheme="light"] body {
+  --w-text: rgba(0,0,0,.896); --w-text2: rgba(0,0,0,.606); --w-text3: rgba(0,0,0,.446);
+  --w-solid: #f3f3f3; --w-card: #ffffff; --w-card2: #f9f9f9; --w-cardline: rgba(0,0,0,.0578);
+  --w-ctl: rgba(255,255,255,.70); --w-ctl-line: rgba(0,0,0,.0578); --w-strong: rgba(0,0,0,.4458);
+  --w-divider: rgba(0,0,0,.0803); --w-on-accent: #ffffff; --w-smoke: rgba(0,0,0,.30); --w-dialog: #ffffff;
+}
+html[data-ui="win11"] body { --text: var(--w-text); --muted: var(--w-text2); --line: var(--w-divider); background: var(--w-solid); color: var(--w-text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+html[data-ui="win11"], html[data-ui="win11"] body { background: var(--w-solid); }
+
+/* top bar */
+html[data-ui="win11"] header { background: var(--w-solid); border-bottom: 1px solid var(--w-divider); padding: .6rem 1rem; }
+html[data-ui="win11"] .brand { font: 600 1rem "Segoe UI Variable Display", var(--sans); letter-spacing: 0; }
+html[data-ui="win11"] .tc { font-weight: 600; letter-spacing: 0; }
+html[data-ui="win11"] .lbl { color: var(--w-text2); }
+html[data-ui="win11"] .pill { font: 600 .74rem var(--sans); letter-spacing: .04em; padding: .22rem .65rem; border-radius: 4px; background: var(--w-card); border: 1px solid var(--w-cardline); color: var(--w-text2); }
+html[data-ui="win11"] body[data-state=running] .pill, html[data-ui="win11"] body[data-state=paused] .pill { color: var(--w-on-accent); }
+html[data-ui="win11"] body[data-state=running] .pill { background: var(--ok); border-color: transparent; }
+html[data-ui="win11"] body[data-state=paused] .pill { background: var(--go); border-color: transparent; }
+html[data-ui="win11"] .dot { width: 8px; height: 8px; }
+html[data-ui="win11"] body.live .dot { box-shadow: none; }
+
+/* tiles: flat Fluent cards, no 3D edge, no glow */
+html[data-ui="win11"] .fitem::before { border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.10); border-bottom-color: rgba(0,0,0,.22); transition: opacity 83ms linear, filter 83ms linear; }
+html[data-ui="win11"][data-scheme="light"] .fitem::before { border-color: rgba(255,255,255,.35); border-bottom-color: rgba(0,0,0,.18); }
+html[data-ui="win11"] .fbtn { font-family: var(--sans); }
+html[data-ui="win11"] .fbtn .flabel { font-weight: 600; }
+html[data-ui="win11"] .fbtn .fsub { font-family: var(--sans); opacity: .75; }
+html[data-ui="win11"] .fbtn .fmode { font-family: var(--sans); font-weight: 600; letter-spacing: .04em; }
+html[data-ui="win11"] .fbtn.down::before { transform: none; filter: none; opacity: .8; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+html[data-ui="win11"] .fbtn.toggle:not(.on)::before { filter: saturate(.3) brightness(.7); }
+html[data-ui="win11"] .fbtn.toggle.on::before { box-shadow: inset 0 0 0 2px var(--w-text), 0 1px 2px rgba(0,0,0,.18); }
+html[data-ui="win11"] .fbtn.busy::before { box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+html[data-ui="win11"] .fbtn.playing::after { border-radius: 10px; border: 2px solid var(--w-text); }
+html[data-ui="win11"] .fbtn.ok::before { box-shadow: inset 0 0 0 2px var(--ok); }
+html[data-ui="win11"] .fbtn.bad::before { box-shadow: inset 0 0 0 2px var(--danger); }
+html[data-ui="win11"] .fitem.sent::before { box-shadow: inset 0 0 0 2px var(--ok); }
+
+/* faders: WinUI slider (4 px rail, accent fill, round thumb) */
+html[data-ui="win11"] .fslider::before, html[data-ui="win11"] .fknob::before, html[data-ui="win11"] .fmon::before { background: var(--w-card); border: 1px solid var(--w-cardline); box-shadow: none; }
+html[data-ui="win11"] .fslider .flabel { font-weight: 400; color: var(--w-text); }
+html[data-ui="win11"] .fslider .fval { color: var(--w-text2); font-family: var(--sans); font-weight: 400; }
+html[data-ui="win11"] .ftrack { background: transparent; border: 0; min-height: 36px; max-height: 44px; }
+html[data-ui="win11"] .ftrack::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--w-strong); }
+html[data-ui="win11"] .ffill { top: 50%; bottom: auto; height: 4px; margin-top: -2px; border-radius: 2px; opacity: 1; }
+html[data-ui="win11"] .fthumb { top: 50%; bottom: auto; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, var(--fc) 0 6px, var(--w-card) 6.5px); border: 1px solid var(--w-ctl-line); box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: none; }
+html[data-ui="win11"] .fslider.active::before { border-color: var(--w-cardline); box-shadow: none; }
+html[data-ui="win11"] .fslider.active .ffill { filter: none; }
+html[data-ui="win11"] .fslider.active .fthumb { transform: none; background: radial-gradient(circle, var(--fc) 0 8px, var(--w-card) 8.5px); }
+html[data-ui="win11"] .fslider.active .fval { color: var(--w-text); font-size: 1rem; }
+html[data-ui="win11"] .fslider.vert .ftrack { max-width: 44px; min-width: 36px; }
+html[data-ui="win11"] .fslider.vert .ftrack::before { left: 50%; right: auto; top: 0; bottom: 0; width: 4px; height: auto; margin: 0 0 0 -2px; }
+html[data-ui="win11"] .fslider.vert .ffill { top: auto; bottom: 0; left: 50%; right: auto; width: 4px; height: auto; margin: 0 0 0 -2px; border-radius: 2px; }
+html[data-ui="win11"] .fslider.vert .fthumb { top: auto; left: 50%; right: auto; width: 22px; height: 22px; margin: 0 0 -11px -11px; }
+
+/* knobs, monitor */
+html[data-ui="win11"] .fknob .flabel { letter-spacing: 0; text-transform: none; font-weight: 400; font-size: .86rem; color: var(--w-text2); }
+html[data-ui="win11"] .fknob .fval { font-family: var(--sans); font-weight: 600; color: var(--w-text); }
+html[data-ui="win11"] .kn .kon { filter: none; }
+html[data-ui="win11"] .kn .koff { fill: var(--w-strong); opacity: .5; }
+html[data-ui="win11"] .kn .kring { fill: var(--w-card2); }
+html[data-ui="win11"] .kn .kface { fill: var(--w-card); stroke: var(--w-ctl-line); }
+html[data-ui="win11"] .fknob.active::before { border-color: var(--w-cardline); box-shadow: none; }
+html[data-ui="win11"] .mrow { border-radius: 4px; background: var(--w-card2); }
+html[data-ui="win11"] .mrow.ok .mdot { box-shadow: none; }
+html[data-ui="win11"] .mled { border-radius: 4px; font-family: var(--sans); }
+html[data-ui="win11"] .mled.y { color: var(--w-on-accent); }
+html[data-ui="win11"] .fmon .msum { font-family: var(--sans); }
+
+/* page bar: SelectorBar look (no boxes, accent pill under the current page) */
+html[data-ui="win11"] #pages { background: var(--w-solid); border-top: 1px solid var(--w-divider); gap: .2rem; }
+html[data-ui="win11"] #pages button { position: relative; background: transparent; border: 0; border-radius: 4px; color: var(--w-text2); font-weight: 400; padding: .7rem 1.1rem; }
+html[data-ui="win11"] #pages button.on { background: transparent; color: var(--w-text); font-weight: 600; }
+html[data-ui="win11"] #pages button.on:not(.arr)::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 16px; height: 3px; margin-left: -8px; border-radius: 3px; background: var(--accent); }
+html[data-ui="win11"] #pages .arr { font-weight: 600; }
+
+/* PIN dialog: ContentDialog */
+html[data-ui="win11"] #pin { background: var(--w-smoke); }
+html[data-ui="win11"] #pin form { background: var(--w-dialog); border: 1px solid var(--w-cardline); border-radius: 8px; box-shadow: 0 32px 64px rgba(0,0,0,.37); padding: 1.5rem; }
+html[data-ui="win11"] #pin form b { font: 600 1.25rem "Segoe UI Variable Display", var(--sans); }
+html[data-ui="win11"] #pin input { border-radius: 4px; background: var(--w-ctl); border: 1px solid var(--w-ctl-line); border-bottom: 2px solid var(--w-strong); color: var(--w-text); }
+html[data-ui="win11"] #pin input:focus { outline: 0; border-bottom-color: var(--accent); }
+html[data-ui="win11"] #pin button { border-radius: 4px; background: var(--accent); color: var(--w-on-accent); font-weight: 600; }
+html[data-ui="win11"] #msg { color: var(--w-text2); }
