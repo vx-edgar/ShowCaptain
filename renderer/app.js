@@ -3044,7 +3044,7 @@
       : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
-      tls, sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+      tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   function woSync() {

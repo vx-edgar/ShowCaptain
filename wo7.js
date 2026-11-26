@@ -85,7 +85,7 @@ function findFlag(obj, re, depth = 0) {
 const FOLDER_KEYS = ['timelineFolders', 'timelineGroups', 'folders', 'groups', 'timelineTree', 'tree'];
 // folder maps: { id -> { name, parent } }, and timeline id -> folder path from a tree, when the show has one
 function folderInfo(show) {
-  const byId = {}, tlPath = {};
+  const byId = {}, tlPath = {}, folders = [];
   for (const key of FOLDER_KEYS) {
     const src = show[key]; if (!src) continue;
     const flat = !/tree/i.test(key);                  // timelineFolders / folders / groups: a list of folders (parent links), maybe nested
@@ -96,7 +96,8 @@ function folderInfo(show) {
         const leaf = n.timelineId !== undefined || /timeline/i.test(String(n.type ?? n.kind ?? ''));
         const isFolder = !leaf && (inFolderList || kids !== undefined || /folder|group/i.test(String(n.type ?? n.kind ?? '')));
         if (isFolder) {
-          const name = str(n.name, n.title, n.label) || 'Folder';
+          const name = str(n.name, n.title, n.label) || (Array.isArray(n.path) && n.path.length ? String(n.path[n.path.length - 1]) : '') || 'Folder';
+          if (Array.isArray(n.path) && n.path.length) folders.push({ path: n.path.map(String), order: num(n.order) });   // WATCHOUT 7: timelineFolders { id: { path: [names], order } }
           byId[String(n.id ?? k)] = { name, parent: n.parent ?? n.parentId ?? null };
           if (kids !== undefined) walk(kids, path.concat(name), false);
         } else {
@@ -107,7 +108,7 @@ function folderInfo(show) {
     };
     walk(src, [], flat);
   }
-  return { byId, tlPath };
+  return { byId, tlPath, folders };
 }
 function folderPath(t, id, fi) {
   if (fi.tlPath[id] && fi.tlPath[id].length) return fi.tlPath[id];
@@ -153,16 +154,19 @@ function normCue(show, id, c, layerIds, tlNames) {
   if (dur == null && num(f.end, f.endTime) != null) dur = num(f.end, f.endTime) - start;
   const type = String(f.type ?? f.kind ?? f.cueType ?? '').toLowerCase();
   const ctl = CTL(f.state) || CTL(f.action) || (/control/.test(type) ? CTL(f.command) || 'run' : '');
-  let kind = ctl ? 'ctl' : /marker|comment|label|note/.test(type) ? 'mark' : (dur && dur > 0 ? 'media' : 'mark');
+  let kind = ctl ? 'ctl' : /marker|comment|label|note/.test(type) ? 'mark' : /variable|input|tween/.test(type) ? 'var' : (dur && dur > 0 ? 'media' : 'mark');
   let lay = f.layer ?? f.layerId ?? f.layerIndex ?? f.track ?? f.trackId ?? f.trackIndex ?? f.row;
   if (isObj(lay)) lay = lay.id ?? lay.index;
   let li = layerIds.indexOf(String(lay));
   if (li < 0 && num(lay) != null && layerIds.length === 0) li = num(lay);
   const target = f.timelineId ?? f.targetTimeline ?? f.target;
+  // WATCHOUT 7 control cue: timeline "" = this one, { all: {…} } = every timeline, { list: { timelines: [ids], folders } }
+  const tgt = f.timeline;
+  const ctlWhat = !ctl ? '' : tgt === '' || tgt == null ? '' : isObj(tgt) && tgt.all ? ' all' : isObj(tgt) && isObj(tgt.list) ? ' ' + [...(tgt.list.timelines || []).map((x) => tlNames[String(x)] || 'timeline ' + x), ...(tgt.list.folders || []).map((x) => 'folder ' + (Array.isArray(x) ? x.join('/') : x))].join(', ') : typeof tgt === 'string' || typeof tgt === 'number' ? ' ' + (tlNames[String(tgt)] || tgt) : '';
   const ms = isObj(f.mediaSource) ? f.mediaSource : null;           // WATCHOUT 7 show file: mediaSource { asset: <uuid> } or { composition: <id> }
   const comp = ms && ms.composition != null ? pick(show.compositions, String(ms.composition)) : null;
   const name = str(f.name, f.label, f.title) || (ms && ms.asset != null ? assetName(show, ms.asset) : '') || (isObj(comp) ? str(comp.name) : '') || assetName(show, f.asset ?? f.assetId ?? f.media ?? f.mediaId ?? f.mediaAsset ?? f.source ?? f.content) ||
-    str(f.assetName, f.mediaName, f.fileName) || fileIn(f) || (ctl ? ({ run: 'Play', pause: 'Pause', stop: 'Stop' })[ctl] + (target != null && tlNames[String(target)] ? ' ' + tlNames[String(target)] : '') : '');
+    str(f.assetName, f.mediaName, f.fileName) || fileIn(f) || (ctl ? ({ run: 'Play', pause: 'Pause', stop: 'Stop' })[ctl] + (ctlWhat.trim() ? ctlWhat : target != null && tlNames[String(target)] ? ' ' + tlNames[String(target)] : '') : '');
   const nm = name || (kind === 'media' ? (comp ? 'Composition' : ms && ms.asset != null ? 'Media (name not available)' : 'Media') : '');
   return { id: String(id), name: nm.slice(0, 120), asset: ms && ms.asset != null ? String(ms.asset) : undefined, start: Math.max(0, start), dur: dur && dur > 0 ? dur : 0, layer: li < 0 ? null : li, kind, ctl };
 }
@@ -195,7 +199,7 @@ function normTimeline(show, id, t, fi, tlNames) {
 // /v0/show JSON -> { name, tls: [...], found: { folders, onTop, auto } }
 function normShow(j, assets) {
   const show = isObj(j) && isObj(j.show) ? j.show : (j || {});
-  if (assets) show.__assets = assets;
+  show.__assets = Object.assign({}, isObj(j) && j.assetInfos ? assetNames(j.assetInfos) : null, assets || null);   // /v0/show carries assetInfos (WATCHOUT 7.8)
   const fi = folderInfo(show);
   const raw = entries(show.timelines ?? (isObj(j) ? j.timelines : null));
   const tlNames = {};
@@ -213,6 +217,7 @@ function normShow(j, assets) {
     name: str(isObj(j) ? j.showName : '', show.name, show.showName),
     rev: isObj(j) ? (j.revision ?? show.revision ?? null) : null,
     tls,
+    folders: fi.folders,
     found: { folders: tls.some((t) => t.path.length), onTop: tls.some((t) => t.onTop !== null), auto: tls.some((t) => t.auto !== null) }
   };
 }

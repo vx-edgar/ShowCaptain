@@ -70,6 +70,16 @@
       });
       parent.kids.push({ t });
     }
+    // WATCHOUT 7 gives folders and timelines one shared 'order' at each level: sort by it (folders without one sit at their first timeline)
+    const fOrder = {}; for (const f of m.folders || []) if (f && Array.isArray(f.path) && Number.isFinite(f.order)) fOrder[f.path.join('/')] = f.order;
+    const ord = (k) => (k.t ? (Number.isFinite(k.t.order) ? k.t.order : null) : fOrder[k.key] ?? null);
+    const sortKids = (node) => {
+      if (!node.kids) return;
+      const idx = new Map(node.kids.map((k, i) => [k, i]));
+      if (node.kids.every((k) => ord(k) !== null)) node.kids.sort((a, b) => ord(a) - ord(b) || idx.get(a) - idx.get(b));
+      node.kids.forEach(sortKids);
+    };
+    sortKids(root);
     const draw = (node, depth) => node.kids.map((k) => (k.t ? rowHtml(m, k.t, now, depth, false)
       : `<div class="wfold${m.fold[k.key] ? ' shut' : ''}" data-wa="fold" data-fk="${esc(k.key)}" style="--wd:${k.depth}"><i class="wcar">▾</i><span>${esc(k.name)}</span><small>${k.n}</small></div>` + (m.fold[k.key] ? '' : draw(k, depth + 1)))).join('');
     return `<div class="mlist wlist">${draw(root, 0)}</div>`;
