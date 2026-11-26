@@ -168,7 +168,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, snap: true, follow: true, backdrop: 'mica', w11default: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, fireL: 0, fireR: 0, snap: true, follow: true, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -2017,6 +2017,7 @@
         id, name: String(m.name ?? `Marker ${n + 1}`).slice(0, 80),
         offset: Math.max(0, Number(m.offset) || 0),
         on: m.on !== false,
+        color: /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color.toLowerCase() : '',
         delay: Math.max(0, Math.min(3600000, Number(m.delay) || 0)),
         steps: (Array.isArray(m.steps) ? m.steps : []).slice(0, 100).map(cleanStep).filter(Boolean)
       };
@@ -2293,6 +2294,8 @@
       </div>
       <div class="ro"><span>Offset from cue start</span><b data-off>${esc(fmtDur(m.offset))}</b></div>
       <label class="check"><input type="checkbox" data-mf="on"${m.on ? ' checked' : ''}> Enabled (fires when the playhead passes it)</label>
+      <div class="lbl">Marker colour</div>
+      <div class="swatches"><button class="swatch${m.color ? '' : ' on'}" data-mcol="" style="background:var(--mk)" title="Default colour"></button>${FIRE_COLORS.map((k) => `<button class="swatch${m.color === k ? ' on' : ''}" data-mcol="${k}" style="background:${k}" title="${k}"></button>`).join('')}<input type="color" data-mf="color" value="${m.color || '#ffc76b'}" title="Custom colour"></div>
       <div class="mk-head"><h2>Command sequence</h2><span class="muted">${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</span></div>
       ${stepsSectionHtml(m.steps)}
       <div class="acts">
@@ -2354,6 +2357,7 @@
       const t = e.target;
       if (t.dataset.mf === 'name') { m.name = t.value; reflect(); scheduleSave(); }
       else if (t.dataset.mf === 'delay') { m.delay = Math.max(0, Number(t.value) || 0); scheduleSave(); }
+      else if (t.dataset.mf === 'color') { m.color = t.value.toLowerCase(); reflect(); scheduleSave(); }
     });
     el.addEventListener('change', (e) => {
       const { c, m } = cur(); if (!m) return;
@@ -2371,6 +2375,8 @@
     });
     el.addEventListener('click', (e) => {
       const { c, m } = cur(); if (!m) return;
+      const sw = e.target.closest('[data-mcol]');
+      if (sw) { m.color = sw.dataset.mcol; reflect(); renderMarkerPane(); scheduleSave(); return; }
       const ma = e.target.closest('[data-ma]');
       if (!ma) return;
       const act = ma.dataset.ma;
@@ -4856,7 +4862,7 @@
           const x = xOf(g.s + m.offset);
           if (x < -40 || x > W + 4) continue;
           const sel = selMk && selMk.id === m.id;
-          inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}" data-i="${i}" data-mk="${m.id}" style="left:${x}px" title="${esc(m.name)} · ${m.steps.length} step(s)"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
+          inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}" data-i="${i}" data-mk="${m.id}" style="left:${x}px${m.color ? ';--mk:' + m.color : ''}" title="${esc(m.name)} · ${m.steps.length} step(s)"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
         }
       }
       html += `<div class="lane" data-i="${i}"><div class="lane-head"><span class="fk">${i < 12 ? 'F' + (i + 1) : i + 1}</span><span class="nm">${esc(c.name || 'Untitled')}</span></div><div class="lane-track">${inner}</div></div>`;
@@ -5159,6 +5165,8 @@
     if (u.leftW > 0) root.setProperty('--lw', u.leftW + 'px'); else root.removeProperty('--lw');
     if (u.rightW > 0) root.setProperty('--rw', u.rightW + 'px'); else root.removeProperty('--rw');
     if (u.tlH > 0) root.setProperty('--th', u.tlH + 'px'); else root.removeProperty('--th');
+    if (u.fireL > 0) root.setProperty('--flw', u.fireL + 'px'); else root.removeProperty('--flw');
+    if (u.fireR > 0) root.setProperty('--frw', u.fireR + 'px'); else root.removeProperty('--frw');
   }
   function saveUiSoon() { if (ENGINE) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
   function initSplitters() {
@@ -5177,6 +5185,19 @@
     };
     bind('#splitL', 'x', () => $('.dock-left').getBoundingClientRect().width, (v) => { S.ui.leftW = v ? clamp(v, 180, 560) : 0; });
     bind('#splitR', 'x', () => $('.dock-right').getBoundingClientRect().width, (v) => { S.ui.rightW = v ? clamp(v, 260, 700) : 0; });
+    bind('#fsplitL', 'x', () => $('#fireListDock').getBoundingClientRect().width, (v) => { S.ui.fireL = v ? clamp(v, 160, 520) : 0; });
+    // the right splitter drags *left* to grow Properties
+    {
+      const el = $('#fsplitR');
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); el.classList.add('drag');
+        const x0 = e.clientX, w0 = $('#fireInspDock').getBoundingClientRect().width;
+        const mv = (ev) => { S.ui.fireR = clamp(w0 - (ev.clientX - x0), 240, 760); applyLayout(); };
+        const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('drag'); saveUiSoon(); };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up, { once: true });
+      });
+      el.addEventListener('dblclick', () => { S.ui.fireR = 0; applyLayout(); saveUiSoon(); });
+    }
     bind('#splitB', 'y', () => $('#tlDock').getBoundingClientRect().height, (v) => { S.ui.tlH = v ? clamp(v, 120, window.innerHeight - 260) : 0; });
     // the bottom splitter drags *up* to grow the timeline
     const sb = $('#splitB');
@@ -5209,7 +5230,7 @@
       case 'fit': fitTimeline(); break;
       case 'zin': zoomAt(1.6); break;
       case 'zout': zoomAt(1 / 1.6); break;
-      case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
+      case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
       case 'keys': askChoice('Keyboard shortcuts & mouse', KEYS_TEXT, [{ label: 'Close', value: 'ok', primary: true }]); break;
       default: break;
     }

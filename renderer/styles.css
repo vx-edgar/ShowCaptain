@@ -304,14 +304,14 @@ body.scrubbing, body.scrubbing * { cursor: col-resize !important; }
 
 /* markers + marker pane */
 :root { --mk: color-mix(in srgb, var(--go) 35%, #ffffff); }
-.lane-track .mk { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; cursor: ew-resize; border-left: 2px solid var(--mk); filter: drop-shadow(0 0 5px var(--mk)); }
+.lane-track .mk { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; cursor: ew-resize; border-left: 2px solid var(--mk); }
 .mk .tri { position: absolute; top: 0; left: -11px; width: 22px; height: 100%; background: var(--mk); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .mk span { position: absolute; left: 14px; top: 2px; font: 600 .82rem var(--sans); white-space: nowrap; color: #111; background: var(--mk); padding: 0 .4rem; border-radius: 3px; pointer-events: none; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
 .mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; width: 24px; }   /* wide hit area */
-.mk.sel { border-left-color: #fff; filter: drop-shadow(0 0 7px #fff); }
+.mk.sel { border-left-color: #fff; }
 .mk.sel .tri { background: #fff; }
 .mk.sel span { background: #fff; }
-.mk.off { opacity: .4; filter: none; border-left-style: dashed; }
+.mk.off { opacity: .4; border-left-style: dashed; }
 .mk-head { display: flex; align-items: center; justify-content: space-between; margin-top: .3rem; }
 .mk-table { border: 1px solid var(--line); border-radius: 5px; background: var(--inset); }
 .mk-row { display: grid; grid-template-columns: 1rem 1fr auto auto; gap: .6rem; align-items: center; padding: .35rem .6rem; cursor: pointer; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
@@ -805,3 +805,11 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 .ico svg { width: 100%; height: 100%; }
 .ico:hover { border-color: var(--accent); }
 .ico.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* Monitor and Timeline inspector titles stay a fixed small size, however large the pane is stretched */
+.fmon .mhead .flabel { font-size: .9rem; }
+.fmon .mhead .msum { font-size: .72rem; }
+
+/* Panel mode: the Elements list and the Properties dock can be resized with the splitters between the panes */
+.firepage.editing { grid-template-columns: var(--flw, 15rem) 6px minmax(0, 1fr) 6px var(--frw, var(--rw)); gap: 0; }
+.firepage:not(.editing) .fsplit { display: none; }
