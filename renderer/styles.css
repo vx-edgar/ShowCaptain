@@ -813,3 +813,7 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 /* Panel mode: the Elements list and the Properties dock can be resized with the splitters between the panes */
 .firepage.editing { grid-template-columns: var(--flw, 15rem) 6px minmax(0, 1fr) 6px var(--frw, var(--rw)); gap: 0; }
 .firepage:not(.editing) .fsplit { display: none; }
+
+/* several elements selected: shared Properties */
+.multigrid { display: flex; flex-direction: column; gap: .5rem; }
+.multigrid .lbl { color: var(--muted); font-size: .8rem; }

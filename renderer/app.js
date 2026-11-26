@@ -174,6 +174,12 @@
   });
   let S = DEFAULTS();
   let selected = 0;
+  let mkMulti = [];                    // several markers selected (Ctrl / Shift + click): [{ i, id }]
+  const mkSet = () => {
+    if (!selMk || mkMulti.length < 2 || !mkMulti.some((x) => x.id === selMk.id)) return [];
+    return mkMulti.filter((x) => findMarker(x.i, x.id));
+  };
+  const mkSelected = (id) => (selMk && selMk.id === id) || mkSet().some((x) => x.id === id);
   let selMk = null;                    // { i, id } of the marker shown in the Marker tab
 
   const E = {
@@ -2075,12 +2081,18 @@
       atSec = ph >= g.s && ph <= g.e ? ph : g.s;
     }
     const n = c.markers.length + 1;
-    const m = { id: mkid(), name: `Marker ${n}`, offset: Math.max(0, Math.round((atSec - g.s) * E.rate.fps) / E.rate.fps), on: true, delay: 0, steps: [] };
+    const m = { id: mkid(), name: `Marker ${n}`, offset: Math.max(0, Math.round((atSec - g.s) * E.rate.fps) / E.rate.fps), on: true, color: '', delay: 0, steps: [] };
     c.markers.push(m);
     renderList(); renderTimeline();
     selectMarker(i, m.id);
     scheduleSave();
     return m;
+  }
+  function deleteMarkers(set) {
+    const ids = new Set(set.map((x) => x.id));
+    for (const c of S.cues) c.markers = c.markers.filter((m) => !ids.has(m.id));
+    mkMulti = []; selMk = null; syncPtabs(); setPtab('cue');
+    inspFor = -1; renderList(); renderTimeline(); highlightCues(); scheduleSave();
   }
   function deleteMarker(i, id) {
     const c = S.cues[i];
@@ -2093,6 +2105,7 @@
   function selectMarker(i, id) {
     selected = i;
     selMk = { i, id };
+    mkMulti = [];
     syncPtabs();
     setPtab('marker');
     highlightCues();
@@ -2278,10 +2291,26 @@
     });
   }
 
+  // several markers selected: only what they share (on / colour / delay), applied to all of them
+  function renderMarkerMulti(el) {
+    const ms = mkSet().map((x) => findMarker(x.i, x.id));
+    const same = (f) => ms.every((m) => f(m) === f(ms[0]));
+    const col = (m) => m.color || '', onv = same((m) => m.on), cv = same(col);
+    el.innerHTML = `
+      <div class="ihead"><span class="dia">◆</span> ${ms.length} markers selected</div>
+      <p class="hint">Ctrl / Shift + click adds or removes a marker. Changes here apply to all of them.</p>
+      <label class="check"><input type="checkbox" data-mmk="on"${onv && ms[0].on ? ' checked' : ''}${onv ? '' : ' data-ind="1"'}> Enabled (fires when the playhead passes it)</label>
+      <div class="lbl">Marker colour</div>
+      <div class="swatches"><button class="swatch${cv && !ms[0].color ? ' on' : ''}" data-mmkcol="" style="background:var(--mk)" title="Default colour"></button>${FIRE_COLORS.map((k) => `<button class="swatch${cv && ms[0].color === k ? ' on' : ''}" data-mmkcol="${k}" style="background:${k}" title="${k}"></button>`).join('')}<input type="color" data-mmk="color" value="${cv && ms[0].color ? ms[0].color : '#ffc76b'}" title="Custom colour"></div>
+      <label>Delay after trigger <span class="inl"><input type="number" class="num" min="0" step="100" data-mmk="delay" value="${same((m) => m.delay) ? ms[0].delay : ''}" placeholder="${same((m) => m.delay) ? '' : 'mixed'}"> ms</span></label>
+      <div class="acts"><button class="btn" data-mmkact="one">Select only the last</button><button class="btn" data-mmkact="del">✕ Remove ${ms.length} markers</button></div>`;
+    $$('[data-ind]', el).forEach((c) => { c.indeterminate = true; });
+  }
   function renderMarkerPane() {
     const el = $('#pMarker');
     const m = selMk && findMarker(selMk.i, selMk.id);
     if (!m) { el.innerHTML = '<div class="empty">Select a marker in the timeline.</div>'; return; }
+    if (mkSet().length > 1) { renderMarkerMulti(el); return; }
     const c = S.cues[selMk.i];
     const g = cueGeom(c);
     const tc = g ? TC.framesToString(Math.round((g.s + m.offset) * E.rate.fps), E.rate) : '';
@@ -2346,6 +2375,26 @@
   function initMarkerPane() {
     const el = $('#pMarker');
     const cur = () => (selMk ? { c: S.cues[selMk.i], m: findMarker(selMk.i, selMk.id) } : {});
+    const applyMk = (k, raw) => {
+      for (const x of mkSet()) {
+        const m = findMarker(x.i, x.id); if (!m) continue;
+        if (k === 'on') m.on = !!raw;
+        else if (k === 'color') m.color = raw === '' || /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : m.color;
+        else if (k === 'delay') { if (raw === '') return; m.delay = Math.max(0, Number(raw) || 0); }
+      }
+      renderList(); renderTimeline(); highlightCues(); scheduleSave();
+    };
+    el.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.mmk; if (!k) return; e.stopImmediatePropagation(); if (k === 'color') applyMk(k, e.target.value); }, true);
+    el.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.mmk; if (!k) return; e.stopImmediatePropagation(); applyMk(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value); if (k !== 'delay') renderMarkerPane(); }, true);
+    el.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-mmkcol]'), a = e.target.closest('[data-mmkact]');
+      if (!c && !a) return;
+      e.stopImmediatePropagation();
+      if (c) { applyMk('color', c.dataset.mmkcol); renderMarkerPane(); return; }
+      const set = mkSet();
+      if (a.dataset.mmkact === 'one') { const last = set[set.length - 1]; mkMulti = []; selectMarker(last.i, last.id); }
+      else if (a.dataset.mmkact === 'del') deleteMarkers(set);
+    }, true);
     const reflect = () => { renderList(); renderTimeline(); highlightCues(); };
     attachStepsEditor(el, {
       steps: () => { const { m } = cur(); return m ? m.steps : null; },
@@ -2391,6 +2440,13 @@
   const FIRE_COLORS = ['#3b8eea', '#f0a020', '#3fc380', '#f2555a', '#a874ff', '#16b8c8', '#8a8a96', '#ff6fb1'];
   const SIZE_PRESETS = { S: [1, 1], M: [2, 1], L: [2, 2], XL: [3, 3], Wide: [4, 1], Tall: [1, 3] };
   let fireSel = null;
+  // Several Panel elements selected at once (Ctrl / Shift + click): the Properties window then shows what they share
+  let fireMulti = new Set();
+  const multiIds = () => {
+    if (!fireSel || fireMulti.size < 2 || !fireMulti.has(fireSel)) return [];
+    return [...fireMulti].filter((id) => { const i = fireItem(id); return i && !i.sub && i.kind !== 'deck'; });
+  };
+  const inMulti = (id) => multiIds().includes(id);
   // Grid density: 1 normal, 2 / 3 / 4 = each normal cell split into 2×2, 3×3, 4×4 (positions and sizes are stored in grid cells)
   const GRID_NAMES = { 1: 'Normal', 2: 'Fine', 3: 'Finer', 4: 'Finest' };
   const gridN = () => (S && S.fire && GRID_NAMES[S.fire.grid] ? S.fire.grid : 1);
@@ -2741,7 +2797,7 @@
       + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
       const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
-      const sel = (edit && (fireSel === it.id || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
+      const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
       if (it.kind === 'text') return `<div class="fitem ftext${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2953,7 +3009,7 @@
     const folders = (S.fire.folders || []).filter((f) => f.page === curPage());
     const inF = (it) => folders.some((f) => f.id === it.folder);
     const row = (it) => `
-      <div class="frow${fireSel === it.id ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}${inF(it) ? ' infold' : ''}" data-id="${it.id}" draggable="true">
+      <div class="frow${fireSel === it.id || inMulti(it.id) ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}${inF(it) ? ' infold' : ''}" data-id="${it.id}" draggable="true">
         <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
         <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
         <i class="fdot" style="background:${it.color}"></i>
@@ -3405,12 +3461,43 @@
     fn(pg); gcMedia(); renderFire(); scheduleSave();
   }
 
+  let multiKeep = false;
+  const MULTI_FIELDS = [
+    { k: 'hidden', l: 'Visible', t: 'bool', inv: true }, { k: 'enabled', l: 'Enabled', t: 'bool' },
+    { k: 'color', l: 'Colour', t: 'color' },
+    { k: 'w', l: 'Width (cells)', t: 'num', lo: 1 }, { k: 'h', l: 'Height (cells)', t: 'num', lo: 1 },
+    { k: 'fsz', l: 'Text size', t: 'sel', opts: () => Object.entries(MON_SIZES).map(([k, v]) => [k, v[0]]) },
+    { k: 'size', l: 'Text size (px)', t: 'num', lo: 6, hi: 400 },
+    { k: 'bold', l: 'Bold', t: 'bool' }, { k: 'italic', l: 'Italic', t: 'bool' },
+    { k: 'align', l: 'Align', t: 'sel', opts: () => [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] },
+    { k: 'valign', l: 'Vertical align', t: 'sel', opts: () => [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']] },
+    { k: 'opacity', l: 'Opacity %', t: 'num', lo: 0, hi: 100 }, { k: 'blur', l: 'Blur', t: 'num', lo: 0, hi: 40 },
+    { k: 'showValue', l: 'Show value', t: 'bool' },
+    { k: 'min', l: 'Minimum', t: 'num', free: true }, { k: 'max', l: 'Maximum', t: 'num', free: true }, { k: 'def', l: 'Start value', t: 'num', free: true },
+    { k: 'every', l: 'Check every (s)', t: 'num', lo: 2, hi: 120 }, { k: 'detail', l: 'Show details', t: 'bool' }
+  ];
+  const multiFields = (items) => MULTI_FIELDS.filter((f) => items.every((i) => i[f.k] !== undefined));
+  function multiInspHtml(items) {
+    const kinds = [...new Set(items.map((i) => KIND_NAME[i.kind]))].join(', ');
+    const rows = multiFields(items).map((f) => {
+      const vals = items.map((i) => (f.inv ? !i[f.k] : i[f.k])), same = vals.every((v) => v === vals[0]), v = vals[0];
+      if (f.t === 'bool') return `<label class="check"><input type="checkbox" data-mm="${f.k}"${same ? (v ? ' checked' : '') : ' data-ind="1"'}> ${f.l}</label>`;
+      if (f.t === 'color') return `<div class="lbl">${f.l}</div><div class="swatches">${FIRE_COLORS.map((c) => `<button class="swatch${same && v === c ? ' on' : ''}" data-mmcol="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" data-mm="color" value="${same ? v : '#3b8eea'}" title="Custom colour"></div>`;
+      if (f.t === 'sel') return `<label>${f.l} <select data-mm="${f.k}">${same ? '' : '<option value="" selected>— mixed —</option>'}${f.opts().map(([o, n]) => `<option value="${o}"${same && v === o ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+      return `<label>${f.l} <input type="number" data-mm="${f.k}" value="${same ? v : ''}" placeholder="${same ? '' : 'mixed'}"${f.lo !== undefined ? ` min="${f.lo}"` : ''}${f.hi !== undefined ? ` max="${f.hi}"` : ''}${f.free ? ' step="any"' : ''}></label>`;
+    }).join('');
+    return `<div class="ihead">${items.length} elements selected</div>
+      <p class="hint">${esc(kinds)}. Ctrl / Shift + click adds or removes an element. Only properties that every selected element has are shown; changes apply to all of them. Drag one to move them together.</p>
+      <div class="multigrid">${rows}</div>
+      <div class="acts"><button class="btn" data-mmact="one">Select only the first</button><button class="btn" data-mmact="del">✕ Remove ${items.length}</button></div>`;
+  }
   function renderFireInsp() {
     if ($('#fontPop') && !(fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'text')) closeFontPicker();
     const el = $('#fireInsp');
     const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
     $('#fireInspDock').classList.toggle('hidden', !S.ui.fireEdit);
     if (!S.ui.fireEdit) return;
+    if (multiIds().length > 1) { const ae = document.activeElement; if (multiKeep || (ae && el.contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox')) return; el.innerHTML = multiInspHtml(multiIds().map(fireItem)); $$('[data-ind]', el).forEach((c) => { c.indeterminate = true; }); return; }
     if (!it) { el.innerHTML = pageInspHtml() + '<div class="empty">Select an element to edit it.<br><br>Drag to move · drag the corner to resize.</div>'; return; }
     const pageSel = !it.sub && S.fire.pages.length > 1 ? `<label>Page <select data-ff="page">${S.fire.pages.map((p) => `<option value="${esc(p.id)}"${p.id === it.page ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
     const myFolders = (S.fire.folders || []).filter((f) => f.page === it.page);
@@ -4337,7 +4424,14 @@
       if (!it) return;
       if (e.target.closest('[data-fl="eye"]')) { setFireFlag(it, 'hidden', !it.hidden); return; }
       if (e.target.closest('label.check')) return;            // the enable tick has its own change handler
-      fireSel = it.id; renderFire();
+      if ((e.ctrlKey || e.metaKey || e.shiftKey) && it.kind !== 'deck') {
+        const cur0 = fireSel && fireItem(fireSel);
+        if (!multiIds().length) fireMulti = new Set(cur0 && cur0.kind !== 'deck' && !cur0.sub ? [cur0.id] : []);
+        if (fireMulti.has(it.id) && fireMulti.size > 1) { fireMulti.delete(it.id); if (fireSel === it.id) fireSel = [...fireMulti][0]; }
+        else { fireMulti.add(it.id); fireSel = it.id; }
+        renderFire(); return;
+      }
+      fireMulti = new Set([it.id]); fireSel = it.id; renderFire();
       const el = fireEl(it.id); if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
     list.addEventListener('dblclick', async (e) => {      // rename a folder
@@ -4437,8 +4531,17 @@
       if (S.ui.fireEdit) {                                   // ---- edit: select, move, resize
         const subEl = it.kind === 'deck' && e.target.closest('[data-sub]');
         if (subEl) { const sb = subEl.dataset.sub; fireSel = subId(it.id, sb[0], Number(sb.slice(1))); renderFire(); return; }   // a Stream Deck key / knob
+        if ((e.ctrlKey || e.metaKey || e.shiftKey) && it.kind !== 'deck') {      // add to / remove from the selection
+          const cur0 = fireSel && fireItem(fireSel);
+          if (!multiIds().length) fireMulti = new Set(cur0 && cur0.kind !== 'deck' && !cur0.sub ? [cur0.id] : []);
+          if (fireMulti.has(it.id) && fireMulti.size > 1) { fireMulti.delete(it.id); if (fireSel === it.id) fireSel = [...fireMulti][0]; }
+          else { fireMulti.add(it.id); fireSel = it.id; }
+          renderFire(); return;
+        }
         const resize = !!e.target.closest('.rz');
-        if (fireSel !== it.id) {
+        const group = inMulti(it.id) ? multiIds().map(fireItem).map((g) => ({ g, o: { x: g.x, y: g.y, w: g.w, h: g.h } })) : null;
+        if (!group && fireSel !== it.id) {
+          fireMulti = new Set([it.id]);
           fireSel = it.id;
           if (it.kind === 'deck') { renderFire(); el = fireEl(it.id) || el; }
           else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); }
@@ -4457,9 +4560,15 @@
           else { it.x = clamp(o.x + dx, 0, 60 * gridN()); it.y = clamp(o.y + dy, 0, 60 * gridN()); }
           if (dx || dy) moved = true;
           if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
+          if (group) for (const { g, o: go } of group) {          // the rest of the selection moves / resizes with it
+            if (g === it) continue;
+            if (resize) { g.w = clamp(go.w + dx, 1, maxW(g)); g.h = clamp(go.h + dy, 1, maxH(g)); }
+            else { g.x = clamp(go.x + dx, 0, 60 * gridN()); g.y = clamp(go.y + dy, 0, 60 * gridN()); }
+            const ge = fireEl(g.id); if (ge) Object.assign(ge.style, { left: g.x * cell + 'px', top: g.y * cell + 'px', width: g.w * cell + 'px', height: g.h * cell + 'px' });
+          }
           Object.assign(el.style, { left: it.x * cell + 'px', top: it.y * cell + 'px', width: it.w * cell + 'px', height: it.h * cell + 'px' });
         };
-        const up = () => { window.removeEventListener('pointermove', mv); if (moved) { renderFire(); scheduleSave(); } };
+        const up = () => { window.removeEventListener('pointermove', mv); if (moved) { renderFire(); scheduleSave(); } else if (group) { fireMulti = new Set([it.id]); fireSel = it.id; renderFire(); } };   // a plain click inside a multi-selection narrows it to that element
         window.addEventListener('pointermove', mv);
         window.addEventListener('pointerup', up, { once: true });
         return;
@@ -4544,6 +4653,30 @@
 
     // ---- inspector
     const cur = () => (fireSel ? fireItem(fireSel) : null);
+    const applyMulti = (k, raw, live) => {                     // set one shared property on every selected element
+      const items = multiIds().map(fireItem), f = MULTI_FIELDS.find((x) => x.k === k);
+      if (!f || !items.length) return;
+      for (const it of items) {
+        let v = raw;
+        if (f.t === 'bool') v = f.inv ? !raw : !!raw;
+        else if (f.t === 'num') { if (raw === '' || !isFinite(Number(raw))) return; v = Number(raw); if (!f.free) v = Math.round(v); const hi = k === 'w' ? maxW(it) : k === 'h' ? maxH(it) : f.hi; v = f.free ? v : clamp(v, f.lo ?? -1e9, hi ?? 1e9); }
+        else if (f.t === 'sel' && !raw) return;
+        else if (f.t === 'color') { if (!HEX.test(raw)) return; v = raw.toLowerCase(); }
+        it[k] = v;
+      }
+      multiKeep = !!live; renderFire(); multiKeep = false; scheduleSave();
+    };
+    insp.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.mm; if (!k) return; e.stopImmediatePropagation(); if (e.target.type === 'color') applyMulti(k, e.target.value, true); }, true);
+    insp.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.mm; if (!k) return; e.stopImmediatePropagation(); applyMulti(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value, e.target.type === 'number'); }, true);
+    insp.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-mmcol]'), a = e.target.closest('[data-mmact]');
+      if (!c && !a) return;
+      e.stopImmediatePropagation();
+      if (c) { applyMulti('color', c.dataset.mmcol, false); return; }
+      const ids = multiIds();
+      if (a.dataset.mmact === 'one') { fireSel = ids[0]; fireMulti = new Set([fireSel]); renderFire(); }
+      else if (a.dataset.mmact === 'del') { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
+    }, true);
     attachStepsEditor(insp, {
       steps: () => { const it = cur(); return it && (it.kind === 'button' || it.sub === 'dial') ? it.actions : null; },
       rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
@@ -4861,7 +4994,7 @@
         for (const m of c.markers) {
           const x = xOf(g.s + m.offset);
           if (x < -40 || x > W + 4) continue;
-          const sel = selMk && selMk.id === m.id;
+          const sel = mkSelected(m.id);
           inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}" data-i="${i}" data-mk="${m.id}" style="left:${x}px${m.color ? ';--mk:' + m.color : ''}" title="${esc(m.name)} · ${m.steps.length} step(s)"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
         }
       }
@@ -5015,6 +5148,15 @@
       const g = c && cueGeom(c);
       if (mkEl) {
         e.preventDefault();
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {                   // add to / remove from the marker selection
+          e.preventDefault();
+          if (!mkSet().length) mkMulti = selMk && findMarker(selMk.i, selMk.id) ? [{ i: selMk.i, id: selMk.id }] : [];
+          const at = mkMulti.findIndex((x) => x.id === mkEl.dataset.mk);
+          if (at >= 0 && mkMulti.length > 1) { mkMulti.splice(at, 1); selMk = { ...mkMulti[mkMulti.length - 1] }; }
+          else if (at < 0) { mkMulti.push({ i, id: mkEl.dataset.mk }); selMk = { i, id: mkEl.dataset.mk }; }
+          syncPtabs(); setPtab('marker'); highlightCues(); renderTimeline(); renderMarkerPane();
+          return;
+        }
         selectMarker(i, mkEl.dataset.mk);
         const m = findMarker(i, mkEl.dataset.mk);
         TL.drag = { kind: 'mk', i, id: m.id, x0: e.clientX, off0: m.offset, moved: false };
@@ -5560,8 +5702,8 @@
     else if (e.key === 'ArrowUp') { e.preventDefault(); selectCue(selected - 1); }
     else if (e.key === 'Home') { e.preventDefault(); fitTimeline(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.ui.page === 'fire') { e.preventDefault(); stepPage(e.key === 'PageDown' ? 1 : -1); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); deleteFireItem(fireSel); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); deleteMarker(selMk.i, selMk.id); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); if (ids.length > 1) { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); } else deleteFireItem(fireSel); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); const set = mkSet(); if (set.length > 1) deleteMarkers(set); else deleteMarker(selMk.i, selMk.id); }
   }
 
   // ------------------------------------------------------------------ dialogs
@@ -5998,7 +6140,7 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
