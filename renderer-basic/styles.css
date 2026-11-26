@@ -250,3 +250,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .viewsw button:hover { color: var(--text); background: var(--hover); }
 .viewsw button.on { color: var(--on-accent); background: var(--accent); }
 .viewsw .vhome { padding: 0 .6rem; font-size: .95rem; }
+
+/* help ticker (hints.js): bottom-right of the status bar describes what the mouse is over */
+.statusbar { display: flex; align-items: center; gap: 1.5rem; }
+.statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint-ticker { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); }
+.hint-ticker .hint-text { display: inline-block; }

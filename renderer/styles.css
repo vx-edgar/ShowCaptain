@@ -712,3 +712,9 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fontpop .fp-row.cur { box-shadow: inset 3px 0 0 var(--accent); }
 .fontpop .fp-sec { font: 600 .68rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: .55rem .6rem .2rem; }
 .fontpop .fp-msg { color: var(--muted); padding: .6rem; font: .9rem var(--sans); }
+
+/* help ticker (hints.js): bottom-right of the status bar describes what the mouse is over */
+.statusbar { display: flex; align-items: center; gap: 1.5rem; }
+.statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint-ticker { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); }
+.hint-ticker .hint-text { display: inline-block; }
