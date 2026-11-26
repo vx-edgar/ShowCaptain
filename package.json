@@ -1,7 +1,7 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
   "author": "Show Captain",
