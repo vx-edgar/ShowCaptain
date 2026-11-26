@@ -3040,6 +3040,7 @@
         <button class="ibtn chev" data-fl="fopen" title="${f.open ? 'Collapse' : 'Expand'}" aria-expanded="${f.open}">▸</button>
         <button class="ibtn eye${allHid ? '' : ' on'}" data-fl="feye" title="${allHid ? 'Everything in this folder is hidden — click to show it' : 'Hide everything in this folder'}">${allHid ? EYE_OFF : EYE}</button>
         <span class="fname" title="Double-click to rename">${esc(f.name)}</span><small class="fkind">${mem.length}</small>
+        <button class="ibtn" data-fl="fren" title="Rename this folder">✎</button>
         <button class="ibtn" data-fl="fdel" title="Delete this folder (its elements stay, outside any folder)">✕</button>
       </div>${f.open ? mem.map(row).join('') : ''}`;
     };
@@ -4429,11 +4430,16 @@
     $('#fireAddMacro').addEventListener('click', () => addFireItem('macro'));
     const list = $('#fireList');
     const folderOf = (id) => (S.fire.folders || []).find((f) => f.id === id);
+    const renameFolder = async (fo) => {
+      const name = await askText('Rename folder', fo.name);
+      if (name && name.trim()) { fo.name = name.trim().slice(0, 40); renderFire(); scheduleSave(); setStatus(`Folder renamed to “${fo.name}”`); }
+    };
     list.addEventListener('click', (e) => {
       const fr = e.target.closest('.ffold'), fo = fr && folderOf(fr.dataset.fid);
       if (fo) {
         const b = e.target.closest('[data-fl]'), a = b && b.dataset.fl;
         if (a === 'feye') { const mem = S.fire.items.filter((i) => i.folder === fo.id), hide = !mem.every((i) => i.hidden); mem.forEach((i) => { i.hidden = hide; }); renderFire(); scheduleSave(); setStatus(`Folder “${fo.name}”: ${hide ? 'hidden' : 'shown'}`); }
+        else if (a === 'fren') { renameFolder(fo); }
         else if (a === 'fdel') { S.fire.items.forEach((i) => { if (i.folder === fo.id) i.folder = ''; }); S.fire.folders = S.fire.folders.filter((f) => f !== fo); renderFire(); scheduleSave(); setStatus(`Folder “${fo.name}” deleted (its elements are still there)`); }
         else { fo.open = !fo.open; renderFireList(); scheduleSave(); }
         return;
@@ -4455,8 +4461,7 @@
     list.addEventListener('dblclick', async (e) => {      // rename a folder
       const fr = e.target.closest('.ffold'), fo = fr && folderOf(fr.dataset.fid);
       if (!fo || e.target.closest('button')) return;
-      const name = await askText('Rename folder', fo.name);
-      if (name && name.trim()) { fo.name = name.trim().slice(0, 40); renderFireList(); scheduleSave(); }
+      renameFolder(fo);
     });
     // drag an element onto a folder to file it there; drop on the empty part of the list to take it out
     let drag = null;                                    // { kind: 'item' | 'folder', id }

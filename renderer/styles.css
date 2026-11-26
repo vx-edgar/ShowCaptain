@@ -738,7 +738,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .menubar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }
 
 /* Elements list folders */
-.ffold { display: grid; grid-template-columns: 1.5rem 2rem minmax(0, 1fr) auto 1.6rem; align-items: center; gap: .3rem; padding: .2rem .5rem; margin-top: 2px; border-left: 3px solid transparent; font-weight: 600; cursor: pointer; }
+.ffold { display: grid; grid-template-columns: 1.5rem 2rem minmax(0, 1fr) auto 1.6rem 1.6rem; align-items: center; gap: .3rem; padding: .2rem .5rem; margin-top: 2px; border-left: 3px solid transparent; font-weight: 600; cursor: pointer; }
 .ffold:hover { background: var(--hover); }
 .ffold .chev { transition: transform .12s; font-size: .8rem; color: var(--muted); }
 .ffold.open .chev { transform: rotate(90deg); }
