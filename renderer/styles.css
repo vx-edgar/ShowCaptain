@@ -820,3 +820,8 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 
 /* Fire header: Edit / Show, Lock, Stream Deck and Remote sit at the right end */
 .fire-dock > .dock-head #fireMode { margin-left: auto; }
+
+/* Elements list = layer stack: drop lines show where a dragged element or folder will land */
+.frow.dro-up, .ffold.dro-up { box-shadow: inset 0 2px 0 var(--accent); }
+.frow.dro-dn, .ffold.dro-dn { box-shadow: inset 0 -2px 0 var(--accent); }
+.frow.dropt { background: color-mix(in srgb, var(--accent) 22%, transparent); }

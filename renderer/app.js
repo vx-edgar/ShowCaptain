@@ -3000,6 +3000,24 @@
   }
 
   // ---- edit mode: list of every element, with show / hide (eye) and enable / disable
+  // The Elements list is the layer stack of the page: top of the list is drawn in front, bottom is at the back.
+  // A folder is one block in that stack (its elements stay together).
+  function layerEntries() {
+    const arr = S.fire.items.filter(onPage), folders = (S.fire.folders || []).filter((f) => f.page === curPage());
+    const top = [], seen = new Set();
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const it = arr[i], f = folders.find((x) => x.id === it.folder);
+      if (!f) top.push({ it });
+      else if (!seen.has(f.id)) { seen.add(f.id); top.push({ f, mem: arr.filter((x) => x.folder === f.id).reverse() }); }
+    }
+    return folders.filter((f) => !seen.has(f.id)).map((f) => ({ f, mem: [] })).concat(top);   // empty folders sit at the top
+  }
+  function commitLayers(top) {                       // write the list order back as the drawing order
+    const seq = top.slice().reverse().flatMap((e) => (e.f ? e.mem.slice().reverse() : [e.it]));
+    const idx = []; S.fire.items.forEach((it, k) => { if (onPage(it)) idx.push(k); });
+    if (seq.length !== idx.length) return;
+    idx.forEach((k, n) => { S.fire.items[k] = seq[n]; });
+  }
   function renderFireList() {
     const el = $('#fireList');
     $('#fireListDock').classList.toggle('hidden', !S.ui.fireEdit);
@@ -3017,15 +3035,15 @@
         <small class="fkind">${KIND_NAME[it.kind]}</small>
       </div>`;
     const folderRow = (f) => {
-      const mem = items.filter((i) => i.folder === f.id), allHid = mem.length > 0 && mem.every((i) => i.hidden);
-      return `<div class="ffold${f.open ? ' open' : ''}" data-fid="${f.id}">
+      const mem = items.filter((i) => i.folder === f.id).reverse(), allHid = mem.length > 0 && mem.every((i) => i.hidden);
+      return `<div class="ffold${f.open ? ' open' : ''}" data-fid="${f.id}" draggable="true">
         <button class="ibtn chev" data-fl="fopen" title="${f.open ? 'Collapse' : 'Expand'}" aria-expanded="${f.open}">▸</button>
         <button class="ibtn eye${allHid ? '' : ' on'}" data-fl="feye" title="${allHid ? 'Everything in this folder is hidden — click to show it' : 'Hide everything in this folder'}">${allHid ? EYE_OFF : EYE}</button>
         <span class="fname" title="Double-click to rename">${esc(f.name)}</span><small class="fkind">${mem.length}</small>
         <button class="ibtn" data-fl="fdel" title="Delete this folder (its elements stay, outside any folder)">✕</button>
       </div>${f.open ? mem.map(row).join('') : ''}`;
     };
-    el.innerHTML = items.length || folders.length ? folders.map(folderRow).join('') + items.filter((i) => !inF(i)).map(row).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
+    el.innerHTML = items.length || folders.length ? layerEntries().map((e) => (e.f ? folderRow(e.f) : row(e.it))).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
@@ -4441,27 +4459,69 @@
       if (name && name.trim()) { fo.name = name.trim().slice(0, 40); renderFireList(); scheduleSave(); }
     });
     // drag an element onto a folder to file it there; drop on the empty part of the list to take it out
-    let dragId = null;
-    const dropFolder = (e) => { const fr = e.target.closest('.ffold'); if (fr) return fr.dataset.fid; const r = e.target.closest('.frow.infold'); return r ? (fireItem(r.dataset.id) || {}).folder || null : null; };
-    list.addEventListener('dragstart', (e) => { const r = e.target.closest('.frow'); if (!r) return; dragId = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch (_) {} });
-    list.addEventListener('dragend', () => { dragId = null; list.querySelectorAll('.dropt').forEach((n) => n.classList.remove('dropt')); list.classList.remove('dropt'); });
+    let drag = null;                                    // { kind: 'item' | 'folder', id }
+    const clearDrop = () => { list.querySelectorAll('.dropt, .dro-up, .dro-dn').forEach((n) => n.classList.remove('dropt', 'dro-up', 'dro-dn')); list.classList.remove('dropt'); };
+    // where would a drop land? { el, mode: 'above' | 'below' | 'into' | 'end' }
+    const dropAt = (e) => {
+      const t0 = e.target.closest('.frow, .ffold');
+      if (!t0 || !list.contains(t0)) return { el: null, mode: 'end' };
+      const r = t0.getBoundingClientRect(), q = (e.clientY - r.top) / Math.max(1, r.height);
+      if (t0.classList.contains('ffold') && drag.kind === 'item') return { el: t0, mode: q < 0.28 ? 'above' : q > 0.72 && !t0.classList.contains('open') ? 'below' : 'into' };
+      return { el: t0, mode: q < 0.5 ? 'above' : 'below' };
+    };
+    list.addEventListener('dragstart', (e) => {
+      const f = e.target.closest('.ffold'), r = !f && e.target.closest('.frow');
+      if (!f && !r) return;
+      drag = f ? { kind: 'folder', id: f.dataset.fid } : { kind: 'item', id: r.dataset.id };
+      e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', drag.id); } catch (_) { /* ok */ }
+    });
+    list.addEventListener('dragend', () => { drag = null; clearDrop(); });
     list.addEventListener('dragover', (e) => {
-      if (!dragId) return;
+      if (!drag) return;
       e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-      list.querySelectorAll('.dropt').forEach((n) => n.classList.remove('dropt'));
-      const fid = dropFolder(e);
-      if (fid) { const n = list.querySelector(`.ffold[data-fid="${fid}"]`); if (n) n.classList.add('dropt'); list.classList.remove('dropt'); } else list.classList.add('dropt');
+      clearDrop();
+      const d = dropAt(e);
+      if (!d.el) list.classList.add('dropt');
+      else d.el.classList.add(d.mode === 'into' ? 'dropt' : d.mode === 'above' ? 'dro-up' : 'dro-dn');
     });
     list.addEventListener('drop', (e) => {
-      if (!dragId) return;
+      if (!drag) return;
       e.preventDefault();
-      const it = fireItem(dragId), fid = dropFolder(e) || '';
-      dragId = null;
-      list.querySelectorAll('.dropt').forEach((n) => n.classList.remove('dropt')); list.classList.remove('dropt');
-      if (!it || (it.folder || '') === fid) return;
-      it.folder = fid;
-      const fo = folderOf(fid); if (fo) fo.open = true;
-      renderFire(); scheduleSave(); setStatus(fid ? `“${itemName(it)}” moved into “${fo.name}”` : `“${itemName(it)}” taken out of its folder`);
+      const dg = drag, d = dropAt(e);
+      drag = null; clearDrop();
+      const top = layerEntries();
+      const entryOf = (el) => (el.classList.contains('ffold') ? top.findIndex((x) => x.f && x.f.id === el.dataset.fid) : top.findIndex((x) => (x.it && x.it.id === el.dataset.id) || (x.mem && x.mem.some((m) => m.id === el.dataset.id))));
+      let msg = '';
+      if (dg.kind === 'folder') {
+        const from = top.findIndex((x) => x.f && x.f.id === dg.id); if (from < 0) return;
+        const [ent] = top.splice(from, 1);
+        let at = top.length;
+        if (d.el) { const k = entryOf(d.el); if (k >= 0) at = d.mode === 'above' ? k : k + 1; }
+        top.splice(at, 0, ent);
+        msg = `Folder “${ent.f.name}” moved`;
+      } else {
+        const it = fireItem(dg.id); if (!it) return;
+        for (let k = 0; k < top.length; k++) {                  // lift it out of where it is now
+          if (top[k].it === it) { top.splice(k, 1); break; }
+          if (top[k].mem) { const m = top[k].mem.indexOf(it); if (m >= 0) { top[k].mem.splice(m, 1); break; } }
+        }
+        it.folder = '';
+        if (!d.el) top.push({ it });
+        else {
+          const k = entryOf(d.el), ent = top[k];
+          if (k < 0) top.push({ it });
+          else if (d.el.classList.contains('ffold')) {
+            if (d.mode === 'into') { it.folder = ent.f.id; ent.f.open = true; ent.mem.unshift(it); }
+            else top.splice(d.mode === 'above' ? k : k + 1, 0, { it });
+          } else if (ent.mem) {                                 // dropped next to an element inside a folder
+            const m = ent.mem.findIndex((x) => x.id === d.el.dataset.id);
+            it.folder = ent.f.id; ent.mem.splice(d.mode === 'above' ? m : m + 1, 0, it);
+          } else top.splice(d.mode === 'above' ? k : k + 1, 0, { it });
+        }
+        msg = `“${itemName(it)}” moved`;
+      }
+      commitLayers(top);
+      renderFire(); scheduleSave(); setStatus(msg + ' — top of the list is in front, bottom is at the back');
     });
     $('#fireAddFolder').addEventListener('click', async () => {
       const mine = (S.fire.folders || []).filter((f) => f.page === curPage());
