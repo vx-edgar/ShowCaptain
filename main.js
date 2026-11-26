@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -343,6 +343,28 @@ ipcMain.on('remote:media', (e, p) => { if (p && typeof p === 'object' && fromPan
 ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
   if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
+});
+// ---------------------------------------------------------------- Look: Windows 11 (Mica) + accent colour
+// Mica = the Windows 11 backdrop that takes a soft tint from the desktop wallpaper (Windows 11 22H2, build 22621, or newer).
+const micaOk = () => process.platform === 'win32' && Number((os.release().split('.')[2]) || 0) >= 22621;
+function hexAccent() {
+  try { const a = systemPreferences.getAccentColor && systemPreferences.getAccentColor(); return /^[0-9a-f]{6}/i.test(a || '') ? '#' + a.slice(0, 6).toLowerCase() : ''; } catch (_) { return ''; }
+}
+ipcMain.handle('look:accent', () => hexAccent());
+if (process.platform === 'win32' || process.platform === 'darwin') {
+  systemPreferences.on('accent-color-changed', () => { const c = hexAccent(); for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('look:accent', c); });
+}
+ipcMain.handle('look:set', (e, o) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || w.isDestroyed() || !o) return { mica: false };
+  const win11 = o.look === 'win11', bg = /^#[0-9a-f]{6}$/i.test(o.bg || '') ? o.bg : '#0d0f12';
+  nativeTheme.themeSource = win11 ? (o.dark ? 'dark' : 'light') : 'system';     // title bar follows the look
+  const mica = win11 && micaOk() && typeof w.setBackgroundMaterial === 'function';
+  try {
+    if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial('mica'); }
+    else { if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
+  } catch (_) { return { mica: false }; }
+  return { mica };
 });
 // ---------------------------------------------------------------- Pop-out Show window (PC)
 // ▶ Show on the Panel opens the Panel in a window of its own, beside the main app: a normal window (move, resize,

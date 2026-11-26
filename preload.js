@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('native', {
   remoteEvent: (p) => ipcRenderer.send('remote:event', p),
   onRemotePress: (cb) => ipcRenderer.on('remote:press', (_e, p) => cb(p)),
   onRemoteSlider: (cb) => ipcRenderer.on('remote:slider', (_e, p) => cb(p)),
+  // look: Windows 11 Mica backdrop + accent colour
+  setLook: (o) => ipcRenderer.invoke('look:set', o),
+  getAccent: () => ipcRenderer.invoke('look:accent'),
+  onAccent: (cb) => ipcRenderer.on('look:accent', (_e, c) => cb(c)),
   // pop-out Show window
   popOpen: () => ipcRenderer.invoke('pop:open'),
   popClose: () => ipcRenderer.send('pop:close'),

@@ -48,6 +48,20 @@
       fonts: { ui: 'Segoe UI', mono: 'Cascadia Mono', tc: 'Cascadia Mono' },
       sizes: { ui: 13, tc: 104, glow: 0 }
     },
+    // Windows 11 look (look: 'win11'): Mica backdrop tinted by the wallpaper, Fluent controls, Segoe Fluent Icons, the
+    // Windows accent colour (sysAccent). Colours below are the fallbacks when Mica / the accent are not available.
+    'Windows 11 Dark': {
+      look: 'win11', sysAccent: true,
+      colors: { bg: '#202020', panel: '#2b2b2b', panel2: '#2d2d2d', line: '#3a3a3a', text: '#ffffff', muted: '#c5c5c5', accent: '#60cdff', go: '#f7630c', tc: '#ffffff', ok: '#6ccb5f', danger: '#ff99a4' },
+      fonts: { ui: 'Segoe UI Variable Text', mono: 'Cascadia Mono', tc: 'Segoe UI Variable Display' },
+      sizes: { ui: 14, tc: 88, glow: 0 }
+    },
+    'Windows 11 Light': {
+      look: 'win11', sysAccent: true,
+      colors: { bg: '#f3f3f3', panel: '#fbfbfb', panel2: '#ffffff', line: '#e5e5e5', text: '#1a1a1a', muted: '#5f5f5f', accent: '#005fb8', go: '#f7630c', tc: '#1a1a1a', ok: '#0f7b0f', danger: '#c42b1c' },
+      fonts: { ui: 'Segoe UI Variable Text', mono: 'Cascadia Mono', tc: 'Segoe UI Variable Display' },
+      sizes: { ui: 14, tc: 88, glow: 0 }
+    },
     'High Contrast': {
       colors: { bg: '#000000', panel: '#0b0b0b', panel2: '#171717', line: '#7a7a7a', text: '#ffffff', muted: '#c4c4c4', accent: '#00e5ff', go: '#ffe600', tc: '#ffe600', ok: '#00ff6a', danger: '#ff4d4d' },
       fonts: { ui: 'Segoe UI', mono: 'Consolas', tc: 'Consolas' },
@@ -55,6 +69,8 @@
     }
   };
   const DEFAULT_PRESET = 'Producer Dark';
+  const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11' };
+  const SYS = { accent: '' };          // the Windows accent colour (#rrggbb), for themes with sysAccent
   const COLOR_FIELDS = [
     ['bg', 'Background'], ['panel', 'Panels'], ['panel2', 'Raised / inputs'], ['line', 'Borders'],
     ['text', 'Text'], ['muted', 'Secondary text'], ['accent', 'Accent (Play, switches)'],
@@ -78,8 +94,15 @@
   }
 
   // The CSS variables for a theme — used for this window and pushed to the floating mini window.
+  // Windows draws its accent lighter on dark backgrounds and darker on light ones (AccentLight2 / AccentDark1)
+  function sysAccentFor(t) {
+    if (!t.sysAccent || !HEX.test(SYS.accent)) return null;
+    const dark = contrastOn(t.colors.bg) === '#ffffff', v = [1, 3, 5].map((i) => parseInt(SYS.accent.slice(i, i + 2), 16));
+    const mix = dark ? v.map((x) => Math.round(x + (255 - x) * 0.45)) : v.map((x) => Math.round(x * 0.8));
+    return '#' + mix.map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
   function themeVars(t) {
-    const c = t.colors;
+    const a = sysAccentFor(t), c = a ? Object.assign({}, t.colors, { accent: a }) : t.colors;
     const stack = (f, fb) => `"${String(f).replace(/["\\]/g, '')}", ${fb}`;
     return {
       '--bg': c.bg, '--panel': c.panel, '--panel-2': c.panel2, '--line': c.line, '--text': c.text, '--muted': c.muted,
@@ -101,7 +124,20 @@
     if (typeof queueRemoteLayout === 'function') queueRemoteLayout();
     st.fontSize = t.sizes.ui + 'px';
     st.colorScheme = schemeOf(t);
+    applyLook(t);
     if (typeof E !== 'undefined' && E.miniOpen) pushMiniTheme();
+  }
+
+  // Look: classic, or Windows 11 (Fluent controls + Mica backdrop that takes its tint from the wallpaper)
+  let lookKey = '';
+  function applyLook(t) {
+    const de = document.documentElement, look = LOOKS[t.look] ? t.look : 'classic', scheme = schemeOf(t);
+    de.dataset.ui = look; de.dataset.scheme = scheme;
+    if (typeof W11 === 'object') W11.set(look === 'win11');
+    const key = look + '|' + scheme + '|' + t.colors.bg;
+    if (key === lookKey || !window.native || !window.native.setLook) return;
+    lookKey = key;
+    window.native.setLook({ look, dark: scheme === 'dark', bg: t.colors.bg }).then((r) => de.classList.toggle('mica', !!(r && r.mica))).catch(() => {});
   }
 
   // ------------------------------------------------------------------ state
@@ -254,8 +290,10 @@
   function sanitizeTheme(t) {
     const baseName = t && typeof t.base === 'string' ? t.base : (t && typeof t.name === 'string' ? t.name : DEFAULT_PRESET);
     const ref = THEME_PRESETS[baseName] || THEME_PRESETS[DEFAULT_PRESET];
-    const out = { base: baseName, colors: Object.assign({}, ref.colors), fonts: Object.assign({}, ref.fonts), sizes: Object.assign({}, ref.sizes) };
+    const out = { base: baseName, look: ref.look || 'classic', sysAccent: !!ref.sysAccent, colors: Object.assign({}, ref.colors), fonts: Object.assign({}, ref.fonts), sizes: Object.assign({}, ref.sizes) };
     if (!isObj(t)) return out;
+    if (LOOKS[t.look]) out.look = t.look;
+    if (typeof t.sysAccent === 'boolean') out.sysAccent = t.sysAccent;
     if (isObj(t.colors)) for (const k of Object.keys(out.colors)) if (HEX.test(t.colors[k])) out.colors[k] = t.colors[k].toLowerCase();
     if (isObj(t.fonts)) for (const k of Object.keys(out.fonts)) if (typeof t.fonts[k] === 'string' && t.fonts[k].trim()) out.fonts[k] = t.fonts[k].replace(/["\\]/g, '').slice(0, 80).trim();
     if (isObj(t.sizes)) for (const [k, , , lo, hi] of SIZE_FIELDS) if (Number.isFinite(Number(t.sizes[k]))) out.sizes[k] = clamp(Number(t.sizes[k]), lo, hi);
@@ -2616,6 +2654,7 @@
     $('#pageFire').classList.toggle('hidden', S.ui.page !== 'fire');
     $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === (S.ui.page === 'fire' ? 'panel' : 'timeline')));
     if (S.ui.page === 'main') queueTimeline(); else renderFire();
+    requestAnimationFrame(() => W11.refresh());          // Windows 11 look: tab pills on the page now shown
     saveUiSoon();
   }
 
@@ -5560,7 +5599,7 @@
   function themeModified() {
     const ref = getPreset(S.theme.base);
     if (!ref) return true;
-    return JSON.stringify([S.theme.colors, S.theme.fonts, S.theme.sizes]) !== JSON.stringify([ref.colors, ref.fonts, ref.sizes]);
+    return JSON.stringify([S.theme.colors, S.theme.fonts, S.theme.sizes, S.theme.look || 'classic', !!S.theme.sysAccent]) !== JSON.stringify([ref.colors, ref.fonts, ref.sizes, ref.look || 'classic', !!ref.sysAccent]);
   }
 
   function buildThemePanel() {
@@ -5622,6 +5661,11 @@
       themeChanged();
     });
 
+    const lk = $('#themeLook');
+    lk.innerHTML = Object.keys(LOOKS).map((k) => `<option value="${k}">${esc(LOOKS[k])}</option>`).join('');
+    lk.addEventListener('change', () => { S.theme.look = LOOKS[lk.value] ? lk.value : 'classic'; themeChanged(); });
+    $('#themeSysAccent').addEventListener('change', (e) => { S.theme.sysAccent = e.target.checked; themeChanged(); });
+
     const dl = $('#fontList');
     dl.innerHTML = COMMON_FONTS.map((f) => `<option value="${esc(f)}"></option>`).join('');
   }
@@ -5645,6 +5689,9 @@
       if (s && document.activeElement !== s) s.value = t.sizes[key];
       if (o) o.textContent = t.sizes[key] + unit;
     }
+    $('#themeLook').value = LOOKS[t.look] ? t.look : 'classic';
+    $('#themeSysAccent').checked = !!t.sysAccent;
+    $('#themeSysAccentRow').classList.toggle('hidden', !SYS.accent);
     const sel = $('#themePreset');
     const mod = themeModified();
     sel.innerHTML = '';
@@ -5667,7 +5714,7 @@
   }
 
   function setThemeFrom(name, source) {
-    S.theme = { base: name, colors: Object.assign({}, source.colors), fonts: Object.assign({}, source.fonts), sizes: Object.assign({}, source.sizes) };
+    S.theme = { base: name, look: source.look || 'classic', sysAccent: !!source.sysAccent, colors: Object.assign({}, source.colors), fonts: Object.assign({}, source.fonts), sizes: Object.assign({}, source.sizes) };
     themeChanged();
   }
 
@@ -5695,7 +5742,7 @@
       if (!name) { const cur = S.themes.find((th) => th.name === S.theme.base); name = cur ? cur.name : ''; }
       if (!name) { setStatus('Type a name for your theme first', 'warn'); $('#themeName').focus(); return; }
       if (isBuiltin(name)) { setStatus(`“${name}” is a built-in theme — choose another name`, 'warn'); return; }
-      const entry = { name, colors: Object.assign({}, S.theme.colors), fonts: Object.assign({}, S.theme.fonts), sizes: Object.assign({}, S.theme.sizes) };
+      const entry = { name, look: S.theme.look || 'classic', sysAccent: !!S.theme.sysAccent, colors: Object.assign({}, S.theme.colors), fonts: Object.assign({}, S.theme.fonts), sizes: Object.assign({}, S.theme.sizes) };
       const i = S.themes.findIndex((th) => th.name === name);
       if (i >= 0) S.themes[i] = entry; else S.themes.push(entry);
       S.theme.base = name;
@@ -5717,7 +5764,7 @@
       const name = S.theme.base;
       const ok = await window.native.jsonSave({
         title: 'Export theme', defaultName: `${name}.theme.json`,
-        json: JSON.stringify({ app: 'timecode-station', kind: 'theme', version: 1, name, theme: { colors: S.theme.colors, fonts: S.theme.fonts, sizes: S.theme.sizes } }, null, 2)
+        json: JSON.stringify({ app: 'timecode-station', kind: 'theme', version: 1, name, theme: { look: S.theme.look || 'classic', sysAccent: !!S.theme.sysAccent, colors: S.theme.colors, fonts: S.theme.fonts, sizes: S.theme.sizes } }, null, 2)
       });
       if (ok) setStatus('Theme exported');
     });
@@ -5802,6 +5849,11 @@
     }
     E.rate = RATES[S.rateKey];
     applyTheme(S.theme);
+    if (window.native.getAccent) {           // Windows accent colour, for the Windows 11 look (follows changes in Windows settings)
+      const useAccent = (c) => { const v = typeof c === 'string' && HEX.test(c) ? c.toLowerCase() : ''; if (v === SYS.accent) return; SYS.accent = v; applyTheme(S.theme); if ($('#themePanel').classList.contains('open')) refreshThemePanel(); };
+      window.native.getAccent().then(useAccent).catch(() => {});
+      window.native.onAccent(useAccent);
+    }
     window.native.onUdpError((m) => setStatus(m, 'err'));
 
     initControls();
