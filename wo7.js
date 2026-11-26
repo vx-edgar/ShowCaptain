@@ -15,9 +15,9 @@ const http = require('http');
 const HOST_OK = /^[A-Za-z0-9][A-Za-z0-9.\-:_%]*$/;
 const PORT = (process.argv.includes('--sc-test') && Number(process.env.SC_WO_PORT)) || 3019;   // tests point it at a fake director
 
-function request(host, path, { method = 'GET', ms = 3000, max = 32 * 1024 * 1024 } = {}) {
+function request(host, path, { method = 'GET', ms = 3000, max = 32 * 1024 * 1024, port = PORT } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host, port: PORT, path, method, timeout: ms, headers: { Accept: 'application/json' } }, (res) => {
+    const req = http.request({ host, port, path, method, timeout: ms, headers: { Accept: 'application/json' } }, (res) => {
       const chunks = []; let n = 0;
       res.on('data', (d) => { n += d.length; if (n > max) { req.destroy(new Error('reply too large')); return; } chunks.push(d); });
       res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
@@ -112,7 +112,7 @@ function folderInfo(show) {
 function folderPath(t, id, fi) {
   if (fi.tlPath[id] && fi.tlPath[id].length) return fi.tlPath[id];
   const p = t.folderPath ?? t.path ?? t.folderName;
-  if (Array.isArray(p)) return p.map(String).filter(Boolean);
+  if (Array.isArray(p)) return p.map((x) => (fi.byId[String(x)] ? fi.byId[String(x)].name : isObj(x) ? str(x.name) : String(x))).filter(Boolean);
   if (typeof p === 'string' && p.trim()) return p.split(/[\\/]/).map((s) => s.trim()).filter(Boolean);
   const ref = t.folderId ?? t.parentId ?? t.parent ?? t.folder ?? t.group ?? t.groupId;
   if (typeof ref === 'string' && !fi.byId[ref] && ref.trim() && !/^\d+$/.test(ref)) return ref.split(/[\\/]/).map((s) => s.trim()).filter(Boolean);
@@ -127,6 +127,8 @@ function folderPath(t, id, fi) {
 function assetName(show, ref) {
   if (ref == null) return '';
   if (isObj(ref)) return str(ref.name, ref.fileName, ref.file && String(ref.file).split(/[\\/]/).pop());
+  const known = show.__assets && show.__assets[String(ref)];      // names fetched from the Asset Manager (asset_infos)
+  if (known) return known;
   const maps = [show.assets, show.media, show.mediaAssets, show.assetLibrary];
   for (const m of maps) {
     if (!m) continue;
@@ -157,14 +159,19 @@ function normCue(show, id, c, layerIds, tlNames) {
   let li = layerIds.indexOf(String(lay));
   if (li < 0 && num(lay) != null && layerIds.length === 0) li = num(lay);
   const target = f.timelineId ?? f.targetTimeline ?? f.target;
-  const name = str(f.name, f.label, f.title) || assetName(show, f.asset ?? f.assetId ?? f.media ?? f.mediaId ?? f.mediaAsset ?? f.source ?? f.content) ||
+  const ms = isObj(f.mediaSource) ? f.mediaSource : null;           // WATCHOUT 7 show file: mediaSource { asset: <uuid> } or { composition: <id> }
+  const comp = ms && ms.composition != null ? pick(show.compositions, String(ms.composition)) : null;
+  const name = str(f.name, f.label, f.title) || (ms && ms.asset != null ? assetName(show, ms.asset) : '') || (isObj(comp) ? str(comp.name) : '') || assetName(show, f.asset ?? f.assetId ?? f.media ?? f.mediaId ?? f.mediaAsset ?? f.source ?? f.content) ||
     str(f.assetName, f.mediaName, f.fileName) || fileIn(f) || (ctl ? ({ run: 'Play', pause: 'Pause', stop: 'Stop' })[ctl] + (target != null && tlNames[String(target)] ? ' ' + tlNames[String(target)] : '') : '');
-  return { id: String(id), name: name.slice(0, 120), start: Math.max(0, start), dur: dur && dur > 0 ? dur : 0, layer: li < 0 ? null : li, kind, ctl };
+  const nm = name || (kind === 'media' ? (comp ? 'Composition' : ms && ms.asset != null ? 'Media (name not available)' : 'Media') : '');
+  return { id: String(id), name: nm.slice(0, 120), asset: ms && ms.asset != null ? String(ms.asset) : undefined, start: Math.max(0, start), dur: dur && dur > 0 ? dur : 0, layer: li < 0 ? null : li, kind, ctl };
 }
 function normTimeline(show, id, t, fi, tlNames) {
   const layersSrc = t.layers ?? t.tracks;
   const layerIds = [], layerNames = [];
-  for (const [k, l] of entries(layersSrc)) {
+  const ls = entries(layersSrc).map(([k, l], i) => ({ k, l, o: isObj(l) ? num(l.order, l.index) ?? i : i }));
+  ls.sort((a, b) => a.o - b.o);                                   // WATCHOUT 7: layers { <id>: { name|null, order } }, order 0 = bottom
+  for (const { k, l } of ls) {
     layerIds.push(String(isObj(l) ? l.id ?? k : k));
     layerNames.push(isObj(l) ? str(l.name, l.title, l.label) : typeof l === 'string' ? l : '');
   }
@@ -181,12 +188,14 @@ function normTimeline(show, id, t, fi, tlNames) {
   return {
     id, name: str(t.name, t.title) || `Timeline ${id}`, path: folderPath(t, id, fi),
     order: num(t.order, t.index, t.sortIndex, t.sortOrder), dur: Math.max(dur || 0, 0),
-    onTop: findFlag(t, FLAG_ONTOP), auto: findFlag(t, FLAG_AUTO), layers, cues
+    onTop: typeof t.stackingOrder === 'string' ? /top/i.test(t.stackingOrder) : findFlag(t, FLAG_ONTOP),      // WATCHOUT 7: stackingOrder 'Default' | … on top
+    auto: findFlag(t, FLAG_AUTO), layers, cues
   };
 }
 // /v0/show JSON -> { name, tls: [...], found: { folders, onTop, auto } }
-function normShow(j) {
+function normShow(j, assets) {
   const show = isObj(j) && isObj(j.show) ? j.show : (j || {});
+  if (assets) show.__assets = assets;
   const fi = folderInfo(show);
   const raw = entries(show.timelines ?? (isObj(j) ? j.timelines : null));
   const tlNames = {};
@@ -206,6 +215,18 @@ function normShow(j) {
     tls,
     found: { folders: tls.some((t) => t.path.length), onTop: tls.some((t) => t.onTop !== null), auto: tls.some((t) => t.auto !== null) }
   };
+}
+
+// ---- media names: the show only holds asset IDs (mediaSource.asset); names live in the Asset Manager's asset_infos
+// ({ infos: { <uuid>: { key, orig_name, path, kind } } } in a .watch file). Where WATCHOUT serves them over HTTP is not
+// documented, so a few likely addresses are tried and the first that answers with asset infos is kept. UNTESTED.
+const ASSET_TRIES = [[3023, '/asset_infos'], [3023, '/v0/asset_infos'], [3023, '/v0/asset-infos'], [3023, '/api/asset_infos'], [3023, '/v0/assets'], [3023, '/api/assets'], [3023, '/assets'], [3023, '/infos'], [3019, '/v0/asset-infos'], [3019, '/v0/assets']];
+function assetNames(j) {
+  const out = {}; let n = 0;
+  const add = (k, a) => { if (!isObj(a)) return; const nm = str(a.orig_name, a.origName, a.name, a.fileName) || (Array.isArray(a.path) && a.path.length ? String(a.path[a.path.length - 1]) : ''); const key = String(a.key ?? a.id ?? k); if (nm && key) { out[unmark(key)] = nm.split(/[\\/]/).pop(); n++; } };
+  const src = isObj(j) ? (j.infos ?? j.assets ?? j.items ?? j) : j;
+  for (const [k, a] of entries(src)) add(k, a);
+  return n ? out : null;
 }
 
 // ---- one director connection: show (polled + on showRevision), playback (SSE, else polling)
@@ -235,9 +256,27 @@ class Link {
       if (r.status >= 400) throw new Error('WATCHOUT replied ' + r.status + ' to /v0/show');
       if (r.body === this.body) return this.setErr('');
       const j = parseKeepOrder(r.body); if (!j) throw new Error('WATCHOUT sent a show that is not JSON');
-      this.body = r.body; this.show = normShow(j); this.rev = this.show.rev;
+      this.body = r.body; this.json = j; this.show = normShow(j, this.assets); this.rev = this.show.rev;
       this.setErr(''); this.emit('show', this);
+      if (this.show.tls.some((t) => t.cues.some((c) => c.asset && !(this.assets && this.assets[c.asset])))) this.loadAssets();
     } catch (e) { if (this.alive) this.setErr(String(e.message || e)); }
+  }
+  async loadAssets() {
+    if (this.assetBusy || Date.now() - (this.assetAt || 0) < (this.assetPath ? 10000 : 300000)) return;
+    this.assetBusy = true; this.assetAt = Date.now();
+    const tries = this.assetPath ? [this.assetPath] : ASSET_TRIES;
+    for (const [port, path] of tries) {
+      try {
+        const r = await request(this.host, path, { ms: 2500, port });
+        const names = r.status < 400 ? assetNames(parse(r.body)) : null;
+        if (names) {
+          this.assetPath = [port, path]; this.assets = names;
+          if (this.json) { this.show = normShow(this.json, names); this.emit('show', this); }
+          break;
+        }
+      } catch (_) { /* try the next one */ }
+    }
+    this.assetBusy = false;
   }
   async loadState() {
     try {
@@ -348,9 +387,14 @@ class WoHub {
     for (const p of ['/info', '/v0/timelines', '/v0/state', '/v0/show']) {
       try { const r = await request(host, p, { ms: 5000 }); out[p] = { status: r.status, json: parse(r.body) ?? r.body.slice(0, 20000) }; } catch (e) { out[p] = { error: String(e.message || e) }; }
     }
+    // where are the media names? the Asset Manager web page (port 3023) and a few likely addresses
+    for (const [port, p] of [[3023, '/'], ...ASSET_TRIES]) {
+      const k = `:${port}${p}`;
+      try { const r = await request(host, p, { ms: 3000, port }); out[k] = { status: r.status, json: parse(r.body) ?? r.body.slice(0, 30000) }; } catch (e) { out[k] = { error: String(e.message || e) }; }
+    }
     return out;
   }
   stopAll() { for (const l of this.links.values()) l.stop(); this.links.clear(); }
 }
 
-module.exports = { WoHub, normShow, normState, parseKeepOrder };
+module.exports = { WoHub, normShow, normState, parseKeepOrder, assetNames };
