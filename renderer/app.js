@@ -5833,7 +5833,7 @@
     window.native.miniState(p);
   }
   function pushMiniTheme() {
-    window.native.miniTheme({ vars: themeVars(S.theme), scheme: schemeOf(S.theme) });
+    window.native.miniTheme({ vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' });
   }
   function initMini() {
     const btn = $('#miniBtn');

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Show Captain</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../renderer/win11.css">
 </head>
 <body data-state="stopped">
   <header class="topbar">
@@ -229,6 +230,9 @@
       <section>
         <h4>Theme</h4>
         <div class="row"><select id="themePreset" aria-label="Theme preset"></select></div>
+        <div class="row"><label class="inline">Look <select id="themeLook" aria-label="Look"></select></label></div>
+        <div class="row" id="themeBackdropRow"><label class="inline">Backdrop <select id="themeBackdrop" aria-label="Backdrop"><option value="mica">Mica (tinted by the wallpaper)</option><option value="acrylic">Acrylic (frosted glass, desktop shows through)</option></select></label></div>
+        <div class="row" id="themeSysAccentRow"><label class="check"><input type="checkbox" id="themeSysAccent"> Use the Windows accent colour</label></div>
         <div class="row">
           <input id="themeName" type="text" placeholder="Name your custom theme" spellcheck="false">
           <button id="themeSave" class="btn small">Save</button>
@@ -273,6 +277,7 @@
 
   <script src="../tc.js"></script>
   <script src="../renderer/hints.js"></script>
+  <script src="../renderer/win11.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

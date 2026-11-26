@@ -3,7 +3,9 @@
   const $ = (s) => document.querySelector(s);
   const api = window.native;
 
-  api.onMiniTheme(({ vars, scheme }) => {
+  api.onMiniTheme(({ vars, scheme, look }) => {
+    document.documentElement.dataset.ui = look === 'win11' ? 'win11' : 'classic';
+    document.documentElement.dataset.scheme = scheme || 'dark';
     const st = document.documentElement.style;
     for (const k of Object.keys(vars || {})) st.setProperty(k, vars[k]);
     st.colorScheme = scheme || 'dark';
