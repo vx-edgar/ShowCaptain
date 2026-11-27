@@ -262,7 +262,8 @@
       mode: c && c.mode === 'file' ? 'file' : 'native',
       start: softFormat(String((c && c.start) ?? '00:00:00:00'), r),
       end: c && c.end ? softFormat(String(c.end), r) : '',
-      onEnd: c && ['stop', 'next', 'loop'].includes(c.onEnd) ? c.onEnd : 'stop',
+      onEnd: c && ['stop', 'next', 'loop', 'goto'].includes(c.onEnd) ? c.onEnd : 'stop',
+      gotoCue: Math.max(0, Math.min(9999, Math.round(Number(c && c.gotoCue) || 0))),     // "At end: go to cue #" (1-based, any cue in the list)
       file: c && c.file && c.file.path ? { path: String(c.file.path), name: String(c.file.name || c.file.path) } : null,
       dur: Number(c && c.dur) || 0,
       markers: cleanMarkers(c && c.markers)
@@ -580,7 +581,7 @@
       if (ef <= sf) throw new Error(`Cue ${i + 1}: end must be after start`);
     }
     if (c.mode === 'file' && !c.file) throw new Error(`Cue ${i + 1}: choose an audio file`);
-    return { kind: 'cue', index: i, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
+    return { kind: 'cue', index: i, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, gotoCue: c.gotoCue, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
   }
 
   async function begin(spec) {
@@ -695,6 +696,7 @@
     try {
       if (a.kind === 'cue' && a.onEnd === 'loop') await begin(cueSpec(a.index));
       else if (a.kind === 'cue' && a.onEnd === 'next' && a.index + 1 < S.cues.length) { await begin(cueSpec(a.index + 1)); }
+      else if (a.kind === 'cue' && a.onEnd === 'goto' && a.gotoCue >= 1 && a.gotoCue <= S.cues.length) { await begin(cueSpec(a.gotoCue - 1)); }
       else { stopNow(); setStatus(a.label + ' finished'); }
     } catch (err) { setStatus(err.message, 'err'); stopNow(); }
     finally { ending = false; highlightCues(); }
@@ -902,7 +904,9 @@
       <label>At end <select data-f="onEnd">
         <option value="stop"${c.onEnd === 'stop' ? ' selected' : ''}>Stop</option>
         <option value="next"${c.onEnd === 'next' ? ' selected' : ''}>Go to next cue</option>
-        <option value="loop"${c.onEnd === 'loop' ? ' selected' : ''}>Loop</option></select></label>
+        <option value="loop"${c.onEnd === 'loop' ? ' selected' : ''}>Loop</option>
+        <option value="goto"${c.onEnd === 'goto' ? ' selected' : ''}>Go to cue #…</option></select></label>
+      ${c.onEnd === 'goto' ? `<label>Go to cue # <span class="inl"><input type="number" class="num" data-f="gotoCue" min="1" max="${S.cues.length}" value="${c.gotoCue || ''}" placeholder="#"> of ${S.cues.length}</span></label>` : ''}
       ${c.mode === 'file' ? `<div class="filebox"><button class="btn small" data-act="pick">${c.file ? 'Change file…' : 'Choose file…'}</button><span title="${esc(c.file ? c.file.path : '')}">${esc(c.file ? c.file.name : 'no file')}</span></div>` : ''}
       <div class="mk-head"><h2>Markers</h2><button class="btn small" data-act="addmk">◆ Add marker</button></div>
       <div class="mk-table">${c.markers.length ? c.markers.map((m) => {
@@ -990,7 +994,8 @@
         }
         renderList(); renderTimeline(); highlightCues(); refreshInspectorValues();
       } else if (f === 'mode') { c.mode = e.target.value; renderCues(); }
-      else if (f === 'onEnd') c.onEnd = e.target.value;
+      else if (f === 'onEnd') { c.onEnd = e.target.value; if (c.onEnd === 'goto' && !c.gotoCue) c.gotoCue = Math.min(S.cues.length, selected + 2); inspFor = -1; renderList(); renderInspector(); }
+      else if (f === 'gotoCue') { c.gotoCue = Math.max(1, Math.min(S.cues.length, Math.round(Number(e.target.value) || 1))); e.target.value = c.gotoCue; }
       scheduleSave();
     });
 
@@ -6680,7 +6685,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

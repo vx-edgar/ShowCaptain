@@ -242,7 +242,8 @@
       mode: c && c.mode === 'file' ? 'file' : 'native',
       start: softFormat(String((c && c.start) ?? '00:00:00:00'), r),
       end: c && c.end ? softFormat(String(c.end), r) : '',
-      onEnd: c && ['stop', 'next', 'loop'].includes(c.onEnd) ? c.onEnd : 'stop',
+      onEnd: c && ['stop', 'next', 'loop', 'goto'].includes(c.onEnd) ? c.onEnd : 'stop',
+      gotoCue: Math.max(0, Math.min(9999, Math.round(Number(c && c.gotoCue) || 0))),     // "At end: go to cue #" (1-based, any cue in the list)
       file: c && c.file && c.file.path ? { path: String(c.file.path), name: String(c.file.name || c.file.path) } : null,
       dur: Number(c && c.dur) || 0,
       // Advanced-mode fields: not used here, carried through untouched so saving in Basic never loses them
@@ -555,7 +556,7 @@
       if (ef <= sf) throw new Error(`Cue ${i + 1}: end must be after start`);
     }
     if (c.mode === 'file' && !c.file) throw new Error(`Cue ${i + 1}: choose an audio file`);
-    return { kind: 'cue', index: i, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
+    return { kind: 'cue', index: i, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, gotoCue: c.gotoCue, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
   }
 
   async function begin(spec) {
@@ -669,6 +670,7 @@
     try {
       if (a.kind === 'cue' && a.onEnd === 'loop') await begin(cueSpec(a.index));
       else if (a.kind === 'cue' && a.onEnd === 'next' && a.index + 1 < S.cues.length) { await begin(cueSpec(a.index + 1)); }
+      else if (a.kind === 'cue' && a.onEnd === 'goto' && a.gotoCue >= 1 && a.gotoCue <= S.cues.length) { await begin(cueSpec(a.gotoCue - 1)); }
       else { stopNow(); setStatus(a.label + ' finished'); }
     } catch (err) { setStatus(err.message, 'err'); stopNow(); }
     finally { ending = false; highlightCues(); }
@@ -811,7 +813,9 @@
         <td><select data-f="onEnd">
           <option value="stop"${c.onEnd === 'stop' ? ' selected' : ''}>Stop</option>
           <option value="next"${c.onEnd === 'next' ? ' selected' : ''}>Next cue</option>
-          <option value="loop"${c.onEnd === 'loop' ? ' selected' : ''}>Loop</option></select></td>
+          <option value="loop"${c.onEnd === 'loop' ? ' selected' : ''}>Loop</option>
+          <option value="goto"${c.onEnd === 'goto' ? ' selected' : ''}>Go to cue #</option></select>
+          <input type="number" class="num gonum" data-f="gotoCue" min="1" max="${S.cues.length}" value="${c.gotoCue || ''}" placeholder="#" title="Number of the cue to start when this one ends (any cue in the list)"${c.onEnd === 'goto' ? '' : ' hidden'}></td>
         <td class="filecell">${c.mode === 'file'
           ? `<button class="btn small" data-act="pick">${c.file ? 'Change' : 'Choose…'}</button><span title="${esc(c.file ? c.file.path : '')}">${esc(c.file ? c.file.name : 'no file')}</span>` : ''}</td>
         <td class="acts">
@@ -898,7 +902,8 @@
       } else if (f === 'mode') {
         c.mode = e.target.value;
         renderCues();
-      } else if (f === 'onEnd') c.onEnd = e.target.value;
+      } else if (f === 'onEnd') { c.onEnd = e.target.value; if (c.onEnd === 'goto' && !c.gotoCue) c.gotoCue = Math.min(S.cues.length, Number(tr.dataset.i) + 2); renderCues(); }
+      else if (f === 'gotoCue') { c.gotoCue = Math.max(1, Math.min(S.cues.length, Math.round(Number(e.target.value) || 1))); e.target.value = c.gotoCue; }
       scheduleSave();
     });
 
