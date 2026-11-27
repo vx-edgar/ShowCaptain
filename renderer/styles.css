@@ -844,3 +844,6 @@ html[data-ui="win11"] .fire-dock > .dock-head .fh-left, html[data-ui="win11"] .f
 
 /* Stream Deck picture: timeline status stripe across the top 15% of a key (red stopped, green playing, orange paused) */
 .dkey.tl::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 15%; background: var(--tl); border-radius: 8px 8px 0 0; pointer-events: none; }
+
+/* timecode clock and frame rate only show while a timecode view is in use or timecode is running */
+body.notc #tbTc, body.notc .toolbar-bar label.inline:has(#rate) { display: none; }

@@ -12,6 +12,7 @@
   });
 
   api.onMiniState((p) => {
+    document.body.classList.toggle('notc', !!p.idle);
     $('#tc').textContent = p.tc;
     $('#label').textContent = p.label;
     document.body.dataset.state = p.state;

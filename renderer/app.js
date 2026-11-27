@@ -791,6 +791,7 @@
     const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
     document.body.dataset.state = state;
     $('#statePill').textContent = state.toUpperCase();
+    applyTcVis();
     $('#rate').disabled = state !== 'stopped';
     $('#btnPlay').textContent = state === 'paused' ? '▶ Resume' : '▶ Play';
     $('#metaRate').textContent = E.rate.label;
@@ -2759,6 +2760,7 @@
     S.ui.page = ONLY === 'panel' ? 'fire' : ONLY === 'timeline' ? 'main' : name === 'fire' ? 'fire' : 'main';
     miniAutoCfg();
     applyTop();
+    applyTcVis();
     document.body.dataset.page = S.ui.page;
     E.schedView = false; const spg = $('#schedPanel'); if (spg) spg.classList.add('hidden');   // leaving the Schedule view
     const stb = $('#viewSw [data-v="schedule"]'); if (stb) stb.setAttribute('aria-pressed', 'false');
@@ -6594,10 +6596,16 @@
     if (E.active) return `${E.active.label} · ${E.rate.label}`;
     return st === 'stopped' ? `Ready · ${E.rate.label}` : E.rate.label;
   }
+  // The timecode is only shown while a timecode view is in use (TC Timeline) or timecode is actually running; in Panel, idle, it is hidden
+  function tcShown() { return S.ui.page === 'main' || document.body.dataset.state !== 'stopped'; }
+  function applyTcVis() {
+    document.body.classList.toggle('notc', !tcShown());
+    pushMini();
+  }
   function pushMini(force) {
     if (!E.miniOpen) return;
-    const p = { tc: $('#tcDisplay').textContent, state: document.body.dataset.state, label: miniLabel() };
-    const key = p.tc + '|' + p.state + '|' + p.label;
+    const p = { tc: $('#tcDisplay').textContent, state: document.body.dataset.state, label: miniLabel(), idle: !tcShown() };
+    const key = p.tc + '|' + p.state + '|' + p.label + '|' + p.idle;
     if (!force && key === E.miniKey) return;
     E.miniKey = key;
     window.native.miniState(p);
