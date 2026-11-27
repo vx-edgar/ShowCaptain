@@ -3096,7 +3096,7 @@
         <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100% (Ctrl+0)">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="fit" title="Fit everything in the window">Fit</button></span>
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
-        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
+        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="dup" title="Copy this page with all its elements"${P.length < 50 ? '' : ' disabled'}>Duplicate page</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
         <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
         <label class="fpg-frame" title="Outline of the screen this Surface is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
         <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Surface page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
@@ -3111,6 +3111,27 @@
       let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
       const np = { id: mkid(), name: `Page ${k}` };
       P.splice(ix + 1, 0, np); scheduleSave(); goPage(np.id); renderFire();
+      return;
+    }
+    if (a === 'dup') {                                           // a copy of this page with everything on it, right after it
+      if (P.length >= 50) { setStatus('50 pages is the most a Surface can have', 'warn'); return; }
+      let name = `${page.name} copy`, k = 2; while (P.some((p) => p.name === name)) name = `${page.name} copy ${k++}`;
+      const np = Object.assign(JSON.parse(JSON.stringify(page)), { id: mkid(), name: name.slice(0, 40) });
+      const fmap = {}, imap = {}, now = Date.now();
+      const nf = (S.fire.folders || []).filter((f) => f.page === cur).map((f) => { const c = Object.assign(JSON.parse(JSON.stringify(f)), { id: mkid(), page: np.id }); fmap[f.id] = c.id; return c; });
+      const copies = S.fire.items.filter((i) => i.page === cur).map((i, n) => {
+        const c = JSON.parse(JSON.stringify(i)); c.id = mkid(); c.page = np.id; c.added = now + n; imap[i.id] = c.id;
+        if (c.folder) c.folder = fmap[c.folder] || '';
+        if (c.kind === 'deck') c.serial = '';                       // a physical Stream Deck belongs to one element only
+        return c;
+      });
+      for (let n = 0; n < copies.length; n++) {                     // anything that points at an element of this page (macro targets, show / hide steps) now points at its copy
+        let s = JSON.stringify(copies[n]); for (const [o, nw] of Object.entries(imap)) s = s.split(`"${o}"`).join(`"${nw}"`);
+        const own = copies[n].id; copies[n] = JSON.parse(s); copies[n].id = own;
+      }
+      P.splice(ix + 1, 0, np); S.fire.items.push(...copies); S.fire.folders = (S.fire.folders || []).concat(nf);
+      scheduleSave(); goPage(np.id); renderFire();
+      setStatus(`Page “${page.name}” duplicated with ${copies.length} element${copies.length === 1 ? '' : 's'}`);
       return;
     }
     if (a === 'left' || a === 'right') {
