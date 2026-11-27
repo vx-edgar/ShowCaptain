@@ -20,6 +20,7 @@
         <button data-p="open" role="menuitem"><span>Open…</span><kbd>Ctrl+O</kbd></button>
         <button data-p="save" role="menuitem"><span>Save</span><kbd>Ctrl+S</kbd></button>
         <button data-p="saveas" role="menuitem"><span>Save as…</span><kbd>Ctrl+Shift+S</kbd></button>
+        <button data-p="copy" role="menuitem"><span>Save a copy…</span></button>
         <div class="menu-sep">Recent projects</div>
         <div id="projRecent"></div>
       </div>
@@ -305,8 +306,8 @@
     <div class="vsplit fsplit" id="fsplitL" title="Drag to resize · double-click to reset"></div>
     <section class="dock fire-dock" aria-label="Fire buttons">
       <div class="dock-head">
+        <div class="fh-left">
         <h2>Fire</h2>
-        <span class="spacer"></span>
         <button id="fireAddBtn" class="btn small edit-only">＋ Button</button>
         <button id="fireAddMacro" class="btn small edit-only" title="A button that presses other Panel buttons, each running its own actions">＋ Macro</button>
         <button id="fireAddSlider" class="btn small edit-only">＋ Fader</button>
@@ -315,6 +316,8 @@
         <button id="fireAddTli" class="btn small edit-only" title="Shows one WATCHOUT timeline live: click the eye next to a timeline in a WATCHOUT timeline list">＋ Timeline inspector</button>
         <button id="fireAddText" class="btn small edit-only" title="A text label: size, font, colour, bold, italic and alignment">＋ Text</button>
         <button id="fireAddImage" class="btn small edit-only" title="A picture: PNG, SVG, JPEG or WebP (saved inside the project file)">＋ Graphic</button>
+        </div>
+        <div class="fh-right">
         <div class="seg" id="fireMode" role="tablist" aria-label="Fire page mode">
           <button data-mode="edit" role="tab" title="Programme buttons and sliders">✎ Edit</button>
           <button data-mode="show" role="tab" title="Run the show — buttons and sliders are live">▶ Show</button>
@@ -348,6 +351,7 @@
             <div id="remUrls" class="remurls"></div>
             <p id="remMsg" class="hint"></p>
           </div>
+        </div>
         </div>
       </div>
       <div class="fire-scroll" id="fireScroll"><div class="fire-grid" id="fireGrid"></div></div>

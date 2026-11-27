@@ -91,6 +91,7 @@ function createWindow(m) {
   if (process.argv.includes('--sc-test')) query.test = '1';
   if (ONLY) query.only = ONLY;
   win.loadFile(path.join(__dirname, MODES[mode].dir, 'index.html'), { query });
+  win.webContents.setVisualZoomLevelLimits(1, 1);          // Ctrl +/- and pinch zoom the timeline, never the whole window
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
   });
@@ -586,7 +587,22 @@ const projectsDir = () => path.join(app.getPath('documents'), 'Show Captain');
 const stripExt = (p) => path.basename(p).replace(/\.(edg|tcproj|json)$/i, '');
 const PROJ_EXT = '.edg';
 
-ipcMain.handle('project:save', async (_e, { path: p, json, name, saveAs }) => {
+// "Save a copy": a dated copy next to the project (name_2026-11-27_0752.edg). The open project stays as it is.
+const stampNow = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; };
+const copyName = (p, name) => (p ? stripExt(p) : String(name || 'Untitled')).replace(/[\\/:*?"<>|]+/g, '_').replace(/_\d{4}-\d{2}-\d{2}_\d{4}$/, '') + '_' + stampNow() + PROJ_EXT;
+ipcMain.handle('project:save', async (_e, { path: p, json, name, saveAs, copy }) => {
+  if (copy) {
+    try { fs.mkdirSync(projectsDir(), { recursive: true }); } catch (_) { /* ignore */ }
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Save a copy',
+      defaultPath: path.join(p ? path.dirname(p) : projectsDir(), copyName(p, name)),
+      filters: [{ name: 'Show Captain project', extensions: ['edg'] }]
+    });
+    if (r.canceled || !r.filePath) return null;
+    const out = /\.edg$/i.test(r.filePath) ? r.filePath : r.filePath.replace(/\.(tcproj|json)$/i, '') + PROJ_EXT;
+    fs.writeFileSync(out, json, 'utf8');
+    return { path: out, name: stripExt(out), copy: true };
+  }
   // projects are saved as .edg; an older .tcproj / .json project is saved next to it as <name>.edg
   let target = p && !/\.edg$/i.test(p) ? p.replace(/\.(tcproj|json)$/i, '') + PROJ_EXT : p;
   if (!target || saveAs) {
