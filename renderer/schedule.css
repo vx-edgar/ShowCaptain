@@ -112,4 +112,4 @@
 .smulti-t { flex: 1; font-size: 1rem; }
 .smulti-l { display: flex; flex-wrap: wrap; gap: .25rem; max-height: 6.5rem; overflow: auto; }
 .smulti-l span { font-size: .78rem; padding: .1rem .45rem; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); }
-.smulti-n { font-size: .8rem; font-weight: 700; min-width: 1.6em; text-align: center; border-radius: 6px; background: var(--accent); color: #fff; padding: .1rem .3rem; }
+.sico.big.smulti-n { background: var(--accent); color: #fff; font-size: .8rem; }
