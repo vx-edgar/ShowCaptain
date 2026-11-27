@@ -131,6 +131,30 @@ async function runTcp(s) {
   if (s.awj) return { ok: true, info: `sent to ${s.host}:${port}` };
   return { ok: true, info: `sent ${data.length} B to ${s.host}:${port}` + (res ? ' · reply: ' + JSON.stringify(res.trim()).slice(0, 200) : '') };
 }
+// grandMA2 telnet (TCP 30000): wait for the greeting, log in, send one command line, read the answer.
+// Replies use ANSI colours; a refused command answers "Error #..." / "UNKNOWN COMMAND"; a bad login answers "no login" / stays "guest".
+const stripAnsi = (t) => String(t || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\xff\xfb-\xfe]/g, '');
+const maQuote = (v) => '"' + String(v || '').replace(/"/g, '') + '"';
+async function runMa2(s) {
+  needHost(s); const port = needPort(s, 30000);
+  const cmd = String(s.payload || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!cmd) throw new Error('Command is empty');
+  const res = await tcpTalk(s.host, port, Math.max(1500, Number(s.timeout) || 6000), async (sock) => {
+    let log = await readChunk(sock, 1500, (b) => /login|\]>|>\s*$/i.test(stripAnsi(b)));
+    sock.write(`Login ${maQuote(s.user || 'administrator')} ${maQuote(s.pass)}\r\n`);
+    const li = stripAnsi(await readChunk(sock, 1500, (b) => /Logged in as User|no login|not logged|wrong|invalid/i.test(stripAnsi(b))));
+    log += li;
+    if (/no login|wrong|invalid/i.test(li) || (/Logged in as User/i.test(li) && /guest/i.test(li.split(/Logged in as User/i)[1] || ''))) return { login: false, text: li };
+    sock.write(cmd + '\r\n');
+    const out = stripAnsi(await readChunk(sock, Math.max(200, Number(s.readMs) || 600), (b) => /\]>\s*$/.test(stripAnsi(b))));
+    return { login: true, text: out };
+  });
+  if (!res.login) return { ok: false, info: `${s.host}:${port} · login refused (check the user name / password in Devices ▸ Lighting consoles)` };
+  const lines = res.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const err = lines.find((l) => /^Error\b|UNKNOWN COMMAND|Illegal|not allowed/i.test(l));
+  if (err) return { ok: false, info: `${s.host}:${port} refused: ${err.slice(0, 160)}` };
+  return { ok: true, info: `${cmd} → ${s.host}` };
+}
 // Send one UDP packet and wait up to `ms` for the first answer from that host (or '' when none comes).
 function udpTalk(host, port, buf, ms) {
   return new Promise((resolve, reject) => {
@@ -162,9 +186,9 @@ async function runUdp(s) {
 async function runOsc(s) {
   needHost(s); const port = needPort(s);
   if (!s.address || s.address[0] !== '/') throw new Error('OSC address must start with "/"');
-  const data = Buffer.from(TC.oscMessage(s.address, parseOscArgs(s.args)));
+  const data = Buffer.from(TC.oscMessage(s.address, typeof s.str === 'string' ? [{ t: 's', v: s.str }] : parseOscArgs(s.args)));      // str: one text argument sent exactly as given (console command lines)
   await sendUdp(s.host, port, data);
-  return { ok: true, info: `${s.address} ${s.args || ''} → ${s.host}:${port}`.replace(/\s+→/, ' →') };
+  return { ok: true, info: `${s.address} ${typeof s.str === 'string' ? JSON.stringify(s.str) : s.args || ''} → ${s.host}:${port}`.replace(/\s+→/, ' →') };
 }
 function runHttp(s) {
   return new Promise((resolve, reject) => {
@@ -416,7 +440,7 @@ async function runStep(step) {
   try {
     switch (step && step.type) {
       case 'udp': return await runUdp(step);
-      case 'tcp': return await runTcp(step);
+      case 'tcp': return await (step.ma2 ? runMa2(step) : runTcp(step));
       case 'osc': return await runOsc(step);
       case 'http': return await runHttp(step);
       case 'pjlink': return await runPjlink(step);

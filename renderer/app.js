@@ -1022,7 +1022,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], lx: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1057,6 +1057,14 @@
       out.sw = d.sw.filter(isObj).slice(0, 64).map((x) => {
         const model = SW_MODELS[x.model] ? x.model : 'em';
         return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, SW_MODELS[model].port)), 1, 65535) });
+      });
+    }
+    if (Array.isArray(d.lx)) {
+      const nid = uniq(new Set());
+      out.lx = d.lx.filter(isObj).slice(0, 32).map((x) => {
+        const model = LX_MODELS[x.model] ? x.model : 'ma3';
+        return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, LX_MODELS[model].port)), 1, 65535),
+          user: String(x.user ?? 'administrator').slice(0, 40), pass: String(x.pass ?? '').slice(0, 64), prefix: String(x.prefix ?? '').replace(/[^\w-]/g, '').slice(0, 30) });
       });
     }
     if (Array.isArray(d.custom)) {
@@ -1494,6 +1502,114 @@
     return swTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
   }
 
+  // ---- Lighting consoles (from the makers' manuals and the Bitfocus Companion modules; none tried on a real console yet)
+  //  grandMA2: command line over Telnet, TCP 30000, after "Login user password" (Setup ▸ Console ▸ Global Settings ▸ Telnet: Login Enabled). Runs in commands.js.
+  //  grandMA3: command line over OSC: /cmd "Go+ Sequence 1" (Menu ▸ In & Out ▸ OSC: Receive + Receive Command on)
+  //  ChamSys MagicQ: OSC /pb/1/go, /pb/1 50, /dbo 1, /exec/1/1 0.5, /rpc … (Setup ▸ View Settings ▸ Network ▸ OSC RX port)
+  //  Avolites Titan: WebAPI, HTTP GET http://IP:4430/titan/script/2/CueLists/Play?handle_userNumber=1 (Titan v14+, T2 key or desk)
+  const LX_MODELS = {
+    ma2: { name: 'MA Lighting grandMA2 (console / onPC)', short: 'grandMA2', fam: 'ma2', port: 30000, via: 'Telnet · TCP' },
+    ma3: { name: 'MA Lighting grandMA3 (console / onPC)', short: 'grandMA3', fam: 'ma3', port: 8000, via: 'OSC · UDP' },
+    mq: { name: 'ChamSys MagicQ (console / PC)', short: 'ChamSys', fam: 'mq', port: 8000, via: 'OSC · UDP' },
+    titan: { name: 'Avolites Titan (console / Titan PC)', short: 'Avolites', fam: 'titan', port: 4430, via: 'Titan WebAPI · HTTP' }
+  };
+  const LX_ACTS = {
+    ma2: { go: 'GO (executor)', back: 'GO BACK (executor)', pause: 'Pause (executor)', off: 'Release / off (executor)', gotocue: 'Go to cue (executor)', fader: 'Executor fader level',
+      macro: 'Run macro', gm: 'Grand master level', clear: 'Clear programmer', custom: 'Custom command line' },
+    ma3: { go: 'GO+ (sequence)', back: 'GO- / back (sequence)', pause: 'Pause (sequence)', off: 'Release / off (sequence)', gotocue: 'Go to cue (sequence)', fader: 'Executor fader level',
+      macro: 'Run macro', gm: 'Grand master level', clear: 'Clear programmer', custom: 'Custom command line' },
+    mq: { go: 'GO (playback)', pause: 'Pause (playback)', off: 'Release (playback)', gotocue: 'Jump to cue (playback)', fader: 'Playback fader level', flash: 'Flash on / off (playback)',
+      exec: 'Execute item level', dbo: 'Desk blackout (DBO)', custom: 'Custom OSC / remote command' },
+    titan: { go: 'GO (cue list)', back: 'GO BACK (cue list)', pause: 'Pause (cue list)', off: 'Release playback', offall: 'Release all playbacks', gotocue: 'Go to cue (cue list)',
+      fader: 'Fire playback at level', macro: 'Run macro', dbo: 'Desk blackout on / off', gm: 'Grand master level', custom: 'Custom WebAPI call' }
+  };
+  const lxFam = (s) => (LX_MODELS[s.model] || LX_MODELS.ma3).fam;
+  const lxActs = (s) => LX_ACTS[lxFam(s)];
+  const lxOf = (model) => S.devices.lx.filter((d) => d.model === model);
+  const lxPct = (v) => swNum(v, 0, 100, 'Level %');
+  const lxCueNo = (v) => { const t = String(v ?? '').trim(); if (!/^\d{1,5}(\.\d{1,3})?$/.test(t)) throw new Error('Cue number like 5 or 2.5'); return t; };
+  function lxTargets(s) {
+    const M = LX_MODELS[s.model];
+    if (!M) throw new Error('Choose the console type');
+    const list = s.dev === '*' || !s.dev ? liveHosts(lxOf(s.model)) : S.devices.lx.filter((d) => d.id === s.dev && ipOk(d.ip));
+    if (!list.length) throw new Error(s.dev === '*' || !s.dev ? `No ${M.short} console set — open Devices ▸ Lighting consoles` : 'That console was removed or has no IP — open Devices');
+    return list;
+  }
+  // grandMA2 / grandMA3: one command-line text (the same words you would type on the console)
+  function maLine(s) {
+    const m3 = lxFam(s) === 'ma3', n = () => swNum(s.num, 1, 9999, m3 ? 'Sequence number' : 'Executor number');
+    const ex = () => `${swNum(s.page, 1, 9999, 'Page')}.${swNum(s.num, 1, 9999, 'Executor number')}`;
+    const obj = () => (m3 ? `Sequence ${n()}` : `Executor ${ex()}`);
+    switch (s.act) {
+      case 'go': return `${m3 ? 'Go+' : 'Go'} ${obj()}`;
+      case 'back': return `${m3 ? 'Go-' : 'GoBack'} ${obj()}`;
+      case 'pause': return `Pause ${obj()}`;
+      case 'off': return `Off ${obj()}`;
+      case 'gotocue': return `Goto Cue ${lxCueNo(s.cue)} ${obj()}`;
+      case 'fader': return m3 ? `FaderMaster Page ${ex()} At ${lxPct(s.lvl)}` : `Executor ${ex()} At ${lxPct(s.lvl)}`;
+      case 'macro': return `${m3 ? 'Go+' : 'Go'} Macro ${swNum(s.num, 1, 9999, 'Macro number')}`;
+      case 'gm': return m3 ? `Master 2.1 At ${lxPct(s.lvl)}` : `SpecialMaster "grandmaster"."Grand" At ${lxPct(s.lvl)}`;
+      case 'clear': return 'ClearAll';
+      case 'custom': { const c = String(s.cmd || '').replace(/[\r\n]+/g, ' ').trim(); if (!c) throw new Error('Type the command, as you would on the console, e.g. Go+ Sequence 1'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
+  // ChamSys MagicQ: one OSC message. Playbacks 1–10 (MagicQ's OSC reaches the first 10), execute pages 1–10.
+  function mqMsg(s) {
+    const pb = () => swNum(s.num, 1, 10, 'Playback (1–10)'), on = String(s.toggle) === '1';
+    switch (s.act) {
+      case 'go': return [`/pb/${pb()}/go`, ''];
+      case 'pause': return [`/pb/${pb()}/pause`, ''];
+      case 'off': return [`/pb/${pb()}/release`, ''];
+      case 'gotocue': return [`/pb/${pb()}/${lxCueNo(s.cue)}`, ''];
+      case 'fader': return [`/pb/${pb()}`, `i:${lxPct(s.lvl)}`];
+      case 'flash': return [`/pb/${pb()}/flash`, `i:${on ? 1 : 0}`];
+      case 'exec': return [`/exec/${swNum(s.page, 1, 10, 'Execute page (1–10)')}/${swNum(s.num, 1, 1000, 'Execute item')}`, `f:${lxPct(s.lvl) / 100}`];
+      case 'dbo': return ['/dbo', `i:${on ? 1 : 0}`];
+      case 'custom': {
+        const c = String(s.cmd || '').trim();
+        if (c[0] === '/') { const m = /^(\S+)\s*([\s\S]*)$/.exec(c); return [m[1], m[2].trim()]; }
+        if (!c) throw new Error('Type an OSC address (/pb/1/go) or a ChamSys remote command (e.g. 1,50L)');
+        return ['/rpc', '', c];
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
+  // Avolites Titan WebAPI: one or more GET paths under /titan/ (playbacks / cue lists by their user number)
+  function titanPaths(s) {
+    const un = () => swNum(s.num, 1, 99999, 'Playback user number'), q = (o) => new URLSearchParams(o).toString();
+    switch (s.act) {
+      case 'go': return [`script/2/CueLists/Play?${q({ handle_userNumber: un() })}`];
+      case 'back': return [`script/2/CueLists/GoBack?${q({ handle_userNumber: un() })}`];
+      case 'pause': return [`script/2/CueLists/Pause?${q({ handle_userNumber: un(), goBackIfPaused: false })}`];
+      case 'off': return [`script/2/Playbacks/ReleasePlayback?${q({ handle_userNumber: un(), fadeTime: 0, useMasterReleaseTime: true })}`];
+      case 'offall': return [`script/2/Playbacks/ReleaseAllPlaybacks?${q({ fadeTime: 0, useMasterReleaseTime: true })}`];
+      case 'gotocue': { const n = un(), c = swNum(s.cue, 1, 9999, 'Cue number'); return [`script/2/CueLists/SetNextCue?${q({ handle_userNumber: n, stepNumber: c })}`, `script/2/CueLists/Play?${q({ handle_userNumber: n })}`]; }
+      case 'fader': return [`script/2/Playbacks/FirePlaybackAtLevel?${q({ handle_userNumber: un(), level_level: lxPct(s.lvl) / 100, alwaysRefire: true })}`];
+      case 'macro': return [`script/2/UserMacros/RecallMacro?${q({ handle_userNumber: swNum(s.num, 1, 99999, 'Macro user number') })}`];
+      case 'dbo': return [`script/2/Masters/BlackOutDesk?${q({ deskBlackOutState: String(s.toggle) === '1' })}`];
+      case 'gm': return [`script/2/Masters/SetGrandMasterFaderLevel?oldValue=&value=${lxPct(s.lvl)}`];
+      case 'custom': { const c = String(s.cmd || '').trim().replace(/^\/?(titan\/)?/, ''); if (!/^(script|get|set)\/\d\//.test(c)) throw new Error('WebAPI paths look like script/2/CueLists/Play?handle_userNumber=1'); return [c]; }
+      default: throw new Error('Choose an action');
+    }
+  }
+  function lxLine(s) {               // what the step sends, as text (used in the step summary)
+    const f = lxFam(s);
+    if (f === 'mq') { const [a, g, str] = mqMsg(s); return `${a}${str !== undefined ? ' "' + str + '"' : g ? ' ' + g.replace(/^[if]:/, '') : ''}`; }
+    if (f === 'titan') return '/titan/' + titanPaths(s).join(' + ').replace(/script\/2\//g, '');
+    return maLine(s);
+  }
+  function expandConsole(s) {
+    const f = lxFam(s);
+    if (!lxActs(s)[s.act]) throw new Error('Choose an action');
+    let make;
+    if (f === 'ma2') { const line = maLine(s); make = (d) => [{ type: 'tcp', ma2: true, host: d.ip, port: d.port, payload: line, user: d.user, pass: d.pass, readMs: 600, timeout: 6000 }]; }
+    else if (f === 'ma3') { const line = maLine(s); make = (d) => [{ type: 'osc', host: d.ip, port: d.port, address: (d.prefix ? '/' + d.prefix : '') + '/cmd', args: '', str: line }]; }
+    else if (f === 'mq') { const [address, args, str] = mqMsg(s); make = (d) => [Object.assign({ type: 'osc', host: d.ip, port: d.port, address, args }, str !== undefined ? { str } : {})]; }
+    else { const paths = titanPaths(s); make = (d) => paths.map((pth) => ({ type: 'http', method: 'GET', url: `http://${d.ip}:${d.port}/titan/${pth}`, headers: '', body: '' })); }
+    return lxTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
+  }
+
   // ---- Custom devices: anything not built in. The user gives IP, port, protocol and a list of named commands.
   const CUSTOM_PROTOS = { tcp: 'TCP', udp: 'UDP', osc: 'OSC (UDP)', http: 'HTTP' };
   const customCmd = (d, cmdId) => d && d.cmds.find((c) => c.id === cmdId);
@@ -1529,6 +1645,7 @@
     if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resMsgs(s));
     if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
     if (s.type === 'switcher') return expandSwitcher(s);
+    if (s.type === 'console') return expandConsole(s);
     if (s.type === 'custom') return expandCustom(s);
     if (s.type === 'pjlink' && s.dev) return pjTargets(s).map((p) => ({ host: hostName(p), steps: [{ type: 'pjlink', host: p.ip, port: p.port, password: p.password, cls: s.cls, command: s.command, timeout: s.timeout }] }));
     return null;
@@ -1558,6 +1675,7 @@
       const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
         : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
+        : s.type === 'console' ? `${LX_MODELS[s.model].via} · ${lxLine(s)}`
         : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
         : 'PJLink';
       return { ok: true, text: `→ ${lanes.map((l) => l.host).join(', ')}  ·  ${via}` };
@@ -1632,6 +1750,20 @@
         <select data-dv="model" aria-label="Switcher type">${Object.entries(SW_MODELS).map(([k, m]) => `<option value="${k}"${h.model === k ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
         <span class="muted small">${esc(SW_MODELS[h.model].via)}</span>
       </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
+    const lxRows = D.lx.map((h, n) => `
+      <div class="devrow" data-kind="lx" data-n="${n}">
+        <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
+        <input type="text" data-dv="name" value="${esc(h.name)}" placeholder="Name" spellcheck="false" class="dv-name">
+        <input type="text" data-dv="ip" value="${esc(h.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+        <input type="number" data-dv="port" value="${h.port}" min="1" max="65535" title="Port (${LX_MODELS[h.model].via})" class="dv-port">
+        <button class="ibtn" data-dva="del" title="Remove">✕</button>
+      </div>
+      <div class="devrow sub" data-kind="lx" data-n="${n}">
+        <select data-dv="model" aria-label="Console type">${Object.entries(LX_MODELS).map(([k, m]) => `<option value="${k}"${h.model === k ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        <span class="muted small">${esc(LX_MODELS[h.model].via)}</span>
+        ${h.model === 'ma2' ? `<input type="text" data-dv="user" value="${esc(h.user)}" placeholder="User" title="grandMA2 user name (Setup ▸ Console ▸ User Profiles)" spellcheck="false" class="dv-pw"><input type="text" data-dv="pass" value="${esc(h.pass)}" placeholder="Password" title="That user's password (empty if none)" spellcheck="false" class="dv-pw">` : ''}
+        ${h.model === 'ma3' ? `<input type="text" data-dv="prefix" value="${esc(h.prefix)}" placeholder="Prefix (optional)" title="The OSC prefix set in grandMA3 In & Out ▸ OSC (leave empty if none)" spellcheck="false" class="dv-pw">` : ''}
+      </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
     const customHtml = D.custom.map((d, n) => `
       <div class="cdev" data-cn="${n}">
         <div class="devrow">
@@ -1700,6 +1832,17 @@
         <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107), NovaStar H series (UDP 6000), NovaStar MX / COEX (HTTP 8001), NovaStar NovaPro UHD Jr / VX / J6 (TCP 5200). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
         <div class="devres muted" data-res="sw"></div>
       </section>`)
+      + grp('lighting', 'Lighting consoles', count(D.lx.length, 'console', 'consoles'), `
+      <section>
+        ${lxRows}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="lx">＋ Add console</button><button class="btn small" data-dva="test" data-kind="lx">Test connection</button></div>
+        <p class="hint"><b>grandMA2</b>: Telnet on TCP 30000. On the console: Setup ▸ Console ▸ Global Settings ▸ Telnet ▸ Login Enabled, and type a user + password that exist in the show (the factory one is administrator / admin).
+          <b>grandMA3</b>: OSC, port 8000 here. On the console: Menu ▸ In &amp; Out ▸ OSC ▸ add a line with this computer's IP and the same port, and tick Receive and Receive Command.
+          <b>ChamSys MagicQ</b>: OSC, port 8000 here. On MagicQ: Setup ▸ View Settings ▸ Network ▸ set the OSC RX port (8000).
+          <b>Avolites Titan</b>: Titan WebAPI on port 4430 (Titan v14 or newer; needs a desk or a T2 / T3 key, not Titan One).
+          Built from the makers' manuals and the Bitfocus Companion modules; <b>not tried on a real console yet</b>.</p>
+        <div class="devres muted" data-res="lx"></div>
+      </section>`)
       + grp('projectors', 'Projectors', count(D.pj.length, 'projector', 'projectors'), `      <section>
         <h4>PJLink projectors / displays</h4>
         ${rows('pj', D.pj, (p) => `<input type="number" data-dv="port" value="${p.port}" min="1" max="65535" title="Port" class="dv-port"><input type="text" data-dv="password" value="${esc(p.password)}" placeholder="Password" spellcheck="false" class="dv-pw">`)}
@@ -1723,7 +1866,7 @@
         <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
       </section>`);
   }
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj, sw: S.devices.sw }[kind]);
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -1743,10 +1886,10 @@
           : { type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }));
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
-      } else if (kind === 'sw') {
-        const list = liveHosts(S.devices.sw);
-        if (!list.length) throw new Error('Add a switcher with an IP first');
-        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind: 'sw', model: d.model, ip: d.ip, port: d.port })), timeout: 2000 });
+      } else if (kind === 'sw' || kind === 'lx') {
+        const list = liveHosts(kind === 'lx' ? S.devices.lx : S.devices.sw);
+        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : 'Add a switcher with an IP first');
+        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: d.port, user: d.user, password: d.pass })), timeout: 2500 });
         const bad = res.filter((r) => !r.cmd);
         out.innerHTML = res.map((r) => { const d = list.find((x) => x.id === r.key); return `<div class="${r.cmd ? '' : 'bad'}">${r.cmd ? '✓' : '✗'} ${esc(hostName(d))}: ${esc(r.detail || '')}</div>`; }).join('');
         out.classList.toggle('bad', bad.length === res.length);
@@ -1775,8 +1918,8 @@
       const t = e.target;
       if (t.dataset.dv && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
         const row = t.closest('.devrow'), h = devList(row.dataset.kind)[Number(row.dataset.n)];
-        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : 4352;
-        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : (t.dataset.dv === 'ip' ? t.value.trim() : t.value);
+        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : row.dataset.kind === 'lx' ? LX_MODELS[h.model].port : 4352;
+        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : t.dataset.dv === 'ip' ? t.value.trim() : t.dataset.dv === 'prefix' ? t.value.replace(/[^\w-]/g, '') : t.value;
         devChanged();
       } else if (t.dataset.role === 'pjscanpw') { PJSCAN.pw = t.value;
       } else if (t.dataset.cd && t.type !== 'checkbox' && t.tagName !== 'SELECT') {        // custom device fields
@@ -1805,10 +1948,10 @@
         W.proto = W.wo6 ? 'wo6' : 'http';
         renderDevices(); devChanged();
       }
-      else if (t.dataset.dv === 'model') {          // switcher type: keep a port the user typed, else use the new type's port
-        const row = t.closest('.devrow'), h = S.devices.sw[Number(row.dataset.n)];
-        if (!SW_MODELS[t.value]) return;
-        if (h.port === SW_MODELS[h.model].port) h.port = SW_MODELS[t.value].port;
+      else if (t.dataset.dv === 'model') {          // switcher / console type: keep a port the user typed, else use the new type's port
+        const row = t.closest('.devrow'), MODELS = row.dataset.kind === 'lx' ? LX_MODELS : SW_MODELS, h = devList(row.dataset.kind)[Number(row.dataset.n)];
+        if (!MODELS[t.value]) return;
+        if (h.port === MODELS[h.model].port) h.port = MODELS[t.value].port;
         h.model = t.value; renderDevices(); devChanged();
       } else if (t.dataset.cd === 'on') { S.devices.custom[Number(t.closest('.cdev').dataset.cn)].on = t.checked; devChanged(); }
       else if (t.dataset.cd && t.tagName === 'SELECT') {
@@ -1854,10 +1997,11 @@
       }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : `Projector ${list.length + 1}`;
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
         const h = { id: mkid(), name, ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
+        if (kind === 'lx') { const last = list[list.length - 1], model = last ? last.model : 'ma3'; Object.assign(h, { model, port: LX_MODELS[model].port, user: 'administrator', pass: 'admin', prefix: '' }); }
         list.push(h);
       } else if (act === 'del') {
         const row = b.closest('.devrow'); devList(row.dataset.kind).splice(Number(row.dataset.n), 1);
@@ -1868,9 +2012,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'custom'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -1881,6 +2025,7 @@
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
+    console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
     custom: { dev: '', cmd: '' },
     wait: { ms: 1000 },
     cue: { cueId: '' },
@@ -1947,6 +2092,15 @@
       ['method', 'Method (e.g. listPresets)', 'text', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
       ['params', (s) => (swFam(s) === 'coex' ? 'Body (JSON, e.g. {"value":0,"screenIdList":[]})' : 'Params (JSON, e.g. {"id":0})'), 'area', null, (s) => (swFam(s) === 'em' || (swFam(s) === 'coex' && s.verb !== 'GET')) && s.act === 'custom'],
       ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : swFam(s) === 'nsh' ? 'JSON command (screens / presets count from 0 here)' : swFam(s) === 'nsvx' ? 'Hex bytes, whole frame with checksum (55 AA …)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3|nsh|nsvx/.test(swFam(s)) && s.act === 'custom']],
+    console: [['model', 'Console type', 'sel', () => Object.fromEntries(Object.entries(LX_MODELS).map(([k, m]) => [k, m.name]))],
+      ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(LX_MODELS[s.model] || {}).short || ''} consoles (${liveHosts(lxOf(s.model)).length})` }, Object.fromEntries(lxOf(s.model).map((d) => [d.id, d.name || d.ip || 'Console'])))],
+      ['act', 'Action', 'sel', (s) => lxActs(s)],
+      ['page', (s) => (lxFam(s) === 'mq' ? 'Execute page (1–10)' : 'Executor page'), 'number', null, (s) => (lxFam(s) === 'ma2' && ['go', 'back', 'pause', 'off', 'gotocue', 'fader'].includes(s.act)) || (lxFam(s) === 'ma3' && s.act === 'fader') || (lxFam(s) === 'mq' && s.act === 'exec')],
+      ['num', (s) => (s.act === 'macro' ? (lxFam(s) === 'titan' ? 'Macro user number' : 'Macro number') : lxFam(s) === 'titan' ? 'Playback user number (shown on the playback)' : lxFam(s) === 'mq' ? (s.act === 'exec' ? 'Execute item' : 'Playback (1–10)') : lxFam(s) === 'ma3' && s.act !== 'fader' ? 'Sequence number' : 'Executor number (e.g. 1, or 201 on grandMA3)'), 'number', null, (s) => !['gm', 'clear', 'custom', 'dbo', 'offall'].includes(s.act)],
+      ['cue', 'Cue number', 'text', null, (s) => s.act === 'gotocue'],
+      ['lvl', 'Level (0–100 %)', 'number', null, (s) => ['fader', 'gm', 'exec'].includes(s.act)],
+      ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'flash' || s.act === 'dbo'],
+      ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -2025,6 +2179,42 @@
         nv('Brightness 100 %', { act: 'bright', lvl: 100 }), nv('Brightness 50 %', { act: 'bright', lvl: 50 }), nv('Brightness 20 %', { act: 'bright', lvl: 20 })]),
       ...pjSec('Test patterns', [nv('Test pattern: white', { act: 'tpat', pat: '05' }), nv('Test pattern: red', { act: 'tpat', pat: '02' }), nv('Test pattern: grey scale', { act: 'tpat', pat: '09' }), nv('Test pattern OFF', { act: 'tpat', pat: '00' })]) ] }
   ];
+  const lxp = (model) => (name, o) => ({ name, step: { type: 'console', ...STEP_DEFAULTS.console, model, dev: '*', ...o } });
+  const LX_UNTESTED = 'From the maker’s manual and the Bitfocus Companion module. Not tried on a real console yet.';
+  const maPresets = (model) => {
+    const p = lxp(model), m3 = model === 'ma3', what = m3 ? 'sequence' : 'executor', ex = (n) => (m3 ? { num: n } : { page: 1, num: n });
+    const nm = (n) => (m3 ? `sequence ${n}` : `executor 1.${n}`), fx = m3 ? 201 : 1;
+    return [
+      ...pjSec('Playback', [p(`GO · ${nm(1)}`, { act: 'go', ...ex(1) }), p(`GO · ${nm(2)}`, { act: 'go', ...ex(2) }), p(`GO BACK · ${nm(1)}`, { act: 'back', ...ex(1) }),
+        p(`Pause · ${nm(1)}`, { act: 'pause', ...ex(1) }), p(`Release (off) · ${nm(1)}`, { act: 'off', ...ex(1) }),
+        p(`Go to cue 1 · ${nm(1)}`, { act: 'gotocue', cue: '1', ...ex(1) }), p(`Go to cue 5 · ${nm(1)}`, { act: 'gotocue', cue: '5', ...ex(1) })]),
+      ...pjSec('Levels', [p(`Executor fader 1.${fx} → 100 %`, { act: 'fader', page: 1, num: fx, lvl: 100 }), p(`Executor fader 1.${fx} → 0 %`, { act: 'fader', page: 1, num: fx, lvl: 0 }),
+        p('Grand master 100 %', { act: 'gm', lvl: 100 }), p('Grand master 0 % (all dark)', { act: 'gm', lvl: 0 })]),
+      ...pjSec('Other', [p('Run macro 1', { act: 'macro', num: 1 }), p('Clear programmer (ClearAll)', { act: 'clear' }),
+        p(m3 ? 'Custom command (Go+ Sequence 1 Cue 3)' : 'Custom command (Goto Cue 3 Executor 1.1)', { act: 'custom', cmd: m3 ? 'Go+ Sequence 1 Cue 3' : 'Goto Cue 3 Executor 1.1' }),
+        ...(m3 ? [p('Custom command (release all sequences)', { act: 'custom', cmd: 'Off Sequence Thru' })] : [p('Custom command (release all executors on page 1)', { act: 'custom', cmd: 'Off Page 1' })])]) ];
+  };
+  const mqp = lxp('mq'), tip = lxp('titan');
+  const LIGHTING_PRESETS = [
+    { group: 'grandMA2 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over Telnet (TCP 30000). “Executor 1.1” = page 1, executor 1. Change the numbers to fit your show.', items: maPresets('ma2') },
+    { group: 'grandMA3 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over OSC (/cmd). Sequence numbers are the ones in the sequence pool; executor 1.201 = page 1, first fader. Change the numbers to fit your show.', items: maPresets('ma3') },
+    { group: 'ChamSys MagicQ (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' OSC to the MagicQ OSC RX port. MagicQ’s OSC reaches playbacks 1–10 and execute pages 1–10. There is no GO BACK over OSC. Blackout follows the console’s DBO setting (momentary / latched).', items: [
+      ...pjSec('Playback', [mqp('GO · playback 1', { act: 'go', num: 1 }), mqp('GO · playback 2', { act: 'go', num: 2 }), mqp('Pause · playback 1', { act: 'pause', num: 1 }),
+        mqp('Release · playback 1', { act: 'off', num: 1 }), mqp('Jump to cue 1 · playback 1', { act: 'gotocue', num: 1, cue: '1' }), mqp('Jump to cue 5 · playback 1', { act: 'gotocue', num: 1, cue: '5' })]),
+      ...pjSec('Levels', [mqp('Playback 1 fader → 100 %', { act: 'fader', num: 1, lvl: 100 }), mqp('Playback 1 fader → 0 %', { act: 'fader', num: 1, lvl: 0 }),
+        mqp('Flash ON · playback 1', { act: 'flash', num: 1, toggle: '1' }), mqp('Flash OFF · playback 1', { act: 'flash', num: 1, toggle: '0' }),
+        mqp('Execute page 1 item 1 → on (100 %)', { act: 'exec', page: 1, num: 1, lvl: 100 }), mqp('Execute page 1 item 1 → off (0 %)', { act: 'exec', page: 1, num: 1, lvl: 0 })]),
+      ...pjSec('Blackout & other', [mqp('Desk blackout ON (DBO)', { act: 'dbo', toggle: '1' }), mqp('Desk blackout OFF (DBO)', { act: 'dbo', toggle: '0' }),
+        mqp('Custom remote command (playback 1 to 50 %)', { act: 'custom', cmd: '1,50L' })]) ] },
+    { group: 'Avolites Titan (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Titan WebAPI on port 4430 (Titan v14+, desk or T2 / T3 key). Playbacks are picked by their user number (shown on the playback in Titan).', items: [
+      ...pjSec('Cue lists', [tip('GO · cue list 1', { act: 'go', num: 1 }), tip('GO · cue list 2', { act: 'go', num: 2 }), tip('GO BACK · cue list 1', { act: 'back', num: 1 }),
+        tip('Pause · cue list 1', { act: 'pause', num: 1 }), tip('Go to cue 1 · cue list 1', { act: 'gotocue', num: 1, cue: 1 }), tip('Go to cue 5 · cue list 1', { act: 'gotocue', num: 1, cue: 5 })]),
+      ...pjSec('Playbacks', [tip('Fire playback 1 at 100 %', { act: 'fader', num: 1, lvl: 100 }), tip('Fire playback 1 at 50 %', { act: 'fader', num: 1, lvl: 50 }),
+        tip('Release playback 1', { act: 'off', num: 1 }), tip('Release all playbacks', { act: 'offall' }), tip('Run macro 1', { act: 'macro', num: 1 })]),
+      ...pjSec('Masters', [tip('Desk blackout ON', { act: 'dbo', toggle: '1' }), tip('Desk blackout OFF', { act: 'dbo', toggle: '0' }),
+        tip('Grand master 100 %', { act: 'gm', lvl: 100 }), tip('Grand master 0 % (all dark)', { act: 'gm', lvl: 0 }),
+        tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] }
+  ];
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT (uses Devices)', items: [
       wo('Run Timeline', { act: 'run' }), wo('Halt Timeline', { act: 'halt' }), wo('Kill Timeline (stop + reset)', { act: 'kill' }),
@@ -2046,6 +2236,7 @@
       hv('Transition 1 s · Alpha', { act: 'transition', ms: 1000, blend: '0' }), hv('Master brightness 0 (blackout)', { act: 'master', value: 0 }), hv('Master brightness 100%', { act: 'master', value: 1 }),
       hv('Playlist · play next', { act: 'plnext' }), hv('Playlist · play row 1', { act: 'plrow', row: 0 }), hv('Playlist · pause', { act: 'plpause' }) ] },
     ...SWITCHER_PRESETS,
+    ...LIGHTING_PRESETS,
     { group: 'PJLink projectors (uses Devices)', note: 'Every PJLink class 1 and class 2 command. Goes to every projector ticked in Devices ▸ Projectors (pick one projector in the step to send to just that one). Input numbers: 1x RGB, 2x Video, 3x Digital, 4x Storage, 5x Network; which socket is which depends on the projector. Class 2 needs a class 2 projector (“PJLink class?” tells you). Answers to “?” commands show in the step result and the log.', items: [
       ...pjSec('Power & shutter', [
       pj('Power on', 'POWR 1'), pj('Power off (standby)', 'POWR 0'),
@@ -2380,6 +2571,7 @@
         const st = t.closest('.step'), s = steps[Number(st.dataset.n)];
         s[t.dataset.sf] = t.value;
         if (s.type === 'switcher' && t.dataset.sf === 'model') { s.dev = '*'; if (!swActs(s)[s.act]) s.act = Object.keys(swActs(s))[0]; }
+        if (s.type === 'console' && t.dataset.sf === 'model') { s.dev = '*'; if (!lxActs(s)[s.act]) s.act = Object.keys(lxActs(s))[0]; }
         if (s.type === 'custom' && t.dataset.sf === 'dev') { const d = S.devices.custom.find((x) => x.id === s.dev); s.cmd = d && d.cmds[0] ? d.cmds[0].id : ''; }
         ctx.touch();
         if (['transport', 'cue', 'page', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
@@ -3393,6 +3585,7 @@
     D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
     if (ipOk(D.hive.queen)) out.push({ key: 'hive', kind: 'hive', group: 'Hive', name: 'Hive queen', ip: D.hive.queen, port: D.hive.port });
     D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
+    D.lx.forEach((h) => out.push({ key: 'lx:' + h.id, kind: 'lx', group: LX_MODELS[h.model].short, model: h.model, name: h.name || LX_MODELS[h.model].short, ip: h.ip, port: h.port, user: h.user, password: h.pass }));
     D.custom.forEach((h) => out.push({ key: 'cu:' + h.id, kind: 'custom', group: 'Custom', proto: h.proto, name: h.name || 'Custom device', ip: h.ip, port: h.port }));
     return out;
   }
@@ -7707,7 +7900,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
