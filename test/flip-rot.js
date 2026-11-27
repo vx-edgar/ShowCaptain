@@ -46,6 +46,11 @@ app.whenReady().then(async () => {
   const b = await rw.webContents.executeJavaScript(probe);
   check('remote: picture and icon drawn turned and mirrored', b.img && b.img !== 'none' && b.icon && b.icon !== 'none', b);
   check('remote: quarter-turned picture fills its box', b.fill, b);
+  // a big Stretch graphic is drawn by the remote as the page background: it must turn / mirror too
+  await run(`(() => { const it = __sc.S.fire.items[0]; it.x = 0; it.y = 0; it.w = 60; it.h = 60; it.fit = 'stretch'; it.rot = 0; it.flipH = true; delete it.flipV; __sc.renderFire(); })()`); await sleep(800);
+  await rw.loadURL('http://127.0.0.1:' + PORT + '/'); await sleep(3000);
+  const bg = await rw.webContents.executeJavaScript(`(() => { const e = document.querySelector('#bgl'); return { on: document.body.classList.contains('hasbg'), t: getComputedStyle(e).transform }; })()`);
+  check('remote: Stretch background graphic honours flip', bg.on && bg.t && bg.t !== 'none', bg);
   console.log(failed ? '\nFAILED' : '\nall flip-rot checks passed');
   app.exit(failed ? 1 : 0);
 });

@@ -368,6 +368,12 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     document.body.classList.toggle('hasbg', !!bgSrc);
     bgl.style.backgroundImage = bgSrc ? `url("${mediaSrc(bgSrc)}")` : '';
     bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
+    // a Stretch graphic used as the background still honours Rotate / Flip (a quarter turn is laid out swapped, in window units)
+    for (const p of ['inset', 'left', 'top', 'width', 'height', 'transform']) bgl.style[p] = '';
+    if (bgItem && xfOn(bgItem)) {
+      if (bgItem.rot === 90 || bgItem.rot === 270) Object.assign(bgl.style, { inset: 'auto', left: '50%', top: '50%', width: '100vh', height: '100vw', transform: `translate(-50%,-50%) ${xfCss(bgItem)}` });
+      else bgl.style.transform = xfCss(bgItem);
+    }
     const bpx = (v) => (v > 0 ? `blur(${(v * k).toFixed(1)}px)` : '');
     const bgb = $('#bgblur'); bgb.style.webkitBackdropFilter = bgb.style.backdropFilter = bgSrc ? bpx(full ? bg.blur : bgItem ? bgItem.blur : 0) : '';
     const bgOn = S.frame ? g : $('#main'), bgOff = S.frame ? $('#main') : g;
