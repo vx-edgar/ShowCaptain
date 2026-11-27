@@ -269,3 +269,5 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 /* no drop-shadow halo under menus, sliding panes and pop-up windows */
 .menu, .drawer, .modal, .remote-pop { box-shadow: none !important; }
+
+.gonum { width: 3.6rem; margin-left: .3rem; }
