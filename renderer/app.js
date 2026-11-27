@@ -6077,6 +6077,13 @@
       if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
       if (k === 'o') { e.preventDefault(); openProject(); return; }
       if (k === 'n') { e.preventDefault(); newProject(); return; }
+      const zin = k === '+' || k === '=' || e.code === 'NumpadAdd', zout = k === '-' || k === '_' || e.code === 'NumpadSubtract';
+      if ((zin || zout) && S.ui.page === 'main') {            // Ctrl + / Ctrl − zoom the timeline (not the whole window)
+        e.preventDefault();
+        const W = trackW(), x = xOf(playheadSec());
+        zoomAt(zin ? 1.5 : 1 / 1.5, x >= 0 && x <= W ? x : W / 2);
+        return;
+      }
     }
 
     // F1–F12 fire cues 1–12 (Shift+F-key only selects). Works even while a field has focus.

@@ -91,6 +91,7 @@ function createWindow(m) {
   if (process.argv.includes('--sc-test')) query.test = '1';
   if (ONLY) query.only = ONLY;
   win.loadFile(path.join(__dirname, MODES[mode].dir, 'index.html'), { query });
+  win.webContents.setVisualZoomLevelLimits(1, 1);          // Ctrl +/- and pinch zoom the timeline, never the whole window
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
   });
