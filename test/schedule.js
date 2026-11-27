@@ -1,5 +1,5 @@
 'use strict';
-// Headless test for the Panel Schedule (press Panel buttons at set times):
+// Headless test for the Surface Schedule (press Surface buttons at set times):
 //   xvfb-run -a npx electron --no-sandbox test/schedule.js --panel --sc-test
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
   const sel = (q) => `document.querySelector('#schedPanel ${q}')`;
   const setv = (q, v) => run(`(() => { const el = ${sel(q)}; el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const click = (q) => run(`${sel(q)}.click()`);
-  check('Schedule button on the Panel', await run(`!!document.getElementById('fireSched')`));
+  check('Schedule button on the Surface', await run(`!!document.getElementById('fireSched')`));
   check('project starts with an empty, running schedule', await run(`__sc.S.fire.schedule.on === true && __sc.S.fire.schedule.items.length === 0`));
   await run(`(() => { __sc.addFireItem('button'); const it = __sc.S.fire.items[0]; it.label = 'Doors'; it.actions = [{ type: 'wait', on: true, ms: 10 }]; __sc.renderFire(); })()`);
   await run(`__sc.openSchedule()`);

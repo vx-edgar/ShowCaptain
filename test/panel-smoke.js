@@ -1,5 +1,5 @@
 'use strict';
-// Headless Panel test (macro buttons, element list, hide / disable):
+// Headless Surface test (macro buttons, element list, hide / disable):
 //   xvfb-run -a npx electron --no-sandbox test/panel-smoke.js --panel --sc-test
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
   const run = (js) => win.webContents.executeJavaScript(js);
   const udp = (text) => `{ type: 'udp', host: '127.0.0.1', port: 19123, fmt: 'text', eol: 'none', payload: '${text}', on: true }`;
 
-  check('Panel page open', await run(`!document.getElementById('pageFire').classList.contains('hidden')`));
+  check('Surface page open', await run(`!document.getElementById('pageFire').classList.contains('hidden')`));
   await run(`(() => {
     const sc = window.__sc, S = sc.S;
     sc.addFireItem('button'); sc.addFireItem('button'); sc.addFireItem('button'); sc.addFireItem('macro');
@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
   got.length = 0;
   await run(`(() => { const el = document.querySelector('#fireGrid .fmacro'), r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); })()`);
   await sleep(300);
-  check('pressing the macro on the Panel runs it', got.join('') === 'CB', got.join(''));
+  check('pressing the macro on the Surface runs it', got.join('') === 'CB', got.join(''));
 
   // all at once
   got.length = 0;

@@ -59,7 +59,7 @@
 
     <div class="doc-title"><span id="projName">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span></div>
     <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
-      <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Panel</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Panel buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
+      <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Surface</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
     </div>
     <div class="menubar-right"><span id="statePill" class="pill">STOPPED</span></div>
   </header>
@@ -298,9 +298,9 @@
 
   <!-- ============ Fire page ============ -->
   <main class="firepage hidden" id="pageFire">
-    <aside class="dock fire-list" id="fireListDock" aria-label="Panel elements">
-      <div class="dock-head"><h2>Elements</h2><span class="muted small" id="fireListCount"></span><span class="spacer"></span><button id="fireAddFolder" class="btn small" title="Add a folder to this page's list: drag elements onto it to keep the list tidy (the Panel itself looks the same)">＋ Folder</button></div>
-      <div class="frow-head muted small"><span title="Visible (shown on the Panel and the remote)">Show</span><span title="Enabled (reacts to presses and moves)">On</span><span>Name</span></div>
+    <aside class="dock fire-list" id="fireListDock" aria-label="Surface elements">
+      <div class="dock-head"><h2>Elements</h2><span class="muted small" id="fireListCount"></span><span class="spacer"></span><button id="fireAddFolder" class="btn small" title="Add a folder to this page's list: drag elements onto it to keep the list tidy (the Surface itself looks the same)">＋ Folder</button></div>
+      <div class="frow-head muted small"><span title="Visible (shown on the Surface and the remote)">Show</span><span title="Enabled (reacts to presses and moves)">On</span><span>Name</span></div>
       <div id="fireList" class="pane flist"></div>
     </aside>
     <div class="vsplit fsplit" id="fsplitL" title="Drag to resize · double-click to reset"></div>
@@ -309,7 +309,7 @@
         <div class="fh-left">
         <h2>Fire</h2>
         <button id="fireAddBtn" class="btn small edit-only">＋ Button</button>
-        <button id="fireAddMacro" class="btn small edit-only" title="A button that presses other Panel buttons, each running its own actions">＋ Macro</button>
+        <button id="fireAddMacro" class="btn small edit-only" title="A button that presses other Surface buttons, each running its own actions">＋ Macro</button>
         <button id="fireAddSlider" class="btn small edit-only">＋ Fader</button>
         <button id="fireAddKnob" class="btn small edit-only">＋ Knob</button>
         <button id="fireAddMonitor" class="btn small edit-only" title="Shows whether the machines in Devices are online, ready for commands and sending feedback">＋ Monitor</button>
@@ -322,7 +322,7 @@
           <button data-mode="edit" role="tab" title="Programme buttons and sliders">✎ Edit</button>
           <button data-mode="show" role="tab" title="Run the show — buttons and sliders are live">▶ Show</button>
         </div>
-        <button id="fireTop" class="btn small" aria-pressed="false" title="Keep the Panel window above all other windows">Always on top</button>
+        <button id="fireTop" class="btn small" aria-pressed="false" title="Keep the Surface window above all other windows">Always on top</button>
         <button id="fireLock" class="btn small show-only" title="Lock the controls: nothing can be pressed until someone slides to unlock. You can leave a message on the lock screen."><svg class="lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg> Lock</button>
         <div class="menu-wrap">
           <button id="deckBtn" class="btn small" title="Stream Decks on this PC (USB), and Bitfocus Companion"><i class="rdot"></i> Stream Deck <span id="deckCount"></span></button>
@@ -334,7 +334,7 @@
             <p class="hint">Every model works, including the ones with knobs and a touch strip (Stream Deck +, + XL, Studio). Add a layout without the device to programme it ahead of time; it goes live when you plug that model in. Close the Elgato Stream Deck app while Show Captain drives the deck.</p>
             <details class="companion">
               <summary>Bitfocus Companion</summary>
-              <p class="hint"><b>Companion drives the Stream Deck:</b> untick USB above so the two apps don't fight over it. Then in Companion add a <b>Generic HTTP</b> connection and give a button a <b>POST</b> action to <code id="dkCompUrl"></code> with header <code>x-sc: 1</code> and body <code>{"id":"Button 1"}</code> (the label or id of any Panel button; faders and knobs use <code>/api/slider</code> with <code>{"id":"…","value":0.5}</code>). <span id="dkCompRem"></span> Each button's Properties show its exact body.</p>
+              <p class="hint"><b>Companion drives the Stream Deck:</b> untick USB above so the two apps don't fight over it. Then in Companion add a <b>Generic HTTP</b> connection and give a button a <b>POST</b> action to <code id="dkCompUrl"></code> with header <code>x-sc: 1</code> and body <code>{"id":"Button 1"}</code> (the label or id of any Surface button; faders and knobs use <code>/api/slider</code> with <code>{"id":"…","value":0.5}</code>). <span id="dkCompRem"></span> Each button's Properties show its exact body.</p>
               <p class="hint"><b>Show Captain presses Companion buttons:</b> enable OSC in Companion's settings (port 12321) and use the <b>Bitfocus Companion</b> presets in any button's commands (press, hold / release, rotate, set text or a custom variable).</p>
               <button class="btn small" data-dk="copybody">Copy example body</button>
             </details>
@@ -356,7 +356,7 @@
       </div>
       <div class="fire-scroll" id="fireScroll"><div class="fire-grid" id="fireGrid"></div></div>
       <div class="fire-pages hidden" id="firePages"></div>
-      <p class="hint small">Buttons fire cues and commands (WATCHOUT · Resolume · Hive · PJLink · OSC · TCP · UDP · HTTP · transport, with waits). Faders and knobs drive WATCHOUT variables, Resolume and Hive parameters, or any OSC value. Buttons can fire on press, on release, or toggle ON / OFF. Use <b>▶ Show</b> to perform; <b>✎ Edit</b> to programme. Press <b>Remote</b> to use this page from an iPad or any browser, and <b>Stream Deck</b> to put a Stream Deck on the Panel.</p>
+      <p class="hint small">Buttons fire cues and commands (WATCHOUT · Resolume · Hive · PJLink · OSC · TCP · UDP · HTTP · transport, with waits). Faders and knobs drive WATCHOUT variables, Resolume and Hive parameters, or any OSC value. Buttons can fire on press, on release, or toggle ON / OFF. Use <b>▶ Show</b> to perform; <b>✎ Edit</b> to programme. Press <b>Remote</b> to use this page from an iPad or any browser, and <b>Stream Deck</b> to put a Stream Deck on the Surface.</p>
     </section>
     <div class="vsplit fsplit" id="fsplitR" title="Drag to resize · double-click to reset"></div>
     <aside class="dock fire-insp" id="fireInspDock" aria-label="Fire properties">
@@ -424,7 +424,7 @@
 
       <section>
         <h4>Mini window</h4>
-        <label class="check"><input type="checkbox" data-bind="ui.floatAuto"> Pop it up automatically when the main window is minimised (TC Cue and TC Timeline, not Panel)</label>
+        <label class="check"><input type="checkbox" data-bind="ui.floatAuto"> Pop it up automatically when the main window is minimised (TC Cue and TC Timeline, not Surface)</label>
         <p class="hint">An always-on-top window with the live timecode and Play / Pause / Stop. Drag it anywhere; it remembers its position. Open or close it with the “Mini window” button in the top bar.</p>
       </section>
 

@@ -75,5 +75,5 @@ html[data-ui="win11"] button:focus-visible { outline: 2px solid var(--text); out
 html[data-ui="win11"] .tc { font-size: clamp(24px, min(6.8vw, 27vh), 140px); }
 html[data-ui="win11"] .b { width: clamp(38px, min(8.6vw, 31vh), 90px); height: clamp(34px, min(7.6vw, 28vh), 80px); }
 
-/* no timecode in use (Panel, idle): keep the buttons, hide the clock and its label */
+/* no timecode in use (Surface, idle): keep the buttons, hide the clock and its label */
 body.notc .readout { visibility: hidden; }

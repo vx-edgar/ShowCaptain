@@ -1,9 +1,9 @@
 'use strict';
 // Stream Deck end-to-end test (no hardware needed):
 //   xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test
-// Boots the real app on the Panel, puts a Stream Deck + on it, fakes a connected unit, and checks that
+// Boots the real app on the Surface, puts a Stream Deck + on it, fakes a connected unit, and checks that
 // key presses / knob turns / touch-strip taps send the right OSC, that key and strip images are drawn
-// for the device, that a key can follow a Panel button, that Companion-style HTTP presses work, and
+// for the device, that a key can follow a Surface button, that Companion-style HTTP presses work, and
 // that the deck survives a reload.
 const { app, BrowserWindow, ipcMain, nativeImage } = require('electron');
 const path = require('path');
@@ -41,14 +41,14 @@ const post = (port, p, body, headers) => new Promise((resolve) => {
 
 app.whenReady().then(async () => {
   await sleep(2500);
-  const win = BrowserWindow.getAllWindows().find((w) => /Panel/.test(w.getTitle())) || BrowserWindow.getAllWindows()[0];
+  const win = BrowserWindow.getAllWindows().find((w) => /Surface/.test(w.getTitle())) || BrowserWindow.getAllWindows()[0];
   const logs = [];
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) logs.push(msg); });
   const run = (js) => win.webContents.executeJavaScript(js);
 
   let onPanel = false;
   for (let n = 0; n < 25 && !onPanel; n++) { onPanel = await run('document.body.dataset.page === "fire" && !!window.__sc'); if (!onPanel) await sleep(200); }
-  check('Panel page shown', onPanel, await run('document.body.dataset.page + " " + document.title'));
+  check('Surface page shown', onPanel, await run('document.body.dataset.page + " " + document.title'));
   const nModels = await run('window.__sc.DECK_MODELS.size');
   check('Stream Deck model table loaded', nModels >= 15, nModels);
   const st = await run('window.native.deckStatus()');
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
   check('picture: 8 keys, 4 knobs, 1 touch strip with 4 zones', await run(`(() => { const b = document.querySelector('.fdeck[data-id="${deck.id}"]'); return b && b.querySelectorAll('.dkey').length === 8 && b.querySelectorAll('.ddial').length === 4 && b.querySelectorAll('.dlcd').length === 1 && b.querySelectorAll('.dzone').length === 4; })()`));
   check('inspector shows the deck', await run('/Stream Deck/.test(document.querySelector("#fireInsp .ihead").textContent)'));
 
-  // ---- programme key 1 (OSC), knob 1 (OSC float), knob 2 push action; add a Panel button and link key 2 to it
+  // ---- programme key 1 (OSC), knob 1 (OSC float), knob 2 push action; add a Surface button and link key 2 to it
   await run(`(() => {
     const S = window.__sc.S, d = S.fire.items.find(i => i.kind === 'deck');
     Object.assign(d.keys[0], { label: 'GO', color: '#f2555a', actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/key1', args: 'i:1' }] });
@@ -72,7 +72,7 @@ app.whenReady().then(async () => {
     d.keys[1].link = 'pbtn1';
     window.__sc.renderFire();
   })()`);
-  check('linked key shows the Panel button label', await run(`document.querySelector('.fdeck [data-sub="k1"] span').textContent === 'Blackout'`));
+  check('linked key shows the Surface button label', await run(`document.querySelector('.fdeck [data-sub="k1"] span').textContent === 'Blackout'`));
 
   // ---- fake a connected Stream Deck + and drive it
   await run(`window.__sc.E.deckSt = { enabled: true, available: true, devices: [{ serial: 'FAKE1', model: 'plus', name: 'Stream Deck +', path: 'x' }] }; window.__sc.renderFire();`);
@@ -105,7 +105,7 @@ app.whenReady().then(async () => {
   got.length = 0;
   await run(`window.__sc.onDeckInput({ serial: 'FAKE1', type: 'down', ctl: 'button', index: 1 })`);
   await sleep(400);
-  check('linked key 2 fires the Panel button (toggle ON)', got.some((b) => oscAddr(b) === '/panel/blackout') && await run(`window.__sc.fireItem('pbtn1').state === true`));
+  check('linked key 2 fires the Surface button (toggle ON)', got.some((b) => oscAddr(b) === '/panel/blackout') && await run(`window.__sc.fireItem('pbtn1').state === true`));
 
   got.length = 0;
   await run(`window.__sc.onDeckInput({ serial: 'FAKE1', type: 'rotate', ctl: 'encoder', index: 0, amount: 2 })`);
@@ -145,7 +145,7 @@ app.whenReady().then(async () => {
   await sleep(400);
   check('tap on the strip above knob 2 → its push command', got.some((b) => oscAddr(b) === '/deck/push2'), got.map(oscAddr).join(' '));
 
-  // ---- Companion (Generic HTTP) presses Panel buttons by label and Stream Deck keys by id
+  // ---- Companion (Generic HTTP) presses Surface buttons by label and Stream Deck keys by id
   await run(`window.__sc.S.remote.on = true; document.getElementById('remOn').checked = true; document.getElementById('remOn').dispatchEvent(new Event('change'))`);
   await sleep(600);
   got.length = 0;

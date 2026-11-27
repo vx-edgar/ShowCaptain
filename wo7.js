@@ -348,7 +348,7 @@ class Link {
   }
 }
 
-// ---- the set of directors the Panel wants to watch
+// ---- the set of directors the Surface wants to watch
 class WoHub {
   constructor(send) { this.send = send; this.links = new Map(); this.t = new Map(); }
   watch(hosts) {

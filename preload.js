@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('native', {
   // start-up mode (Basic / Advanced)
   changeMode: () => ipcRenderer.send('mode:change'),
   winTop: (on) => ipcRenderer.send('win:top', !!on),
+  clipWrite: (s) => ipcRenderer.send('clip:write', String(s)),
+  clipRead: () => ipcRenderer.invoke('clip:read'),
   modeGo: (m) => ipcRenderer.send('mode:go', m),
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),
@@ -36,7 +38,7 @@ contextBridge.exposeInMainWorld('native', {
   popClose: () => ipcRenderer.send('pop:close'),
   popStatus: () => ipcRenderer.invoke('pop:status'),
   onPopState: (cb) => ipcRenderer.on('pop:state', (_e, p) => cb(p)),
-  // Panel engine (hidden Panel that keeps the remote working while TC Cue is on screen)
+  // Surface engine (hidden Surface that keeps the remote working while TC Cue is on screen)
   engineFire: (json) => ipcRenderer.send('engine:fire', json),
   engineCue: (step) => ipcRenderer.invoke('engine:cue', step),
   onEngineCue: (cb) => ipcRenderer.on('engine:cue', (_e, p) => cb(p)),

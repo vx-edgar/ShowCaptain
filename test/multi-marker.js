@@ -1,5 +1,5 @@
 'use strict';
-// Headless test for multi-select (Panel elements, timeline markers):
+// Headless test for multi-select (Surface elements, timeline markers):
 //   xvfb-run -a npx electron --no-sandbox test/multi-marker.js --timeline --sc-test
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');

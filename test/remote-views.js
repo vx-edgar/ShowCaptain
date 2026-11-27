@@ -1,6 +1,6 @@
 'use strict';
 // Remote across views:  xvfb-run -a npx electron --no-sandbox test/remote-views.js
-// The iPad / browser remote must keep firing the Panel's buttons in TC Timeline, Panel and TC Cue (same session).
+// The iPad / browser remote must keep firing the Surface's buttons in TC Timeline, Surface and TC Cue (same session).
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -67,10 +67,10 @@ app.whenReady().then(async () => {
   await press('b1');
   check('Timeline: remote button fires', got.includes('HIT'), JSON.stringify(got));
 
-  // Timeline -> Panel -> Timeline (same window)
+  // Timeline -> Surface -> Timeline (same window)
   await run('document.querySelector(\'#viewSw [data-v="panel"]\').click()'); await sleep(800);
   got.length = 0; await press('b1');
-  check('Panel: remote button fires', got.includes('HIT'));
+  check('Surface: remote button fires', got.includes('HIT'));
   await run('document.querySelector(\'#viewSw [data-v="timeline"]\').click()'); await sleep(800);
   got.length = 0; await press('b1');
   check('back in Timeline: remote button fires', got.includes('HIT'));
@@ -78,9 +78,9 @@ app.whenReady().then(async () => {
   // -> TC Cue (window reload into the other page)
   await run('document.querySelector(\'#viewSw [data-v="cue"]\').click()'); await sleep(3500);
   check('TC Cue open', /\/renderer-basic\/index\.html/.test(mainWin().webContents.getURL()));
-  check('one hidden Panel engine', hidden().length === 1, hidden().length);
+  check('one hidden Surface engine', hidden().length === 1, hidden().length);
   const h = await hello();
-  check('TC Cue: remote still serves the Panel layout', !!(h && h.layout && h.layout.items.length === 3), h && h.layout && h.layout.items.length);
+  check('TC Cue: remote still serves the Surface layout', !!(h && h.layout && h.layout.items.length === 3), h && h.layout && h.layout.items.length);
   got.length = 0; await press('b1');
   check('TC Cue: remote button fires', got.includes('HIT'), JSON.stringify(got));
   got.length = 0; await press('t1');
@@ -91,7 +91,7 @@ app.whenReady().then(async () => {
   const h2 = await hello();
   check('TC Cue: remote shows TC Cue clock', !!(h2 && h2.run && h2.run.activeCueId === 'c1' && /^01:00:0/.test(h2.run.tc)), h2 && JSON.stringify(h2.run));
   await run('document.getElementById("btnStop") && document.getElementById("btnStop").click()'); await sleep(300);
-  // TC Cue saving its session must not undo the Panel state the remote changed
+  // TC Cue saving its session must not undo the Surface state the remote changed
   await run('document.querySelector(\'#viewSw [data-v="timeline"]\').click()'); await sleep(3500);
   check('back to TC Timeline', /\/renderer\/index\.html/.test(mainWin().webContents.getURL()));
   check('engine gone', hidden().length === 0, hidden().length);

@@ -1,7 +1,7 @@
 'use strict';
 // Pop-out Show window + Lock:  xvfb-run -a npx electron --no-sandbox test/popout-lock.js
-// ▶ Show opens the Panel in its own window (the remote page from 127.0.0.1, network remote OFF); presses there fire the
-// Panel's buttons; "Always on top" switches the window and the glow; Lock covers the window until the slide is done.
+// ▶ Show opens the Surface in its own window (the remote page from 127.0.0.1, network remote OFF); presses there fire the
+// Surface's buttons; "Always on top" switches the window and the glow; Lock covers the window until the slide is done.
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
   await prun(`document.querySelector('#topsw').click()`);
   check('switch turns Always on top on', await until(() => p.isAlwaysOnTop()));
   check('no glow outline round the window (removed by request)', await until(() => prun(`document.body.classList.contains('ontop') && getComputedStyle(document.querySelector('#glow')).display === 'none'`)));
-  // press in the pop-out fires the Panel button
+  // press in the pop-out fires the Surface button
   await prun(`(() => { const el = document.querySelector('.fbtn[data-id="b1"]'), r = el.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + 5, clientY: r.top + 5, pointerId: 1 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); })()`);
   check('press in the pop-out fires the button', await until(() => got.includes('HIT')), JSON.stringify(got));
   // lock in the pop-out
@@ -81,7 +81,7 @@ app.whenReady().then(async () => {
   check('full slide unlocks', await prun(`!SCLock.locked() && !document.querySelector('.sclk')`));
   await prun(`document.querySelector('#topsw').click()`);
   check('switch turns Always on top off', await until(() => !p.isAlwaysOnTop()));
-  // lock on the PC Panel
+  // lock on the PC Surface
   await run(`document.querySelector('#fireLock').click()`); await sleep(100);
   await run(`document.querySelector('.sclk-ask form').requestSubmit()`);
   check('PC lock covers the window (no message)', await until(() => run(`SCLock.locked() && document.querySelector('.sclk-msg').textContent === ''`)));

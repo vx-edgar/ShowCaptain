@@ -8,7 +8,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RATES = TC.RATES;
-  // TC Cue-only test build: Panel / TC Timeline are switched off.
+  // TC Cue-only test build: Surface / TC Timeline are switched off.
   const ONLY = new URLSearchParams(location.search).get('only') || '';
   if (ONLY) document.documentElement.classList.add('only-' + ONLY);
 
@@ -1139,6 +1139,62 @@
     document.addEventListener('keydown', onGlobalKey);
   }
 
+
+  // ---- copy / cut / paste: the system clipboard carries a Show Captain format { app, v, kind, data } so it works between windows and projects
+  const CLIP_APP = 'showcaptain-clip';
+  function clipPut(kind, data) {
+    const s = JSON.stringify({ app: CLIP_APP, v: 1, kind, data });
+    try { window.native.clipWrite(s); } catch (_) { try { navigator.clipboard.writeText(s); } catch (__) { /* ok */ } }
+  }
+  async function clipGet(kind) {
+    try { const o = JSON.parse(await window.native.clipRead()); return o && o.app === CLIP_APP && (!kind || o.kind === kind) ? o.data : null; } catch (_) { return null; }
+  }
+  // a small right-click menu: entries = [{ label, key, fn, off }] ('-' = separator)
+  function ctxMenu(x, y, entries) {
+    document.querySelectorAll('.ctxmenu').forEach((n) => n.remove());
+    const m = document.createElement('div');
+    m.className = 'menu ctxmenu'; m.setAttribute('role', 'menu');
+    m.innerHTML = entries.map((e, i) => (e === '-' ? '<div class="menu-sep"></div>' : `<button role="menuitem" data-i="${i}"${e.off ? ' disabled' : ''}><span>${esc(e.label)}</span>${e.key ? `<kbd>${esc(e.key)}</kbd>` : ''}</button>`)).join('');
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+    const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc2, true); };
+    const away = (ev) => { if (!m.contains(ev.target)) close(); };
+    const esc2 = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+    m.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-i]'); if (!b || b.disabled) return; close(); entries[Number(b.dataset.i)].fn(); });
+    setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc2, true); }, 0);
+  }
+
+  // cues: Ctrl+C / X / V / D and the right-click menu (pasted after the selected cue)
+  function cueCopy(cut) {
+    const c = S.cues[selected]; if (!c) return;
+    clipPut('cues', { cues: [JSON.parse(JSON.stringify(c))] });
+    if (cut) { S.cues.splice(selected, 1); selected = Math.max(0, Math.min(selected, S.cues.length - 1)); renderCues(); scheduleSave(); }
+    setStatus(`${cut ? 'Cut' : 'Copied'} “${c.name || 'cue'}”`);
+  }
+  async function cuePaste(dup) {
+    const data = dup ? { cues: S.cues[selected] ? [JSON.parse(JSON.stringify(S.cues[selected]))] : [] } : await clipGet('cues');
+    if (!data || !Array.isArray(data.cues) || !data.cues.length) { setStatus('Nothing to paste: copy a cue first', 'warn'); return; }
+    if (S.cues.length + data.cues.length > 500) { setStatus('A cue list can hold 500 cues', 'warn'); return; }
+    const add = data.cues.map((c) => { const n = cleanCue(c); if (S.cues.some((x) => x.name === n.name)) n.name = n.name + ' copy'; return n; });
+    const at = S.cues.length ? selected + 1 : 0;
+    S.cues.splice(at, 0, ...add);
+    selected = at + add.length - 1;
+    renderCues(); scheduleSave();
+    setStatus(`Pasted ${add.length} cue${add.length === 1 ? '' : 's'}`);
+  }
+  function cueCtx(e) {
+    const row = e.target.closest('#cueBody tr[data-i]'); if (!row) return;
+    e.preventDefault();
+    selected = Number(row.dataset.i); highlightCues();
+    ctxMenu(e.clientX, e.clientY, [
+      { label: 'Cut', key: 'Ctrl+X', fn: () => cueCopy(true) }, { label: 'Copy', key: 'Ctrl+C', fn: () => cueCopy(false) },
+      { label: 'Paste', key: 'Ctrl+V', fn: () => cuePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => cuePaste(true) }, '-',
+      { label: 'Delete', fn: () => { S.cues.splice(selected, 1); selected = Math.max(0, Math.min(selected, S.cues.length - 1)); renderCues(); scheduleSave(); } }]);
+  }
+  document.addEventListener('contextmenu', cueCtx);
+
   // ------------------------------------------------------------------ keyboard
   function onGlobalKey(e) {
     if ($('.modal-back')) return;                                  // a dialog is open
@@ -1149,6 +1205,7 @@
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
+      if (!typing && !e.shiftKey && (k === 'c' || k === 'x' || k === 'v' || k === 'd') && !window.getSelection().toString()) { e.preventDefault(); if (k === 'v') cuePaste(false); else if (k === 'd') cuePaste(true); else cueCopy(k === 'x'); return; }
       if (k === 'o') { e.preventDefault(); openProject(); return; }
       if (k === 'n') { e.preventDefault(); newProject(); return; }
     }
@@ -1213,7 +1270,7 @@
     const p = S.project;
     $('#projName').textContent = p.name;
     $('#projDirty').classList.toggle('hidden', !p.dirty);
-    document.title = `${p.dirty ? '● ' : ''}${p.name} — Show Captain Basic`;
+    document.title = `${p.dirty ? "🟠 " : ""}${p.name} — Show Captain Basic`;
     const box = $('#projRecent');
     box.innerHTML = '';
     if (!S.recent.length) { box.innerHTML = '<div class="none">No recent projects</div>'; return; }
@@ -1559,9 +1616,9 @@
   function pushMiniTheme() {
     window.native.miniTheme({ vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: lookOf(S.theme) });
   }
-  // ---- Panel remote (iPad / browser) while TC Cue is on screen
-  // The Panel's buttons keep working from the remote: main runs them in a hidden Panel page. That page hands
-  // GO cue / transport actions here, and sends back the Panel's live state (toggle ON / OFF, slider values).
+  // ---- Surface remote (iPad / browser) while TC Cue is on screen
+  // The Surface's buttons keep working from the remote: main runs them in a hidden Surface page. That page hands
+  // GO cue / transport actions here, and sends back the Surface's live state (toggle ON / OFF, slider values).
   function pushRemoteRun(force) {
     const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
     const key = run.tc + '|' + run.state + '|' + run.label + '|' + run.activeCueId;
@@ -1599,14 +1656,14 @@
     if (E.remoteOn) pushRemoteRun(true);
   }
 
-  // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
+  // ---- views: TC Cue / TC Timeline / Surface all work on the same show (one shared session + project)
   async function goView(v) {
     if (v === 'cue') return;
     if (ONLY) return;
-    if (v === 'schedule') { try { localStorage.setItem('sc-open-sched', '1'); } catch (_) { /* ok */ } v = 'panel'; }   // the Schedule lives in Panel: open it there
+    if (v === 'schedule') { try { localStorage.setItem('sc-open-sched', '1'); } catch (_) { /* ok */ } v = 'panel'; }   // the Schedule lives in Surface: open it there
     if (v === 'home') { saveNow(); window.native.changeMode(); return; }
     if (document.body.dataset.state !== 'stopped') {
-      const c = await askChoice(v === 'panel' ? 'Switch to Panel' : 'Switch to TC Timeline', 'Timecode is running. Switching reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
+      const c = await askChoice(v === 'panel' ? 'Switch to Surface' : 'Switch to TC Timeline', 'Timecode is running. Switching reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
       if (c !== 'go') return;
       stopNow();
     }

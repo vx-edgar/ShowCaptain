@@ -14,10 +14,10 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PAGE = path.join(__dirname, 'remote', 'index.html');
-const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Panel
+const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Surface
 const W11CSS = path.join(__dirname, 'remote', 'win11-remote.css');   // Windows 11 look of the remote page
-const ICONS = path.join(__dirname, 'renderer', 'icons.js');       // AV icon set shared with the Panel
-const LOCK = path.join(__dirname, 'renderer', 'lock.js');         // lock cover with slide to unlock, shared with the Panel
+const ICONS = path.join(__dirname, 'renderer', 'icons.js');       // AV icon set shared with the Surface
+const LOCK = path.join(__dirname, 'renderer', 'lock.js');         // lock cover with slide to unlock, shared with the Surface
 
 function lanUrls(port) {
   const out = [];
@@ -81,7 +81,7 @@ class RemoteServer {
   setPin(pin) { this.pin = pin ? String(pin) : ''; }
   // ---- data pushed from the app
   setLayout(layout, theme) { this.snap.layout = layout; this.snap.theme = theme; this._send('layout', { layout, theme }); }
-  // pictures used by the Panel (page backgrounds, Graphic elements): { id: dataURL }
+  // pictures used by the Surface (page backgrounds, Graphic elements): { id: dataURL }
   setMedia(map) {
     const out = new Map();
     for (const [id, data] of Object.entries(map || {})) {

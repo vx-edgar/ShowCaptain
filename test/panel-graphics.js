@@ -1,5 +1,5 @@
 'use strict';
-// Panel page backgrounds, Text and Graphic elements, and the remote showing them:
+// Surface page backgrounds, Text and Graphic elements, and the remote showing them:
 //   xvfb-run -a npx electron --no-sandbox test/panel-graphics.js
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
   const bg = await run(`({ ...__sc.S.fire.pages[0].bg })`);
   check('background uploaded for this page, Stretch to fit by default', !!bg.media && bg.fit === 'stretch', bg);
   const sb = await run(`(() => { const s = document.getElementById('fireScroll').style; return { img: s.backgroundImage.slice(0, 9), size: s.backgroundSize }; })()`);
-  check('no frame: background fills the Panel area', sb.img === "url(\"blob" && sb.size === '100% 100%', sb);
+  check('no frame: background fills the Surface area', sb.img === "url(\"blob" && sb.size === '100% 100%', sb);
   for (const [fit, pos] of [['center', '50% 50%'], ['topleft', '0px 0px']]) {
     await run(`(() => { const s = document.querySelector('#fireInsp select[data-pgbg=fit]'); s.value = '${fit}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const st = await run(`(() => { const s = getComputedStyle(document.getElementById('fireScroll')); return { pos: s.backgroundPosition, size: s.backgroundSize }; })()`);
