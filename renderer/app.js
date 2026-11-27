@@ -1433,10 +1433,28 @@
   }
 
   const oscArgStr = (args) => (args || []).map((x) => `${x.t}:${x.v}`).join(' ');
+  // Resolume has no fade over OSC, so Show Captain sends the in-between values itself (about 25 a second).
+  // Start = the "from" box, else the last value Show Captain sent to that address; with neither it just jumps. The next step waits until the fade ends.
+  const RES_LAST = {};
+  function resFade(s, msgs) {
+    const ms = Math.min(600000, Math.max(0, Math.round(fnum(s.fade, 0)))), out = [];
+    for (const m of msgs) {
+      const isVal = RES_VALUE_ACTS.includes(s.act) && m.args && m.args.length === 1 && m.args[0].t === 'f';
+      if (!isVal) { out.push(m); continue; }
+      const to = Number(m.args[0].v), fromTxt = String(s.from == null ? '' : s.from).trim();
+      const from = fromTxt !== '' && Number.isFinite(Number(fromTxt)) ? Number(fromTxt) : RES_LAST[m.a];
+      RES_LAST[m.a] = to;
+      if (!ms || from === undefined || from === to) { out.push(m); continue; }
+      const n = Math.max(2, Math.min(600, Math.round(ms / 40))), dt = ms / n;
+      for (let k = 1; k <= n; k++) { out.push({ a: m.a, args: [{ t: 'f', v: Math.round((from + (to - from) * k / n) * 1e5) / 1e5 }] }); if (k < n) out.push({ wait: dt }); }
+    }
+    return out;
+  }
   function oscLanes(hosts, port, msgs) {
     return hosts.map((h) => {
       const steps = [];
       for (const m of msgs) {
+        if (m.wait) { steps.push({ type: 'wait', ms: Math.round(m.wait) }); continue; }
         if (m.trig) { steps.push({ type: 'osc', host: h.ip, port, address: m.a, args: 'i:1' }, { type: 'wait', ms: 50 }, { type: 'osc', host: h.ip, port, address: m.a, args: 'i:0' }); }
         else steps.push({ type: 'osc', host: h.ip, port, address: m.a, args: m.argStr !== undefined ? m.argStr : oscArgStr(m.args) });
       }
@@ -1774,7 +1792,7 @@
   // -> null (not a device step) or [{ host, steps:[…] }]
   function expandDeviceStep(s, verify) {
     if (s.type === 'watchout') return expandWatchout(s, verify);
-    if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resMsgs(s));
+    if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resFade(s, resMsgs(s)));
     if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
     if (s.type === 'switcher') return expandSwitcher(s);
     if (s.type === 'console') return expandConsole(s);
@@ -2154,7 +2172,7 @@
     http: { method: 'GET', url: 'http://127.0.0.1/', headers: '', body: '' },
     pjlink: { dev: '', host: '192.168.1.50', port: 4352, password: '', cls: '1', command: 'POWR 1' },
     watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
-    resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, toggle: '1', dir: '2', address: '/composition/', args: '' },
+    resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, fade: 0, from: '', toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
     console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
@@ -2186,7 +2204,7 @@
     resolume: [['act', 'Action', 'sel', RES_ACTS],
       ['layer', 'Layer', 'number', null, (s) => /^(clip|lay)/.test(s.act)], ['clip', 'Clip (column)', 'number', null, (s) => /^clip/.test(s.act)],
       ['column', 'Column', 'number', null, (s) => ['column', 'colsel', 'grpcol'].includes(s.act)], ['group', 'Group', 'number', null, (s) => /^grp/.test(s.act)],
-      ['deck', 'Deck', 'number', null, (s) => s.act === 'deck'], ['value', 'Value (0–1)', 'float', null, (s) => RES_VALUE_ACTS.includes(s.act)],
+      ['deck', 'Deck', 'number', null, (s) => s.act === 'deck'], ['value', 'Value (0–1)', 'float', null, (s) => RES_VALUE_ACTS.includes(s.act)], ['fade', 'Fade (ms) — 0 = jump', 'number', null, (s) => RES_VALUE_ACTS.includes(s.act)], ['from', 'Fade from (0–1, empty = last value Show Captain sent)', 'text', null, (s) => RES_VALUE_ACTS.includes(s.act) && Number(s.fade) > 0],
       ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => /bypass|solo/.test(s.act)], ['dir', 'Direction', 'sel', { 2: 'Play forward', 1: 'Pause', 0: 'Play backward' }, (s) => s.act === 'clipdir'],
       ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
     hive: [['act', 'Action', 'sel', HIVE_ACTS],
