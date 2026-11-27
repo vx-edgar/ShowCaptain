@@ -6353,7 +6353,7 @@
   }
 
   // ---- menus
-  const KEYS_TEXT = 'F1–F12 fire cues 1–12 (Shift+F-key = select only) · Enter GO selected · ↑/↓ select cue · Space pause/resume · Esc stop · Home fit timeline · Delete removes the selected marker · Ctrl+S / O / N project · Timeline: drag clip = move, drag clip edge = trim, double-click a lane = add marker, drag a marker = retime it, click ruler = scrub / locate, Ctrl+wheel = zoom, Shift+wheel = pan, Alt while dragging = no snap · Timecode fields: wheel or ↑/↓ (Shift = ×10).';
+  const KEYS_TEXT = 'F1–F12 fire cues 1–12 (Shift+F-key = select only) · Enter GO selected · ↑/↓ select cue · Space pause/resume · Esc stop · Home fit timeline · Delete removes the selected marker · Ctrl+S / O / N project · Ctrl+Z undo, Ctrl+Y (or Ctrl+Shift+Z) redo, in every view · Timeline: drag clip = move, drag clip edge = trim, double-click a lane = add marker, drag a marker = retime it, click ruler = scrub / locate, Ctrl+wheel = zoom, Shift+wheel = pan, Alt while dragging = no snap · Timecode fields: wheel or ↑/↓ (Shift = ×10).';
   function doCmd(cmd) {
     switch (cmd) {
       case 'add': addCue(); break;
