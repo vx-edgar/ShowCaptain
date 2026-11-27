@@ -1,5 +1,5 @@
 'use strict';
-// WATCHOUT Hardware status: a collapsed pane in the DEVICES monitor (PC and the real remote page); not in the timeline monitor
+// WATCHOUT Hardware status: opens under the director's own line in the DEVICES monitor when clicked (PC and the real remote page)
 //   xvfb-run -a npx electron --no-sandbox test/wo-hw.js
 const { app, BrowserWindow } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
@@ -32,20 +32,22 @@ app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1800, 900);
   const run = (js) => win.webContents.executeJavaScript(js);
   await run(`(() => { __sc.S.ui.fireEdit = false; __sc.renderFire(); })()`); await sleep(1500);
-  const pane = (w) => w.webContents.executeJavaScript(`(() => { const m = document.querySelector('.fmon[data-id="dm"]'); const h = m && m.querySelector('.whwh'); return { has: !!h, shut: !!(h && h.classList.contains('shut')), rows: m ? m.querySelectorAll('.whw').length : 0, txt: m ? m.querySelector('.whwrap') && m.querySelector('.whwrap').textContent : '', timelines: !!document.querySelector('.fmon[data-id="tm"] .whwh') }; })()`);
+  const pane = (w) => w.webContents.executeJavaScript(`(() => { const m = document.querySelector('.fmon[data-id="dm"]'); const r = m && m.querySelector('.mrow.mx'); const d = r && r.nextElementSibling && r.nextElementSibling.classList.contains('mhw') ? r.nextElementSibling : null;
+    return { row: !!r, open: !!d, rows: d ? d.querySelectorAll('.whw').length : 0, txt: d ? d.textContent : '', oldPane: !!document.querySelector('.whwrap'), timelines: !!document.querySelector('.fmon[data-id="tm"] .mhw') }; })()`);
   let p = await pane(win);
-  check('PC: Devices monitor has a Hardware status pane, collapsed', p.has && p.shut && p.rows === 0, p);
-  check('PC: the timeline monitor has none', p.timelines === false, p);
-  await run(`document.querySelector('.fmon[data-id="dm"] [data-wa="hw"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); document.querySelector('.fmon[data-id="dm"] [data-wa="hw"]').click();`); await sleep(400);
+  check('PC: the WATCHOUT director line can be opened, and it is closed at first', p.row && !p.open && !p.oldPane, p);
+  await run(`(() => { const r = document.querySelector('.fmon[data-id="dm"] .mrow.mx'); r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); })()`); await sleep(400);
   p = await pane(win);
-  check('PC: opens on a click and shows the director, version, display computer and displays', !p.shut && p.rows >= 4 && /v7\.8\.6/.test(p.txt) && /10\.0\.0\.5/.test(p.txt) && /Display 1/.test(p.txt), p);
+  check('PC: a click opens the hardware right under that line (director, version, computer, displays)', p.open && p.rows >= 4 && /v7\.8\.6/.test(p.txt) && /10\.0\.0\.5/.test(p.txt) && /Display 1/.test(p.txt), p);
+  await run(`(() => { const r = document.querySelector('.fmon[data-id="dm"] .mrow.mx'); r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); })()`); await sleep(300);
+  check('PC: a second click closes it', !(await pane(win)).open);
   const rw = new BrowserWindow({ show: false, width: 1800, height: 900 });
   await rw.loadURL('http://127.0.0.1:' + PORT + '/'); await sleep(3500);
   let q = await pane(rw);
-  check('remote: the same collapsed pane, none in the timeline monitor', q.has && q.shut && q.timelines === false, q);
-  await rw.webContents.executeJavaScript(`document.querySelector('.fmon[data-id="dm"] [data-wa="hw"]').click()`); await sleep(300);
+  check('remote: same closed line, no separate pane', q.row && !q.open && !q.oldPane, q);
+  await rw.webContents.executeJavaScript(`document.querySelector('.fmon[data-id="dm"] .mrow.mx').click()`); await sleep(300);
   q = await pane(rw);
-  check('remote: opens and lists the same machines', !q.shut && q.rows >= 4 && /v7\.8\.6/.test(q.txt), q);
+  check('remote: a tap opens the same hardware under the line', q.open && q.rows >= 4 && /v7\.8\.6/.test(q.txt), q);
   srv.close();
   console.log(failed ? '\nFAILED' : '\nall wo-hw checks passed');
   app.exit(failed ? 1 : 0);

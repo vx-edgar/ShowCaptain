@@ -3820,24 +3820,24 @@
     const list = monShown(it);
     const rows = list.map((d) => {
       const m = monState(d), r = m.r;
-      return { name: d.name, ip: d.ip || '', group: d.group, cls: m.cls, text: m.text, net: r ? r.net : null, cmd: r ? r.cmd : null, fb: r ? r.fb : null, detail: r && r.detail ? r.detail : '' };
+      const L = d.kind === 'wodir' ? WO.links[d.ip] : null;     // a WATCHOUT director line opens to show its hardware
+      return { key: d.key, hw: L && L.show ? { ok: !!L.ok, hw: L.show.hw, info: L.info } : null, name: d.name, ip: d.ip || '', group: d.group, cls: m.cls, text: m.text, net: r ? r.net : null, cmd: r ? r.cmd : null, fb: r ? r.fb : null, detail: r && r.detail ? r.detail : '' };
     });
     const ready = rows.filter((r) => r.cls === 'ok').length;
     const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
     const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
-    const hw = list.filter((d) => d.kind === 'wodir').map((d) => { const L = WO.links[d.ip]; return L && L.show ? { name: d.name, ok: !!L.ok, hw: L.show.hw, info: L.info } : null; }).filter(Boolean);   // hardware of the WATCHOUT directors shown here
-    return { rows, hw, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
+    return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
   }
   function monInnerHtml(it) {
     if (it.mode === 'wo') return WOTL.html(woModel(it), Date.now());
     const m = monData(it);
-    const rows = m.rows.map((r) => `<div class="mrow ${r.cls}" title="${esc(r.group)} · ${esc(r.ip || 'no IP')}${r.detail ? '\n' + esc(r.detail) : ''}">
-        <i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
+    const rows = m.rows.map((r) => { const open = !!(r.hw && woUi(it.id).fold['hw:' + r.key]); return `<div class="mrow ${r.cls}${r.hw ? ' mx' : ''}${open ? ' open' : ''}"${r.hw ? ` data-mk="${esc(r.key)}"` : ''} title="${esc(r.group)} · ${esc(r.ip || 'no IP')}${r.detail ? '\n' + esc(r.detail) : ''}">
+        <i class="mdot"></i><span class="mname">${r.hw ? '<i class="mcar">▾</i>' : ''}${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
         <span class="mstate">${esc(r.text)}</span>
         <span class="mleds">${monLed(r.net, 'NET', 'On the network')}${monLed(r.cmd, 'CMD', 'Ready to accept commands')}${monLed(r.fb, 'FB', 'Sends feedback')}</span>
-        ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
+        ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>${open ? WOTL.hwDetail(r.hw) : ''}`; }).join('');
     return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div>
-      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}${WOTL.hwPane((m.hw || []).map((e) => ({ name: e.name, ok: e.ok, hw: Object.assign({}, e.hw, { info: e.info }) })), woUi(it.id).fold.__hw === true)}</div>`;
+      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
   }
   function paintMonitors() {
     for (const it of S.fire.items) {
@@ -5561,7 +5561,7 @@
         const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
       }
       if (it.kind === 'monitor') {                           // ---- run: click a monitor to check again now; the Hardware status header opens / closes its pane
-        if (e.target.closest('[data-wa="hw"]')) { const f = woUi(it.id).fold; f.__hw = f.__hw !== true; paintMonitors(); return; }
+        const mk = e.target.closest('.mrow[data-mk]'); if (mk) { const f = woUi(it.id).fold, k = 'hw:' + mk.dataset.mk; f[k] = !f[k]; paintMonitors(); return; }
         monCheckNow(); return;
       }
       if (isBtn(it) || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press (a text that acts as a button too)

@@ -49,25 +49,17 @@
 
   // ---- hardware: collapsed by default, opened with the header (m.fold.__hw === true = open). Only what WATCHOUT reports is drawn.
   const hwKV = (o) => Object.entries(o || {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').slice(0, 8);
-  function hwPane(list, open) {
-    // list: [{ name, ok, hw: { director, assetManager, nodes, displays, info } }], one entry per WATCHOUT director the monitor shows
-    if (!list || !list.length) return '';
+  function hwDetail(e) {
+    // e: { ok, hw: { director, assetManager, nodes, displays }, info } for one WATCHOUT director; the rows that open right under its line in the Devices monitor
+    const h = e.hw || {}, info = hwKV(e.info), ver = info.find(([k]) => /version/i.test(k));
     const row = (dot, name, sub) => `<div class="whw"><i class="wdot hw${dot}"></i><span class="whn">${esc(name)}</span><small>${esc(sub || '')}</small></div>`;
-    const okAll = list.every((e) => e.ok), nDisp = list.reduce((s, e) => s + ((e.hw && e.hw.displays) || []).length, 0);
-    let body = '';
-    if (open) {
-      for (const e of list) {
-        const h = e.hw || {}, info = hwKV(h.info), ver = info.find(([k]) => /version/i.test(k));
-        if (list.length > 1) body += `<div class="whsub">${esc(e.name)}</div>`;
-        body += row(e.ok ? 'ok' : 'bad', 'Director' + (h.director ? ' · ' + h.director : ''), e.ok ? 'online' + (ver ? ' · v' + ver[1] : '') : 'not reachable');
-        if (h.assetManager) body += row('', 'Asset Manager · ' + h.assetManager, '');
-        for (const n of h.nodes || []) body += row('', n.name || n.id, [n.address, n.mac].filter(Boolean).join(' · '));
-        for (const d of h.displays || []) body += row(d.enabled ? '' : 'off', 'Display ' + d.id, [d.address, d.colorSpace].filter(Boolean).join(' · '));
-        for (const [k, v] of info) if (k !== (ver && ver[0])) body += `<div class="whkv"><small>${esc(k)}</small><b>${esc(v)}</b></div>`;
-        if (!(h.nodes || []).length && !(h.displays || []).length) body += '<div class="mempty">WATCHOUT sent no machine list.</div>';
-      }
-    }
-    return `<div class="whwrap"><div class="whwh${open ? '' : ' shut'}" data-wa="hw"><i class="wcar">▾</i><span>Hardware status</span><small>${okAll ? 'online' : 'offline'}${nDisp ? ' · ' + nDisp + ' display' + (nDisp > 1 ? 's' : '') : ''}</small></div>${body}</div>`;
+    let body = row(e.ok ? 'ok' : 'bad', 'Director' + (h.director ? ' · ' + h.director : ''), e.ok ? 'online' + (ver ? ' · v' + ver[1] : '') : 'not reachable');
+    if (h.assetManager) body += row('', 'Asset Manager · ' + h.assetManager, '');
+    for (const n of h.nodes || []) body += row('', n.name || n.id, [n.address, n.mac].filter(Boolean).join(' · '));
+    for (const d of h.displays || []) body += row(d.enabled ? '' : 'off', 'Display ' + d.id, [d.address, d.colorSpace].filter(Boolean).join(' · '));
+    for (const [k, v] of info) if (k !== (ver && ver[0])) body += `<div class="whkv"><small>${esc(k)}</small><b>${esc(v)}</b></div>`;
+    if (!(h.nodes || []).length && !(h.displays || []).length) body += '<div class="mempty">WATCHOUT sent no machine list.</div>';
+    return `<div class="mhw">${body}</div>`;
   }
 
   // ---- list: timelines grouped in their WATCHOUT folders
@@ -235,13 +227,10 @@
 .wfold small { font:.85em var(--mono); opacity:.7; }
 .wfold .wcar { font-style:normal; display:inline-block; transition:transform .15s; }
 .wfold.shut .wcar { transform:rotate(-90deg); }
-.whwh { display:flex; align-items:center; gap:.4em; padding:.2em .4em; font-weight:600; font-size:.8em; color:var(--muted); cursor:pointer; user-select:none; }
-.whwh small { font:.85em var(--mono); opacity:.7; }
-.whwh .wcar { font-style:normal; display:inline-block; transition:transform .15s; }
-.whwh.shut .wcar { transform:rotate(-90deg); }
-.fmon .whwh { pointer-events:auto; }
-.whsub { padding:.3em .5em .1em 1.1em; font:600 .75em var(--sans); color:var(--muted); }
-.whwrap { margin-top:.5em; border-top:1px solid var(--line, rgba(128,128,128,.25)); }
+.mrow.mx { cursor:pointer; }
+.mrow.mx .mcar { font-style:normal; display:inline-block; margin-right:.35em; color:var(--muted); transition:transform .15s; }
+.mrow.mx:not(.open) .mcar { transform:rotate(-90deg); }
+.mhw { margin:-.15em 0 .35em; padding:.2em 0 .3em; border-left:2px solid var(--line); margin-left:.9em; }
 .whw { display:flex; align-items:center; gap:.6em; padding:.25em .5em .25em 1.6em; font-size:.85em; }
 .whw .whn { font-weight:600; } .whw small, .whkv small { color:var(--muted); font:.85em var(--mono); }
 .whw .wdot.hwok { background:var(--ok, #35c46a); } .whw .wdot.hwbad { background:var(--danger, #f2555a); } .whw .wdot.hwoff { opacity:.3; }
@@ -323,5 +312,5 @@
     if (doc.getElementById('wotl-css')) return;
     const st = doc.createElement('style'); st.id = 'wotl-css'; st.textContent = CSS; doc.head.appendChild(st);
   }
-  root.WOTL = { html, tick, act, drag, fmt, injectCss, cur, hwPane };
+  root.WOTL = { html, tick, act, drag, fmt, injectCss, cur, hwDetail };
 })(typeof window !== 'undefined' ? window : globalThis);
