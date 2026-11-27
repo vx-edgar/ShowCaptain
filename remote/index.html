@@ -28,6 +28,9 @@ body[data-state=paused] .tc { animation:blink 1.2s steps(2,jump-none) infinite; 
 .pill { font:700 .7rem var(--mono); letter-spacing:.12em; padding:.2rem .6rem; border-radius:4px; background:var(--panel-2); border:1px solid var(--line); color:var(--muted); }
 body[data-state=running] .pill { background:var(--ok); border-color:var(--ok); color:#06150d; }
 body[data-state=paused] .pill { background:var(--go); border-color:var(--go); color:#241600; }
+body.tod .pill { background:var(--accent); border-color:var(--accent); color:#fff; }
+body.tod #lbl { color:var(--accent); font-weight:700; }
+body.tod #tc { color:var(--accent); }
 .dot { width:10px; height:10px; border-radius:50%; background:var(--danger); flex:none; }
 body.live .dot { background:var(--ok); }
 main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; position:relative; }
@@ -426,7 +429,8 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   function paintRun() {
     document.body.dataset.state = S.run.state || 'stopped';
     $('#tc').textContent = S.run.tc || '--:--:--:--';
-    $('#pill').textContent = (S.run.state || 'stopped').toUpperCase();
+    document.body.classList.toggle('tod', !!S.run.tod);   // Time of day is running (overrides every cue)
+    $('#pill').textContent = S.run.tod ? 'TIME OF DAY' : (S.run.state || 'stopped').toUpperCase();
     $('#lbl').textContent = S.run.label || '';
     for (const el of document.querySelectorAll('.fbtn')) {
       const it = S.items.find((i) => i.id === el.dataset.id);

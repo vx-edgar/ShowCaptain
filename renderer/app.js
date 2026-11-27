@@ -154,7 +154,8 @@
       mtc: { on: false, portId: '', portLabel: '' },
       artnet: { on: false, local: '', host: '255.255.255.255', port: 6454 },
       osc: { on: false, host: '127.0.0.1', port: 8000, address: '/timecode', fmt: 'string' },
-      udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' }
+      udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' },
+      offset: { sign: '+', tc: '00:00:00:00' }   // send offset: shifts the time sent on every output (00:00:00:00 = as it is)
     },
     cues: [
       { id: mkid(), name: 'Pre-show', mode: 'native', start: '00:59:50:00', end: '01:00:00:00', onEnd: 'next', file: null, dur: 0, markers: [] },
@@ -281,6 +282,7 @@
 
   let saveTimer = null;
   function scheduleSave() {
+    fitMarkers();
     if (!E.loading && !S.project.dirty) { S.project.dirty = true; updateProjectUi(); }
     if (ENGINE) return saveNow();
     clearTimeout(saveTimer);
@@ -415,7 +417,7 @@
   function sendMtcFullFrame(pos) {
     if (!S.out.mtc.on || !E.midiOut) return;
     const r = E.rate;
-    try { E.midiOut.send(TC.mtcFullFrame(TC.framesToTC(Math.floor(pos * r.fps + 1e-9), r), r)); } catch (_) { /* port gone */ }
+    try { E.midiOut.send(TC.mtcFullFrame(TC.framesToTC(Math.floor(outPos(pos) * r.fps + 1e-9), r), r)); } catch (_) { /* port gone */ }
   }
 
   function scheduleMtc(now, pos) {
@@ -479,7 +481,19 @@
     E.ltcGain.gain.value = S.out.ltc.level;
     E.ltcNode.port.postMessage({ type: 'channel', mode: { left: 0, right: 1, both: 2 }[S.out.ltc.channel] });
   }
-  function ltcX(pos) { return (pos + ltcLead()) * E.rate.fps + (S.out.ltc.offsetFrames | 0) + 1e-6; }
+  // ---- send offset (+ / −): every output sends the clock shifted by this; the clock on screen keeps the cue time
+  function sendOff() {
+    const o = S.out.offset || {}, key = (o.sign === '-' ? '-' : '+') + o.tc + '|' + E.rate.key;
+    if (key !== E.offKey) { E.offKey = key; const fr = TC.parseToFrames(String(o.tc || ''), E.rate) || 0; E.offSec = (o.sign === '-' ? -fr : fr) / E.rate.fps; }
+    return E.offSec || 0;
+  }
+  const outPos = (pos) => Math.max(0, pos + sendOff());
+  function showOffset() {
+    const el = $('#metaOffset'); if (!el) return;
+    const on = !!sendOff(), txt = on ? `Sending ${S.out.offset.sign === '-' ? '−' : '+'}${S.out.offset.tc}` : '';
+    if (el.textContent !== txt) { el.textContent = txt; el.classList.toggle('hidden', !on); }
+  }
+  function ltcX(pos) { return (outPos(pos) + ltcLead()) * E.rate.fps + (S.out.ltc.offsetFrames | 0) + 1e-6; }
   function ltcStart(pos) {
     if (!S.out.ltc.on || !E.ltcNode) return;
     const x = Math.max(0, ltcX(pos));
@@ -629,6 +643,7 @@
   }
 
   function stopNow() {
+    if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
     teardownAudio();
     ltcStop();
     E.mtcNext = null;
@@ -642,6 +657,7 @@
 
   function pauseNow() {
     if (!E.active || !E.clock.running) return;
+    if (E.active.tod) { todBlock(); return; }
     clockSet(clockPos(), false);
     if (E.audio) E.audio.pause();
     ltcStop();
@@ -662,8 +678,39 @@
     finally { E.busy = false; refreshState(); }
   }
 
-  async function playManual() {
+  // ---- Time of day: a toggle. While on, the clock follows this PC's clock (atomic-clock corrected) and overrides every cue.
+  const todSec = () => { const d = new Date(Date.now() + (E.ntpOffsetMs || 0)); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; };
+  function todBlock() {
+    if (!E.tod) return false;
+    setStatus('Time of day is running and overrides the cues. Click “Time of day” again (or Stop) to turn it off.', 'warn');
+    return true;
+  }
+  function syncToTod(now) {
+    const err = todSec() - clockPos(now);
+    if (Math.abs(err) > 0.1) { clockSet(todSec(), true); anchorOutputs(); }   // midnight, the PC clock moved, or an atomic-clock check
+    else E.clock.p0 += err * 0.03;                                            // gentle slew
+  }
+  async function setTod(on) {
     if (E.busy) return;
+    if (on) {
+      E.tod = true;
+      try { await begin({ kind: 'manual', mode: 'native', tod: true, startFrame: Math.floor(todSec() * E.rate.fps), endFrame: null, label: 'Time of day' }); } catch (err) { setStatus(err.message, 'err'); }
+      if (E.active && E.active.tod) { clockSet(todSec(), true); anchorOutputs(); setStatus('Time of day is running: it overrides all cues until you turn it off'); }
+      else E.tod = false;
+    } else {
+      E.tod = false;
+      if (E.active && E.active.tod) { stopNow(); setStatus('Time of day turned off'); }
+    }
+    showTod(); refreshState();
+  }
+  function showTod() {
+    const b = $('#btnTod');
+    if (b) { b.classList.toggle('on', !!E.tod); b.setAttribute('aria-pressed', E.tod ? 'true' : 'false'); b.textContent = E.tod ? '◷ Time of day: ON' : '◷ Time of day'; }
+    document.body.classList.toggle('tod', !!E.tod);
+  }
+
+  async function playManual() {
+    if (E.busy || todBlock()) return;
     if (E.active && E.paused) return resumeNow();
     if (E.active && E.clock.running) return;
     try { await begin(manualSpec()); } catch (err) { setStatus(err.message, 'err'); }
@@ -675,13 +722,13 @@
     else await playManual();
   }
   async function goCue(i) {
-    if (E.busy || !S.cues[i]) return;
+    if (E.busy || !S.cues[i] || todBlock()) return;
     try { await begin(cueSpec(i)); } catch (err) { setStatus(err.message, 'err'); }
     highlightCues();
   }
   async function goSelected() {
-    if (!S.cues.length) return;
-    const i = clamp(selected, 0, S.cues.length - 1);
+    if (!S.cues.length || todBlock()) return;
+    const i = clamp(selected >= 0 ? selected : (E.lastSel || 0), 0, S.cues.length - 1);   // nothing selected (Esc): the cue that was selected last
     await goCue(i);
     selected = Math.min(i + 1, S.cues.length - 1);
     highlightCues();
@@ -704,7 +751,7 @@
 
   function seekTo(pos) {
     const spec = E.active;
-    if (!spec) return;
+    if (!spec || spec.tod) return;
     const max = isFinite(spec.endPos) ? spec.endPos - 0.01 : Infinity;
     pos = Math.max(spec.startPos, Math.min(pos, max));
     if (E.audio) { try { E.audio.currentTime = Math.max(0, pos - spec.startPos - S.fileTrimMs / 1000); } catch (_) { /* ignore */ } }
@@ -719,16 +766,17 @@
     const now = performance.now();
     if (E.clock.running) {
       if (E.audio) syncToAudio(now);
+      if (E.active && E.active.tod) syncToTod(now);
       const pos = clockPos(now);
       if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
       if (E.active && E.active.kind === 'cue') { fireMarkers(E.mkPrev, pos); }
       E.mkPrev = pos;
-      const frame = Math.floor(pos * E.rate.fps + 1e-9);
+      const frame = Math.floor(outPos(pos) * E.rate.fps + 1e-9);   // what is sent (send offset included)
       if (frame !== E.lastFrame) {
         E.lastFrame = frame;
         sendFrameOutputs(TC.framesToTC(frame, E.rate), frame);
       }
-      scheduleMtc(now, pos);
+      scheduleMtc(now, outPos(pos));
       if (S.out.ltc.on && E.ltcNode && now - E.ltcLastSync > 1000 && E.ltcRep && E.ltcRep.running) {
         const est = E.ltcRep.pos + (now - E.ltcRep.at) / 1000 * E.rate.fps;
         if (Math.abs(est - ltcX(pos)) > 1.0) ltcStart(pos);   // drifted by more than a frame: re-align
@@ -750,6 +798,7 @@
     $('#seekCur').textContent = '0:00.00';
     $('#seekEnd').textContent = '—';
     $('#metaRemain').textContent = '';
+    showOffset();
     $('#metaSource').textContent = m.mode === 'native' ? 'Manual · Native generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
     highlightCues();
     updatePlayhead();
@@ -766,6 +815,7 @@
       $('#tcDisplay').textContent = TC.framesToString(frame, r);
     }
     $('#metaSource').textContent = spec.label;
+    showOffset();
     const dur = spec.endPos - spec.startPos;
     const el = pos - spec.startPos;
     if (isFinite(dur)) {
@@ -792,7 +842,7 @@
   function refreshState() {
     const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
     document.body.dataset.state = state;
-    $('#statePill').textContent = state.toUpperCase();
+    $('#statePill').textContent = E.tod && E.active && E.active.tod ? 'TIME OF DAY' : state.toUpperCase();
     applyTcVis();
     $('#rate').disabled = state !== 'stopped';
     $('#btnPlay').textContent = state === 'paused' ? '▶ Resume' : '▶ Play';
@@ -911,7 +961,7 @@
       <div class="mk-head"><h2>Markers</h2><button class="btn small" data-act="addmk">◆ Add marker</button></div>
       <div class="mk-table">${c.markers.length ? c.markers.map((m) => {
         const tc = g ? TC.framesToString(Math.round((g.s + m.offset) * E.rate.fps), E.rate) : '—';
-        return `<div class="mk-row${m.on ? '' : ' off'}" data-mk="${m.id}"><span class="dia">◆</span><span class="nm">${esc(m.name || 'Marker')}</span><span class="mono muted">${tc}</span><span class="muted">${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</span></div>`;
+        return `<div class="mk-row${m.on ? '' : ' off'}${m.auto ? ' outside' : ''}" data-mk="${m.id}"><span class="dia">◆</span><span class="nm">${esc(m.name || 'Marker')}</span><span class="mono muted">${tc}</span><span class="muted">${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</span></div>`;
       }).join('') : '<div class="muted pad">No markers. Add one here, or double-click this cue’s lane in the timeline.</div>'}</div>
       <div class="acts">
         <button class="btn gocue" data-act="go" title="Start this cue">GO</button>
@@ -2126,6 +2176,7 @@
       if (s.type === 'cue') {
         const i = S.cues.findIndex((c) => c.id === s.cueId);
         if (i < 0) return { ok: false, info: 'cue not found (was it deleted?)' };
+        if (E.tod) { todBlock(); return { ok: false, info: 'Time of day is running: it overrides the cues' }; }
         selectCue(i); await goCue(i); selected = i; highlightCues();
         return { ok: true, info: `GO cue ${i + 1} · ${S.cues[i].name}` };
       }
@@ -2166,13 +2217,34 @@
       seen.add(id);
       return {
         id, name: String(m.name ?? `Marker ${n + 1}`).slice(0, 80),
-        offset: Math.max(0, Number(m.offset) || 0),
+        offset: Math.max(-86400, Math.min(86400 * 2, Number(m.offset) || 0)),
         on: m.on !== false,
+        ...(m.auto === true ? { auto: true } : {}),   // switched off because it is outside its cue (comes back on inside)
         color: /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color.toLowerCase() : '',
         delay: Math.max(0, Math.min(3600000, Number(m.delay) || 0)),
         steps: (Array.isArray(m.steps) ? m.steps : []).slice(0, 100).map(cleanStep).filter(Boolean)
       };
     });
+  }
+  // Markers live inside their cue. One left outside (the cue was shortened, or its start moved past it) is switched off,
+  // and switches back on once it is inside again. A marker the user switched off stays off.
+  const mkSpan = (g) => (g.open ? Infinity : g.e - g.s);
+  function mkInside(c, m, g) {
+    g = g || cueGeom(c);
+    if (!g) return true;
+    const eps = 0.5 / E.rate.fps;
+    return m.offset >= -eps && m.offset <= mkSpan(g) + eps;
+  }
+  function fitMarkers() {
+    for (const c of S.cues) {
+      const g = cueGeom(c);
+      if (!g || !c.markers) continue;
+      for (const m of c.markers) {
+        const ins = mkInside(c, m, g);
+        if (!ins && m.on) { m.on = false; m.auto = true; }
+        else if (ins && m.auto) { m.on = true; delete m.auto; }
+      }
+    }
   }
   const findMarker = (i, id) => { const c = S.cues[i]; return c ? c.markers.find((m) => m.id === id) : null; };
   const markerAbs = (c, m) => { const g = cueGeom(c); return g ? g.s + m.offset : null; };
@@ -2220,13 +2292,14 @@
   // ---- add / select / delete
   function addMarker(i, atSec) {
     const c = S.cues[i], g = c && cueGeom(c);
-    if (!c || !g) { setStatus('Fix the cue’s start timecode first', 'err'); return; }
+    if (!c) { setStatus('Select a cue first', 'warn'); return; }
+    if (!g) { setStatus('Fix the cue’s start timecode first', 'err'); return; }
     if (atSec == null) {
       const ph = playheadSec();
       atSec = ph >= g.s && ph <= g.e ? ph : g.s;
     }
     const n = c.markers.length + 1;
-    const m = { id: mkid(), name: `Marker ${n}`, offset: Math.max(0, Math.round((atSec - g.s) * E.rate.fps) / E.rate.fps), on: true, color: '', delay: 0, steps: [] };
+    const m = { id: mkid(), name: `Marker ${n}`, offset: clamp(Math.round((atSec - g.s) * E.rate.fps) / E.rate.fps, 0, mkSpan(g)), on: true, color: '', delay: 0, steps: [] };
     c.markers.push(m);
     renderList(); renderTimeline();
     selectMarker(i, m.id);
@@ -2473,6 +2546,7 @@
       </div>
       <div class="ro"><span>Offset from cue start</span><b data-off>${esc(fmtDur(m.offset))}</b></div>
       <label class="check"><input type="checkbox" data-mf="on"${m.on ? ' checked' : ''}> Enabled (fires when the playhead passes it)</label>
+      ${m.auto ? '<p class="hint mk-outside">This marker is outside its cue’s time, so it is switched off. Drag it back inside the cue (or make the cue longer) and it switches on again.</p>' : ''}
       <div class="lbl">Marker colour</div>
       <div class="swatches"><button class="swatch${m.color ? '' : ' on'}" data-mcol="" style="background:var(--mk)" title="Default colour"></button>${FIRE_COLORS.map((k) => `<button class="swatch${m.color === k ? ' on' : ''}" data-mcol="${k}" style="background:${k}" title="${k}"></button>`).join('')}<input type="color" data-mf="color" value="${m.color || '#ffc76b'}" title="Custom colour"></div>
       <div class="mk-head"><h2>Command sequence</h2><span class="muted">${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</span></div>
@@ -2561,12 +2635,17 @@
     el.addEventListener('change', (e) => {
       const { c, m } = cur(); if (!m) return;
       const t = e.target;
-      if (t.dataset.mf === 'on') { m.on = t.checked; reflect(); scheduleSave(); }
+      if (t.dataset.mf === 'on') {
+        if (t.checked && !mkInside(c, m)) { t.checked = false; setStatus('This marker is outside its cue: drag it back inside the cue and it switches on again', 'warn'); return; }
+        m.on = t.checked; reflect(); scheduleSave();
+      }
       else if (t.dataset.mf === 'tc') {
         const fr = TC.parseToFrames(t.value, E.rate), g = cueGeom(c);
         if (fr == null || !g) { t.classList.add('bad'); setStatus('Not a valid timecode for ' + E.rate.label, 'err'); return; }
         t.classList.remove('bad');
-        m.offset = Math.max(0, fr / E.rate.fps - g.s);
+        const want = fr / E.rate.fps - g.s;
+        m.offset = clamp(want, 0, mkSpan(g));
+        if (Math.abs(m.offset - want) > 1e-6) setStatus('Markers stay inside their cue: moved to the cue’s ' + (want < 0 ? 'start' : 'end'), 'warn');
         t.value = TC.framesToString(Math.round((g.s + m.offset) * E.rate.fps), E.rate);
         $('[data-off]', el).textContent = fmtDur(m.offset);
         reflect(); scheduleSave();
@@ -4805,7 +4884,7 @@
   function pushRemoteRun(force) {
     if (!remLive()) return;
     const now = performance.now();
-    const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
+    const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), tod: !!(E.tod && E.active && E.active.tod), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
     const key = run.tc + '|' + run.state + '|' + run.label;
     if (!force && (key === remRunKey || (now - remRunAt < 100 && run.state === E.remState))) return;
     remRunKey = key; remRunAt = now; E.remState = run.state;
@@ -5562,6 +5641,7 @@
     if (!lanes) return;
     const W = trackW();
     if (W <= 0) return;
+    fitMarkers();
     clampView(W);
     drawRuler(W);
     const fps = E.rate.fps;
@@ -5581,7 +5661,7 @@
           const x = xOf(g.s + m.offset);
           if (x < -40 || x > W + 4) continue;
           const sel = mkSelected(m.id);
-          inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}" data-i="${i}" data-mk="${m.id}" style="left:${x}px${m.color ? ';--mk:' + m.color : ''}" title="${esc(m.name)} · ${m.steps.length} step(s)"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
+          inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}${m.auto ? ' outside' : ''}" data-i="${i}" data-mk="${m.id}" style="left:${x}px${m.color ? ';--mk:' + m.color : ''}" title="${esc(m.name)} · ${m.steps.length} step(s)${m.auto ? ' · outside the cue: off until it is back inside' : ''}"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
         }
       }
       html += `<div class="lane" data-i="${i}"><div class="lane-head"><span class="fk">${i < 12 ? 'F' + (i + 1) : i + 1}</span><span class="nm">${esc(c.name || 'Untitled')}</span></div><div class="lane-track">${inner}</div></div>`;
@@ -5802,7 +5882,7 @@
         const t = tOf(e.clientX - trackLeft());
         let fr = Math.round(t * fps);
         if (!e.altKey) fr = snapFrames(fr, { mk: m.id });
-        m.offset = Math.max(0, fr / fps - g.s);
+        m.offset = clamp(fr / fps - g.s, 0, mkSpan(g));            // markers can't leave their cue; dragging one back inside switches it on again
         renderTimeline(); renderList();
         const tcf = $('#pMarker [data-mf="tc"]'); if (tcf && document.activeElement !== tcf) tcf.value = TC.framesToString(Math.round((g.s + m.offset) * fps), r);
         const off = $('#pMarker [data-off]'); if (off) off.textContent = fmtDur(m.offset);
@@ -5823,7 +5903,7 @@
       } else if (d.mode === 'l') {
         const lim = (d.ef != null ? d.ef : d.ve) - 1;
         ns = clamp(snap(d.sf + df), 0, lim);
-        c.markers.forEach((m, k) => { m.offset = Math.max(0, d.offs[k] - (ns - d.sf) / fps); });   // markers stay put in absolute time
+        c.markers.forEach((m, k) => { m.offset = d.offs[k] - (ns - d.sf) / fps; });   // markers stay put in absolute time
       } else if (d.mode === 'r') {
         ne = Math.max(d.sf + 1, snap(d.ve + df));
       }
@@ -5836,7 +5916,7 @@
       window.removeEventListener('pointermove', onMove);
       document.body.classList.remove('dragging-tl');
       const d = TL.drag; TL.drag = null;
-      if (d && d.moved && d.kind === 'mk') { inspFor = -1; highlightCues(); }
+      if (d && d.moved && d.kind === 'mk') { inspFor = -1; highlightCues(); renderMarkerPane(); }
       if (d && d.moved && d.kind === 'clip') { inspFor = -1; highlightCues(); if (selMk) renderMarkerPane(); }
     }
 
@@ -5884,7 +5964,7 @@
     $('#tlFit').addEventListener('click', fitTimeline);
     $('#tlSnap').addEventListener('change', (e) => { S.ui.snap = e.target.checked; saveUiSoon(); });
     $('#tlFollow').addEventListener('change', (e) => { S.ui.follow = e.target.checked; saveUiSoon(); });
-    $('#tlAddMk').addEventListener('click', () => addMarker(selected));
+    $('#tlAddMk').addEventListener('click', () => addMarker(selected >= 0 ? selected : -1));
   }
 
   // ---- docks: splitters
@@ -6859,6 +6939,7 @@
       case 'out.ltc.deviceId': S.out.ltc.deviceLabel = labelOf($('#ltcDevice')); applyLtcDevice(); break;
       case 'out.ltc.channel': case 'out.ltc.level': applyLtcParams(); break;
       case 'out.ltc.offsetFrames': if (E.clock.running) ltcStart(clockPos()); break;
+      case 'out.offset.sign': case 'out.offset.tc': showOffset(); if (E.clock.running) anchorOutputs(); break;
       case 'out.mtc.portId': S.out.mtc.portLabel = labelOf($('#mtcPort')); rebuildDeviceSelects(); if (E.clock.running) anchorOutputs(); break;
       case 'out.mtc.on': if (S.out.mtc.on && E.clock.running) anchorOutputs(); break;
       case 'out.artnet.local': window.native.udpReset(); break;
@@ -6878,6 +6959,7 @@
     const r = E.rate;
     S.manual.start = softFormat(S.manual.start, r);
     S.manual.fileStart = softFormat(S.manual.fileStart, r);
+    S.out.offset.tc = softFormat(S.out.offset.tc, r);
     for (const c of S.cues) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
     for (const el of $$('[data-tc]')) writeEl(el, getPath(S, el.dataset.bind));
     $('#jumpTo').value = softFormat($('#jumpTo').value, r);
@@ -6941,14 +7023,8 @@
     $('#btnStop').addEventListener('click', stopNow);
     $('#btnGo').addEventListener('click', goSelected);
 
-    $('#btnTod').addEventListener('click', () => {
-      const d = new Date(Date.now() + E.ntpOffsetMs);
-      const fr = TC.tcToFrames({ h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), f: 0 }, E.rate);
-      S.manual.start = TC.framesToString(fr, E.rate);
-      writeEl($('[data-bind="manual.start"]'), S.manual.start);
-      if (!E.active) showIdle();
-      scheduleSave();
-    });
+    $('#btnTod').addEventListener('click', () => setTod(!E.tod));   // a toggle: Time of day overrides every cue while it is on
+    showTod();
     $('#btnNtp').addEventListener('click', async () => {
       const b = $('#btnNtp'), msg = $('#ntpMsg');
       b.disabled = true; msg.textContent = 'Contacting time server…'; msg.classList.remove('bad');
@@ -6958,7 +7034,7 @@
       E.ntpOffsetMs = r.offsetMs;
       E.ntpServer = r.server;
       const off = Math.abs(r.offsetMs) < 1000 ? `${r.offsetMs >= 0 ? '+' : '−'}${Math.abs(r.offsetMs).toFixed(0)} ms` : `${r.offsetMs >= 0 ? '+' : '−'}${(Math.abs(r.offsetMs) / 1000).toFixed(2)} s`;
-      msg.textContent = `Atomic clock via ${r.server} (${r.tz}): this PC is ${r.offsetMs >= 0 ? 'behind by' : 'ahead by'} ${off.slice(1)} · round trip ${r.delayMs.toFixed(0)} ms. “Use time of day” now uses the corrected time.`;
+      msg.textContent = `Atomic clock via ${r.server} (${r.tz}): this PC is ${r.offsetMs >= 0 ? 'behind by' : 'ahead by'} ${off.slice(1)} · round trip ${r.delayMs.toFixed(0)} ms. “Time of day” now uses the corrected time.`;
       $('#btnNtpSys').classList.remove('hidden');
       setStatus('Atomic clock checked: ' + off);
     });
@@ -7186,6 +7262,38 @@
     return true;
   }
 
+  // Esc: nothing selected (cues and markers). GO / Enter then plays the cue that was selected last.
+  function deselectAll() {
+    if (selected >= 0) E.lastSel = selected;
+    selected = -1; selMk = null; mkMulti = [];
+    syncPtabs(); setPtab('cue');
+    highlightCues(); renderTimeline();
+    setStatus('Nothing selected · Esc again stops');
+  }
+  // Ctrl+E: select every marker at or to the right of the playhead (all cues)
+  function selectMarkersRight() {
+    const ph = playheadSec() - 0.5 / E.rate.fps, list = [];
+    S.cues.forEach((c, i) => { const g = cueGeom(c); if (g) for (const m of c.markers) if (g.s + m.offset >= ph) list.push({ i, id: m.id, t: g.s + m.offset }); });
+    if (!list.length) { setStatus('No markers to the right of the playhead', 'warn'); return; }
+    list.sort((a, b) => a.t - b.t);
+    if (list.length === 1) selectMarker(list[0].i, list[0].id);
+    else {
+      mkMulti = list.map(({ i, id }) => ({ i, id }));
+      selMk = { ...mkMulti[0] };
+      syncPtabs(); setPtab('marker'); highlightCues(); renderTimeline(); renderMarkerPane();
+    }
+    setStatus(`Selected ${list.length === 1 ? '1 marker' : list.length + ' markers'} to the right of the playhead`);
+  }
+  // Ctrl+8 / numpad *: scroll the timeline so the playhead is in the middle
+  function tlToPlayhead() {
+    const W = trackW();
+    if (W <= 0) return;
+    TL.t0 = playheadSec() - W / 2 / TL.pps;
+    clampView(W);
+    renderTimeline();
+    const ln = $('#tlLanes .lane.act') || $('#tlLanes .lane.sel'); if (ln) ln.scrollIntoView({ block: 'nearest' });
+  }
+
   // ------------------------------------------------------------------ keyboard
   function onGlobalKey(e) {
     if ($('.modal-back')) return;                                  // a dialog is open
@@ -7233,6 +7341,9 @@
     }
     if (E.schedView) return;                                        // Schedule view: its own keys (arrows, + / −)
 
+    if (!typing && S.ui.page === 'main' && !e.altKey && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); selectMarkersRight(); return; }
+    if (!typing && S.ui.page === 'main' && !e.altKey && (e.code === 'NumpadMultiply' || ((e.ctrlKey || e.metaKey) && (e.code === 'Digit8' || e.key === '8')))) { e.preventDefault(); tlToPlayhead(); return; }
+
     if (!typing && (e.code === 'NumpadAdd' || e.code === 'NumpadSubtract') && S.ui.page === 'main') {
       e.preventDefault();
       const W = trackW(), x = xOf(playheadSec());
@@ -7244,6 +7355,7 @@
       if ($('.menu:not(.hidden)')) { closeMenus(); return; }
       if ($('#themePanel').classList.contains('open')) { closeTheme(); return; }
       if (typing) { e.target.blur(); return; }
+      if (S.ui.page === 'main' && (selected >= 0 || selMk)) { deselectAll(); return; }   // Esc deselects cues / markers; Esc with nothing selected stops, as before
       stopNow();
       return;
     }
@@ -7707,7 +7819,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
