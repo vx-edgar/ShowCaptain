@@ -139,7 +139,7 @@ function startEngine() {
 // The engine also runs the Panel's Schedule in TC Cue, so scheduled Panel buttons still fire there.
 function schedNeeded(st) {
   const sc = st && st.fire && st.fire.schedule;
-  return !!sc && sc.on !== false && Array.isArray(sc.items) && sc.items.some((e) => e && e.on !== false && e.target);
+  return !!sc && sc.on !== false && Array.isArray(sc.items) && sc.items.some((e) => e && e.on !== false && (e.kind === 'cmds' ? Array.isArray(e.actions) && e.actions.length > 0 : !!e.target));
 }
 async function syncEngine() {
   if (mode !== 'cue') { stopEngine(); return; }

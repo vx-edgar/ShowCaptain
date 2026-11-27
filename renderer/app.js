@@ -2620,7 +2620,8 @@
       out.folders.push({ id, page: f.page, name: String(f.name ?? '').slice(0, 40).trim() || 'Folder', open: f.open !== false });
     }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
-    out.schedule = SCSched.clean(src.schedule);   // Scheduling module: times that press Panel buttons
+    out.schedule = SCSched.clean(src.schedule);   // Schedule: times that press Panel buttons, play cues or run their own commands
+    out.schedule.items.forEach((e) => { e.actions = e.actions.map(cleanStep).filter(Boolean).slice(0, 100); });
     if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Panel is made for
       const fr = src.frame, ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
       out.frame = { ratio, x: clamp(fnum(fr.x, 0), 0, 60 * g), y: clamp(fnum(fr.y, 0), 0, 60 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
@@ -5461,23 +5462,51 @@
     }
   }
   // ------------------------------------------------------------------ scheduling
-  // ---- Scheduling: presses Panel buttons / macros at set times. Runs in the Panel page (in TC Cue: the hidden Panel engine),
-  // so it works in every view, with the Panel popped out and with the window minimised.
+  function modPanel(id, title, bodyId) {
+    let el = $('#' + id);
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = id; el.className = 'devback'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `<div class="devwin modwin" role="dialog" aria-modal="true"><div class="devwin-head"><h2>${esc(title)}</h2><span class="sinfo-wrap" data-role="info"></span><span class="spacer"></span><span class="modhead" data-role="head"></span><button class="btn small" data-role="close">Close</button></div><div class="devwin-body" id="${bodyId}"></div></div>`;
+    document.body.appendChild(el);
+    const close = () => { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); };
+    $('[data-role=close]', el).addEventListener('click', close);
+    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } }, true);
+    return el;
+  }
+  // ---- Scheduling: at set times, presses a Panel button / macro, plays a cue (TC Cue / TC Timeline) or runs its own commands.
+  // Runs in the Panel page (in TC Cue: the hidden Panel engine), so it works in every view, popped out or minimised.
+  // The Schedule window is a Day view: Column (time runs down, like Outlook) or Row (time runs across, one row per action, like Hive).
   const schedTargets = () => S.fire.items.filter((i) => i.kind === 'button' || i.kind === 'macro');
-  // A line presses a Panel button / macro (target = its id), or plays a cue from TC Cue / TC Timeline (target = 'cue:' + cue id)
   const schedCue = (t) => (typeof t === 'string' && t.startsWith('cue:') ? S.cues.find((c) => c.id === t.slice(4)) || null : null);
-  const schedName = (e) => { if (e.name) return e.name; const c = schedCue(e.target); if (c) return 'Cue: ' + (c.name || 'cue'); const it = fireItem(e.target); return it ? it.label : 'Schedule'; };
+  const schedWhat = (e) => {                         // what a line does, in words, plus a colour family
+    if (e.kind === 'cmds') return { key: 'cmds:' + e.id, text: (e.name || 'Own commands'), sub: `${e.actions.filter((a) => a.on).length} command${e.actions.length === 1 ? '' : 's'}`, cls: 'k-cmds', tag: 'CMD' };
+    const c = schedCue(e.target); if (c) return { key: e.target, text: 'GO ' + (c.name || 'cue'), sub: 'cue ' + (S.cues.indexOf(c) + 1), cls: 'k-cue', tag: 'CUE' };
+    const it = fireItem(e.target); if (it) return { key: e.target, text: it.label || '(no name)', sub: it.kind === 'macro' ? 'macro' : 'Panel button', cls: it.kind === 'macro' ? 'k-macro' : 'k-btn', tag: it.kind === 'macro' ? 'MAC' : 'BTN' };
+    return { key: 'none:' + e.id, text: e.target ? '(deleted)' : '(nothing chosen)', sub: '', cls: 'k-none', tag: '?' };
+  };
+  const schedName = (e) => e.name || schedWhat(e).text;
+  const p2 = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
   const fmtWhen = (t) => { const d = new Date(t), n = new Date(Date.now() + E.ntpOffsetMs); const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: d.getSeconds() ? '2-digit' : undefined }); if (d.toDateString() === n.toDateString()) return hm; const tm = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return (d.toDateString() === tm.toDateString() ? 'tomorrow ' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ') + hm; };
   const schedNow = () => Date.now() + E.ntpOffsetMs;
   function schedLog(e, ok, info) {
     E.schedLog = E.schedLog || [];
     E.schedLog.unshift({ at: schedNow(), name: schedName(e), ok, info });
     if (E.schedLog.length > 50) E.schedLog.length = 50;
-    if ($('#schedPanel') && $('#schedPanel').classList.contains('open')) renderSchedLog();
+    if (schedOpen()) renderSchedLog();
   }
   async function schedFire(e) {
+    if (e.kind === 'cmds') {                          // its own commands, like a Panel button's actions
+      if (!e.actions.some((a) => a.on)) { schedLog(e, false, 'no commands yet'); return; }
+      setStatus(`Schedule: running “${schedName(e)}”`);
+      const ok = await runMarker({ name: schedName(e), steps: e.actions, delay: 0, fire: true }, 'Schedule');
+      schedLog(e, ok !== false, ok !== false ? 'commands sent' : 'a command failed');
+      return;
+    }
     if (typeof e.target === 'string' && e.target.startsWith('cue:')) {      // GO a cue (in TC Cue the window itself plays it)
-      setStatus(`Schedule: GO ${schedName(e)}`);
+      setStatus(`Schedule: ${schedWhat(e).text}`);
       const r = await execStep({ type: 'cue', on: true, cueId: e.target.slice(4) });
       schedLog(e, !!r.ok, r.ok ? r.info || 'GO cue' : r.info || 'cue failed');
       if (!r.ok) setStatus(`Schedule “${schedName(e)}”: ${r.info}`, 'err');
@@ -5498,13 +5527,13 @@
     for (const { e, t } of r.fire) { const k = e.id + '@' + t; if (E.schedDone.has(k)) continue; E.schedDone.add(k); schedFire(e); }
     for (const { e, t } of r.missed) { const k = e.id + '@' + t; if (E.schedDone.has(k)) continue; E.schedDone.add(k); schedLog(e, false, `missed ${fmtWhen(t)} (PC asleep or app closed longer than the late time)`); }
     if (E.schedDone.size > 500) E.schedDone = new Set([...E.schedDone].slice(-200));
-    if (!E.schedBtnAt || now - E.schedBtnAt > 15000) renderSchedBtn();
+    if (!E.schedBtnAt || now - E.schedBtnAt > 15000) { renderSchedBtn(); placeNowLine(); }
   }
   function schedSetOn(on) {
     S.fire.schedule.on = !!on;
     E.schedPrev = schedNow();                          // resuming never fires what was due while paused
     scheduleSave(); renderSchedBtn();
-    if ($('#schedPanel') && $('#schedPanel').classList.contains('open')) renderSchedule();
+    const c = $('#schedPanel [data-sh=on]'); if (c) c.checked = S.fire.schedule.on;
     return S.fire.schedule.on;
   }
   function renderSchedBtn() {
@@ -5514,69 +5543,149 @@
     const nx = SCSched.upcoming(sc, schedNow(), 1)[0];
     b.classList.toggle('paused', !sc.on && sc.items.length > 0);
     b.innerHTML = `⏰ Schedule <small>${!sc.items.length ? '' : !sc.on ? 'paused' : nx ? esc(fmtWhen(nx.t)) : 'nothing due'}</small>`;
-    b.title = !sc.on ? 'Schedule paused: nothing is pressed until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Press Panel buttons at set times and days';
+    b.title = !sc.on ? 'Schedule paused: nothing runs until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Run Panel buttons, cues or commands at set times and days';
   }
+  const schedOpen = () => !!($('#schedPanel') && $('#schedPanel').classList.contains('open'));
   function renderSchedLog() {
     const el = $('#schedLog'); if (!el) return;
     const L = E.schedLog || [];
-    el.innerHTML = L.length ? L.map((l) => `<div class="slog ${l.ok ? 'ok' : 'bad'}"><span>${esc(new Date(l.at).toLocaleTimeString())}</span><b>${esc(l.name)}</b><small>${esc(l.info)}</small></div>`).join('') : '<div class="muted small">Nothing has fired since Show Captain started.</div>';
+    el.innerHTML = L.length ? L.slice(0, 12).map((l) => `<div class="slog ${l.ok ? 'ok' : 'bad'}"><span>${esc(new Date(l.at).toLocaleTimeString())}</span><b>${esc(l.name)}</b><small>${esc(l.info)}</small></div>`).join('') : '<div class="muted small">Nothing has run since Show Captain started.</div>';
   }
-  function renderSchedule() {
-    const body = $('#schedBody'); if (!body) return;
-    const sc = S.fire.schedule, T = schedTargets();
-    const head = $('#schedPanel [data-role=head]');
-    if (head) head.innerHTML = `<label class="check"><input type="checkbox" data-sh="on"${sc.on ? ' checked' : ''}> Schedule running</label>`;
-    const info = $('#schedPanel [data-role=info]');
-    if (info) {                                       // ⓘ next to the title: hover shows the help as a tooltip, click pops it open
-      const help = `Each line presses a Panel button or macro, or plays a cue from TC Cue / TC Timeline, at a time of day: every day, weekdays, weekends, chosen days or one date, optionally only between a from and an until date. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Panel popped out or the window minimised, as long as Show Captain is open. Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.`;
-      const open = !!$('.sinfo-pop:not(.hidden)', info);
-      info.innerHTML = `<button class="sinfo" data-sa="info" title="${esc(help)}" aria-label="About the schedule" aria-expanded="${open}">i</button><div class="sinfo-pop${open ? '' : ' hidden'}">${esc(help)}</div>`;
+
+  // ---- the Day view
+  const SV = { day: null, sel: null };               // day shown (local midnight, ms) and the selected line
+  const RES = [5, 15, 30, 60];
+  const svLayout = () => (S.ui.schedLayout === 'row' ? 'row' : 'col');
+  const svRes = () => (RES.includes(S.ui.schedRes) ? S.ui.schedRes : 15);
+  const svDay = () => { if (SV.day == null) { const d = new Date(schedNow()); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } return SV.day; };
+  const dayEnd = (d0) => { const d = new Date(d0); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
+  const minOfDay = (t) => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+  const svPxMin = () => (svLayout() === 'col' ? 26 : 56) / svRes();   // one grid step = 26 px tall (Column) / 56 px wide (Row)
+  function svOccurrences() {                        // every time a line runs on the day shown (switched-off lines too, greyed)
+    const d0 = svDay(), d1 = dayEnd(d0), out = [];
+    for (const e of S.fire.schedule.items) for (const t of SCSched.dueTimes(e, d0 - 1, d1 - 1)) out.push({ e, t, m: minOfDay(t), once: !!e.date, w: schedWhat(e) });
+    return out.sort((a, b) => a.t - b.t);
+  }
+  const blockHtml = (o, style) => `<div class="sblk ${o.w.cls}${o.once ? ' once' : ' rep'}${o.e.on ? '' : ' off'}${SV.sel === o.e.id ? ' sel' : ''}" data-id="${esc(o.e.id)}" style="${style}" title="${esc(`${o.e.time.replace(/:00$/, '')} ${schedName(o.e)} · ${o.w.text} · ${SCSched.describe(o.e)}${o.e.on ? '' : ' · switched off'}`)}">
+      <span class="sico">${o.once ? '●' : '↻'}</span><b>${esc(o.e.time.replace(/:00$/, ''))}</b> ${esc(schedName(o.e))}<small>${esc(o.e.name ? o.w.text + ' · ' : '')}${o.once ? 'one time' : esc(SCSched.describe(o.e).replace(/ at [\d:]+/, ''))}</small></div>`;
+  function renderDayGrid() {
+    const cal = $('#schedCal'); if (!cal) return;
+    const res = svRes(), px = svPxMin(), occ = svOccurrences(), col = svLayout() === 'col';
+    const lab = (m) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
+    let h = '';
+    if (col) {
+      const H = 1440 * px, blkH = Math.max(24, Math.min(res * px, 40));
+      const lanes = [];                              // blocks that overlap sit side by side
+      occ.forEach((o) => { let l = 0; while (lanes[l] != null && lanes[l] > o.m * px - 1) l++; lanes[l] = o.m * px + blkH; o.lane = l; });
+      const nL = Math.max(1, lanes.length);
+      for (let m = 0; m < 1440; m += res) h += `<div class="sgl${m % 60 ? '' : ' hr'}" style="top:${m * px}px" data-m="${m}">${m % 60 && px * res < 18 ? '' : `<span>${lab(m)}</span>`}</div>`;
+      h += occ.map((o) => blockHtml(o, `top:${o.m * px}px;height:${blkH}px;left:calc(64px + (100% - 76px) * ${o.lane / nL});width:calc((100% - 76px) / ${nL} - 4px)`)).join('');
+      cal.innerHTML = `<div class="scald col" style="height:${H}px">${h}<div class="snow"></div></div>`;
+    } else {
+      const W = 1440 * px, rows = [];
+      const rowOf = new Map();
+      occ.forEach((o) => { if (!rowOf.has(o.w.key)) { rowOf.set(o.w.key, rows.length); rows.push(o.w); } o.row = rowOf.get(o.w.key); });
+      let ruler = '';
+      for (let m = 0; m < 1440; m += res) ruler += `<div class="srl${m % 60 ? '' : ' hr'}" style="left:${m * px}px">${m % 60 && px * res < 44 ? '' : `<span>${lab(m)}</span>`}</div>`;
+      const names = rows.map((w) => `<div class="srow-n"><span class="stag ${w.cls}">${w.tag}</span><div>${esc(w.text)}<small>${esc(w.sub)}</small></div></div>`).join('') || '<div class="srow-n muted small">Nothing on this day</div>';
+      const blkW = Math.max(90, res * px);
+      h = occ.map((o) => blockHtml(o, `left:${o.m * px}px;top:${o.row * 48 + 8}px;width:${blkW}px;height:32px`)).join('');
+      cal.scrollTop = 0;
+      cal.innerHTML = `<div class="scald row"><div class="srow-names"><div class="srow-hd"></div>${names}</div>
+        <div class="srow-scroll"><div class="srow-in" style="width:${W}px"><div class="sruler">${ruler}</div>
+        <div class="srow-body" style="height:${Math.max(1, rows.length) * 48}px">${rows.map((_, i) => `<div class="srow-line" style="top:${i * 48}px"></div>`).join('')}${h}</div><div class="snow"></div></div></div></div>`;
     }
-    const nx = SCSched.upcoming(sc, schedNow(), 3);
-    const opts = (e) => `<option value="">— choose a button or cue —</option>`
-      + (T.length ? `<optgroup label="Panel buttons">${T.map((i) => `<option value="${esc(i.id)}"${i.id === e.target ? ' selected' : ''}>${esc(i.label || '(no name)')}${i.kind === 'macro' ? ' (macro)' : ''} · ${esc(pageName(i.page))}</option>`).join('')}</optgroup>` : '')
-      + (S.cues.length ? `<optgroup label="Cues (TC Cue / TC Timeline)">${S.cues.map((c, k) => `<option value="cue:${esc(c.id)}"${'cue:' + c.id === e.target ? ' selected' : ''}>GO cue ${k + 1} · ${esc(c.name || 'cue')}</option>`).join('')}</optgroup>` : '')
-      + (e.target && !fireItem(e.target) && !schedCue(e.target) ? `<option value="" selected>(deleted ${e.target.startsWith('cue:') ? 'cue' : 'button'})</option>` : '');
-    const order = [1, 2, 3, 4, 5, 6, 0];
-    body.innerHTML = `
-      <div class="srows">${sc.items.map((e, n) => `
-        <div class="srow${e.on ? '' : ' off'}" data-n="${n}">
-          <label class="check" title="Use this line"><input type="checkbox" data-sf="on"${e.on ? ' checked' : ''}></label>
-          <input type="text" data-sf="name" value="${esc(e.name)}" placeholder="Name (optional)" spellcheck="false" class="sname">
-          <input type="time" step="1" data-sf="time" value="${esc(e.time)}" title="Time of day">
-          <select data-sf="repeat" title="How often">${Object.entries({ daily: 'Every day', weekdays: 'Weekdays (Mon–Fri)', weekends: 'Weekends (Sat, Sun)', days: 'Chosen days', once: 'One date only' }).map(([k, v]) => `<option value="${k}"${SCSched.repeatOf(e) === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-          ${e.date ? `<input type="date" data-sf="date" value="${esc(e.date)}" title="The date">` : `<span class="sdays" title="Days it is active (click to change)">${order.map((d) => `<button class="sday${e.days.includes(d) ? ' on' : ''}" data-sday="${d}">${SCSched.DAY_SHORT[d].slice(0, 2)}</button>`).join('')}</span>
-          <label class="slate" title="First day it is used (empty = from now on)">from <input type="date" data-sf="from" value="${esc(e.from)}"></label>
-          <label class="slate" title="Last day it is used (empty = no end)">until <input type="date" data-sf="until" value="${esc(e.until)}"></label>`}
-          <select data-sf="target" title="Panel button or macro to press">${opts(e)}</select>
-          <label class="slate" title="If the PC was asleep or Show Captain was closed at that time, still press it when it comes back within this many minutes (0 = only on time)">late <input type="number" data-sf="late" min="0" max="720" value="${e.late}"> min</label>
-          <button class="btn small" data-sa="test" title="Press the button now, to test it without waiting for the time">▶ Fire now</button>
-          <button class="ibtn" data-sa="del" title="Remove">✕</button>
-          <small class="muted snext">${esc(SCSched.describe(e))}${e.on && sc.on && SCSched.nextDue(e, schedNow()) ? ' · next ' + esc(fmtWhen(SCSched.nextDue(e, schedNow()))) : ''}</small>
-        </div>`).join('') || '<div class="muted pad0">No times yet.</div>'}</div>
-      <div class="sadd"><button class="btn small" data-sa="add"${T.length || S.cues.length ? '' : ' disabled title="Make a Panel button or a cue first"'}>＋ Add time</button>
-        <span class="muted small">${!sc.on ? 'Paused: nothing will be pressed.' : nx.length ? 'Next: ' + nx.map((x) => `${esc(schedName(x.e))} ${esc(fmtWhen(x.t))}`).join(' · ') : 'Nothing due.'}</span></div>
-      <h3>What fired</h3><div id="schedLog" class="slogs"></div>`;
+    placeNowLine();
+  }
+  function placeNowLine() {
+    const n = $('#schedCal .snow'); if (!n) return;
+    const now = schedNow(), d0 = svDay();
+    if (now < d0 || now >= dayEnd(d0)) { n.style.display = 'none'; return; }
+    n.style.display = '';
+    const v = minOfDay(now) * svPxMin();
+    if (svLayout() === 'col') n.style.top = v + 'px'; else n.style.left = v + 'px';
+  }
+  function scrollToNow() {
+    const cal = $('#schedCal'); if (!cal) return;
+    const occ = svOccurrences(), now = schedNow(), d0 = svDay();
+    const m = now >= d0 && now < dayEnd(d0) ? minOfDay(now) - 60 : occ.length ? occ[0].m - 30 : 8 * 60;
+    const v = Math.max(0, m * svPxMin());
+    if (svLayout() === 'col') cal.scrollTop = v; else { cal.scrollTop = 0; const s = $('.srow-scroll', cal); if (s) s.scrollLeft = v; }
+  }
+  function renderSchedHead() {
+    const head = $('#schedPanel [data-role=head]'); if (!head) return;
+    const d = new Date(svDay()), today = new Date(schedNow()); today.setHours(0, 0, 0, 0);
+    head.innerHTML = `<button class="btn small" data-sx="prev" title="Previous day">◀</button><button class="btn small${d.getTime() === today.getTime() ? ' on' : ''}" data-sx="today">Today</button><button class="btn small" data-sx="next" title="Next day">▶</button>
+      <input type="date" class="sdate" data-sx="day" value="${ymd(d)}" title="Go to a date"><b class="sdaytxt">${esc(d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</b>
+      <span class="spacer"></span>
+      <span class="seg sseg"><button class="btn small${svLayout() === 'col' ? ' on' : ''}" data-sx="col" title="Time runs down the page (like Outlook)">▥ Column</button><button class="btn small${svLayout() === 'row' ? ' on' : ''}" data-sx="row" title="Time runs across, one row per button, cue or command (like Hive)">☰ Row</button></span>
+      <label class="slate" title="Size of one grid step">Every <select data-sx="res">${RES.map((r) => `<option value="${r}"${r === svRes() ? ' selected' : ''}>${r === 60 ? '1 hour' : r + ' min'}</option>`).join('')}</select></label>
+      <button class="btn small" data-sx="new" title="Add a time (or double-click the calendar)">＋ New</button>
+      <label class="check"><input type="checkbox" data-sh="on"${S.fire.schedule.on ? ' checked' : ''}> Schedule running</label>`;
+  }
+  function renderSchedInfo() {
+    const info = $('#schedPanel [data-role=info]'); if (!info) return;
+    const help = `A Day view of everything scheduled. Each time presses a Panel button or macro, plays a cue from TC Cue / TC Timeline, or runs its own commands. ● = one time, ↻ = repeats (every day, weekdays, weekends or chosen days, from a start date, forever or until an end date). Double-click the calendar to add a time, drag a block to move it, click it to edit. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Panel popped out or the window minimised, as long as Show Captain is open. Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.`;
+    const open = !!$('.sinfo-pop:not(.hidden)', info);
+    info.innerHTML = `<button class="sinfo" data-sx="info" title="${esc(help)}" aria-label="About the schedule" aria-expanded="${open}">i</button><div class="sinfo-pop${open ? '' : ' hidden'}">${esc(help)}</div>`;
+  }
+  function renderSchedSide() {
+    const side = $('#schedSide'); if (!side) return;
+    const e = S.fire.schedule.items.find((x) => x.id === SV.sel);
+    const logHtml = `<div class="slogwrap"><h3>What ran</h3><div id="schedLog" class="slogs"></div></div>`;
+    if (!e) {
+      const nx = SCSched.upcoming(S.fire.schedule, schedNow(), 6);
+      side.innerHTML = `<h3>Coming up</h3>${!S.fire.schedule.on ? '<p class="muted small">Schedule paused: nothing runs until you tick “Schedule running”.</p>' : ''}
+        ${nx.length ? nx.map((x) => `<button class="snext-i" data-sx="pick" data-id="${esc(x.e.id)}"><span>${esc(fmtWhen(x.t))}</span><b>${esc(schedName(x.e))}</b></button>`).join('') : '<p class="muted small">Nothing due.</p>'}
+        <p class="hint">Double-click the calendar to add a time, or press ＋ New. Click a block to edit it.</p>${logHtml}`;
+      renderSchedLog(); return;
+    }
+    const T = schedTargets(), order = [1, 2, 3, 4, 5, 6, 0], rep = SCSched.repeatOf(e);
+    const what = e.kind === 'cmds' ? 'cmds' : schedCue(e.target) || (e.target || '').startsWith('cue:') ? 'cue' : 'press';
+    const btnOpts = `<option value="">— choose a button —</option>` + T.map((i) => `<option value="${esc(i.id)}"${i.id === e.target ? ' selected' : ''}>${esc(i.label || '(no name)')}${i.kind === 'macro' ? ' (macro)' : ''} · ${esc(pageName(i.page))}</option>`).join('') + (what === 'press' && e.target && !fireItem(e.target) ? '<option value="" selected>(deleted button)</option>' : '');
+    const cueOpts = `<option value="">— choose a cue —</option>` + S.cues.map((c, k) => `<option value="cue:${esc(c.id)}"${'cue:' + c.id === e.target ? ' selected' : ''}>GO cue ${k + 1} · ${esc(c.name || 'cue')}</option>`).join('') + (what === 'cue' && !schedCue(e.target) ? '<option value="" selected>(deleted cue)</option>' : '');
+    const nd = e.on && S.fire.schedule.on ? SCSched.nextDue(e, schedNow()) : null;
+    side.innerHTML = `
+      <div class="sside-hd"><span class="sico big ${schedWhat(e).cls}">${rep === 'once' ? '●' : '↻'}</span><input type="text" data-se="name" value="${esc(e.name)}" placeholder="${esc(schedWhat(e).text)}" spellcheck="false"><button class="ibtn" data-sx="desel" title="Close">✕</button></div>
+      <label class="check"><input type="checkbox" data-se="on"${e.on ? ' checked' : ''}> On</label>
+      <div class="sgrid2"><label>Time<input type="time" step="1" data-se="time" value="${esc(e.time)}"></label>
+        <label title="If the PC was asleep or Show Captain was closed at that time, still run it when it comes back within this many minutes (0 = only on time)">Late (min)<input type="number" min="0" max="720" data-se="late" value="${e.late}"></label></div>
+      <label>What it does<select data-se="what"><option value="press"${what === 'press' ? ' selected' : ''}>Press a Panel button or macro</option><option value="cue"${what === 'cue' ? ' selected' : ''}>Play a cue (TC Cue / TC Timeline)</option><option value="cmds"${what === 'cmds' ? ' selected' : ''}>Run its own commands</option></select></label>
+      ${what === 'press' ? `<label>Button<select data-se="target">${btnOpts}</select></label>` : what === 'cue' ? `<label>Cue<select data-se="target">${cueOpts}</select></label>`
+        : `<div class="scmds">${stepsSectionHtml(e.actions, 'No commands yet. Add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP steps and waits below, or insert a preset.', { fire: true })}</div>`}
+      <label>Repeat<select data-se="repeat">${Object.entries({ once: 'One time', daily: 'Every day', weekdays: 'Weekdays (Mon–Fri)', weekends: 'Weekends (Sat, Sun)', days: 'Weekly on chosen days' }).map(([k, v]) => `<option value="${k}"${rep === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${rep === 'once' ? `<label>Date<input type="date" data-se="date" value="${esc(e.date)}"></label>` : `
+      <div class="sdays">${order.map((d) => `<button class="sday${e.days.includes(d) ? ' on' : ''}" data-sday="${d}">${SCSched.DAY_SHORT[d].slice(0, 2)}</button>`).join('')}</div>
+      <div class="sgrid2"><label title="First day it runs (empty = from now on)">Starts<input type="date" data-se="from" value="${esc(e.from)}"></label>
+        <label>Ends<select data-se="ends"><option value="never"${e.until ? '' : ' selected'}>Never</option><option value="on"${e.until ? ' selected' : ''}>On a date</option></select></label></div>
+      ${e.until ? `<label>Last day<input type="date" data-se="until" value="${esc(e.until)}"></label>` : ''}`}
+      <div class="muted small">${esc(SCSched.describe(e))}${nd ? ' · next ' + esc(fmtWhen(nd)) : e.on ? '' : ' · switched off'}</div>
+      <div class="sbtns"><button class="btn small primary" data-sx="test" title="Run it now, to test it without waiting for the time">▶ Fire now</button><button class="btn small" data-sx="dup">Duplicate</button><button class="btn small" data-sx="del">✕ Delete</button></div>
+      ${logHtml}`;
     renderSchedLog();
   }
-  function modPanel(id, title, bodyId) {
-    let el = $('#' + id);
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = id; el.className = 'devback'; el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `<div class="devwin modwin" role="dialog" aria-modal="true"><div class="devwin-head"><h2>${esc(title)}</h2><span class="sinfo-wrap" data-role="info"></span><span class="spacer"></span><span class="modhead" data-role="head"></span><button class="btn small" data-role="close">Close</button></div><div class="devwin-body" id="${bodyId}"></div></div>`;
-    document.body.appendChild(el);
-    const close = () => { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); };
-    $('[data-role=close]', el).addEventListener('click', close);
-    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } }, true);
-    return el;
+  function renderSchedule() {
+    if (!$('#schedBody')) return;
+    if (!$('#schedCal')) $('#schedBody').innerHTML = '<div class="sview"><div id="schedCal" class="scal"></div><aside id="schedSide" class="sside"></aside></div>';
+    renderSchedHead(); renderSchedInfo(); renderDayGrid(); renderSchedSide();
   }
-  const markSchedTab = (on) => { const b = $('#viewSw [data-v="schedule"]'); if (b) { b.classList.toggle('open', on); b.setAttribute('aria-pressed', String(on)); } };
   function closeSchedule() { const el = $('#schedPanel'); if (el) { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); } markSchedTab(false); }
+  const markSchedTab = (on) => { const b = $('#viewSw [data-v="schedule"]'); if (b) { b.classList.toggle('open', on); b.setAttribute('aria-pressed', String(on)); } };
   function openSchedule() {
     const el = modPanel('schedPanel', 'Schedule', 'schedBody');
+    el.classList.add('schedwin');
     renderSchedule(); closeDevices(); el.classList.add('open'); el.setAttribute('aria-hidden', 'false'); markSchedTab(true);
+    scrollToNow();
+  }
+  function schedNew(min) {                           // a new line on the day shown, at min (minutes) or the next whole grid step
+    const res = svRes(), d0 = svDay(), now = schedNow();
+    if (min == null) min = now >= d0 && now < dayEnd(d0) ? Math.ceil((minOfDay(now) + 1) / res) * res : 9 * 60;
+    min = Math.min(1439, Math.max(0, Math.round(min)));
+    const T = schedTargets(), dd = new Date(d0);
+    const e = SCSched.newEntry({ time: `${p2(Math.floor(min / 60))}:${p2(min % 60)}:00`, date: ymd(dd), target: T[0] ? T[0].id : S.cues[0] ? 'cue:' + S.cues[0].id : '', kind: T[0] || S.cues[0] ? 'press' : 'cmds' });
+    S.fire.schedule.items.push(e);
+    SV.sel = e.id; scheduleSave(); renderSchedBtn(); renderSchedule();
+    return e;
   }
   function initSchedule() {
     S.fire.schedule = SCSched.clean(S.fire.schedule);
@@ -5589,33 +5698,87 @@
     const sp = modPanel('schedPanel', 'Schedule', 'schedBody');
     new MutationObserver(() => markSchedTab(sp.classList.contains('open'))).observe(sp, { attributes: true, attributeFilter: ['class'] });
     try { if (!ENGINE && localStorage.getItem('sc-open-sched') === '1') { localStorage.removeItem('sc-open-sched'); setTimeout(openSchedule, 300); } } catch (_) { /* ok */ }   // asked for from the Schedule tab in TC Cue
-    const entry = (t) => { const r = t.closest('.srow'); return r ? S.fire.schedule.items[Number(r.dataset.n)] : null; };
-    const changed = (re) => { scheduleSave(); renderSchedBtn(); if (re) renderSchedule(); };
+    const cur = () => S.fire.schedule.items.find((x) => x.id === SV.sel) || null;
+    const changed = (side) => { scheduleSave(); renderSchedBtn(); renderDayGrid(); if (side) renderSchedSide(); };
+    attachStepsEditor(sp, {                          // the "own commands" of the selected line (same editor as Panel buttons)
+      steps: () => { const e = cur(); return e && e.kind === 'cmds' ? e.actions : null; },
+      rerender: () => renderSchedSide(), touch: () => { scheduleSave(); renderDayGrid(); },
+      owner: () => { const e = cur(); return e ? schedName(e) : 'Schedule'; }
+    });
     sp.addEventListener('change', (ev) => {
       const t = ev.target;
-      if (t.dataset.sh === 'on') { schedSetOn(t.checked); return; }
-      const e = entry(t), f = t.dataset.sf; if (!e || !f) return;
+      if (t.closest('.step')) return;                // a command's own fields: the steps editor handles them
+      if (t.dataset.sh === 'on') { schedSetOn(t.checked); renderSchedSide(); return; }
+      if (t.dataset.sx === 'res') { S.ui.schedRes = Number(t.value); saveUiSoon(); renderDayGrid(); scrollToNow(); return; }
+      if (t.dataset.sx === 'day') { if (SCSched.parseDate(t.value)) { const p = SCSched.parseDate(t.value); SV.day = new Date(p.y, p.mo, p.da).getTime(); renderSchedHead(); renderDayGrid(); scrollToNow(); } return; }
+      const e = cur(), f = t.dataset.se; if (!e || !f) return;
       if (f === 'on') e.on = t.checked;
       else if (f === 'name') e.name = t.value.slice(0, 60);
       else if (f === 'target') e.target = t.value;
       else if (f === 'time') { if (SCSched.parseTime(t.value)) e.time = SCSched.cleanEntry({ time: t.value }).time; }
+      else if (f === 'late') e.late = SCSched.cleanEntry({ late: t.value }).late;
       else if (f === 'date') { if (SCSched.parseDate(t.value)) e.date = t.value; }
       else if (f === 'from' || f === 'until') e[f] = SCSched.parseDate(t.value) ? t.value : '';
-      else if (f === 'repeat') {
-        if (t.value === 'once') { const n = new Date(schedNow()); e.date = e.date || `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }
-        else { e.date = ''; if (SCSched.REPEAT_DAYS[t.value]) e.days = SCSched.REPEAT_DAYS[t.value].slice(); }
+      else if (f === 'ends') { if (t.value === 'never') e.until = ''; else { const d = new Date(svDay()); e.until = ymd(new Date(d.getFullYear(), d.getMonth() + 1, d.getDate())); } }
+      else if (f === 'what') {
+        if (t.value === 'cmds') e.kind = 'cmds';
+        else { e.kind = 'press'; e.target = t.value === 'cue' ? (S.cues[0] ? 'cue:' + S.cues[0].id : '') : ((schedTargets()[0] || {}).id || ''); }
+      } else if (f === 'repeat') {
+        if (t.value === 'once') e.date = e.date || ymd(new Date(svDay()));
+        else { e.date = ''; if (SCSched.REPEAT_DAYS[t.value]) e.days = SCSched.REPEAT_DAYS[t.value].slice(); else if (!e.days.length) e.days = [new Date(svDay()).getDay()]; }
       }
-      else if (f === 'late') e.late = SCSched.cleanEntry({ late: t.value }).late;
       changed(f !== 'name');
     });
-    sp.addEventListener('click', async (ev) => {
+    sp.addEventListener('click', (ev) => {
+      if (ev.target.closest('.step, .addrow, .ppick')) return;     // steps editor
       const t = ev.target.closest('button'); if (!t) return;
-      const e = entry(t);
-      if (t.dataset.sday != null && e) { const d = Number(t.dataset.sday); e.days = e.days.includes(d) ? e.days.filter((x) => x !== d) : [...e.days, d].sort(); changed(true); }
-      else if (t.dataset.sa === 'add') { const T = schedTargets(), n = new Date(schedNow() + 3600000); S.fire.schedule.items.push(SCSched.newEntry({ target: fireSel && fireItem(fireSel) && T.includes(fireItem(fireSel)) ? fireSel : T[0] ? T[0].id : S.cues[0] ? 'cue:' + S.cues[0].id : '', time: `${String(n.getHours()).padStart(2, '0')}:00:00` })); changed(true); }
-      else if (t.dataset.sa === 'del' && e) { S.fire.schedule.items.splice(S.fire.schedule.items.indexOf(e), 1); changed(true); }
-      else if (t.dataset.sa === 'test' && e) schedFire(e);
-      else if (t.dataset.sa === 'info') { const pop = t.nextElementSibling; if (pop) { pop.classList.toggle('hidden'); t.setAttribute('aria-expanded', String(!pop.classList.contains('hidden'))); } }
+      const e = cur(), a = t.dataset.sx;
+      if (t.dataset.sday != null && e) { const d = Number(t.dataset.sday); e.days = e.days.includes(d) ? e.days.filter((x) => x !== d) : [...e.days, d].sort(); changed(true); return; }
+      if (a === 'info') { const pop = t.nextElementSibling; if (pop) { pop.classList.toggle('hidden'); t.setAttribute('aria-expanded', String(!pop.classList.contains('hidden'))); } }
+      else if (a === 'prev' || a === 'next') { const d = new Date(svDay()); SV.day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (a === 'next' ? 1 : -1)).getTime(); renderSchedHead(); renderDayGrid(); scrollToNow(); }
+      else if (a === 'today') { SV.day = null; renderSchedHead(); renderDayGrid(); scrollToNow(); }
+      else if (a === 'col' || a === 'row') { S.ui.schedLayout = a; saveUiSoon(); renderSchedHead(); renderDayGrid(); scrollToNow(); }
+      else if (a === 'new') schedNew();
+      else if (a === 'pick') { SV.sel = t.dataset.id; const x = cur(); if (x && x.date) { const p = SCSched.parseDate(x.date); SV.day = new Date(p.y, p.mo, p.da).getTime(); } else if (x) { const nd = SCSched.nextDue(x, schedNow()); if (nd) { const d = new Date(nd); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } } renderSchedule(); scrollToNow(); }
+      else if (a === 'desel') { SV.sel = null; renderDayGrid(); renderSchedSide(); }
+      else if (a === 'test' && e) schedFire(e);
+      else if (a === 'dup' && e) { const c = SCSched.cleanEntry(JSON.parse(JSON.stringify(Object.assign({}, e, { id: '' })))); c.actions = JSON.parse(JSON.stringify(e.actions)); S.fire.schedule.items.push(c); SV.sel = c.id; changed(true); }
+      else if (a === 'del' && e) { S.fire.schedule.items.splice(S.fire.schedule.items.indexOf(e), 1); SV.sel = null; changed(true); }
+    });
+    // calendar: click a block = edit it; drag it = move its time (snaps to the grid step); double-click empty space = new time there
+    const posMin = (ev) => {
+      const col = svLayout() === 'col', host = col ? $('#schedCal .scald') : $('#schedCal .srow-in');
+      if (!host) return null;
+      const r = host.getBoundingClientRect();
+      return ((col ? ev.clientY - r.top : ev.clientX - r.left)) / svPxMin();
+    };
+    sp.addEventListener('dblclick', (ev) => {
+      if (!ev.target.closest('#schedCal') || ev.target.closest('.sblk, .srow-names')) return;
+      const m = posMin(ev); if (m == null) return;
+      schedNew(Math.floor(m / svRes()) * svRes());
+    });
+    sp.addEventListener('mousedown', (ev) => {
+      const b = ev.target.closest('#schedCal .sblk'); if (!b || ev.button !== 0) return;
+      ev.preventDefault();
+      const e = S.fire.schedule.items.find((x) => x.id === b.dataset.id); if (!e) return;
+      const col = svLayout() === 'col', start = col ? ev.clientY : ev.clientX, t0 = SCSched.parseTime(e.time), m0 = t0.h * 60 + t0.mi, res = svRes(), px = svPxMin();
+      let moved = false, m1 = m0;
+      const move = (mv) => {
+        const dpx = (col ? mv.clientY : mv.clientX) - start;
+        if (!moved && Math.abs(dpx) < 4) return;
+        moved = true;
+        m1 = Math.min(1440 - res, Math.max(0, Math.round((m0 + dpx / px) / res) * res));
+        b.classList.add('drag');
+        if (col) b.style.top = m1 * px + 'px'; else b.style.left = m1 * px + 'px';
+        const lb = $('b', b); if (lb) lb.textContent = `${p2(Math.floor(m1 / 60))}:${p2(m1 % 60)}`;
+      };
+      const up = () => {
+        window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+        SV.sel = e.id;
+        if (moved && m1 !== m0) { e.time = `${p2(Math.floor(m1 / 60))}:${p2(m1 % 60)}:00`; setStatus(`“${schedName(e)}” moved to ${e.time.slice(0, 5)}`); changed(true); }
+        else { renderDayGrid(); renderSchedSide(); }
+      };
+      window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
     });
     renderSchedBtn();
     setInterval(schedTick, 500);
@@ -6387,7 +6550,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

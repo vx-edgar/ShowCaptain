@@ -42,7 +42,9 @@
       from: parseDate(e.from) ? String(e.from).trim() : '',
       until: parseDate(e.until) ? String(e.until).trim() : '',
       target: typeof e.target === 'string' ? e.target.slice(0, 40) : '',
-      late: Math.max(0, Math.min(720, Math.round(Number(e.late) || 0)))
+      late: Math.max(0, Math.min(720, Math.round(Number(e.late) || 0))),
+      kind: e.kind === 'cmds' ? 'cmds' : 'press',         // press = a Panel button / macro or a cue (target); cmds = its own commands
+      actions: Array.isArray(e.actions) ? e.actions.slice(0, 100) : []
     };
   }
   function clean(s) {
@@ -102,12 +104,13 @@
   // One check of the clock. prevMs = last check (null on the first one, after the app starts).
   // Returns { fire: [{ e, t }], missed: [{ e, t }] }: fire = press now; missed = due while the PC slept, too late now.
   // Each entry fires at most once per check (its latest due time), so a long sleep never fires a burst.
+  const hasAction = (e) => (e.kind === 'cmds' ? e.actions.length > 0 : !!e.target);
   const SLACK = 5000;                                   // a check up to 5 s late still counts as "on time"
   function check(sched, prevMs, nowMs) {
     const res = { fire: [], missed: [] };
     if (!sched || !sched.on) return res;
     for (const e of sched.items) {
-      if (!e.on || !e.target) continue;
+      if (!e.on || !hasAction(e)) continue;
       const lateMs = e.late * 60000;
       const from = prevMs == null ? nowMs - lateMs : prevMs;
       if (prevMs == null && !lateMs) continue;          // just started, nothing to catch up
@@ -136,7 +139,7 @@
     else if (e.until) s += `, until ${e.until}`;
     return s;
   }
-  const api = { repeatOf, REPEAT_DAYS, clean, cleanEntry, newEntry, dueTimes, nextDue, upcoming, check, describe, parseTime, parseDate, DAY_SHORT };
+  const api = { hasAction, repeatOf, REPEAT_DAYS, clean, cleanEntry, newEntry, dueTimes, nextDue, upcoming, check, describe, parseTime, parseDate, DAY_SHORT };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SCSched = api;
 })(typeof window !== 'undefined' ? window : this);

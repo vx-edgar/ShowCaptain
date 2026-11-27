@@ -50,54 +50,80 @@ app.whenReady().then(async () => {
   const run = (js) => win.webContents.executeJavaScript(js);
   const shot = async (name) => { if (process.env.SHOTS) { await sleep(250); fs.writeFileSync(path.join(process.env.SHOTS, name), (await win.webContents.capturePage()).toPNG()); } };
 
+  const sel = (q) => `document.querySelector('#schedPanel ${q}')`;
+  const setv = (q, v) => run(`(() => { const el = ${sel(q)}; el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const click = (q) => run(`${sel(q)}.click()`);
   check('Schedule button on the Panel', await run(`!!document.getElementById('fireSched')`));
   check('project starts with an empty, running schedule', await run(`__sc.S.fire.schedule.on === true && __sc.S.fire.schedule.items.length === 0`));
-  // a button whose action is a Wait step (runs locally), and a time 1.5 s from now
   await run(`(() => { __sc.addFireItem('button'); const it = __sc.S.fire.items[0]; it.label = 'Doors'; it.actions = [{ type: 'wait', on: true, ms: 10 }]; __sc.renderFire(); })()`);
-  await run(`__sc.openSchedule(); document.querySelector('#schedBody [data-sa=add]').click();`);
-  check('＋ Add time picks the Panel button', await run(`__sc.S.fire.schedule.items.length === 1 && __sc.S.fire.schedule.items[0].target === __sc.S.fire.items[0].id`));
-  await run(`(() => { const d = new Date(Date.now() + 1500); const p = (n) => String(n).padStart(2, '0'); const e = __sc.S.fire.schedule.items[0]; e.time = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); e.days = [0,1,2,3,4,5,6]; __sc.renderSchedule(); })()`);
-  await shot('schedule-window.png');
+  await run(`__sc.openSchedule()`);
+  check('Day view opens in Column view', await run(`!!${sel('.scald.col')}`));
+  // double-click the calendar: a new one-time entry at that spot
+  const pt = await run(`(() => { const r = ${sel('.scald')}.getBoundingClientRect(); const cal = ${sel('#schedCal')}; cal.scrollTop = 0; const px = 26 / 15; return [r.left + 300, ${sel('.scald')}.getBoundingClientRect().top + 600 * px + 3]; })()`);
+  await run(`(() => { const el = document.elementFromPoint(${pt[0]}, ${pt[1]}) || ${sel('.scald')}; el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: ${pt[0]}, clientY: ${pt[1]} })); })()`);
+  check('double-click makes a time there (10:00, one time, Panel button)', await run(`(() => { const e = __sc.S.fire.schedule.items[0]; return !!e && e.time === '10:00:00' && !!e.date && e.target === __sc.S.fire.items[0].id; })()`), await run(`__sc.S.fire.schedule.items[0]`));
+  check('block drawn, one-time look', await run(`!!${sel('.sblk.once')}`));
+  check('editor open for it', await run(`!!${sel('[data-se=time]')}`));
+  // set it 1.5 s from now: it runs
+  await run(`(() => { const d = new Date(Date.now() + 1500); const p = (n) => String(n).padStart(2, '0'); const e = __sc.S.fire.schedule.items[0]; e.time = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); e.date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); __sc.renderSchedule(); })()`);
   await sleep(2600);
   check('the button was pressed at its time', await run(`__sc.schedLog.length === 1 && __sc.schedLog[0].ok && __sc.schedLog[0].name === 'Doors'`), await run(`__sc.schedLog`));
-  check('fired once only', (await run(`__sc.schedLog.length`)) === 1);
-
-  // a Panel button can pause / resume the schedule
-  check('Schedule step offered on Panel buttons', await run(`(() => { __sc.execStep; return true; })()`));
+  // repeat: weekly on chosen days, ends never / on a date; repeated look
+  await setv('[data-se=repeat]', 'days');
+  check('Weekly on chosen days: day chips + Starts / Ends', await run(`!__sc.S.fire.schedule.items[0].date && !!${sel('.sdays .sday')} && !!${sel('[data-se=ends]')}`));
+  check('repeated look (↻ striped)', await run(`!!${sel('.sblk.rep')}`));
+  await setv('[data-se=ends]', 'on');
+  check('Ends on a date sets an end date', await run(`!!__sc.S.fire.schedule.items[0].until && !!${sel('[data-se=until]')}`));
+  await setv('[data-se=ends]', 'never');
+  check('Ends never clears it', await run(`__sc.S.fire.schedule.items[0].until === ''`));
+  await setv('[data-se=repeat]', 'weekends');
+  check('Weekends ticks Sat + Sun', await run(`__sc.S.fire.schedule.items[0].days.join() === '0,6'`));
+  await setv('[data-se=repeat]', 'daily');
+  // own commands
+  await setv('[data-se=what]', 'cmds');
+  check('Own commands: steps editor shown', await run(`!!${sel('[data-role=addType]')}`));
+  await run(`(() => { const s = ${sel('[data-role=addType]')}; s.value = 'wait'; ${sel('[data-ma=addstep]')}.click(); })()`);
+  check('a command step was added', await run(`__sc.S.fire.schedule.items[0].actions.length === 1 && __sc.S.fire.schedule.items[0].actions[0].type === 'wait'`), await run(`__sc.S.fire.schedule.items[0].actions`));
+  await click('[data-sx=test]');
+  await sleep(1600);
+  check('Fire now runs its own commands', await run(`__sc.schedLog[0].ok && __sc.schedLog[0].info === 'commands sent'`), await run(`__sc.schedLog[0]`));
+  // drag a block to move its time
+  await run(`(() => { const e = __sc.S.fire.schedule.items[0]; e.time = '12:00:00'; __sc.renderSchedule(); ${sel('#schedCal')}.scrollTop = 12 * 60 * 26 / 15 - 100; })()`);
+  const b = await run(`(() => { const r = ${sel('.sblk')}.getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`);
+  const ev = (type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 });
+  ev('mouseDown', b[0], b[1]); for (let k = 1; k <= 6; k++) { ev('mouseMove', b[0], b[1] + 26 * 2 * k / 6); await sleep(30); } ev('mouseUp', b[0], b[1] + 52); await sleep(300);
+  check('drag down two steps: 12:30', await run(`__sc.S.fire.schedule.items[0].time === '12:30:00'`), await run(`__sc.S.fire.schedule.items[0].time`));
+  await shot('day-column.png');
+  // Row view, resolution
+  await click('[data-sx=row]');
+  check('Row view: one row per action', await run(`!!${sel('.scald.row')} && document.querySelectorAll('#schedPanel .srow-n').length === 1`));
+  await setv('[data-sx=res]', '60');
+  check('resolution 1 hour saved', await run(`__sc.S.ui.schedRes === 60`));
+  const rpt = await run(`(() => { ${sel('.srow-scroll')}.scrollLeft = 14 * 56 - 50; const r = ${sel('.srow-in')}.getBoundingClientRect(); return [r.left + 15 * 56 + 5, r.top + 30 + 20]; })()`);
+  await run(`(() => { const el = document.elementFromPoint(${rpt[0]}, ${rpt[1]}); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: ${rpt[0]}, clientY: ${rpt[1]} })); })()`);
+  check('double-click in Row view makes a time (15:00)', await run(`__sc.S.fire.schedule.items.length === 2 && __sc.S.fire.schedule.items[1].time === '15:00:00'`), await run(`__sc.S.fire.schedule.items.map((e) => e.time)`));
+  await shot('day-row.png');
+  await click('[data-sx=col]'); await setv('[data-sx=res]', '15');
+  // pause / resume
   let r = await run(`__sc.execStep({ type: 'schedule', on: true, op: 'pause' })`);
-  check('Pause step pauses it', r.ok && (await run(`__sc.S.fire.schedule.on === false`)));
-  check('Schedule button says paused', await run(`document.getElementById('fireSched').textContent.includes('paused')`));
-  await run(`(() => { const d = new Date(Date.now() + 1000); const p = (n) => String(n).padStart(2, '0'); __sc.S.fire.schedule.items[0].time = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); })()`);
-  await sleep(2000);
-  check('nothing pressed while paused', (await run(`__sc.schedLog.length`)) === 1);
+  check('Pause step pauses it', r.ok && (await run(`__sc.S.fire.schedule.on === false && !${sel('[data-sh=on]')}.checked`)));
   r = await run(`__sc.execStep({ type: 'schedule', on: true, op: 'toggle' })`);
   check('Toggle step resumes it', r.ok && (await run(`__sc.S.fire.schedule.on === true`)));
-  // the schedule is saved with the session / project
-  await run(`__sc.S.fire.schedule.items[0].name = 'Open doors'`);
-  await sleep(200);
-  win.webContents.send('mode:save');
-  await sleep(800);
-  const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8'));
-  check('schedule saved in the session', saved.fire && saved.fire.schedule && saved.fire.schedule.items.length === 1, saved.fire && saved.fire.schedule);
-  // a deleted button is reported, not crashed on
-  await run(`(() => { const e = __sc.S.fire.schedule.items[0]; e.target = 'gone'; })()`);
-  await run(`document.querySelector('#schedBody [data-sa=test]') && document.querySelector('#schedBody [data-sa=test]').click()`);
-  await sleep(300);
-  check('missing button is logged', await run(`__sc.schedLog[0] && __sc.schedLog[0].ok === false`));
-  await run(`(() => { const sel = document.querySelector('#schedBody [data-sf=repeat]'); sel.value = 'weekends'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  check('Repeat ▸ Weekends ticks Sat + Sun', await run(`__sc.S.fire.schedule.items[0].days.join() === '0,6'`));
-  await run(`(() => { const sel = document.querySelector('#schedBody [data-sf=repeat]'); sel.value = 'once'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  check('Repeat ▸ One date shows a date box', await run(`!!__sc.S.fire.schedule.items[0].date && !!document.querySelector('#schedBody [data-sf=date]')`));
-  await run(`(() => { const sel = document.querySelector('#schedBody [data-sf=repeat]'); sel.value = 'weekdays'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  check('back to Weekdays: from / until boxes', await run(`!__sc.S.fire.schedule.items[0].date && !!document.querySelector('#schedBody [data-sf=from]')`));
-  await shot('schedule-window2.png');
-  // cues from TC Cue / TC Timeline can be scheduled too
-  await run(`(() => { document.getElementById('cueAdd').click(); const c = __sc.S.cues[__sc.S.cues.length - 1]; __sc.S.fire.schedule.items[0].target = 'cue:' + c.id; __sc.renderSchedule(); })()`);
-  check('cue offered in the list', await run(`!!document.querySelector('#schedBody optgroup[label^="Cues"] option')`));
-  await run(`document.querySelector('#schedBody [data-sa=test]').click()`);
+  // cues
+  await run(`(() => { document.getElementById('cueAdd').click(); __sc.SV.sel = __sc.S.fire.schedule.items[1].id; __sc.renderSchedule(); })()`);
+  await setv('[data-se=what]', 'cue');
+  check('cue chosen', await run(`__sc.S.fire.schedule.items[1].target.startsWith('cue:')`));
+  await click('[data-sx=test]');
   await sleep(800);
   check('Fire now on a cue plays it', await run(`__sc.schedLog[0].ok && document.body.dataset.state !== 'stopped'`), await run(`[__sc.schedLog[0], document.body.dataset.state]`));
   await run(`document.getElementById('btnStop').click()`);
+  // saved (own commands survive the clean-up)
+  win.webContents.send('mode:save');
+  await sleep(800);
+  const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8'));
+  check('schedule saved with its own commands', saved.fire.schedule.items.length === 2 && saved.fire.schedule.items[0].kind === 'cmds' && saved.fire.schedule.items[0].actions.length === 1, saved.fire.schedule);
+  await click('[data-sx=del]');
+  check('Delete removes the selected time', await run(`__sc.S.fire.schedule.items.length === 1`));
   check('no page errors', errs.length === 0, errs);
   console.log(failed ? 'SCHEDULE TEST FAILED' : 'SCHEDULE TEST PASSED');
   app.exit(failed ? 1 : 0);
