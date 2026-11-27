@@ -42,6 +42,10 @@ app.whenReady().then(async () => {
   await click('undo');
   await click('vc'); await click('hc');
   check('centre both: same centre as the reference', JSON.stringify(await pos()) === JSON.stringify([[10, 10], [10, 10], [10, 10]]), await pos());
+  // the align buttons are big enough to read, in the Windows 11 look too
+  const sz = await run(`(() => { document.documentElement.dataset.ui = 'win11'; document.documentElement.dataset.scheme = 'dark'; const out = [...document.querySelectorAll('#fireInsp .alg')].map((b) => { const r = b.getBoundingClientRect(), s = b.querySelector('svg').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(s.width), Math.round(s.height)]; }); return out; })()`);
+  if (process.env.SHOT) { const r = await run(`(() => { const b = document.querySelector('#fireInsp .algrow').getBoundingClientRect(); return { x: Math.round(b.left) - 10, y: Math.round(b.top) - 40, width: 420, height: 160 }; })()`); fs.writeFileSync(process.env.SHOT, (await win.webContents.capturePage(r)).toPNG()); }
+  check('align buttons are at least 36 px wide and tall with a 20 px+ icon', sz.length === 6 && sz.every((q) => q[0] >= 36 && q[1] >= 34 && q[2] >= 20 && q[3] >= 20), sz);
   // guide lines
   const g = await run(`(() => { const f = (id) => __sc.fireItem(id); f(T[0]).x = 10; f(T[0]).y = 10; f(T[1]).x = 10; f(T[1]).y = 4; f(T[2]).x = 30; f(T[2]).y = 30; __sc.renderFire(); __sc.paintGuides([f(T[1])], 20); const v = document.querySelectorAll('#fireGrid .fguide.v').length; __sc.clearGuides(); const after = document.querySelectorAll('#fireGrid .fguide').length; return { v, after }; })()`);
   check('guide line shows when edges line up with another element, and clears', g.v >= 1 && g.after === 0, g);
