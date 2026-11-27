@@ -4344,9 +4344,10 @@
       for (const a of mx) for (const b of ox) if (Math.abs(a - b) < eps) add('v', a, Math.min(bb.y1, o.y), a, Math.max(bb.y2, o.y + o.h));
       for (const a of my) for (const b of oy) if (Math.abs(a - b) < eps) add('h', Math.min(bb.x1, o.x), a, Math.max(bb.x2, o.x + o.w), a);
     }
-    if (frame) {
-      if (Math.abs(mx[1] - (frame.x + frame.w / 2)) < eps) add('v fc', mx[1], frame.y, mx[1], frame.y + frame.h);
-      if (Math.abs(my[1] - (frame.y + frame.h / 2)) < eps) add('h fc', frame.x, my[1], frame.x + frame.w, my[1]);
+    if (frame) {        // lining up with the Screen frame (edges and centre): cyan, instead of pink for other elements
+      const fx = [frame.x, frame.x + frame.w / 2, frame.x + frame.w], fy = [frame.y, frame.y + frame.h / 2, frame.y + frame.h];
+      for (const a of mx) for (const b of fx) if (Math.abs(a - b) < eps) add('v fc', a, Math.min(frame.y, bb.y1), a, Math.max(frame.y + frame.h, bb.y2));
+      for (const a of my) for (const b of fy) if (Math.abs(a - b) < eps) add('h fc', Math.min(frame.x, bb.x1), a, Math.max(frame.x + frame.w, bb.x2), a);
     }
   }
   // ---- Align, Distribute and Gap for several selected elements (like Microsoft Office)

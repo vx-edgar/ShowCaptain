@@ -60,6 +60,12 @@ app.whenReady().then(async () => {
   // guide lines
   const g = await run(`(() => { const f = (id) => __sc.fireItem(id); f(T[0]).x = 10; f(T[0]).y = 10; f(T[1]).x = 10; f(T[1]).y = 4; f(T[2]).x = 30; f(T[2]).y = 30; __sc.renderFire(); __sc.paintGuides([f(T[1])], 20); const v = document.querySelectorAll('#fireGrid .fguide.v').length; __sc.clearGuides(); const after = document.querySelectorAll('#fireGrid .fguide').length; return { v, after }; })()`);
   check('guide line shows when edges line up with another element, and clears', g.v >= 1 && g.after === 0, g);
+  const fg = await run(`(() => { const f = (id) => __sc.fireItem(id); __sc.S.fire.frame = Object.assign({}, __sc.S.fire.frame, { ratio: '16:9', x: 0, y: 0, w: 40, h: 30 });
+    f(T[0]).x = 10; f(T[0]).y = 10; f(T[2]).x = 30; f(T[2]).y = 20; const m = f(T[1]); m.x = 0; m.y = 7; m.w = 2; m.h = 2; __sc.renderFire(); __sc.paintGuides([m], 20);
+    const cyan = document.querySelectorAll('#fireGrid .fguide.v.fc').length, pink = document.querySelectorAll('#fireGrid .fguide:not(.fc)').length;
+    m.x = 19; m.y = 14; m.w = 2; m.h = 2; __sc.paintGuides([m], 20); const mid = document.querySelectorAll('#fireGrid .fguide.fc').length;
+    const col = getComputedStyle(document.querySelector('#fireGrid .fguide.fc')).backgroundColor; __sc.clearGuides(); return { cyan, pink, mid, col }; })()`);
+  check('frame guides are cyan (left edge; centre both ways), pink only for other elements', fg.cyan === 1 && fg.pink === 0 && fg.mid === 2 && fg.col === 'rgb(0, 229, 255)', fg);
   console.log(failed ? '\nFAILED' : '\nall align checks passed');
   app.exit(failed ? 1 : 0);
 });
