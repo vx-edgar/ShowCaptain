@@ -936,6 +936,18 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .fguide { position: absolute; pointer-events: none; z-index: 50; background: #ff4fa3; opacity: .9; }
 .fguide.fc { background: #35d0ff; }
 
+/* Time of day (toggle): overrides every cue, shown clearly */
+#btnTod.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+body.tod .pill { color: var(--bg, #000); background: var(--accent); border-color: var(--accent); }
+body.tod #metaSource { color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+body.tod #tcDisplay { color: var(--accent); }
+/* Send offset tag under the clock */
+.offtag { color: var(--go, #fa0); font-weight: 600; }
+/* a marker outside its cue's time: switched off until it is dragged back inside */
+.mk.outside { opacity: .45; filter: grayscale(1); }
+.mk.outside .tri { outline: 1px dashed var(--danger, #e55); outline-offset: 1px; }
+.mk-row.outside .nm::after { content: ' · outside cue'; color: var(--danger, #e55); font-size: .85em; }
+.mk-outside { color: var(--danger, #e55); }
 /* Graphic / Icon: turn and mirror */
 .fimg { container-type: size; }
 .ficon svg { transform: var(--xf, none); }

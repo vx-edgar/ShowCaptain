@@ -149,7 +149,8 @@
       mtc: { on: false, portId: '', portLabel: '' },
       artnet: { on: false, local: '', host: '255.255.255.255', port: 6454 },
       osc: { on: false, host: '127.0.0.1', port: 8000, address: '/timecode', fmt: 'string' },
-      udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' }
+      udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' },
+      offset: { sign: '+', tc: '00:00:00:00' }   // send offset: shifts the time sent on every output (00:00:00:00 = as it is)
     },
     cues: [
       { name: 'Pre-show', mode: 'native', start: '00:59:50:00', end: '01:00:00:00', onEnd: 'next', file: null, dur: 0 },
@@ -413,7 +414,7 @@
   function sendMtcFullFrame(pos) {
     if (!S.out.mtc.on || !E.midiOut) return;
     const r = E.rate;
-    try { E.midiOut.send(TC.mtcFullFrame(TC.framesToTC(Math.floor(pos * r.fps + 1e-9), r), r)); } catch (_) { /* port gone */ }
+    try { E.midiOut.send(TC.mtcFullFrame(TC.framesToTC(Math.floor(outPos(pos) * r.fps + 1e-9), r), r)); } catch (_) { /* port gone */ }
   }
 
   function scheduleMtc(now, pos) {
@@ -477,7 +478,19 @@
     E.ltcGain.gain.value = S.out.ltc.level;
     E.ltcNode.port.postMessage({ type: 'channel', mode: { left: 0, right: 1, both: 2 }[S.out.ltc.channel] });
   }
-  function ltcX(pos) { return (pos + ltcLead()) * E.rate.fps + (S.out.ltc.offsetFrames | 0) + 1e-6; }
+  // ---- send offset (+ / −): every output sends the clock shifted by this; the clock on screen keeps the cue time
+  function sendOff() {
+    const o = S.out.offset || {}, key = (o.sign === '-' ? '-' : '+') + o.tc + '|' + E.rate.key;
+    if (key !== E.offKey) { E.offKey = key; const fr = TC.parseToFrames(String(o.tc || ''), E.rate) || 0; E.offSec = (o.sign === '-' ? -fr : fr) / E.rate.fps; }
+    return E.offSec || 0;
+  }
+  const outPos = (pos) => Math.max(0, pos + sendOff());
+  function showOffset() {
+    const el = $('#metaOffset'); if (!el) return;
+    const on = !!sendOff(), txt = on ? `Sending ${S.out.offset.sign === '-' ? '−' : '+'}${S.out.offset.tc}` : '';
+    if (el.textContent !== txt) { el.textContent = txt; el.classList.toggle('hidden', !on); }
+  }
+  function ltcX(pos) { return (outPos(pos) + ltcLead()) * E.rate.fps + (S.out.ltc.offsetFrames | 0) + 1e-6; }
   function ltcStart(pos) {
     if (!S.out.ltc.on || !E.ltcNode) return;
     const x = Math.max(0, ltcX(pos));
@@ -626,6 +639,7 @@
   }
 
   function stopNow() {
+    if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
     teardownAudio();
     ltcStop();
     E.mtcNext = null;
@@ -639,6 +653,7 @@
 
   function pauseNow() {
     if (!E.active || !E.clock.running) return;
+    if (E.active.tod) { todBlock(); return; }
     clockSet(clockPos(), false);
     if (E.audio) E.audio.pause();
     ltcStop();
@@ -659,8 +674,39 @@
     finally { E.busy = false; refreshState(); }
   }
 
-  async function playManual() {
+  // ---- Time of day: a toggle. While on, the clock follows this PC's clock (atomic-clock corrected) and overrides every cue.
+  const todSec = () => { const d = new Date(Date.now() + (E.ntpOffsetMs || 0)); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; };
+  function todBlock() {
+    if (!E.tod) return false;
+    setStatus('Time of day is running and overrides the cues. Click “Time of day” again (or Stop) to turn it off.', 'warn');
+    return true;
+  }
+  function syncToTod(now) {
+    const err = todSec() - clockPos(now);
+    if (Math.abs(err) > 0.1) { clockSet(todSec(), true); anchorOutputs(); }   // midnight, the PC clock moved, or an atomic-clock check
+    else E.clock.p0 += err * 0.03;                                            // gentle slew
+  }
+  async function setTod(on) {
     if (E.busy) return;
+    if (on) {
+      E.tod = true;
+      try { await begin({ kind: 'manual', mode: 'native', tod: true, startFrame: Math.floor(todSec() * E.rate.fps), endFrame: null, label: 'Time of day' }); } catch (err) { setStatus(err.message, 'err'); }
+      if (E.active && E.active.tod) { clockSet(todSec(), true); anchorOutputs(); setStatus('Time of day is running: it overrides all cues until you turn it off'); }
+      else E.tod = false;
+    } else {
+      E.tod = false;
+      if (E.active && E.active.tod) { stopNow(); setStatus('Time of day turned off'); }
+    }
+    showTod(); refreshState();
+  }
+  function showTod() {
+    const b = $('#btnTod');
+    if (b) { b.classList.toggle('on', !!E.tod); b.setAttribute('aria-pressed', E.tod ? 'true' : 'false'); b.textContent = E.tod ? '◷ Time of day: ON' : '◷ Time of day'; }
+    document.body.classList.toggle('tod', !!E.tod);
+  }
+
+  async function playManual() {
+    if (E.busy || todBlock()) return;
     if (E.active && E.paused) return resumeNow();
     if (E.active && E.clock.running) return;
     try { await begin(manualSpec()); } catch (err) { setStatus(err.message, 'err'); }
@@ -672,13 +718,13 @@
     else await playManual();
   }
   async function goCue(i) {
-    if (E.busy || !S.cues[i]) return;
+    if (E.busy || !S.cues[i] || todBlock()) return;
     try { await begin(cueSpec(i)); } catch (err) { setStatus(err.message, 'err'); }
     highlightCues();
   }
   async function goSelected() {
-    if (!S.cues.length) return;
-    const i = clamp(selected, 0, S.cues.length - 1);
+    if (!S.cues.length || todBlock()) return;
+    const i = clamp(selected >= 0 ? selected : (E.lastSel || 0), 0, S.cues.length - 1);   // nothing selected (Esc): the cue that was selected last
     await goCue(i);
     selected = Math.min(i + 1, S.cues.length - 1);
     highlightCues();
@@ -701,7 +747,7 @@
 
   function seekTo(pos) {
     const spec = E.active;
-    if (!spec) return;
+    if (!spec || spec.tod) return;
     const max = isFinite(spec.endPos) ? spec.endPos - 0.01 : Infinity;
     pos = Math.max(spec.startPos, Math.min(pos, max));
     if (E.audio) { try { E.audio.currentTime = Math.max(0, pos - spec.startPos - S.fileTrimMs / 1000); } catch (_) { /* ignore */ } }
@@ -715,14 +761,15 @@
     const now = performance.now();
     if (E.clock.running) {
       if (E.audio) syncToAudio(now);
+      if (E.active && E.active.tod) syncToTod(now);
       const pos = clockPos(now);
       if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
-      const frame = Math.floor(pos * E.rate.fps + 1e-9);
+      const frame = Math.floor(outPos(pos) * E.rate.fps + 1e-9);   // what is sent (send offset included)
       if (frame !== E.lastFrame) {
         E.lastFrame = frame;
         sendFrameOutputs(TC.framesToTC(frame, E.rate), frame);
       }
-      scheduleMtc(now, pos);
+      scheduleMtc(now, outPos(pos));
       if (S.out.ltc.on && E.ltcNode && now - E.ltcLastSync > 1000 && E.ltcRep && E.ltcRep.running) {
         const est = E.ltcRep.pos + (now - E.ltcRep.at) / 1000 * E.rate.fps;
         if (Math.abs(est - ltcX(pos)) > 1.0) ltcStart(pos);   // drifted by more than a frame: re-align
@@ -744,6 +791,7 @@
     $('#seekCur').textContent = '0:00.00';
     $('#seekEnd').textContent = '—';
     $('#metaRemain').textContent = '';
+    showOffset();
     $('#metaSource').textContent = m.mode === 'native' ? 'Manual · Native generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
     highlightCues();
   }
@@ -759,6 +807,7 @@
       $('#tcDisplay').textContent = TC.framesToString(frame, r);
     }
     $('#metaSource').textContent = spec.label;
+    showOffset();
     const dur = spec.endPos - spec.startPos;
     const el = pos - spec.startPos;
     if (isFinite(dur)) {
@@ -785,7 +834,7 @@
   function refreshState() {
     const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
     document.body.dataset.state = state;
-    $('#statePill').textContent = state.toUpperCase();
+    $('#statePill').textContent = E.tod && E.active && E.active.tod ? 'TIME OF DAY' : state.toUpperCase();
     $('#rate').disabled = state !== 'stopped';
     $('#btnPlay').textContent = state === 'paused' ? '▶ Resume' : '▶ Play';
     $('#metaRate').textContent = E.rate.label;
@@ -1050,6 +1099,7 @@
       case 'out.ltc.deviceId': S.out.ltc.deviceLabel = labelOf($('#ltcDevice')); applyLtcDevice(); break;
       case 'out.ltc.channel': case 'out.ltc.level': applyLtcParams(); break;
       case 'out.ltc.offsetFrames': if (E.clock.running) ltcStart(clockPos()); break;
+      case 'out.offset.sign': case 'out.offset.tc': showOffset(); if (E.clock.running) anchorOutputs(); break;
       case 'out.mtc.portId': S.out.mtc.portLabel = labelOf($('#mtcPort')); rebuildDeviceSelects(); if (E.clock.running) anchorOutputs(); break;
       case 'out.mtc.on': if (S.out.mtc.on && E.clock.running) anchorOutputs(); break;
       case 'out.artnet.local': window.native.udpReset(); break;
@@ -1069,6 +1119,7 @@
     const r = E.rate;
     S.manual.start = softFormat(S.manual.start, r);
     S.manual.fileStart = softFormat(S.manual.fileStart, r);
+    S.out.offset.tc = softFormat(S.out.offset.tc, r);
     for (const c of S.cues) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
     for (const el of $$('[data-tc]')) writeEl(el, getPath(S, el.dataset.bind));
     $('#jumpTo').value = softFormat($('#jumpTo').value, r);
@@ -1128,14 +1179,8 @@
     $('#btnStop').addEventListener('click', stopNow);
     $('#btnGo').addEventListener('click', goSelected);
 
-    $('#btnTod').addEventListener('click', () => {
-      const d = new Date();
-      const fr = TC.tcToFrames({ h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), f: 0 }, E.rate);
-      S.manual.start = TC.framesToString(fr, E.rate);
-      writeEl($('[data-bind="manual.start"]'), S.manual.start);
-      if (!E.active) showIdle();
-      scheduleSave();
-    });
+    $('#btnTod').addEventListener('click', () => setTod(!E.tod));   // a toggle: Time of day overrides every cue while it is on
+    showTod();
     $('#btnJump').addEventListener('click', () => {
       const fr = TC.parseToFrames($('#jumpTo').value, E.rate);
       if (fr == null) { setStatus('Not a valid timecode for ' + E.rate.label, 'err'); return; }
@@ -1256,14 +1301,15 @@
       if (!$('#projMenu').classList.contains('hidden')) { closeProjMenu(); return; }
       if ($('#themePanel').classList.contains('open')) { closeTheme(); return; }
       if (typing) { e.target.blur(); return; }
+      if (selected >= 0) { E.lastSel = selected; selected = -1; highlightCues(); setStatus('Nothing selected · Esc again stops'); return; }   // Esc deselects; Esc with nothing selected stops, as before
       stopNow();
       return;
     }
     if (typing) return;
     if (e.key === ' ') { e.preventDefault(); togglePause(); }
     else if (e.key === 'Enter') { e.preventDefault(); goSelected(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); selected = Math.min(selected + 1, S.cues.length - 1); highlightCues(); scrollSelectedIntoView(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); selected = Math.max(selected - 1, 0); highlightCues(); scrollSelectedIntoView(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); selected = selected < 0 ? clamp(E.lastSel || 0, 0, S.cues.length - 1) : Math.min(selected + 1, S.cues.length - 1); highlightCues(); scrollSelectedIntoView(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); selected = Math.max(selected < 0 ? (E.lastSel || 0) : selected - 1, 0); highlightCues(); scrollSelectedIntoView(); }
   }
 
   // ------------------------------------------------------------------ dialogs
@@ -1644,7 +1690,7 @@
   // The Surface's buttons keep working from the remote: main runs them in a hidden Surface page. That page hands
   // GO cue / transport actions here, and sends back the Surface's live state (toggle ON / OFF, slider values).
   function pushRemoteRun(force) {
-    const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
+    const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), tod: !!(E.tod && E.active && E.active.tod), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
     const key = run.tc + '|' + run.state + '|' + run.label + '|' + run.activeCueId;
     if (!force && key === E.remoteKey) return;
     E.remoteKey = key;

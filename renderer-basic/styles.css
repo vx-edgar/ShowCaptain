@@ -275,3 +275,11 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 /* right-click menu */
 .ctxmenu { position: fixed; z-index: 3000; min-width: 12rem; }
 .ctxmenu .menu-sep { padding: 0; margin: .3rem 0; height: 0; }
+
+/* Time of day (toggle): overrides every cue, shown clearly */
+#btnTod.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+body.tod .pill { color: var(--bg, #000); background: var(--accent); border-color: var(--accent); }
+body.tod #metaSource { color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+body.tod #tcDisplay { color: var(--accent); }
+/* Send offset tag under the clock */
+.offtag { color: var(--go, #fa0); font-weight: 600; }
