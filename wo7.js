@@ -211,6 +211,14 @@ function lockState(t) {
   if (v === false) return 'open';
   return null;
 }
+// Hardware as the show file lists it: the machines (hosts), the display computers (nodesCache) and the displays. Whether each one is
+// online right now is not in the show; the live /info of the director is added by the Link. Missing parts stay empty.
+function hardwareOf(show) {
+  const hosts = isObj(show.hosts) ? show.hosts : {};
+  const nodes = entries(show.nodesCache).filter(([, n]) => isObj(n)).map(([k, n]) => ({ id: String(n.machineId ?? k), name: str(n.name, n.hostname, n.machineName), address: str(n.lastKnownAddress, n.address), mac: str(n.mac) }));
+  const displays = entries(show.displays).filter(([, d]) => isObj(d)).map(([k, d]) => ({ id: String(k), address: str(d.address), colorSpace: str(d.colorSpace), enabled: d.enabled !== false }));
+  return { director: str(hosts.director), assetManager: str(hosts.asset_manager), nodes, displays };
+}
 // /v0/show JSON -> { name, tls: [...], found: { folders, onTop, auto } }
 function normShow(j, assets) {
   const show = isObj(j) && isObj(j.show) ? j.show : (j || {});
@@ -233,6 +241,7 @@ function normShow(j, assets) {
     rev: isObj(j) ? (j.revision ?? show.revision ?? null) : null,
     tls,
     folders: fi.folders,
+    hw: hardwareOf(show),
     found: { folders: tls.some((t) => t.path.length), onTop: tls.some((t) => t.onTop !== null), auto: tls.some((t) => t.auto !== null), lock: tls.some((t) => t.lock !== null) }
   };
 }
@@ -240,6 +249,8 @@ function normShow(j, assets) {
 // ---- media names: the show only holds asset IDs (mediaSource.asset); names live in the Asset Manager's asset_infos
 // ({ infos: { <uuid>: { key, orig_name, path, kind } } } in a .watch file). Where WATCHOUT serves them over HTTP is not
 // documented, so a few likely addresses are tried and the first that answers with asset infos is kept. UNTESTED.
+// guesses for a live hardware / machine status address (WATCHOUT 7 documents none we could find); "Save WATCHOUT data…" records which answer
+const HW_TRIES = ['/v0/nodes', '/v0/hosts', '/v0/machines', '/v0/hardware', '/v0/status', '/v0/displays', '/v0/cluster', '/v0/health', '/v0/diagnostics', '/v0/gpus', '/v0/system', '/v0/license', '/v0/outputs', '/v0/devices'];
 const ASSET_TRIES = [[3023, '/asset_infos'], [3023, '/v0/asset_infos'], [3023, '/v0/asset-infos'], [3023, '/api/asset_infos'], [3023, '/v0/assets'], [3023, '/api/assets'], [3023, '/assets'], [3023, '/infos'], [3019, '/v0/asset-infos'], [3019, '/v0/assets']];
 function assetNames(j) {
   const out = {}; let n = 0;
@@ -254,12 +265,13 @@ class Link {
   constructor(host, emit) {
     this.host = host; this.emit = emit;
     this.show = null; this.body = ''; this.rev = null;
-    this.state = {}; this.ok = false; this.err = 'connecting…'; this.via = '';
+    this.info = null; this.state = {}; this.ok = false; this.err = 'connecting…'; this.via = '';
     this.sse = null; this.sseIdx = 0; this.timers = []; this.alive = false; this.pollT = 0; this.stateT = 0;
   }
   start() {
     this.alive = true;
-    this.loadShow(); this.loadState(); this.openSse();
+    this.loadShow(); this.loadState(); this.openSse(); this.loadInfo();
+    this.timers.push(setInterval(() => this.loadInfo(), 30000));
     this.timers.push(setInterval(() => this.loadShow(), 15000));
     this.timers.push(setInterval(() => this.loadState(), this.via === 'poll' ? 1000 : 10000));
   }
@@ -280,6 +292,13 @@ class Link {
       this.setErr(''); this.emit('show', this);
       if (this.show.tls.some((t) => t.cues.some((c) => c.asset && !(this.assets && this.assets[c.asset])))) this.loadAssets();
     } catch (e) { if (this.alive) this.setErr(String(e.message || e)); }
+  }
+  async loadInfo() {
+    try {
+      const r = await request(this.host, '/info', { ms: 3000 });
+      const j = r.status < 400 ? parse(r.body) : null;
+      if (isObj(j)) { const s = JSON.stringify(j); if (s !== this.infoS) { this.infoS = s; this.info = j; this.emit('show', this); } }
+    } catch (_) { /* reported by loadShow */ }
   }
   async loadAssets() {
     if (this.assetBusy || Date.now() - (this.assetAt || 0) < (this.assetPath ? 10000 : 300000)) return;
@@ -358,6 +377,7 @@ class Link {
   }
   snapshot(withShow) {
     const o = { host: this.host, ok: this.ok, err: this.err, via: this.via, now: Date.now(), state: this.state };
+    o.info = this.info;
     if (withShow) o.show = this.show;
     return o;
   }
@@ -404,7 +424,7 @@ class WoHub {
   async raw(host) {
     if (!HOST_OK.test(String(host || ''))) throw new Error('no WATCHOUT director');
     const out = { host, at: new Date().toISOString() };
-    for (const p of ['/info', '/v0/timelines', '/v0/state', '/v0/show']) {
+    for (const p of ['/info', '/v0/timelines', '/v0/state', '/v0/show', ...HW_TRIES]) {
       try { const r = await request(host, p, { ms: 5000 }); out[p] = { status: r.status, json: parse(r.body) ?? r.body.slice(0, 20000) }; } catch (e) { out[p] = { error: String(e.message || e) }; }
     }
     // where are the media names? the Asset Manager web page (port 3023) and a few likely addresses

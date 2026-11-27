@@ -47,6 +47,25 @@
     return `<div class="mhead"><span class="flabel">${esc(m.label || 'Monitor')}</span><span class="msum wsum${m.link && !m.link.ok ? ' bad' : ''}">${esc(summary(m, now))}</span></div>`;
   }
 
+  // ---- hardware: collapsed by default, opened with the header (m.fold.__hw === true = open). Only what WATCHOUT reports is drawn.
+  const hwKV = (o) => Object.entries(o || {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number').slice(0, 8);
+  function hwHtml(m) {
+    const h = m.hw; if (!h) return '';
+    const open = m.fold && m.fold.__hw === true, ok = !!(m.link && m.link.ok);
+    const info = hwKV(h.info), ver = info.find(([k]) => /version/i.test(k));
+    const row = (dot, name, sub, cls) => `<div class="whw${cls ? ' ' + cls : ''}"><i class="wdot hw${dot}"></i><span class="whn">${esc(name)}</span><small>${esc(sub || '')}</small></div>`;
+    let body = '';
+    if (open) {
+      body += row(ok ? 'ok' : 'bad', 'Director' + (h.director ? ' · ' + h.director : ''), ok ? 'online' + (ver ? ' · v' + ver[1] : '') : 'not reachable');
+      if (h.assetManager) body += row('', 'Asset Manager · ' + h.assetManager, '');
+      for (const n of h.nodes || []) body += row('', n.name || n.id, [n.address, n.mac].filter(Boolean).join(' · '));
+      for (const d of h.displays || []) body += row(d.enabled ? '' : 'off', 'Display ' + d.id, [d.address, d.colorSpace].filter(Boolean).join(' · '));
+      for (const [k, v] of info) if (k !== (ver && ver[0])) body += `<div class="whkv"><small>${esc(k)}</small><b>${esc(v)}</b></div>`;
+      if (!(h.nodes || []).length && !(h.displays || []).length) body += '<div class="mempty">WATCHOUT sent no machine list.</div>';
+    }
+        return `<div class="whwrap"><div class="whwh${open ? '' : ' shut'}" data-wa="hw" style="--wd:0"><i class="wcar">▾</i><span>Hardware status</span><small>${ok ? 'online' : 'offline'}${(h.displays || []).length ? ' · ' + h.displays.length + ' display' + (h.displays.length > 1 ? 's' : '') : ''}</small></div>${body}</div>`;
+  }
+
   // ---- list: timelines grouped in their WATCHOUT folders
   function rowHtml(m, t, now, depth, showId) {
     const s = stOf(m, t.id);
@@ -60,7 +79,7 @@
   }
   // m.sort: 'wo' = as in WATCHOUT (its order, inside its folders) · 'id' = one flat list by timeline ID
   function listHtml(m, now) {
-    if (!m.tls.length) return `<div class="mlist wlist"><div class="mempty">${esc(m.empty || 'No timelines.')}</div></div>`;
+    if (!m.tls.length) return `<div class="mlist wlist"><div class="mempty">${esc(m.empty || 'No timelines.')}</div>${hwHtml(m)}</div>`;
     if (m.sort === 'id') {
       const byId = m.tls.slice().sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
       return `<div class="mlist wlist">${byId.map((t) => rowHtml(m, t, now, 0, true)).join('')}</div>`;
@@ -88,7 +107,7 @@
     sortKids(root);
     const draw = (node, depth) => node.kids.map((k) => (k.t ? rowHtml(m, k.t, now, depth, false)
       : `<div class="wfold${m.fold[k.key] ? ' shut' : ''}" data-wa="fold" data-fk="${esc(k.key)}" style="--wd:${k.depth}"><i class="wcar">▾</i><span>${esc(k.name)}</span><small>${k.n}</small></div>` + (m.fold[k.key] ? '' : draw(k, depth + 1)))).join('');
-    return `<div class="mlist wlist">${draw(root, 0)}</div>`;
+    return `<div class="mlist wlist">${draw(root, 0)}${hwHtml(m)}</div>`;
   }
 
   // ---- timeline view: layers, cues, ruler and a moving playhead (positions in % so it needs no measuring)
@@ -172,6 +191,7 @@
     if (a === 'zfit') { m.zoom = 1; return null; }
     if (a === 'follow') { m.follow = !m.follow; return null; }
     if (a === 'fold') { m.fold[fk] = !m.fold[fk]; return null; }
+    if (a === 'hw') { m.fold.__hw = m.fold.__hw !== true; return null; }
     if (a === 'pp') return { tl, act: stOf(m, tl).st === 'run' ? 'pause' : 'play' };
     if (a === 'stop') return { tl, act: 'stop' };
     return null;
@@ -211,6 +231,16 @@
 .wfold small { font:.85em var(--mono); opacity:.7; }
 .wfold .wcar { font-style:normal; display:inline-block; transition:transform .15s; }
 .wfold.shut .wcar { transform:rotate(-90deg); }
+.whwh { display:flex; align-items:center; gap:.4em; padding:.2em .4em; font-weight:600; font-size:.8em; color:var(--muted); cursor:pointer; user-select:none; }
+.whwh small { font:.85em var(--mono); opacity:.7; }
+.whwh .wcar { font-style:normal; display:inline-block; transition:transform .15s; }
+.whwh.shut .wcar { transform:rotate(-90deg); }
+.fmon .whwh { pointer-events:auto; }
+.whwrap { margin-top:.5em; border-top:1px solid var(--line, rgba(128,128,128,.25)); }
+.whw { display:flex; align-items:center; gap:.6em; padding:.25em .5em .25em 1.6em; font-size:.85em; }
+.whw .whn { font-weight:600; } .whw small, .whkv small { color:var(--muted); font:.85em var(--mono); }
+.whw .wdot.hwok { background:var(--ok, #35c46a); } .whw .wdot.hwbad { background:var(--danger, #f2555a); } .whw .wdot.hwoff { opacity:.3; }
+.whkv { display:flex; justify-content:space-between; gap:1em; padding:.1em .5em .1em 1.6em; font-size:.8em; }
 .wrow { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto; align-items:center; column-gap:.45em; padding:.25em .4em .25em calc(.4em + var(--wd,0) * 1.1em); border-radius:6px; background:var(--inset, color-mix(in srgb, var(--bg) 55%, var(--panel))); }
 .wdot { width:.6em; height:.6em; border-radius:50%; background:var(--muted); opacity:.55; display:inline-block; flex:none; }
 [data-st="run"] .wdot { background:var(--ok); opacity:1; box-shadow:0 0 6px var(--ok); }
