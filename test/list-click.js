@@ -1,0 +1,47 @@
+'use strict';
+// Real clicks on the Elements list Sort and Filter controls
+//   xvfb-run -a npx electron --no-sandbox test/list-click.js --panel --sc-test
+const { app, BrowserWindow } = require('electron');
+const path = require('path'), fs = require('fs'), os = require('os');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tcs-'));
+app.setPath('userData', tmp);
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ rateKey: '25' }));
+require('../main.js');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = false;
+const check = (name, ok, extra) => { console.log((ok ? '  ok  ' : 'FAIL  ') + name + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); if (!ok) failed = true; };
+process.on('unhandledRejection', (e) => { console.log('FAIL  exception: ' + (e && e.message)); app.exit(1); });
+app.whenReady().then(async () => {
+  await sleep(1500);
+  const win = BrowserWindow.getAllWindows()[0]; win.setSize(1500, 900);
+  const errs = []; win.webContents.on('console-message', (_e, l, m) => { if (l >= 2) { errs.push(m); console.log('CONSOLE', m); } });
+  const run = (js) => win.webContents.executeJavaScript(js);
+  const click = async (sel) => { const r = await run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), w: b.width }; })()`); if (!r || !r.w) return false; win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y }); win.webContents.sendInputEvent({ type: 'mouseDown', x: r.x, y: r.y, button: 'left', clickCount: 1 }); win.webContents.sendInputEvent({ type: 'mouseUp', x: r.x, y: r.y, button: 'left', clickCount: 1 }); await sleep(250); return true; };
+  await run(`(() => { const sc = __sc, S = sc.S; S.ui.fireEdit = true; ['button', 'button', 'slider', 'knob', 'text'].forEach((k) => sc.addFireItem(k)); const it = S.fire.items; it[0].label = 'Zebra'; it[1].label = 'Apple'; it[2].label = 'Mid fader'; it[3].label = 'Knob one'; it[4].text = 'Hello';
+    S.fire.folders = [{ id: 'f1', page: sc.curPage(), name: 'Group', open: true }]; it[1].folder = 'f1'; sc.renderFire(); })()`);
+  await sleep(300);
+  const names = () => run(`[...document.querySelectorAll('#fireList .frow .fname, #fireList .ffold .fname')].map((n) => n.textContent)`);
+  const base = await names();
+  check('Sort and Filter buttons are visible', await run(`['#fireSort', '#fireFilter'].every((s) => { const e = document.querySelector(s); return e && e.getBoundingClientRect().width > 0; })`));
+  check('click Sort opens the menu', await click('#fireSort') && await run(`(() => { const m = document.querySelector('.ctxmenu'); return !!m && m.getBoundingClientRect().height > 0 && m.querySelectorAll('button').length >= 5; })()`));
+  const items = await run(`[...document.querySelectorAll('.ctxmenu button')].map((b) => b.textContent)`);
+  console.log(items);
+  const az = await run(`(() => { const b = [...document.querySelectorAll('.ctxmenu button')].find((x) => /A → Z/.test(x.textContent)); b.setAttribute('data-t', 'az'); return !!b; })()`);
+  await click('.ctxmenu button[data-t="az"]');
+  const a = await names();
+  check('picking A to Z sorts the list', a.join() !== base.join() && a.indexOf('Apple') > -1 && JSON.stringify(a) === JSON.stringify(['Group', 'Apple', 'Hello', 'Knob one', 'Mid fader', 'Zebra']), a);
+  check('Sort button shows it is active', await run(`document.querySelector('#fireSort').classList.contains('on') && /A → Z/.test(document.querySelector('#fireSort').textContent)`));
+  check('view-only bar is shown', await run(`document.querySelector('#fireListView').getBoundingClientRect().height > 0`));
+  await click('#fireListView button');
+  check('Clear restores the layer order', JSON.stringify(await names()) === JSON.stringify(base), await names());
+  check('click Filter opens the panel', await click('#fireFilter') && await run(`!!document.querySelector('.filterpop') && document.querySelector('.filterpop').getBoundingClientRect().height > 0`));
+  await click('.filterpop [data-fk="button"]');
+  const b = await names();
+  check('ticking Button lists only the buttons (Apple under its folder)', JSON.stringify(b) === JSON.stringify(['Group', 'Apple', 'Zebra']) , b);
+  check('Filter button shows it is active', await run(`document.querySelector('#fireFilter').classList.contains('on')`));
+  await click('.filterpop [data-fclear]');
+  check('Clear filter restores the list', JSON.stringify(await names()) === JSON.stringify(base), await names());
+  check('no console errors', errs.length === 0, errs);
+  console.log(failed ? '\nFAILED' : '\nall list-click checks passed');
+  app.exit(failed ? 1 : 0);
+});

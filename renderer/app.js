@@ -6471,7 +6471,7 @@
     }
   }
   function closeMenus() {
-    $$('.menu').forEach((m) => m.classList.add('hidden'));
+    $$('.menu:not(.ctxmenu)').forEach((m) => m.classList.add('hidden'));
     $$('.mbtn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
   }
   function initMenus() {
