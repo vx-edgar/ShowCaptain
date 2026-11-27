@@ -860,7 +860,7 @@ body.notc #tbTc, body.notc .toolbar-bar label.inline:has(#rate) { display: none;
 body.notc .toolbar-bar .tport { display: none !important; }
 
 /* a text that acts as a button: clickable in Show mode */
-.fire-grid:not(.edit) .ftext.fpress { pointer-events: auto; cursor: pointer; transition: opacity .08s; }
+.fire-grid:not(.edit) .ftext.fpress, .fire-grid:not(.edit) .fimg.fpress { pointer-events: auto; cursor: pointer; transition: opacity .08s; }
 
 /* ticker labels (ticker.js): a name longer than its box scrolls instead of being cut */
 .flabel.tk { display: block !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: clip !important; -webkit-line-clamp: unset !important; text-align: left; }
@@ -880,7 +880,7 @@ body.notc .toolbar-bar .tport { display: none !important; }
 /* press state of Text-as-button and Icon: a quick dip + scale down while held, a short flash on release; no glow or halo */
 .fire-grid:not(.edit) .fpress { transition: transform .07s, filter .07s; }
 .fire-grid:not(.edit) .fpress.down { opacity: 1; transform: scale(.93); filter: brightness(.6); }
-.fire-grid:not(.edit) .ftext.fpress.ok, .fire-grid:not(.edit) .ftext.fpress.bad, .fire-grid:not(.edit) .ficonel.ok, .fire-grid:not(.edit) .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
+.fire-grid:not(.edit) .ftext.fpress.ok, .fire-grid:not(.edit) .ftext.fpress.bad, .fire-grid:not(.edit) .fimg.fpress.ok, .fire-grid:not(.edit) .fimg.fpress.bad, .fire-grid:not(.edit) .ficonel.ok, .fire-grid:not(.edit) .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
 .fire-grid:not(.edit) .fpress.busy { opacity: 1; filter: brightness(.8); }
 @keyframes pflash { 0% { filter: brightness(1.7); transform: scale(1.04); } 100% { filter: none; transform: none; } }
 

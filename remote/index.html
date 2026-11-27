@@ -132,7 +132,7 @@ body.hasbg #pages { border-top-color:transparent; }
 .flabel.tk { display:block !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:clip !important; -webkit-line-clamp:unset !important; text-align:left; }
 .flabel.tk .tk-in { display:inline-block; white-space:nowrap; will-change:transform; }
 .ftext, .fimg { pointer-events:none; padding:0; }
-.ftext.fpress { pointer-events:auto; cursor:pointer; transition:opacity .08s; }
+.ftext.fpress, .fimg.fpress { pointer-events:auto; cursor:pointer; transition:opacity .08s; }
 .ftext::before, .fimg::before { display:none; }
 .ftext { display:flex; flex-direction:column; overflow:hidden; }
 .ftext .ftx { width:100%; box-sizing:border-box; padding:2px 6px; line-height:1.15; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -177,7 +177,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
 /* press state of Text-as-button and Icon: a quick dip + scale down while held, a short flash on release; no glow or halo */
 .fpress { transition: transform .07s, filter .07s; }
 .fpress.down { opacity: 1; transform: scale(.93); filter: brightness(.6); }
-.ftext.fpress.ok, .ftext.fpress.bad, .ficonel.ok, .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
+.ftext.fpress.ok, .ftext.fpress.bad, .fimg.fpress.ok, .fimg.fpress.bad, .ficonel.ok, .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
 .fpress.busy { opacity: 1; filter: brightness(.8); }
 @keyframes pflash { 0% { filter: brightness(1.7); transform: scale(1.04); } 100% { filter: none; transform: none; } }
 </style>
@@ -363,7 +363,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
         return `<div class="fitem ftext${it.press ? ' fpress' : ''}${it.press && !it.disabled ? '' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
       }
       if (it === bgItem) return '';
-      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
+      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg${it.press ? ' fpress' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle';
         return `<div class="fitem ficonel fpress${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it) || '<i class="ficon"></i>'}${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}</div>`;
@@ -477,14 +477,14 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   grid.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
-    if ((it.kind === 'text' && !it.press) || it.kind === 'image') return;
+    if ((it.kind === 'text' || it.kind === 'image') && !it.press) return;
     if (isWo(it) && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
       if (WOTL.drag(el, e, (tl, ms, fin) => post('/api/press', { id: it.id, phase: 'down', wo: { act: 'seek', tl, time: ms } }))) { e.preventDefault(); return; }
     }
     if (it.kind === 'monitor' || it.kind === 'tlinsp') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;
-    if (it.kind === 'button' || it.kind === 'icon' || (it.kind === 'text' && it.press)) {
+    if (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && it.press)) {
       el.classList.add('down');
       if (navigator.vibrate) navigator.vibrate(12);
       post('/api/press', { id: it.id, phase: 'down' });

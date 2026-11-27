@@ -2526,7 +2526,7 @@
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
   const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed (a text with "Acts as button" ticked is pressed too)
-  const isBtn = (it) => !!it && (it.kind === 'button' || it.kind === 'icon' || (it.kind === 'text' && !!it.btn));    // anything that runs a list of actions when pressed
+  const isBtn = (it) => !!it && (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && !!it.btn));    // anything that runs a list of actions when pressed
   const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
   const maxW = (it) => (isFree(it) ? 80 : 16) * gridN(), maxH = (it) => (isFree(it) ? 80 : 12) * gridN();
   const itemName = (it) => (it.kind === 'text' ? (String(it.text || '').split('\n').find((l) => l.trim()) || '').trim().slice(0, 40) || 'Text' : it.label || KIND_NAME[it.kind]);
@@ -2708,6 +2708,13 @@
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
         base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
         base.blur = clamp(Math.round(fnum(it.blur, 0)), 0, 40);      // Gaussian blur, px at a 60 px cell
+        base.btn = !!it.btn;                                         // "Acts as button" (same actions / modes as a button)
+        if (base.btn) {
+          base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
+          base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
+          base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
+          base.state = !!it.state;
+        }
       } else if (base.kind === 'monitor') {
         base.all = it.all !== false;                                          // every device in Devices, or only the ticked ones
         base.devs = (Array.isArray(it.devs) ? it.devs : []).filter((k) => typeof k === 'string').slice(0, 300).map((k) => k.slice(0, 40));
@@ -2853,7 +2860,7 @@
       if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -3509,7 +3516,7 @@
       </div>`;
     const tail = `<div class="mk-head"><h2>Layer</h2></div>
       <div class="acts"><button class="btn small" data-fa="front" title="Draw it on top of the other elements">Bring to front</button><button class="btn small" data-fa="back" title="Draw it behind the other elements">Send to back</button></div>
-      <p class="hint">${it.kind === 'text' && it.btn ? 'This text works as a button in Show mode and on the remote.' : KIND_NAME[it.kind] + ' elements are only drawn: in Show mode and on the remote, presses go straight through to the buttons and faders under them.'}</p>
+      <p class="hint">${isBtn(it) ? 'This ' + KIND_NAME[it.kind].toLowerCase() + ' works as a button in Show mode and on the remote.' : KIND_NAME[it.kind] + ' elements are only drawn: in Show mode and on the remote, presses go straight through to the buttons and faders under them.'}</p>
       <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
     const vis = `<label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>`;
     if (it.kind === 'text') {
@@ -3545,6 +3552,9 @@
       <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
       <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-ff="blur" value="${it.blur || 0}"><b>${it.blur || 0}</b></span></label>
+      <div class="mk-head"><h2>Button</h2></div>
+      <label class="check" title="In Show mode and on the remote, a tap on this graphic runs the actions below"><input type="checkbox" data-ff="btn"${it.btn ? ' checked' : ''}> Acts as button</label>
+      ${it.btn ? btnBodyHtml(it, null) + '<datalist id="pjCmds">' + PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('') + '</datalist>' : '<p class="hint">Tick to make this graphic press like a button: pick what it does just like a button.</p>'}
       <p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file. Blur softens the picture (Gaussian), e.g. behind buttons.</p>
       ${sizes}${tail}`;
   }
@@ -4473,7 +4483,7 @@
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
-        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color }
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'tlinsp'
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
@@ -5045,7 +5055,7 @@
       }
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, maxW(it));
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, maxH(it));
-      else if (f === 'btn' && it.kind === 'text') { it.btn = !!t.checked; if (it.btn && !Array.isArray(it.actions)) Object.assign(it, { actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }); renderFire(); scheduleSave(); return; }
+      else if (f === 'btn' && (it.kind === 'text' || it.kind === 'image')) { it.btn = !!t.checked; if (it.btn && !Array.isArray(it.actions)) Object.assign(it, { actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }); renderFire(); scheduleSave(); return; }
       else if (f === 'size' && it.kind === 'text') it.size = clamp(Math.round(Number(t.value) || 28), 6, 400);
       else if (f === 'font' && it.kind === 'text') it.font = cleanFont(t.value);
       else if (f === 'text' && it.kind === 'text') it.text = t.value.slice(0, 2000);
