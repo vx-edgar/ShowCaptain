@@ -1,13 +1,11 @@
 # Builds the Windows app (portable .exe only; the installer is off until Edgar asks for it again) on GitHub's Windows machines.
 # Edgar's build words: "build panel" / "build tc cue" / "build tc timeline" = a test build with only that view in it;
 # "build all" = the full app. Start one by hand: Actions tab > "Build Windows .exe" > Run workflow > pick panel, cue,
-# timeline or full. An automatic run (push / pull request) makes a Panel test build.
+# timeline or full. Builds only run when started by hand (saving changes never starts or cancels one).
 # The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
 name: Build Windows .exe
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
     inputs:
       build_type:
@@ -18,7 +16,7 @@ on:
 
 concurrency:
   group: build-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -48,7 +46,7 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build portable .exe (${{ env.BUILD_TYPE }} only, test)
+      - name: Build portable .exe (one view only, test)
         if: env.BUILD_TYPE != 'full'
         run: npx electron-builder --config build-${{ env.BUILD_TYPE }}.js --win portable --x64 --publish never
 
