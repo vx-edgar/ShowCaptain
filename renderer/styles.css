@@ -979,3 +979,6 @@ body.tod #tcDisplay { color: var(--accent); }
 .frow .lk { width: 1.3rem; height: 1.3rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: .35; }
 .frow:hover .lk, .frow .lk.on { opacity: 1; }
 .frow .lk svg { width: 1rem; height: 1rem; }
+
+/* Rubber band: dashed = touches (drag right-to-left), solid = fully inside (left-to-right) */
+.fmarq.cross { border-style: dashed; background: color-mix(in srgb, var(--accent, #3b8eea) 8%, transparent); }

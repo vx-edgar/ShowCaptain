@@ -40,6 +40,16 @@ app.whenReady().then(async () => {
   const sel = await run(`[...__sc.fireMulti]`);
   check('rubber band selects the unlocked elements and skips the locked one', sel.length === 3 && !(await run(`__sc.fireMulti.has(T[1])`)), sel.length);
   check('the rubber band box is gone afterwards', await run(`!document.querySelector('.fmarq')`));
+  // 4b. direction: left-to-right needs the element fully inside, right-to-left only touching it
+  const e0 = await centre(0);
+  await run(`(() => { __sc.fireSel = null; __sc.fireMulti = new Set(); __sc.renderFire(); })()`); await sleep(200);
+  await drag({ x: e0.l - 15, y: e0.t - 15 }, { x: e0.l + 6, y: e0.t + 6 }); await sleep(250);
+  check('left-to-right box touching only part of an element selects nothing', (await run(`[...__sc.fireMulti]`)).length === 0);
+  await drag({ x: e0.l + 6, y: e0.t - 15 }, { x: e0.l - 15, y: e0.t + 6 }); await sleep(250);
+  check('right-to-left box touching part of an element selects it', await run(`__sc.fireMulti.has(T[0])`));
+  await run(`(() => { __sc.fireSel = null; __sc.fireMulti = new Set(); __sc.renderFire(); })()`); await sleep(200);
+  await drag({ x: e0.l - 15, y: e0.t - 15 }, { x: e0.r + 15, y: e0.b + 15 }); await sleep(250);
+  check('left-to-right box around a whole element selects it', await run(`__sc.fireMulti.has(T[0])`));
   // 5. a plain click on empty canvas clears the selection
   const empty = { x: g.l + 6, y: g.t + 400 };
   await mouse([{ type: 'mouseMove', x: empty.x, y: empty.y }, { type: 'mouseDown', x: empty.x, y: empty.y, button: 'left', clickCount: 1 }, { type: 'mouseUp', x: empty.x, y: empty.y, button: 'left', clickCount: 1 }]); await sleep(200);

@@ -3345,14 +3345,16 @@
     let box = null, moved = false;
     const rect = (ev) => ({ l: Math.min(x0, ev.clientX), t: Math.min(y0, ev.clientY), r: Math.max(x0, ev.clientX), b: Math.max(y0, ev.clientY) });
     const hit = (ev) => {
+      const cross = ev.clientX < x0;      // drag right-to-left (like SketchUp): anything the box touches; left-to-right: only what is fully inside
       const q = rect(ev), L = (q.l - g0.left) / cell, T = (q.t - g0.top) / cell, R = (q.r - g0.left) / cell, B = (q.b - g0.top) / cell;
-      return S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.locked && !i.sub && i.kind !== 'deck' && i.x < R && i.x + i.w > L && i.y < B && i.y + i.h > T).map((i) => i.id);
+      return S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.locked && !i.sub && i.kind !== 'deck' && (cross ? i.x < R && i.x + i.w > L && i.y < B && i.y + i.h > T : i.x >= L && i.x + i.w <= R && i.y >= T && i.y + i.h <= B)).map((i) => i.id);
     };
     const mv = (ev) => {
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
       moved = true;
       if (!box) { box = document.createElement('i'); box.className = 'fmarq'; grid.appendChild(box); }
       const q = rect(ev);
+      box.classList.toggle('cross', ev.clientX < x0);
       Object.assign(box.style, { left: q.l - g0.left + 'px', top: q.t - g0.top + 'px', width: q.r - q.l + 'px', height: q.b - q.t + 'px' });
       const ids = new Set([...base, ...hit(ev)]);
       $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', ids.has(n.dataset.id)));
