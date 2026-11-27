@@ -5517,12 +5517,16 @@
     const sc = S.fire.schedule, T = schedTargets();
     const head = $('#schedPanel [data-role=head]');
     if (head) head.innerHTML = `<label class="check"><input type="checkbox" data-sh="on"${sc.on ? ' checked' : ''}> Schedule running</label>`;
+    const info = $('#schedPanel [data-role=info]');
+    if (info) {                                       // ⓘ next to the title: hover shows the help as a tooltip, click pops it open
+      const help = `Each line presses a Panel button or macro at a time of day: every day, weekdays, weekends, chosen days or one date, optionally only between a from and an until date. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Panel popped out or the window minimised, as long as Show Captain is open. Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.`;
+      const open = !!$('.sinfo-pop:not(.hidden)', info);
+      info.innerHTML = `<button class="sinfo" data-sa="info" title="${esc(help)}" aria-label="About the schedule" aria-expanded="${open}">i</button><div class="sinfo-pop${open ? '' : ' hidden'}">${esc(help)}</div>`;
+    }
     const nx = SCSched.upcoming(sc, schedNow(), 3);
     const opts = (e) => `<option value="">— choose a button —</option>` + T.map((i) => `<option value="${esc(i.id)}"${i.id === e.target ? ' selected' : ''}>${esc(i.label || '(no name)')}${i.kind === 'macro' ? ' (macro)' : ''} · ${esc(pageName(i.page))}</option>`).join('') + (e.target && !fireItem(e.target) ? '<option value="" selected>(deleted button)</option>' : '');
     const order = [1, 2, 3, 4, 5, 6, 0];
     body.innerHTML = `
-      <p class="hint">Each line presses a Panel button or macro at a time of day: every day, weekdays, weekends, chosen days or one date, optionally only between a from and an until date. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Panel popped out or the window minimised, as long as Show Captain is open.
-        Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.</p>
       <div class="srows">${sc.items.map((e, n) => `
         <div class="srow${e.on ? '' : ' off'}" data-n="${n}">
           <label class="check" title="Use this line"><input type="checkbox" data-sf="on"${e.on ? ' checked' : ''}></label>
@@ -5548,7 +5552,7 @@
     if (el) return el;
     el = document.createElement('div');
     el.id = id; el.className = 'devback'; el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `<div class="devwin modwin" role="dialog" aria-modal="true"><div class="devwin-head"><h2>${esc(title)}</h2><span class="spacer"></span><span class="modhead" data-role="head"></span><button class="btn small" data-role="close">Close</button></div><div class="devwin-body" id="${bodyId}"></div></div>`;
+    el.innerHTML = `<div class="devwin modwin" role="dialog" aria-modal="true"><div class="devwin-head"><h2>${esc(title)}</h2><span class="sinfo-wrap" data-role="info"></span><span class="spacer"></span><span class="modhead" data-role="head"></span><button class="btn small" data-role="close">Close</button></div><div class="devwin-body" id="${bodyId}"></div></div>`;
     document.body.appendChild(el);
     const close = () => { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); };
     $('[data-role=close]', el).addEventListener('click', close);
@@ -5596,6 +5600,7 @@
       else if (t.dataset.sa === 'add') { const T = schedTargets(), n = new Date(schedNow() + 3600000); S.fire.schedule.items.push(SCSched.newEntry({ target: fireSel && fireItem(fireSel) && T.includes(fireItem(fireSel)) ? fireSel : (T[0] || {}).id || '', time: `${String(n.getHours()).padStart(2, '0')}:00:00` })); changed(true); }
       else if (t.dataset.sa === 'del' && e) { S.fire.schedule.items.splice(S.fire.schedule.items.indexOf(e), 1); changed(true); }
       else if (t.dataset.sa === 'test' && e) schedFire(e);
+      else if (t.dataset.sa === 'info') { const pop = t.nextElementSibling; if (pop) { pop.classList.toggle('hidden'); t.setAttribute('aria-expanded', String(!pop.classList.contains('hidden'))); } }
     });
     renderSchedBtn();
     setInterval(schedTick, 500);
