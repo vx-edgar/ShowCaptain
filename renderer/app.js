@@ -2664,7 +2664,7 @@
       if (it.kind === 'deck') {
         const d = Object.assign(cleanDeck(it, id), { page });
         Object.assign(d, deckSize(deckLayout(d.model), d.scale, g), { x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g) });
-        out.items.push(d); continue;
+        d.added = Math.max(0, Math.round(fnum(it.added, 0))); out.items.push(d); continue;
       }
       const base = {
         id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'tlinsp', 'text', 'image', 'icon'].includes(it.kind) ? it.kind : 'button',
@@ -2673,6 +2673,7 @@
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
         w: clamp(Math.round(fnum(it.w, 2 * g)), 1, (isFree(it) ? 80 : 16) * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, (isFree(it) ? 80 : 12) * g),
         folder: typeof it.folder === 'string' && fpage.get(it.folder) === page ? it.folder : '',     // Elements-list folder ('' = none)
+        added: Math.max(0, Math.round(fnum(it.added, 0))),     // when it was made (ms); 0 = older project, keeps its place when sorting by time
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
@@ -3035,7 +3036,7 @@
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
-    Object.assign(it, { hidden: false, enabled: true, page: curPage() });   // every new element starts visible and enabled, on this page
+    Object.assign(it, { hidden: false, enabled: true, page: curPage(), added: Date.now() });   // every new element starts visible and enabled, on this page ('added' = for Sort ▸ Time added)
     if (['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.trans = 0;                // solid until the Transparency slider is moved
     items.push(it);
     fireSel = it.id;
@@ -3075,6 +3076,75 @@
     if (seq.length !== idx.length) return;
     idx.forEach((k, n) => { S.fire.items[k] = seq[n]; });
   }
+  // ---- Elements list ▸ Sort and Filter: VIEW ONLY. They change what the list shows and in which order; folders, the real layer order
+  // and what is drawn on the Surface are never touched (dragging in the list still re-stacks the layers, so it is off while a view is active).
+  const LV = { sort: '', text: '', kinds: new Set() };
+  const SORT_NAMES = { az: 'A → Z', za: 'Z → A', old: 'oldest first', new: 'newest first', type: 'by type' };
+  const SORT_KINDS = ['button', 'macro', 'icon', 'text', 'image', 'slider', 'knob', 'monitor', 'tlinsp', 'deck'];
+  const listFiltered = () => !!LV.text.trim() || LV.kinds.size > 0;
+  const listViewActive = () => !!LV.sort || listFiltered();
+  function listView(entries) {                         // the entries as the list should show them: filtered, then sorted
+    const q = LV.text.trim().toLowerCase();
+    const ok = (it) => (!LV.kinds.size || LV.kinds.has(it.kind)) && (!q || itemName(it).toLowerCase().includes(q) || KIND_NAME[it.kind].toLowerCase().includes(q));
+    let out = entries.map((e) => (e.f ? { f: e.f, mem: e.mem.filter(ok) } : { it: e.it }))
+      .filter((e) => (e.f ? (listFiltered() ? e.mem.length > 0 : true) : (!listFiltered() || ok(e.it))));
+    if (!LV.sort) return out;
+    const nm = (e) => String(e.f ? e.f.name : itemName(e.it)).toLowerCase();
+    const cmpName = (a, b) => nm(a).localeCompare(nm(b), undefined, { numeric: true, sensitivity: 'base' });
+    const mem = (e) => (e.f ? e.mem : [e.it]);
+    const when = (e) => { const t = mem(e).map((i) => i.added || 0).filter((x) => x > 0); return t.length ? Math.min(...t) : 0; };
+    const kind = (it) => { const k = SORT_KINDS.indexOf(it.kind); return k < 0 ? 99 : k; };
+    const cmp = {
+      az: cmpName, za: (a, b) => cmpName(b, a),
+      old: (a, b) => (when(a) && when(b) ? when(a) - when(b) : 0), new: (a, b) => (when(a) && when(b) ? when(b) - when(a) : 0),
+      type: (a, b) => (a.f ? -1 : 0) - (b.f ? -1 : 0) || (a.f ? 0 : kind(a.it) - kind(b.it)) || cmpName(a, b)
+    }[LV.sort];
+    const stable = (arr, c) => arr.map((v, i) => [v, i]).sort((x, y) => c(x[0], y[0]) || x[1] - y[1]).map((p) => p[0]);
+    out = stable(out, cmp);
+    for (const e of out) if (e.f) e.mem = stable(e.mem.map((it) => ({ it })), cmp).map((w) => w.it);
+    return out;
+  }
+  function paintListBar() {
+    const sb = $('#fireSort'), fb = $('#fireFilter'); if (!sb || !fb) return;
+    sb.classList.toggle('on', !!LV.sort); sb.textContent = LV.sort ? `Sort: ${SORT_NAMES[LV.sort]} ▾` : 'Sort ▾';
+    const n = (LV.text.trim() ? 1 : 0) + LV.kinds.size;
+    fb.classList.toggle('on', listFiltered()); fb.textContent = listFiltered() ? `Filter (${n}) ▾` : 'Filter ▾';
+    const bar = $('#fireListView'); if (!bar) return;
+    bar.classList.toggle('hidden', !listViewActive());
+    if (listViewActive()) {
+      const all = S.fire.items.filter(onPage).length, shown = listView(layerEntries()).reduce((s, e) => s + (e.f ? e.mem.length : 1), 0);
+      bar.querySelector('span').textContent = `${listFiltered() ? `Showing ${shown} of ${all}` : 'Sorted view'}${LV.sort ? ` · sorted ${SORT_NAMES[LV.sort]}` : ''} · view only, layers unchanged`;
+    }
+  }
+  function setListView(patch) { Object.assign(LV, patch); renderFireList(); }
+  function sortMenu(btn) {
+    const r = btn.getBoundingClientRect(), pick = (k) => () => setListView({ sort: k });
+    ctxMenu(r.left, r.bottom + 2, [
+      { label: 'Only changes the list view, not the layers', off: true }, '-',
+      { label: `${LV.sort === '' ? '✓ ' : ''}Layer order (no sorting)`, fn: pick('') },
+      { label: `${LV.sort === 'az' ? '✓ ' : ''}Alphabetical  A → Z`, fn: pick('az') }, { label: `${LV.sort === 'za' ? '✓ ' : ''}Alphabetical inverted  Z → A`, fn: pick('za') },
+      { label: `${LV.sort === 'old' ? '✓ ' : ''}Time added: oldest first`, fn: pick('old') }, { label: `${LV.sort === 'new' ? '✓ ' : ''}Time added: newest first`, fn: pick('new') },
+      { label: `${LV.sort === 'type' ? '✓ ' : ''}Element type`, fn: pick('type') }]);
+  }
+  function filterPop(btn) {
+    document.querySelectorAll('.ctxmenu').forEach((n) => n.remove());
+    const m = document.createElement('div'); m.className = 'menu ctxmenu filterpop';
+    const kinds = SORT_KINDS.filter((k) => S.fire.items.some((i) => i.kind === k && onPage(i)) || LV.kinds.has(k));
+    m.innerHTML = `<input type="text" class="flt-text" placeholder="Filter by name…" value="${esc(LV.text)}" spellcheck="false">
+      <div class="flt-kinds">${(kinds.length ? kinds : SORT_KINDS).map((k) => `<label class="check"><input type="checkbox" data-fk="${k}"${LV.kinds.has(k) ? ' checked' : ''}> ${esc(KIND_NAME[k])}</label>`).join('')}</div>
+      <p class="hint">Only changes what the list shows. Folders, layers and the Surface stay as they are.</p>
+      <div class="acts"><button class="btn small" data-fclear>Clear filter</button></div>`;
+    document.body.appendChild(m);
+    const r = btn.getBoundingClientRect(), b = m.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(r.left, innerWidth - b.width - 4)) + 'px'; m.style.top = Math.min(r.bottom + 2, innerHeight - b.height - 4) + 'px';
+    const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc2, true); };
+    const away = (ev) => { if (!m.contains(ev.target) && ev.target !== btn) close(); };
+    const esc2 = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+    m.addEventListener('input', (ev) => { if (ev.target.classList.contains('flt-text')) setListView({ text: ev.target.value }); });
+    m.addEventListener('change', (ev) => { const k = ev.target.dataset.fk; if (!k) return; const s = new Set(LV.kinds); if (ev.target.checked) s.add(k); else s.delete(k); setListView({ kinds: s }); });
+    m.addEventListener('click', (ev) => { if (ev.target.closest('[data-fclear]')) { setListView({ text: '', kinds: new Set() }); m.querySelector('.flt-text').value = ''; m.querySelectorAll('[data-fk]').forEach((c) => { c.checked = false; }); } });
+    setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc2, true); m.querySelector('.flt-text').focus(); }, 0);
+  }
   function renderFireList() {
     const el = $('#fireList');
     $('#fireListDock').classList.toggle('hidden', !S.ui.fireEdit);
@@ -3083,17 +3153,18 @@
     $('#fireListCount').textContent = (S.fire.pages.length > 1 ? pageName(curPage()) + (items.length ? ' · ' : '') : '') + (items.length ? `${items.length}` : '');
     const folders = (S.fire.folders || []).filter((f) => f.page === curPage());
     const inF = (it) => folders.some((f) => f.id === it.folder);
+    const dg = listViewActive() ? 'false' : 'true';        // dragging re-stacks the layers: off while the list is filtered or sorted
     const row = (it) => `
-      <div class="frow${fireSel === it.id || inMulti(it.id) ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}${inF(it) ? ' infold' : ''}" data-id="${it.id}" draggable="true">
+      <div class="frow${fireSel === it.id || inMulti(it.id) ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}${inF(it) ? ' infold' : ''}" data-id="${it.id}" draggable="${dg}">
         <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
         <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
         <i class="fdot" style="background:${it.color}"></i>
         <span class="fname${it.label || it.kind === 'text' ? '' : ' noname'}" title="${it.label || it.kind === 'text' ? '' : 'No label: nothing is written on this element'}">${esc(itemName(it))}</span>
         <small class="fkind">${KIND_NAME[it.kind]}</small>
       </div>`;
-    const folderRow = (f) => {
-      const mem = items.filter((i) => i.folder === f.id).reverse(), allHid = mem.length > 0 && mem.every((i) => i.hidden);
-      return `<div class="ffold${f.open ? ' open' : ''}" data-fid="${f.id}" draggable="true">
+    const folderRow = (f, shownMem) => {
+      const mem = shownMem || items.filter((i) => i.folder === f.id).reverse(), allHid = mem.length > 0 && mem.every((i) => i.hidden);
+      return `<div class="ffold${f.open ? ' open' : ''}" data-fid="${f.id}" draggable="${dg}">
         <button class="ibtn chev" data-fl="fopen" title="${f.open ? 'Collapse' : 'Expand'}" aria-expanded="${f.open}">▸</button>
         <button class="ibtn eye${allHid ? '' : ' on'}" data-fl="feye" title="${allHid ? 'Everything in this folder is hidden — click to show it' : 'Hide everything in this folder'}">${allHid ? EYE_OFF : EYE}</button>
         <span class="fname" title="Double-click to rename">${esc(f.name)}</span><small class="fkind">${mem.length}</small>
@@ -3101,7 +3172,9 @@
         <button class="ibtn" data-fl="fdel" title="Delete this folder (its elements stay, outside any folder)">✕</button>
       </div>${f.open ? mem.map(row).join('') : ''}`;
     };
-    el.innerHTML = items.length || folders.length ? layerEntries().map((e) => (e.f ? folderRow(e.f) : row(e.it))).join('') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
+    const shownEntries = listView(layerEntries());
+    el.innerHTML = items.length || folders.length ? (shownEntries.length ? shownEntries.map((e) => (e.f ? folderRow(e.f, e.mem) : row(e.it))).join('') : '<div class="muted pad">Nothing matches the filter.</div>') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
+    paintListBar();
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
@@ -4039,7 +4112,7 @@
     outer: for (let y = 0; y < 60 * g; y += g) for (let x = 0; x <= Math.max(0, 16 * g - w); x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const id = mkid();
     const same = items.filter((i) => i.kind === 'deck' && i.model === model).length;
-    const it = Object.assign(cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id), { page: curPage() });
+    const it = Object.assign(cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id), { page: curPage(), added: Date.now() });
     items.push(it);
     fireSel = it.id;
     S.ui.fireEdit = true;
@@ -4576,6 +4649,7 @@
       return { el: t0, mode: q < 0.5 ? 'above' : 'below' };
     };
     list.addEventListener('dragstart', (e) => {
+      if (listViewActive()) { e.preventDefault(); return; }
       const f = e.target.closest('.ffold'), r = !f && e.target.closest('.frow');
       if (!f && !r) return;
       drag = f ? { kind: 'folder', id: f.dataset.fid } : { kind: 'item', id: r.dataset.id };
@@ -4629,6 +4703,9 @@
       commitLayers(top);
       renderFire(); scheduleSave(); setStatus(msg + ' — top of the list is in front, bottom is at the back');
     });
+    $('#fireSort').addEventListener('click', (e) => sortMenu(e.currentTarget));
+    $('#fireFilter').addEventListener('click', (e) => filterPop(e.currentTarget));
+    $('#fireListView button').addEventListener('click', () => setListView({ sort: '', text: '', kinds: new Set() }));
     $('#fireAddFolder').addEventListener('click', async () => {
       const mine = (S.fire.folders || []).filter((f) => f.page === curPage());
       if (mine.length >= 50) { setStatus('50 folders is the most a page can have', 'warn'); return; }
@@ -5055,9 +5132,9 @@
         return;
       }
       if (a === 'del') deleteFireItem(it.id);
-      else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); cp.added = Date.now(); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test' && it.sub) { deckKeyPress(it, 'down'); deckKeyPress(it, 'up'); }
-      else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); if (cp.kind !== 'text') cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.added = Date.now(); if (cp.kind !== 'text') cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test') pressItem(it);
     });
     new ResizeObserver(() => { if (S.ui.page === 'fire') renderFire(); }).observe($('#fireScroll'));
@@ -6648,7 +6725,7 @@
     }
     const made = data.items.filter(isObj).map((src) => {
       const it = JSON.parse(JSON.stringify(src)), old = it.id;
-      it.id = mkid(); map[old] = it.id; newIds.push(it.id);
+      it.id = mkid(); map[old] = it.id; newIds.push(it.id); it.added = Date.now() + newIds.length;
       it.page = page; it.folder = folderFor[src.folder] || '';
       it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 60 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 60 * g);
       return it;
@@ -7288,7 +7365,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

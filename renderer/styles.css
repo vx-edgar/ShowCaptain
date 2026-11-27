@@ -883,3 +883,11 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .fire-grid:not(.edit) .ftext.fpress.ok, .fire-grid:not(.edit) .ftext.fpress.bad, .fire-grid:not(.edit) .ficonel.ok, .fire-grid:not(.edit) .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
 .fire-grid:not(.edit) .fpress.busy { opacity: 1; filter: brightness(.8); }
 @keyframes pflash { 0% { filter: brightness(1.7); transform: scale(1.04); } 100% { filter: none; transform: none; } }
+
+/* Elements list: Sort / Filter are view-only */
+#fireSort.on, #fireFilter.on { border-color: var(--accent); color: var(--accent); }
+.flistview { display: flex; align-items: center; gap: .4rem; padding: .3rem .5rem; font-size: .78rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-bottom: 1px solid var(--line); }
+.flistview span { flex: 1; min-width: 0; }
+.filterpop { padding: .6rem; width: 15rem; display: flex; flex-direction: column; gap: .5rem; }
+.filterpop .flt-text { width: 100%; box-sizing: border-box; }
+.filterpop .flt-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem .6rem; }
