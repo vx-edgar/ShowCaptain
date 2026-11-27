@@ -1591,6 +1591,7 @@
   async function goView(v) {
     if (v === 'cue') return;
     if (ONLY) return;
+    if (v === 'schedule') { try { localStorage.setItem('sc-open-sched', '1'); } catch (_) { /* ok */ } v = 'panel'; }   // the Schedule lives in Panel: open it there
     if (v === 'home') { saveNow(); window.native.changeMode(); return; }
     if (document.body.dataset.state !== 'stopped') {
       const c = await askChoice(v === 'panel' ? 'Switch to Panel' : 'Switch to TC Timeline', 'Timecode is running. Switching reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
