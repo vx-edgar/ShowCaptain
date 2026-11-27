@@ -4173,8 +4173,8 @@
         </div>
         <div class="tstyle">
           <div class="seg tseg" role="group"><button data-tset="bold" class="tb${it.bold ? ' on' : ''}" title="Bold"><b>B</b></button><button data-tset="italic" class="ti${it.italic ? ' on' : ''}" title="Italic"><i>I</i></button></div>
-          ${seg('align', [['left', '⯇', 'Align left'], ['center', '≡', 'Centre'], ['right', '⯈', 'Align right']])}
-          ${seg('valign', [['top', '⤒', 'Top'], ['middle', '↕', 'Middle'], ['bottom', '⤓', 'Bottom']])}
+          ${seg('align', [['left', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"/></svg>', 'Align left'], ['center', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M5 18h14"/></svg>', 'Centre'], ['right', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M10 12h10M6 18h14"/></svg>', 'Align right']])}
+          ${seg('valign', [['top', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16M8 9h8v6H8z"/></svg>', 'Top'], ['middle', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 9h8v6H8zM4 12h2M18 12h2"/></svg>', 'Middle'], ['bottom', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M8 9h8v6H8z"/></svg>', 'Bottom']])}
         </div>
         <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
         <p class="hint">The font list shows every text font installed on this PC, each in its own face (symbol and icon fonts are left out). The iPad uses the same font if it has it, otherwise its own.</p>
