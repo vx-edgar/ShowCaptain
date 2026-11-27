@@ -5832,7 +5832,7 @@
     list = (list || []).filter(Boolean); if (!list.length) return false;
     const data = { sc: SCLIP, v: 1, items: JSON.parse(JSON.stringify(list)) };
     E.schedClip = data;
-    try { const t = JSON.stringify(data); (window.native && window.native.clipWrite ? window.native.clipWrite(t) : navigator.clipboard.writeText(t)).catch(() => {}); } catch (_) { /* in-app copy still works */ }
+    try { const t = JSON.stringify(data); const r = window.native && window.native.clipWrite ? window.native.clipWrite(t) : navigator.clipboard.writeText(t); if (r && r.catch) r.catch(() => {}); } catch (_) { /* in-app copy still works */ }
     if (cut) {
       E.schedUndo = JSON.parse(JSON.stringify(S.fire.schedule.items));
       const ids = new Set(list.map((x) => x.id));
