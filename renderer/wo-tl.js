@@ -26,6 +26,12 @@
   const I_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z" fill="currentColor"/></svg>';
   const I_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5" fill="currentColor"/></svg>';
   const I_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // timeline lock state (WATCHOUT 7): locked, open (unlocked) or hands off; nothing is drawn when WATCHOUT did not report it
+  const I_LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const I_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.4-2.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const I_HANDS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0v6.5c0 3.6-2.4 6-5.5 6-2.4 0-3.7-1-5-3l-2-3.2a1.4 1.4 0 0 1 2.3-1.5L8 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const LOCK_TXT = { locked: ['Locked: the timeline cannot be edited', I_LOCK], open: ['Open (unlocked): the timeline can be edited', I_OPEN], hands: ['Hands off', I_HANDS] };
+  const lockIcon = (t) => (LOCK_TXT[t.lock] ? `<i class="wlock ${t.lock}" title="${esc(LOCK_TXT[t.lock][0])}">${LOCK_TXT[t.lock][1]}</i>` : '');
   const flag = (v, txt, tip) => `<i class="wflag ${v === true ? 'y' : v === false ? 'n' : 'q'}" title="${esc(tip)}: ${v === true ? 'yes' : v === false ? 'no' : 'WATCHOUT did not report it'}">${txt}</i>`;
   // play/pause in one button (shows pause while playing), stop next to it
   const transport = (id) => `<button class="wbtn wpp" data-wa="pp" data-tl="${esc(id)}" title="Play / pause">${I_PLAY}${I_PAUSE}</button><button class="wbtn wstop" data-wa="stop" data-tl="${esc(id)}" title="Stop (back to the start)">${I_STOP}</button>`;
@@ -47,7 +53,7 @@
     return `<div class="wrow" data-st="${s.st}" data-tl="${esc(t.id)}" style="--wd:${depth}">
         <button class="wbtn weye" data-wa="eye" data-tl="${esc(t.id)}" title="Open the timeline view">${EYE}</button>
         <i class="wdot" title="${ST_TEXT[s.st]}"></i>
-        <span class="wname">${showId ? `<small class="wid">${esc(t.id)}</small>` : ''}${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
+        <span class="wname">${showId ? `<small class="wid">${esc(t.id)}</small>` : ''}${esc(t.name)}<span class="wflags">${lockIcon(t)}${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
         <span class="wtime"><small>CURRENT</small><b data-wcur="${esc(t.id)}">${fmt(cur(s, now))}</b></span>
         <span class="wtime"><small>LENGTH</small><b>${fmt(t.dur)}</b></span>
         ${transport(t.id)}</div>`;
@@ -118,7 +124,7 @@
     return `<div class="wtv" data-st="${s.st}" data-tl="${esc(t.id)}" style="--wn:${nl}">
       <div class="wtvhead">
         ${m.insp ? '' : `<button class="wbtn" data-wa="back" title="Back to the timeline list">${I_BACK}</button>`}
-        <span class="wtvname"><i class="wdot"></i>${esc(t.name)}<span class="wflags">${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
+        <span class="wtvname"><i class="wdot"></i>${esc(t.name)}<span class="wflags">${lockIcon(t)}${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
         ${transport(t.id)}
         <span class="wtvtime"><b data-wcur="${esc(t.id)}">${fmt(c0)}</b> / ${fmt(end)}</span>
         <span class="wzoom"><button class="wbtn wz wzpm" data-wa="zout" title="Zoom out">−</button><button class="wbtn wz wzpm" data-wa="zin" title="Zoom in">+</button><button class="wbtn wz wfit${z === 1 ? ' on' : ''}" data-wa="zfit" title="Whole timeline">FIT</button><button class="wbtn wz${m.follow ? ' on' : ''}" data-wa="follow" title="Keep the playhead in view">FOLLOW</button></span>
@@ -214,6 +220,9 @@
 .wflag { font:600 .55em var(--mono); font-style:normal; letter-spacing:.05em; padding:.1em .35em; border-radius:4px; border:1px solid var(--line); color:var(--muted); opacity:.45; }
 .wflag.y { opacity:1; color:var(--fc, var(--accent)); border-color:currentColor; }
 .wflag.q { border-style:dashed; opacity:.3; }
+.wlock { display:inline-flex; width:1.15em; height:1.15em; align-items:center; color:var(--muted); }
+.wlock svg { width:100%; height:100%; display:block; }
+.wlock.locked { color:var(--danger, #f2555a); } .wlock.hands { color:var(--go, #f0a020); } .wlock.open { opacity:.7; }
 .wid { font:500 .75em var(--mono); color:var(--muted); margin-right:.5em; }
 .wtime { display:flex; flex-direction:column; align-items:flex-end; line-height:1.05; }
 .wtime small { font:600 .5em var(--sans); letter-spacing:.08em; color:var(--muted); opacity:.8; }

@@ -193,8 +193,23 @@ function normTimeline(show, id, t, fi, tlNames) {
     id, name: str(t.name, t.title) || `Timeline ${id}`, path: folderPath(t, id, fi),
     order: num(t.order, t.index, t.sortIndex, t.sortOrder), dur: Math.max(dur || 0, 0),
     onTop: typeof t.stackingOrder === 'string' ? /top/i.test(t.stackingOrder) : findFlag(t, FLAG_ONTOP),      // WATCHOUT 7: stackingOrder 'Default' | … on top
-    auto: findFlag(t, FLAG_AUTO), layers, cues
+    auto: findFlag(t, FLAG_AUTO), lock: lockState(t), layers, cues
   };
+}
+// Timeline lock state. WATCHOUT 7.8 /v0/show gives each timeline `locked: false | true`. A "hands off" state has not been seen in a real
+// show file yet, so any hands-off style field or text value is read as 'hands'. null = not reported (no icon is drawn).
+function lockState(t) {
+  const v = t.locked;
+  if (t.handsOff === true || t.handOff === true || t.handsoff === true || t.hands_off === true) return 'hands';
+  if (typeof v === 'string') {
+    if (/hand/i.test(v)) return 'hands';
+    if (/^(lock|true|yes|on)/i.test(v)) return 'locked';
+    if (!v || /^(open|unlock|false|no|off|none)/i.test(v)) return 'open';
+    return null;
+  }
+  if (v === true) return 'locked';
+  if (v === false) return 'open';
+  return null;
 }
 // /v0/show JSON -> { name, tls: [...], found: { folders, onTop, auto } }
 function normShow(j, assets) {
@@ -218,7 +233,7 @@ function normShow(j, assets) {
     rev: isObj(j) ? (j.revision ?? show.revision ?? null) : null,
     tls,
     folders: fi.folders,
-    found: { folders: tls.some((t) => t.path.length), onTop: tls.some((t) => t.onTop !== null), auto: tls.some((t) => t.auto !== null) }
+    found: { folders: tls.some((t) => t.path.length), onTop: tls.some((t) => t.onTop !== null), auto: tls.some((t) => t.auto !== null), lock: tls.some((t) => t.lock !== null) }
   };
 }
 
