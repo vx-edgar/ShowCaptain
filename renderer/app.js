@@ -2600,7 +2600,9 @@
   // Grid density: 1 normal, 2 / 3 / 4 = each normal cell split into 2×2, 3×3, 4×4 (positions and sizes are stored in grid cells)
   const GRID_NAMES = { 1: 'Normal', 2: 'Fine', 3: 'Finer', 4: 'Finest' };
   const gridN = () => (S && S.fire && GRID_NAMES[S.fire.grid] ? S.fire.grid : 1);
-  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / gridN();
+  let fireZoom = 1;                       // Surface Edit page zoom (view only: element sizes, Show mode and the remote are not affected)
+  const FZ_MIN = 0.25, FZ_MAX = 3;
+  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / gridN() * (S.ui.fireEdit ? fireZoom : 1);
   // Orientation follows the shape you draw: taller than wide = vertical fader, otherwise horizontal (or force one).
   const isVert = (it) => it.orient === 'v' || (it.orient !== 'h' && it.h > it.w);
   // Stream Deck keys / knobs live inside their deck item, with ids like "<deck id>~k3" / "<deck id>~d0"
@@ -2843,6 +2845,7 @@
         base.every = clamp(Math.round(fnum(it.every, 5)), 2, 120);            // seconds between checks
         base.detail = it.detail !== false;
         base.fsz = MON_SIZES[it.fsz] ? it.fsz : 'M';                         // text size
+        base.density = ['compact', 'cozy', 'airy'].includes(it.density) ? it.density : 'cozy';     // row height and spacing
         base.mode = it.mode === 'wo' ? 'wo' : 'dev';                         // what it watches: Devices, or WATCHOUT timelines
         base.woDir = String(it.woDir ?? '').slice(0, 24);                      // WATCHOUT director (Devices id); '' = the first one
         base.woAll = it.woAll !== false;
@@ -2965,6 +2968,7 @@
     grid.style.setProperty('--fmajor', cell * g + 'px');
     grid.classList.toggle('dense', g > 1);
     grid.style.setProperty('--fcell', cell + 'px');
+    grid.style.setProperty('--fz', edit ? fireZoom : 1);
     grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
     grid.classList.toggle('edit', edit);
     // page background: fills the screen frame when one is set, otherwise the whole Surface area
@@ -2991,7 +2995,7 @@
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
-      if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
@@ -3089,6 +3093,7 @@
     bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Surface pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
       <span class="spacer"></span>
       <div class="fpg-tools">
+        <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100% (Ctrl+0)">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="fit" title="Fit everything in the window">Fit</button></span>
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
         <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
@@ -3160,7 +3165,7 @@
       : kind === 'tlinsp'
       ? { id: mkid(), kind, label: n > 1 ? `Timeline inspector ${n}` : 'Timeline inspector', color: '#e0503c', x: px, y: py, w, h, woDir: '', tl: '', fsz: 'M' }
       : kind === 'monitor'
-      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
+      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, density: 'cozy', detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
@@ -3204,6 +3209,44 @@
     const idx = []; S.fire.items.forEach((it, k) => { if (onPage(it)) idx.push(k); });
     if (seq.length !== idx.length) return;
     idx.forEach((k, n) => { S.fire.items[k] = seq[n]; });
+  }
+  // ---- Surface Edit zoom + pan: Ctrl + wheel / Ctrl + - / numpad + - / buttons zoom around the pointer; middle mouse drag pans
+  function fireZoomTo(z, mx, my) {
+    const scr = $('#fireScroll'); if (!scr) return;
+    z = clamp(Math.round(z * 100) / 100, FZ_MIN, FZ_MAX);
+    if (z === fireZoom) return;
+    const r = scr.getBoundingClientRect(), ax = (mx == null ? r.left + r.width / 2 : mx) - r.left, ay = (my == null ? r.top + r.height / 2 : my) - r.top;
+    const oc = fireCell(), cx = (scr.scrollLeft + ax) / oc, cy = (scr.scrollTop + ay) / oc;     // the point under the pointer, in cells
+    fireZoom = z; renderFire();
+    const nc = fireCell(); scr.scrollLeft = cx * nc - ax; scr.scrollTop = cy * nc - ay;
+    paintFireZoom();
+  }
+  function fireFit() {
+    const scr = $('#fireScroll'); if (!scr) return;
+    const g = gridN(), mine = S.fire.items.filter(onPage), fr = S.fire.frame, frOn = fr.ratio !== 'off';
+    const cols = Math.max(16 * g, ...mine.map((i) => i.x + i.w + 2 * g), frOn ? fr.x + fr.w + 2 * g : 0), rows = Math.max(8 * g, ...mine.map((i) => i.y + i.h + 2 * g), frOn ? fr.y + fr.h + 2 * g : 0);
+    const base = fireCell() / fireZoom;
+    fireZoomTo(Math.min((scr.clientWidth - 12) / (cols * base), (scr.clientHeight - 12) / (rows * base)));
+    scr.scrollLeft = 0; scr.scrollTop = 0;
+  }
+  function paintFireZoom() { $$('[data-pzv]').forEach((n) => { n.textContent = Math.round(fireZoom * 100) + '%'; }); }
+  function bindFireZoom() {
+    const scr = $('#fireScroll'); if (!scr) return;
+    scr.addEventListener('wheel', (e) => {
+      if (!S.ui.fireEdit || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      fireZoomTo(fireZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY);
+    }, { passive: false });
+    scr.addEventListener('mousedown', (e) => { if (e.button === 1 && S.ui.fireEdit) e.preventDefault(); }, true);       // no auto-scroll cursor
+    scr.addEventListener('pointerdown', (e) => {
+      if (e.button !== 1 || !S.ui.fireEdit) return;
+      e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, y0 = e.clientY, sl = scr.scrollLeft, st = scr.scrollTop;
+      scr.classList.add('panning');
+      const mv = (ev) => { scr.scrollLeft = sl - (ev.clientX - x0); scr.scrollTop = st - (ev.clientY - y0); };
+      const up = () => { scr.classList.remove('panning'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    }, true);
   }
   // ---- Elements list ▸ Sort and Filter: VIEW ONLY. They change what the list shows and in which order; folders, the real layer order
   // and what is drawn on the Surface are never touched (dragging in the list still re-stacks the layers, so it is off while a view is active).
@@ -3304,6 +3347,26 @@
     const shownEntries = listView(layerEntries());
     el.innerHTML = items.length || folders.length ? (shownEntries.length ? shownEntries.map((e) => (e.f ? folderRow(e.f, e.mem) : row(e.it))).join('') : '<div class="muted pad">Nothing matches the filter.</div>') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
     paintListBar();
+    syncListSel();
+  }
+  // Selecting on the Surface highlights the same element in the Elements list and scrolls to it.
+  // Inside a collapsed folder: the folder pulses softly (it is not opened).
+  let listSelKey = '';
+  function syncListSel() {
+    const list = $('#fireList'); if (!list || !S.ui.fireEdit) return;
+    const ids = multiIds().length ? multiIds() : (fireSel ? [fireSel] : []);
+    list.querySelectorAll('.frow').forEach((r) => r.classList.toggle('sel', ids.includes(r.dataset.id)));
+    const key = ids.join(',') + '|' + curPage();
+    if (key === listSelKey) return;
+    listSelKey = key;
+    let first = null;
+    for (const id of ids) {
+      const row = list.querySelector(`.frow[data-id="${id}"]`);
+      if (row) { first = first || row; continue; }
+      const it = fireItem(id), fr = it && it.folder ? list.querySelector(`.ffold[data-fid="${it.folder}"]`) : null;
+      if (fr) { fr.classList.toggle('flash', false); void fr.offsetWidth; fr.classList.toggle('flash', true); first = first || fr; }
+    }
+    if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
@@ -3377,8 +3440,9 @@
   function monInspHtml(it) {
     const modeSel = `<div class="mk-head"><h2>Monitor</h2></div>
       <label><select data-ff="mmode"><option value="dev"${it.mode === 'wo' ? '' : ' selected'}>Devices (online / ready status)</option><option value="wo"${it.mode === 'wo' ? ' selected' : ''}>WATCHOUT timelines</option></select></label>`;
-    if (it.mode === 'wo') return modeSel + woInspHtml(it);
-    return modeSel + monDevInspHtml(it);
+    const dens = `<label>Density <select data-ff="density">${[['compact', 'Compact'], ['cozy', 'Cozy'], ['airy', 'Airy']].map(([k, l]) => `<option value="${k}"${(it.density || 'cozy') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    if (it.mode === 'wo') return modeSel + dens + woInspHtml(it);
+    return modeSel + dens + monDevInspHtml(it);
   }
   function monDevInspHtml(it) {
     const all = monDevices();
@@ -3793,6 +3857,7 @@
     { k: 'hidden', l: 'Visible', t: 'bool', inv: true }, { k: 'enabled', l: 'Enabled', t: 'bool' },
     { k: 'color', l: 'Colour', t: 'color' }, { k: 'trans', l: 'Transparency % (0 25 50 75 100)', t: 'num', lo: 0, hi: 100 },
     { k: 'w', l: 'Width (cells)', t: 'num', lo: 1 }, { k: 'h', l: 'Height (cells)', t: 'num', lo: 1 },
+    { k: 'density', l: 'Density', t: 'sel', opts: () => [['compact', 'Compact'], ['cozy', 'Cozy'], ['airy', 'Airy']] },
     { k: 'fsz', l: 'Text size', t: 'sel', opts: () => Object.entries(MON_SIZES).map(([k, v]) => [k, v[0]]) },
     { k: 'size', l: 'Text size (px)', t: 'num', lo: 6, hi: 400 },
     { k: 'bold', l: 'Bold', t: 'bool' }, { k: 'italic', l: 'Italic', t: 'bool' },
@@ -4610,8 +4675,8 @@
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
         ? (it.mode === 'wo'
-          ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
-          : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
+          ? { id: it.id, kind: 'monitor', mode: 'wo', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
+          : { id: it.id, kind: 'monitor', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
         : it.kind === 'icon'
@@ -4835,6 +4900,7 @@
       commitLayers(top);
       renderFire(); scheduleSave(); setStatus(msg + ' — top of the list is in front, bottom is at the back');
     });
+    bindFireZoom();
     $('#fireSort').addEventListener('click', (e) => sortMenu(e.currentTarget));
     $('#fireFilter').addEventListener('click', (e) => filterPop(e.currentTarget));
     $('#fireListView button').addEventListener('click', () => setListView({ sort: '', text: '', kinds: new Set() }));
@@ -4892,6 +4958,11 @@
       renderFire(); scheduleSave(); setStatus(`Page “${pg.name}” moved`);
     });
     pbar.addEventListener('dragend', () => { pgClear(); pgDrag = null; pbar.querySelectorAll('.pg-drag').forEach((n) => n.classList.remove('pg-drag')); });
+    pbar.addEventListener('click', (e) => {
+      const z = e.target.closest('[data-pz]'); if (!z) return;
+      const k = z.dataset.pz;
+      if (k === 'in') fireZoomTo(fireZoom * 1.25); else if (k === 'out') fireZoomTo(fireZoom / 1.25); else if (k === 'reset') fireZoomTo(1); else if (k === 'fit') fireFit();
+    });
     pbar.addEventListener('dblclick', (e) => { if (S.ui.fireEdit && e.target.closest('[data-pg]')) firePageAct('rename'); });
     pbar.addEventListener('change', (e) => {
       const a = e.target.dataset.pa;
@@ -4945,7 +5016,7 @@
           fireMulti = new Set([it.id]);
           fireSel = it.id;
           if (it.kind === 'deck') { renderFire(); el = fireEl(it.id) || el; }
-          else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); }
+          else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); syncListSel(); }
         }
         const cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
         let moved = false;
@@ -5167,6 +5238,7 @@
       else if (f === 'every') { it.every = clamp(Math.round(Number(t.value) || 5), 2, 120); clearTimeout(MON.timer); MON.timer = 0; }
       else if (f === 'detail') it.detail = t.checked;
       else if (f === 'fsz') it.fsz = MON_SIZES[t.value] ? t.value : 'M';
+      else if (f === 'density') it.density = ['compact', 'cozy', 'airy'].includes(t.value) ? t.value : 'cozy';
       else if (f === 'mmode') { it.mode = t.value === 'wo' ? 'wo' : 'dev'; woSync(); monCheckNow(); }
       else if (f === 'wodir') { it.woDir = t.value; woSync(); }
       else if (f === 'tlsel') it.tl = t.value;
@@ -7015,6 +7087,14 @@
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
 
+    // Surface Edit page: Ctrl + / Ctrl − / numpad + − zoom the view, Ctrl+0 resets it (the timeline keeps its own below)
+    if (S.ui.page === 'fire' && S.ui.fireEdit && !E.schedView && !typing && !e.altKey) {
+      const ctrl = e.ctrlKey || e.metaKey, np = e.code === 'NumpadAdd' || e.code === 'NumpadSubtract';
+      const zin = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd', zout = e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract';
+      if ((ctrl && (zin || zout)) || (!ctrl && np)) { e.preventDefault(); fireZoomTo(fireZoom * (zin ? 1.15 : 1 / 1.15)); return; }
+      if (ctrl && e.key === '0') { e.preventDefault(); fireZoomTo(1); return; }
+    }
+
     // Project shortcuts work everywhere
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
@@ -7521,7 +7601,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
