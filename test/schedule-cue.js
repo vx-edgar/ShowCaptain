@@ -8,9 +8,10 @@ const os = require('os');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tcs-'));
 app.setPath('userData', tmp);
 const d = new Date(Date.now() + 6000), p = (n) => String(n).padStart(2, '0');
-fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ rateKey: '25', fire: {
+const t2 = new Date(Date.now() + 8000);
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ rateKey: '25', cues: [{ id: 'c1', name: 'Show', mode: 'native', start: '00:00:00:00', end: '', onEnd: 'stop', file: null, dur: 0, markers: [] }], fire: {
   items: [{ id: 'b1', kind: 'button', label: 'Doors', x: 0, y: 0, w: 2, h: 2, actions: [{ type: 'wait', on: true, ms: 10 }] }],
-  schedule: { on: true, items: [{ id: 's1', on: true, time: `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`, days: [0, 1, 2, 3, 4, 5, 6], target: 'b1' }] } } }));
+  schedule: { on: true, items: [{ id: 's1', on: true, time: `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`, days: [0, 1, 2, 3, 4, 5, 6], target: 'b1' }, { id: 's2', on: true, time: `${p(t2.getHours())}:${p(t2.getMinutes())}:${p(t2.getSeconds())}`, days: [0, 1, 2, 3, 4, 5, 6], target: 'cue:c1' }] } } }));
 require('../main.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = false;
@@ -22,7 +23,12 @@ app.whenReady().then(async () => {
   if (eng) {
     await sleep(6000);
     const log = await eng.webContents.executeJavaScript(`(window.__sc && __sc.schedLog) || 'no hooks'`).catch((e) => String(e));
-    check('scheduled button pressed while in TC Cue', Array.isArray(log) && log.length === 1 && log[0].ok, log);
+    check('scheduled button pressed while in TC Cue', Array.isArray(log) && log.some((l) => l.name === 'Doors' && l.ok), log);
+    await sleep(3000);
+    const log2 = await eng.webContents.executeJavaScript(`__sc.schedLog`);
+    const cueWin = BrowserWindow.getAllWindows().find((w) => w.isVisible());
+    const st = await cueWin.webContents.executeJavaScript(`document.body.dataset.state`);
+    check('scheduled cue plays in TC Cue', log2.some((l) => /Show/.test(l.name) && l.ok) && st !== 'stopped', [log2, st]);
   }
   console.log(failed ? 'SCHEDULE CUE TEST FAILED' : 'SCHEDULE CUE TEST PASSED');
   app.exit(failed ? 1 : 0);

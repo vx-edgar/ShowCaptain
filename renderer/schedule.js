@@ -41,7 +41,7 @@
       date: parseDate(e.date) ? String(e.date).trim() : '',
       from: parseDate(e.from) ? String(e.from).trim() : '',
       until: parseDate(e.until) ? String(e.until).trim() : '',
-      target: typeof e.target === 'string' ? e.target.slice(0, 24) : '',
+      target: typeof e.target === 'string' ? e.target.slice(0, 40) : '',
       late: Math.max(0, Math.min(720, Math.round(Number(e.late) || 0)))
     };
   }

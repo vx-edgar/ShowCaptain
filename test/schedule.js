@@ -91,6 +91,13 @@ app.whenReady().then(async () => {
   await run(`(() => { const sel = document.querySelector('#schedBody [data-sf=repeat]'); sel.value = 'weekdays'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   check('back to Weekdays: from / until boxes', await run(`!__sc.S.fire.schedule.items[0].date && !!document.querySelector('#schedBody [data-sf=from]')`));
   await shot('schedule-window2.png');
+  // cues from TC Cue / TC Timeline can be scheduled too
+  await run(`(() => { document.getElementById('cueAdd').click(); const c = __sc.S.cues[__sc.S.cues.length - 1]; __sc.S.fire.schedule.items[0].target = 'cue:' + c.id; __sc.renderSchedule(); })()`);
+  check('cue offered in the list', await run(`!!document.querySelector('#schedBody optgroup[label^="Cues"] option')`));
+  await run(`document.querySelector('#schedBody [data-sa=test]').click()`);
+  await sleep(800);
+  check('Fire now on a cue plays it', await run(`__sc.schedLog[0].ok && document.body.dataset.state !== 'stopped'`), await run(`[__sc.schedLog[0], document.body.dataset.state]`));
+  await run(`document.getElementById('btnStop').click()`);
   check('no page errors', errs.length === 0, errs);
   console.log(failed ? 'SCHEDULE TEST FAILED' : 'SCHEDULE TEST PASSED');
   app.exit(failed ? 1 : 0);
