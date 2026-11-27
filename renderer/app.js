@@ -5717,7 +5717,13 @@
         return;
       }
       if (!it || !f) return;
-      if (f === 'label') { it.label = e.target.value; const l = $(`.fitem[data-id="${it.id}"] .flabel`, grid); if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; refreshDeckEls(); scheduleSave(); }
+      if (f === 'label') { it.label = e.target.value; let l = $(`.fitem[data-id="${it.id}"] .flabel`, grid);
+        if (it.kind === 'icon') {       // an Icon has no label box until it gets a label: add it / drop it as you type
+          const box = $(`.fitem[data-id="${it.id}"]`, grid);
+          if (box && it.label && !l) { l = document.createElement('span'); l.className = 'flabel'; const ic = box.querySelector('.ficon'); if (ic) ic.after(l); else box.prepend(l); }
+          if (l && !it.label) { l.remove(); l = null; }
+        }
+        if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; refreshDeckEls(); scheduleSave(); }
       else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
       else if (f === 'text' && it.kind === 'text') {
         it.text = e.target.value.slice(0, 2000);
