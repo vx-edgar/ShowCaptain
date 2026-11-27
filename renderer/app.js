@@ -3402,7 +3402,7 @@
       + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
       const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
-      const sel = (edit && inMulti(it.id) && multiIds()[0] === it.id ? ' mref' : '') + (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
+      const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
       if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? rzHtml(it) : ''}</div>`;
@@ -4347,7 +4347,7 @@
       if (Math.abs(my[1] - (frame.y + frame.h / 2)) < eps) add('h fc', frame.x, my[1], frame.x + frame.w, my[1]);
     }
   }
-  // ---- Align and Spacing for several selected elements. The first element picked is the reference: the others line up to it.
+  // ---- Align, Distribute and Gap for several selected elements (like Microsoft Office)
   let alignUndo = null;                  // positions before the last Align / Spacing: [{ id, x, y }]
   let alignGap = '';                     // Spacing value, in grid cells ('' = none: just line up)
   const ALIGN_ICON = {
@@ -4359,57 +4359,53 @@
     bottom: '<path d="M3 20h18" /><rect x="6" y="5" width="4" height="12" rx="1"/><rect x="14" y="10" width="4" height="7" rx="1"/>'
   };
   const ALIGN_NAME = { left: 'Align left', hc: 'Align centre horizontally', right: 'Align right', top: 'Align top', vc: 'Align centre vertically', bottom: 'Align bottom' };
+  let alignTo = 'sel';                   // 'sel' = Align to selected objects, 'frame' = Align to the screen frame (like Align to Slide)
   function alignHtml() {
     const btn = (k) => `<button class="btn alg" data-alg="${k}" title="${ALIGN_NAME[k]}" aria-label="${ALIGN_NAME[k]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${ALIGN_ICON[k]}</svg></button>`;
-    return `<div class="lbl">Align <small>(to the first element picked)</small></div>
+    const fr = S.fire.frame && S.fire.frame.ratio !== 'off';
+    return `<div class="lbl">Align</div>
       <div class="algrow">${['left', 'hc', 'right', 'top', 'vc', 'bottom'].map(btn).join('')}</div>
-      <div class="lbl">Spacing <small>(cells; empty = just align. Spreads from the edge you align to, from the centre for centre)</small></div>
-      <div class="algrow"><input type="number" data-algv min="0" max="40" step="${1 / gridN()}" value="${alignGap}" placeholder="none" title="Space between elements, in grid cells. Used by the align buttons above."></div>
-      <div class="algrow"><button class="btn" data-alg="distx" title="Equal gaps, left to right">Distribute ↔</button><button class="btn" data-alg="disty" title="Equal gaps, top to bottom">Distribute ↕</button><button class="btn" data-alg="undo"${alignUndo ? '' : ' disabled'} title="Undo the last change (Ctrl+Z) · Redo: Ctrl+Y">Undo</button></div>`;
+      <label>Align to <select data-algto><option value="sel"${alignTo === 'sel' || !fr ? ' selected' : ''}>Selected elements</option><option value="frame"${fr ? (alignTo === 'frame' ? ' selected' : '') : ' disabled'}>Screen frame${fr ? '' : ' (set a Frame first)'}</option></select></label>
+      <div class="lbl">Distribute</div>
+      <div class="algrow"><button class="btn" data-alg="distx" title="Equal gaps from left to right (needs 3 or more)">↔ Horizontally</button><button class="btn" data-alg="disty" title="Equal gaps from top to bottom (needs 3 or more)">↕ Vertically</button></div>
+      <div class="lbl">Set the gap <small>(cells)</small></div>
+      <div class="algrow"><input type="number" data-algv min="0" max="40" step="${1 / gridN()}" value="${alignGap === '' ? 1 : alignGap}" title="Space between elements, in grid cells">
+        <button class="btn" data-alg="rowgap" title="Line them up in a row from the leftmost one, with this gap">↔ In a row</button><button class="btn" data-alg="colgap" title="Stack them in a column from the top one, with this gap">↕ In a column</button></div>
+      <div class="algrow"><button class="btn" data-alg="undo"${alignUndo ? '' : ' disabled'} title="Undo the last align / distribute (Ctrl+Z)">Undo</button></div>`;
   }
-  // act: left | hc | right | top | vc | bottom | distx | disty. gap = null: just line up to the reference.
-  // gap = a number (cells): the elements are also spread from the aligned edge, with that space between them:
-  //   left / top start at the reference and go right / down, right / bottom start at the reference and go left / up,
-  //   centre spreads outward from the reference centre. Elements keep their current order. Returns false when nothing changed.
+  // Works like Microsoft Office. left | hc | right | top | vc | bottom line the elements up to the edges / centre of the whole selection
+  // (or of the screen frame). distx | disty: the two outermost stay and the ones between get equal gaps.
+  // rowgap | colgap (gap in cells): elements sit one after the other in their current order, starting where the first one is, with that gap.
+  // Locked elements are never moved. Returns false when nothing changed.
   function fireAlign(act, gap) {
     const items = multiIds().map(fireItem).filter(Boolean);
-    if (items.length < 2) return false;
-    if (HIST) HIST.commit();         // anything not yet in the history becomes its own step, so Undo takes back only this align
-    const ref = items[0], n = gridN(), max = 60 * n, before = items.map((i) => ({ id: i.id, x: i.x, y: i.y }));
+    const f = S.fire.frame, useFrame = alignTo === 'frame' && f && f.ratio !== 'off';
+    if (items.length < 2 && !(useFrame && items.length)) return false;
+    const n = gridN(), max = 60 * n, before = items.map((i) => ({ id: i.id, x: i.x, y: i.y }));
     const put = (it, x, y) => { if (it.locked) return; it.x = clamp(Math.round(x), 0, max); it.y = clamp(Math.round(y), 0, max); };
-    const rest = items.slice(1), g = gap === null || gap === undefined || gap === '' || !isFinite(Number(gap)) ? null : Math.max(0, Number(gap)) * n;
-    const horiz = act === 'left' || act === 'right' || act === 'hc', vert = act === 'top' || act === 'bottom' || act === 'vc';
-    if (act === 'distx' || act === 'disty') {                // outer two stay, the ones between get equal gaps
+    const B = useFrame ? { x1: f.x, y1: f.y, x2: f.x + f.w, y2: f.y + f.h }
+      : { x1: Math.min(...items.map((i) => i.x)), y1: Math.min(...items.map((i) => i.y)), x2: Math.max(...items.map((i) => i.x + i.w)), y2: Math.max(...items.map((i) => i.y + i.h)) };
+    if (act === 'left') items.forEach((i) => put(i, B.x1, i.y));
+    else if (act === 'right') items.forEach((i) => put(i, B.x2 - i.w, i.y));
+    else if (act === 'hc') items.forEach((i) => put(i, (B.x1 + B.x2) / 2 - i.w / 2, i.y));
+    else if (act === 'top') items.forEach((i) => put(i, i.x, B.y1));
+    else if (act === 'bottom') items.forEach((i) => put(i, i.x, B.y2 - i.h));
+    else if (act === 'vc') items.forEach((i) => put(i, i.x, (B.y1 + B.y2) / 2 - i.h / 2));
+    else if (act === 'distx' || act === 'disty') {
       const row = act === 'distx', order = items.slice().sort((a, b) => (row ? a.x - b.x : a.y - b.y));
       if (order.length < 3) return false;
       const len = (i) => (row ? i.w : i.h), first = order[0], last = order[order.length - 1];
       const span = (row ? last.x + last.w - first.x : last.y + last.h - first.y), total = order.reduce((s, i) => s + len(i), 0), gg = (span - total) / (order.length - 1);
       let p = (row ? first.x : first.y) + len(first) + gg;
       for (const i of order.slice(1, -1)) { if (row) put(i, p, i.y); else put(i, i.x, p); p += len(i) + gg; }
-    } else if (!horiz && !vert) return false;
-    else if (g === null) {                                   // plain align
-      if (act === 'left') rest.forEach((i) => put(i, ref.x, i.y));
-      else if (act === 'right') rest.forEach((i) => put(i, ref.x + ref.w - i.w, i.y));
-      else if (act === 'hc') rest.forEach((i) => put(i, ref.x + (ref.w - i.w) / 2, i.y));
-      else if (act === 'top') rest.forEach((i) => put(i, i.x, ref.y));
-      else if (act === 'bottom') rest.forEach((i) => put(i, i.x, ref.y + ref.h - i.h));
-      else rest.forEach((i) => put(i, i.x, ref.y + (ref.h - i.h) / 2));
-    } else {                                                 // align + spread from that edge
-      const pos = (i) => (horiz ? i.x + i.w / 2 : i.y + i.h / 2), len = (i) => (horiz ? i.w : i.h);
-      const set = (i, p) => (horiz ? put(i, p, i.y) : put(i, i.x, p));
-      const start = act === 'left' || act === 'top', end = act === 'right' || act === 'bottom';
-      const by = rest.slice().sort((a, b) => pos(a) - pos(b));
-      if (start) { let p = (horiz ? ref.x : ref.y) + len(ref) + g; for (const i of by) { set(i, p); p += len(i) + g; } }
-      else if (end) { let p = (horiz ? ref.x : ref.y) - g; for (const i of by.reverse()) { p -= len(i); set(i, p); p -= g; } }
-      else {                                                 // centre: those before the reference go one way, those after the other
-        const mid = pos(ref), lo = by.filter((i) => pos(i) < mid).reverse(), hi = by.filter((i) => pos(i) >= mid);
-        let p = mid + len(ref) / 2 + g; for (const i of hi) { set(i, p); p += len(i) + g; }
-        p = mid - len(ref) / 2 - g; for (const i of lo) { p -= len(i); set(i, p); p -= g; }
-      }
-    }
+    } else if (act === 'rowgap' || act === 'colgap') {
+      const row = act === 'rowgap', g = Math.max(0, Number(gap) || 0) * n, order = items.slice().sort((a, b) => (row ? a.x - b.x : a.y - b.y));
+      let p = row ? order[0].x : order[0].y;
+      for (const i of order) { if (row) put(i, p, i.y); else put(i, i.x, p); p += (row ? i.w : i.h) + g; }
+    } else return false;
     if (!items.some((i, k) => i.x !== before[k].x || i.y !== before[k].y)) return false;
     alignUndo = before;
-    undoLabel('Align / spacing'); renderFire(); scheduleSave();
+    renderFire(); scheduleSave();
     return true;
   }
   function fireAlignUndo() { return doUndo(false); }   // the Align "Undo" button uses the shared undo
@@ -5695,7 +5691,7 @@
     insp.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.mm; if (!k) return; e.stopImmediatePropagation(); applyMulti(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value, e.target.type === 'number'); }, true);
     insp.addEventListener('click', (e) => {
       const al = e.target.closest('[data-alg]');
-      if (al) { e.stopImmediatePropagation(); const k = al.dataset.alg; if (k === 'undo') fireAlignUndo(); else { const v = $('[data-algv]', insp); if (v) alignGap = v && v.value !== '' ? Math.max(0, Number(v.value) || 0) : ''; fireAlign(k, alignGap === '' ? null : alignGap); } return; }
+      if (al) { e.stopImmediatePropagation(); const k = al.dataset.alg; if (k === 'undo') fireAlignUndo(); else { const v = $('[data-algv]', insp); if (v) alignGap = v.value !== '' ? Math.max(0, Number(v.value) || 0) : ''; const to = $('[data-algto]', insp); if (to) alignTo = to.value; fireAlign(k, alignGap === '' ? 1 : alignGap); } return; }
       const c = e.target.closest('[data-mmcol]'), a = e.target.closest('[data-mmact]');
       if (!c && !a) return;
       e.stopImmediatePropagation();
