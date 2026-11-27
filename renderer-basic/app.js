@@ -266,12 +266,35 @@
 
   let saveTimer = null;
   function scheduleSave() {
+    if (HIST && !E.loading) HIST.note();
     if (!E.loading && !S.project.dirty) { S.project.dirty = true; updateProjectUi(); }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
   }
   function saveNow() { window.native.saveSettings(JSON.stringify(sessionPayload())); }
   window.addEventListener('beforeunload', saveNow);
+
+  // ------------------------------------------------------------------ undo / redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z) — renderer/undo.js
+  // TC Cue: the cue list (names, times, at-end, files, order, added / deleted cues) and the frame rate. Output settings are left out on purpose.
+  const HIST = window.SCUndo ? SCUndo.create({
+    capture: () => ({ cues: JSON.stringify(S.cues), rate: S.rateKey }),
+    restore: (snap) => {
+      S.cues.splice(0, S.cues.length, ...JSON.parse(snap.cues));
+      if (RATES[snap.rate] && snap.rate !== S.rateKey) setRate(snap.rate);   // the cue times above already match it
+      selected = Math.max(0, Math.min(selected, S.cues.length - 1));
+      renderCues(); scheduleSave();
+    },
+    names: { cues: 'Cue list', rate: 'Frame rate' }
+  }) : null;
+  function undoLabel(l) { if (HIST) HIST.label(l); }
+  function doUndo(redo) {
+    if (!HIST || $('.modal-back')) return false;
+    const lbl = redo ? HIST.redo() : HIST.undo();
+    if (lbl == null) { setStatus(redo ? 'Nothing to redo' : 'Nothing to undo'); return false; }
+    setStatus(`${redo ? 'Redone' : 'Undone'}: ${lbl}${redo ? '' : ' · Ctrl+Y to redo'}`);
+    return true;
+  }
+  if (HIST) SCUndo.bind(document, HIST, doUndo, () => !!$('.modal-back'));
 
   function getPreset(name) {
     if (THEME_PRESETS[name]) return THEME_PRESETS[name];
@@ -1092,6 +1115,7 @@
     refreshState();
     updateProjectUi();
     E.loading = wasLoading;
+    if (HIST) HIST.reset();       // start-up, New and Open start a fresh undo history
   }
 
   function initControls() {

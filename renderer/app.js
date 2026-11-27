@@ -281,6 +281,7 @@
 
   let saveTimer = null;
   function scheduleSave() {
+    if (HIST && !E.loading) HIST.note();
     if (!E.loading && !S.project.dirty) { S.project.dirty = true; updateProjectUi(); }
     if (ENGINE) return saveNow();
     clearTimeout(saveTimer);
@@ -291,6 +292,87 @@
     window.native.saveSettings(JSON.stringify(sessionPayload()));
   }
   window.addEventListener('beforeunload', saveNow);
+
+  // ------------------------------------------------------------------ undo / redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z) — renderer/undo.js
+  // One history for the whole window: cue list + markers, Surface (elements, pages, frame, pictures), Schedule, Devices
+  // and command presets. Live values (slider / knob positions, toggle ON/OFF) and app settings are left out on purpose.
+  const UNDO_LIVE = function (k, v) {
+    if (k === 'state' && typeof v === 'boolean') return undefined;                                    // toggle ON / OFF
+    if (k === 'value' && typeof v === 'number' && this && 'min' in this && 'max' in this) return undefined;   // slider / knob position
+    return v;
+  };
+  function undoCapture() {
+    const pool = E.mediaPool || (E.mediaPool = {}), media = (S.fire && S.fire.media) || {};
+    for (const k of Object.keys(media)) pool[k] = media[k];          // pictures stay available to bring back
+    const { schedule, media: _m, ...fire } = S.fire;
+    return {
+      cues: JSON.stringify(S.cues, UNDO_LIVE), fire: JSON.stringify(fire, UNDO_LIVE), sched: JSON.stringify(schedule),
+      rate: S.rateKey, media: Object.keys(media).sort().join(','), devices: JSON.stringify(S.devices), presets: JSON.stringify(S.cmdPresets)
+    };
+  }
+  function undoRestore(snap, info) {
+    const has = (k) => info.parts.includes(k);
+    const swapArr = (a, b) => { a.splice(0, a.length, ...b); return a; };
+    const swapObj = (a, b) => { for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b); };
+    if (has('cues')) swapArr(S.cues, JSON.parse(snap.cues));
+    if (has('rate') && RATES[snap.rate] && snap.rate !== S.rateKey) setRate(snap.rate);   // the cue times above already match it
+    if (has('fire') || has('sched') || has('media')) {
+      const live = new Map();                                        // keep what the buttons / sliders show right now
+      for (const it of S.fire.items) live.set(it.id, it);
+      const f = JSON.parse(snap.fire);
+      for (const it of f.items || []) {
+        const now = live.get(it.id);
+        if (!now) continue;
+        if ('state' in now) it.state = now.state;
+        if (typeof now.value === 'number' && 'min' in it) it.value = clamp(now.value, it.min, it.max);
+        if (Array.isArray(it.keys) && Array.isArray(now.keys)) it.keys.forEach((k, n) => { if (now.keys[n] && 'state' in now.keys[n]) k.state = now.keys[n].state; });
+        if (Array.isArray(it.dials) && Array.isArray(now.dials)) it.dials.forEach((d, n) => { const o = now.dials[n]; if (o && typeof o.value === 'number' && 'min' in d) d.value = clamp(o.value, d.min, d.max); });
+      }
+      for (const it of f.items || []) {                              // a slider brought back from deletion starts at its default
+        if ('min' in it && 'max' in it && typeof it.value !== 'number') it.value = clamp(Number(it.def) || 0, it.min, it.max);
+        if (it.mode === 'toggle' && typeof it.state !== 'boolean') it.state = false;
+      }
+      const pool = E.mediaPool || {}, media = {};
+      for (const k of snap.media ? snap.media.split(',') : []) if (pool[k]) media[k] = pool[k];
+      f.schedule = JSON.parse(snap.sched); f.media = media;
+      swapObj(S.fire, f);
+    }
+    if (has('devices')) swapObj(S.devices, JSON.parse(snap.devices));
+    if (has('presets')) swapArr(S.cmdPresets, JSON.parse(snap.presets));
+    // selections that point at things which are gone
+    selected = clamp(selected, 0, Math.max(0, S.cues.length - 1));
+    if (selMk && !findMarker(selMk.i, selMk.id)) selMk = null;
+    mkMulti = mkMulti.filter((x) => findMarker(x.i, x.id));
+    if (fireSel && !fireItem(fireSel)) fireSel = null;
+    fireMulti = new Set([...fireMulti].filter((id) => fireItem(id)));
+    if (SV) {
+      const ok = new Set(S.fire.schedule.items.map((x) => x.id));
+      if (SV.sels) SV.sels = SV.sels.filter((id) => ok.has(id));
+      if (SV.sel && !ok.has(SV.sel)) SV.sel = SV.sels && SV.sels.length ? SV.sels[SV.sels.length - 1] : null;
+    }
+    alignUndo = null;
+    if (!S.fire.pages.some((p) => p.id === S.ui.firePage)) S.ui.firePage = S.fire.pages[0] ? S.fire.pages[0].id : '';
+    // paint everything again
+    syncPtabs(); renderCues(); renderFire();
+    if (has('sched') || has('fire')) { renderSchedBtn(); if (schedOpen()) renderSchedule(); }
+    if (has('devices')) { renderDevices(); refreshDeviceHints(); monDevicesChanged(); }
+    if (has('presets') || has('devices')) refreshDeviceHints();
+    scheduleSave();
+  }
+  const HIST = ENGINE || !window.SCUndo ? null : SCUndo.create({
+    capture: undoCapture, restore: undoRestore,
+    names: { cues: 'Cue list', rate: 'Frame rate', fire: 'Surface', media: 'Surface', sched: 'Schedule', devices: 'Devices', presets: 'Command presets' }
+  });
+  function undoLabel(l) { if (HIST) HIST.label(l); }
+  function doUndo(redo) {
+    if (!HIST || $('.modal-back')) return false;
+    const lbl = redo ? HIST.redo() : HIST.undo();
+    if (lbl == null) { setStatus(redo ? 'Nothing to redo' : 'Nothing to undo'); return false; }
+    setStatus(`${redo ? 'Redone' : 'Undone'}: ${lbl}${redo ? '' : ' · Ctrl+Y to redo'}`);
+    return true;
+  }
+  // Ctrl+Z / Ctrl+Y everywhere in this window (a text box keeps its own typing undo)
+  if (HIST) SCUndo.bind(document, HIST, doUndo, () => !!$('.modal-back'));
 
   function getPreset(name) {
     if (THEME_PRESETS[name]) return THEME_PRESETS[name];
@@ -3918,7 +4000,7 @@
       <div class="algrow">${['left', 'hc', 'right', 'top', 'vc', 'bottom'].map(btn).join('')}</div>
       <div class="lbl">Spacing <small>(cells; empty = just align. Spreads from the edge you align to, from the centre for centre)</small></div>
       <div class="algrow"><input type="number" data-algv min="0" max="40" step="${1 / gridN()}" value="${alignGap}" placeholder="none" title="Space between elements, in grid cells. Used by the align buttons above."></div>
-      <div class="algrow"><button class="btn" data-alg="distx" title="Equal gaps, left to right">Distribute ↔</button><button class="btn" data-alg="disty" title="Equal gaps, top to bottom">Distribute ↕</button><button class="btn" data-alg="undo"${alignUndo ? '' : ' disabled'} title="Undo the last align / spacing (Ctrl+Z)">Undo</button></div>`;
+      <div class="algrow"><button class="btn" data-alg="distx" title="Equal gaps, left to right">Distribute ↔</button><button class="btn" data-alg="disty" title="Equal gaps, top to bottom">Distribute ↕</button><button class="btn" data-alg="undo"${alignUndo ? '' : ' disabled'} title="Undo the last change (Ctrl+Z) · Redo: Ctrl+Y">Undo</button></div>`;
   }
   // act: left | hc | right | top | vc | bottom | distx | disty. gap = null: just line up to the reference.
   // gap = a number (cells): the elements are also spread from the aligned edge, with that space between them:
@@ -3927,6 +4009,7 @@
   function fireAlign(act, gap) {
     const items = multiIds().map(fireItem).filter(Boolean);
     if (items.length < 2) return false;
+    if (HIST) HIST.commit();         // anything not yet in the history becomes its own step, so Undo takes back only this align
     const ref = items[0], n = gridN(), max = 60 * n, before = items.map((i) => ({ id: i.id, x: i.x, y: i.y }));
     const put = (it, x, y) => { it.x = clamp(Math.round(x), 0, max); it.y = clamp(Math.round(y), 0, max); };
     const rest = items.slice(1), g = gap === null || gap === undefined || gap === '' || !isFinite(Number(gap)) ? null : Math.max(0, Number(gap)) * n;
@@ -3961,15 +4044,10 @@
     }
     if (!items.some((i, k) => i.x !== before[k].x || i.y !== before[k].y)) return false;
     alignUndo = before;
-    renderFire(); scheduleSave();
+    undoLabel('Align / spacing'); renderFire(); scheduleSave();
     return true;
   }
-  function fireAlignUndo() {
-    if (!alignUndo) return false;
-    for (const b of alignUndo) { const i = fireItem(b.id); if (i) { i.x = b.x; i.y = b.y; } }
-    alignUndo = null; renderFire(); scheduleSave(); setStatus('Align / spacing undone');
-    return true;
-  }
+  function fireAlignUndo() { return doUndo(false); }   // the Align "Undo" button uses the shared undo
   const multiFields = (items) => MULTI_FIELDS.filter((f) => items.every((i) => i[f.k] !== undefined));
   function multiInspHtml(items) {
     const kinds = [...new Set(items.map((i) => KIND_NAME[i.kind]))].join(', ');
@@ -6324,7 +6402,7 @@
         [{ label: `Only ${dayTxt}`, value: 'day', primary: true }, { label: 'Delete the whole entry', value: 'all' }, { label: 'Cancel', value: 'cancel' }]);
       if (mode !== 'day' && mode !== 'all') return;
     }
-    E.schedUndo = JSON.parse(JSON.stringify(S.fire.schedule.items));
+    undoLabel('Delete schedule time');
     const ids = new Set(list.map((x) => x.id));
     if (mode === 'day') {
       S.fire.schedule.items = S.fire.schedule.items.filter((x) => !ids.has(x.id) || SCSched.repeatOf(x) !== 'once');
@@ -6334,14 +6412,7 @@
     scheduleSave(); renderSchedBtn(); renderDayGrid(); renderSchedSide();
     setStatus(`${mode === 'day' ? `Left out ${dayTxt} for` : 'Deleted'} ${list.length === 1 ? '“' + schedName(list[0]) + '”' : list.length + ' times'} · Ctrl+Z to undo`);
   }
-  function schedUndo() {
-    if (!E.schedUndo) return false;
-    S.fire.schedule.items = E.schedUndo;
-    E.schedUndo = null; selectOne(null);
-    scheduleSave(); renderSchedBtn(); renderDayGrid(); renderSchedSide();
-    setStatus('Schedule: delete undone');
-    return true;
-  }
+  function schedUndo() { return doUndo(false); }   // Schedule uses the shared undo
   // click on a block / row name: plain = only that, Ctrl = add or remove, Shift = everything between it and the last one picked (in time order)
   function schedClickSel(ids, ev) {
     if (!ids.length) return;
@@ -6369,7 +6440,7 @@
     E.schedClip = data;
     try { const t = JSON.stringify(data); const r = window.native && window.native.clipWrite ? window.native.clipWrite(t) : navigator.clipboard.writeText(t); if (r && r.catch) r.catch(() => {}); } catch (_) { /* in-app copy still works */ }
     if (cut) {
-      E.schedUndo = JSON.parse(JSON.stringify(S.fire.schedule.items));
+      undoLabel('Cut schedule time');
       const ids = new Set(list.map((x) => x.id));
       S.fire.schedule.items = S.fire.schedule.items.filter((x) => !ids.has(x.id));
       selectOne(null); scheduleSave(); renderSchedBtn(); renderDayGrid(); renderSchedSide();
@@ -6389,7 +6460,7 @@
     const d0 = svDay(), day = ymd(new Date(d0));
     const mins = src.map((x) => { const t = SCSched.parseTime(x.time) || { h: 9, mi: 0, s: 0 }; return t.h * 60 + t.mi; });
     const first = Math.min(...mins), shift = atMin == null ? 0 : Math.round(atMin) - first;
-    E.schedUndo = JSON.parse(JSON.stringify(S.fire.schedule.items));
+    undoLabel('Paste schedule time');
     const ids = src.map((x, i) => {
       const m = Math.min(1439, Math.max(0, mins[i] + shift));
       const c = SCSched.cleanEntry(Object.assign(JSON.parse(JSON.stringify(x)), { id: '', name: rename ? copyName(x.name) : x.name, time: `${p2(Math.floor(m / 60))}:${p2(m % 60)}:${atMin == null ? (x.time || '').slice(6, 8) || '00' : '00'}` }));
@@ -6621,7 +6692,6 @@
         return;
       }
       if (ev.key === 'Escape' && $('.sctx')) { ev.preventDefault(); ev.stopPropagation(); closeSchedMenu(); return; }
-      if (!typing0 && ev.ctrlKey && ev.key.toLowerCase() === 'z' && E.schedUndo) { ev.preventDefault(); ev.stopPropagation(); schedUndo(); return; }
       if (!typing0 && ev.ctrlKey && ev.key.toLowerCase() === 'a') { ev.preventDefault(); ev.stopPropagation(); const ids = [...new Set(svOccurrences().map((o) => o.e.id))]; if (ids.length) { SV.sels = ids; SV.sel = ids[ids.length - 1]; if (ids.length === 1) selectOne(ids[0]); renderDayGrid(); renderSchedSide(); } return; }
       if (!typing0 && ev.key === 'Escape' && selIds().length) { ev.preventDefault(); ev.stopPropagation(); selectOne(null); renderDayGrid(); renderSchedSide(); return; }
       if (ev.code === 'NumpadMultiply' || (ev.ctrlKey && (ev.code === 'Digit8' || ev.key === '8' || ev.key === '*'))) {   // jump to now
@@ -6929,6 +6999,7 @@
     refreshState();
     updateProjectUi();
     E.loading = wasLoading;
+    if (HIST) HIST.reset();       // start-up, New and Open start a fresh undo history
   }
 
   function initControls() {
@@ -7247,7 +7318,6 @@
       stopNow();
       return;
     }
-    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && alignUndo) { e.preventDefault(); fireAlignUndo(); return; }
     if (typing) return;
     if (e.key === ' ') { e.preventDefault(); togglePause(); }
     else if (e.key === 'Enter') { e.preventDefault(); goSelected(); }
@@ -7707,7 +7777,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
