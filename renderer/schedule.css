@@ -1,0 +1,25 @@
+/* Panel ▸ Schedule window (kept apart from styles.css / win11.css) */
+.modwin { max-width: 980px; }
+.modwin .devwin-head { display: flex; align-items: center; gap: .6rem; }
+.modwin .spacer { flex: 1; }
+#schedBody h3 { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .8rem 0 .4rem; }
+.schedbtn small { color: var(--muted); margin-left: .25rem; }
+.schedbtn.paused small { color: var(--go); }
+.srows { display: flex; flex-direction: column; gap: .4rem; }
+.srow { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .45rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2, var(--panel)); }
+.srow.off { opacity: .55; }
+.srow .sname { width: 11rem; }
+.srow select { max-width: 16rem; }
+.srow label.slate { display: inline-flex; flex-direction: row; align-items: center; gap: .3rem; margin: 0; white-space: nowrap; }
+.srow .slate input { width: 3.6rem; }
+.srow .snext { flex-basis: 100%; padding-left: 1.8rem; }
+.sdays { display: inline-flex; gap: 2px; }
+.sday { min-width: 1.9rem; padding: .2rem .25rem; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; }
+.sday.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.sday.dim { opacity: .45; }
+.sadd { display: flex; align-items: center; gap: .8rem; margin: .7rem 0; }
+.slogs { max-height: 12rem; overflow: auto; font-size: .82rem; }
+.slog { display: grid; grid-template-columns: 6rem 12rem 1fr; gap: .5rem; padding: .15rem 0; border-bottom: 1px solid var(--line); }
+.slog.bad b { color: var(--danger); }
+.slog.ok b { color: var(--ok); }
+.srow input[type="date"] { width: 9.8rem; }
