@@ -131,6 +131,20 @@ app.whenReady().then(async () => {
   await key('Right');
   check('1 min step: → adds one minute', await run(`__sc.S.ui.schedRes === 1 && __sc.S.fire.schedule.items[0].time === '12:31:00'`), await run(`__sc.S.fire.schedule.items[0].time`));
   await setv('[data-sx=res]', '15');
+  // Ctrl+8 / numpad * jump to now
+  const isToday = () => run(`(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return __sc.SV.day === d.getTime(); })()`);
+  const nowSeen = () => run(`(() => { const c = document.getElementById('schedCal'), n = c && c.querySelector('.snow'); if (!n) return false; const a = c.getBoundingClientRect(), b = n.getBoundingClientRect(); return b.top >= a.top && b.bottom <= a.bottom && b.left >= a.left && b.right <= a.right + 1; })()`);
+  await click('[data-sx=next]'); await run(`document.getElementById('schedCal').scrollTop = 0; document.activeElement && document.activeElement.blur()`);
+  await key('nummult');
+  check('numpad * goes back to today with the now line in view (Column)', (await isToday()) && (await nowSeen()));
+  await click('[data-sx=row]'); await click('[data-sx=next]');
+  await run(`(() => { const s = document.querySelector('#schedCal .srow-scroll'); if (s) s.scrollLeft = 0; document.activeElement && document.activeElement.blur(); })()`);
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '8', modifiers: ['control'] }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: '8', modifiers: ['control'] }); await sleep(150);
+  check('Ctrl+8 goes back to today with the now line in view (Row)', (await isToday()) && (await nowSeen()), await nowSeen());
+  await run(`document.querySelector('#schedPanel [data-sx=day]').focus()`); await click('[data-sx=next]');
+  await run(`document.querySelector('.sdate').focus()`); await key('nummult');
+  check('numpad * while typing in a box does nothing', !(await isToday()));
+  await click('[data-sx=today]'); await click('[data-sx=col]');
   // pause / resume
   let r = await run(`__sc.execStep({ type: 'schedule', on: true, op: 'pause' })`);
   check('Pause step pauses it', r.ok && (await run(`__sc.S.fire.schedule.on === false && !${sel('[data-sh=on]')}.checked`)));

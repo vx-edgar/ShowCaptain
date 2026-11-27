@@ -5660,6 +5660,15 @@
     const v = Math.max(0, m * svPxMin());
     if (svLayout() === 'col') cal.scrollTop = v; else { cal.scrollTop = 0; const s = $('.srow-scroll', cal); if (s) s.scrollLeft = v; }
   }
+  // Ctrl+8 / numpad *: back to today, the current time in the middle of the view
+  function schedGoNow() {
+    SV.day = null; SV.focus = false; renderSchedHead(); renderDayGrid();
+    const cal = $('#schedCal'); if (!cal) return;
+    const v = Math.max(0, minOfDay(schedNow()) * svPxMin());
+    if (svLayout() === 'col') cal.scrollTop = Math.max(0, v - cal.clientHeight / 2);
+    else { cal.scrollTop = 0; const sc = $('.srow-scroll', cal); if (sc) sc.scrollLeft = Math.max(0, v - sc.clientWidth / 2); }
+    setStatus('Schedule: now');
+  }
   function renderSchedHead() {
     const head = $('#schedPanel [data-role=head]'); if (!head) return;
     const d = new Date(svDay()), today = new Date(schedNow()); today.setHours(0, 0, 0, 0);
@@ -5846,6 +5855,12 @@
         SV.focus = true; changed(true);
         setStatus(`“${schedName(e)}” at ${e.time.slice(0, 5)}`);
         return;
+      }
+      if (ev.code === 'NumpadMultiply' || (ev.ctrlKey && (ev.code === 'Digit8' || ev.key === '8' || ev.key === '*'))) {   // jump to now
+        const tg = ev.target;
+        if (tg && (tg.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) && !/^(checkbox|radio|button)$/.test(tg.type || '')))) return;
+        ev.preventDefault(); ev.stopPropagation();
+        schedGoNow(); return;
       }
       const zin = ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd', zout = ev.key === '-' || ev.key === '_' || ev.code === 'NumpadSubtract';
       if (!zin && !zout) return;
@@ -6680,7 +6695,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
