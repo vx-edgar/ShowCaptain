@@ -249,6 +249,7 @@
 .wname { font-weight:600; font-size:.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .wflags { display:inline-grid; grid-template-columns:2.1em 3em 3.9em; gap:.3em; align-items:center; justify-items:stretch; margin-left:.45em; flex:none; font:700 .62em/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; }
 .wtvname .wflags { margin-left:.6em; }
+.wrow .wflags { margin-right:1.1em; }
 .wslot { height:1.9em; }
 .wflag { padding-top:.3em; }
 .wflag, .wlock { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; height:1.9em; border-radius:5px; border:1px solid var(--line); background:transparent; color:var(--muted); font-style:normal; }
