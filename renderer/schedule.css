@@ -1,5 +1,8 @@
 /* Schedule window: Day view (Column like Outlook, Row like Hive) — kept apart from styles.css / win11.css */
-.devback.schedwin .modwin { width: min(1500px, 96vw); max-width: none; height: 90vh; display: flex; flex-direction: column; }
+.schedpage { flex: 1; min-height: 0; display: flex; padding: 4px; }
+.schedframe { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.schedframe .devwin-head { padding: .55rem .8rem; }
+.schedframe .devwin-head h2 { margin: 0; font-size: 1.05rem; }
 .modwin .devwin-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .modwin .spacer { flex: 1; }
 .schedwin .devwin-head { flex-wrap: nowrap; }
@@ -97,3 +100,4 @@
 .scald.col { background: linear-gradient(to right, var(--sh2) 0 58px, transparent 58px), repeating-linear-gradient(to bottom, transparent 0 var(--hr), var(--sh1) var(--hr) calc(var(--hr) * 2)); }
 .scald.col .sgl span { color: var(--text); opacity: .7; }
 .szoom { min-width: 1.9rem; font-weight: 700; }
+.schedwin .spacer { flex: 1; } .schedwin .devwin-head { gap: .6rem; justify-content: flex-start; }

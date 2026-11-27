@@ -2755,6 +2755,8 @@
     miniAutoCfg();
     applyTop();
     document.body.dataset.page = S.ui.page;
+    E.schedView = false; const spg = $('#schedPanel'); if (spg) spg.classList.add('hidden');   // leaving the Schedule view
+    const stb = $('#viewSw [data-v="schedule"]'); if (stb) stb.setAttribute('aria-pressed', 'false');
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
     $('#pageFire').classList.toggle('hidden', S.ui.page !== 'fire');
     $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === (S.ui.page === 'fire' ? 'panel' : 'timeline')));
@@ -5545,7 +5547,7 @@
     b.innerHTML = `⏰ Schedule <small>${!sc.items.length ? '' : !sc.on ? 'paused' : nx ? esc(fmtWhen(nx.t)) : 'nothing due'}</small>`;
     b.title = !sc.on ? 'Schedule paused: nothing runs until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Run Panel buttons, cues or commands at set times and days';
   }
-  const schedOpen = () => !!($('#schedPanel') && $('#schedPanel').classList.contains('open'));
+  const schedOpen = () => !!E.schedView;
   function renderSchedLog() {
     const el = $('#schedLog'); if (!el) return;
     const L = E.schedLog || [];
@@ -5676,13 +5678,29 @@
     if (!$('#schedCal')) $('#schedBody').innerHTML = '<div class="sview"><div id="schedCal" class="scal"></div><aside id="schedSide" class="sside"></aside></div>';
     renderSchedHead(); renderSchedInfo(); renderDayGrid(); renderSchedSide();
   }
-  function closeSchedule() { const el = $('#schedPanel'); if (el) { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); } markSchedTab(false); }
-  const markSchedTab = (on) => { const b = $('#viewSw [data-v="schedule"]'); if (b) { b.classList.toggle('open', on); b.setAttribute('aria-pressed', String(on)); } };
+  // The Schedule is a view of its own (like Panel / TC Timeline), in this window: the view switch and the Panel's ⏰ button open it
+  function schedPageEl() {
+    let el = $('#schedPanel');
+    if (el) return el;
+    el = document.createElement('main');
+    el.id = 'schedPanel'; el.className = 'schedpage schedwin hidden';
+    el.innerHTML = `<div class="schedframe"><div class="devwin-head"><h2>Schedule</h2><span class="sinfo-wrap" data-role="info"></span><span class="spacer"></span><span class="modhead" data-role="head"></span></div><div class="devwin-body" id="schedBody"></div></div>`;
+    const foot = $('footer.statusbar');
+    if (foot) foot.before(el); else document.body.appendChild(el);
+    return el;
+  }
+  const markSchedTab = (on) => { const b = $('#viewSw [data-v="schedule"]'); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } };
+  function closeSchedule() { if (E.schedView) setPage(S.ui.page); }
   function openSchedule() {
-    const el = modPanel('schedPanel', 'Schedule', 'schedBody');
-    el.classList.add('schedwin');
-    renderSchedule(); closeDevices(); el.classList.add('open'); el.setAttribute('aria-hidden', 'false'); markSchedTab(true);
-    scrollToNow();
+    const el = schedPageEl();
+    closeDevices();
+    E.schedView = true;
+    $('#pageMain').classList.add('hidden'); $('#pageFire').classList.add('hidden'); el.classList.toggle('hidden', false);
+    document.body.dataset.page = 'sched';
+    $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === 'schedule'));
+    markSchedTab(true);
+    renderSchedule(); scrollToNow();
+    requestAnimationFrame(() => W11.refresh());
   }
   // zoom: change the grid step (5 / 15 / 30 / 60 min), keeping the time in the middle of the view where it is
   function schedZoom(dir) {
@@ -5715,8 +5733,7 @@
       b.id = 'fireSched'; b.className = 'btn small schedbtn';
       seg.before(b); b.addEventListener('click', openSchedule);
     }
-    const sp = modPanel('schedPanel', 'Schedule', 'schedBody');
-    new MutationObserver(() => markSchedTab(sp.classList.contains('open'))).observe(sp, { attributes: true, attributeFilter: ['class'] });
+    const sp = schedPageEl();
     try { if (!ENGINE && localStorage.getItem('sc-open-sched') === '1') { localStorage.removeItem('sc-open-sched'); setTimeout(openSchedule, 300); } } catch (_) { /* ok */ }   // asked for from the Schedule tab in TC Cue
     const cur = () => S.fire.schedule.items.find((x) => x.id === SV.sel) || null;
     const changed = (side) => { scheduleSave(); renderSchedBtn(); renderDayGrid(); if (side) renderSchedSide(); };
@@ -5841,7 +5858,7 @@
   const running = () => document.body.dataset.state !== 'stopped';
   function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
   async function goView(v) {
-    if (v === 'schedule') { const p = $('#schedPanel'); if (p && p.classList.contains('open')) closeSchedule(); else openSchedule(); return; }
+    if (v === 'schedule') { openSchedule(); return; }
     if (ONLY && v !== ONLY) return;
     if (v === 'home') return changeMode();
     if (v === 'timeline' || v === 'panel') { setPage(v === 'panel' ? 'fire' : 'main'); window.native.modeGo(v); return; }
@@ -6140,6 +6157,7 @@
         return;
       }
     }
+    if (E.schedView) return;                                        // Schedule view: its own keys (arrows, + / −)
 
     if (!typing && (e.code === 'NumpadAdd' || e.code === 'NumpadSubtract') && S.ui.page === 'main') {
       e.preventDefault();
