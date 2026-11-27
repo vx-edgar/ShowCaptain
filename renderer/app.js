@@ -1317,20 +1317,24 @@
   //  Barco Event Master: JSON-RPC 2.0, HTTP POST to port 9999 (Barco JSON-RPC for Event Master)
   //  PixelHue P10 / P20 / P80 / Q8: Unico HTTP API with a token (handled in commands.js)
   //  IDK MSD digital switchers / FDX-S matrix: "@XXX,a,b" + CR LF on TCP 1100 (IDK command guides)
+  //  Lightware MX2 matrix: LW3 text commands + CR LF on TCP 6107, e.g. CALL /MEDIA/XP/VIDEO:switch(I1:O1) (MX2 user manual, LW3 chapter)
   const SW_MODELS = {
     lp: { name: 'Analog Way LivePremier (Aquilon)', short: 'LivePremier', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
     zenith: { name: 'Analog Way Zenith', short: 'Zenith', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
     em: { name: 'Barco Event Master (E2 / S3 / E3 …)', short: 'Event Master', fam: 'em', port: 9999, via: 'JSON-RPC · HTTP' },
     phue: { name: 'PixelHue (P10 / P20 / P80 / Q8)', short: 'PixelHue', fam: 'phue', port: 19998, via: 'Unico API' },
     idk: { name: 'IDK digital switcher (MSD series)', short: 'IDK', fam: 'idk', port: 1100, via: 'IDK · TCP' },
-    fdxs: { name: 'IDK FDX-S series matrix', short: 'IDK FDX-S', fam: 'fdxs', port: 1100, via: 'IDK · TCP' }
+    fdxs: { name: 'IDK FDX-S series matrix', short: 'IDK FDX-S', fam: 'fdxs', port: 1100, via: 'IDK · TCP' },
+    lwmx2: { name: 'Lightware MX2 matrix', short: 'Lightware MX2', fam: 'lw3', port: 6107, via: 'LW3 · TCP' }
   };
   const SW_ACTS = {
     awj: { preset: 'Load screen memory (preset)', master: 'Load master memory', take: 'TAKE screen(s)', mv: 'Load multiviewer memory', custom: 'Custom AWJ command' },
     em: { preset: 'Recall preset (by number)', presetname: 'Recall preset (by name)', take: 'TAKE all (transition)', cut: 'CUT all', next: 'Recall next preset', cue: 'Cue (play / pause / stop)', freeze: 'Freeze / unfreeze', aux: 'Aux destination source', custom: 'Custom JSON-RPC method' },
     phue: { preset: 'Load preset', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black (FTB)', freeze: 'Freeze' },
     idk: { sw: 'Switch input → output (video + audio)', swv: 'Switch video only', swa: 'Switch audio only', rcm: 'Recall crosspoint memory', custom: 'Custom IDK command' },
-    fdxs: { sw: 'Switch input → output', ssc: 'Straight (IN n → OUT n)', rcm: 'Recall crosspoint memory', scm: 'Save crosspoint memory', custom: 'Custom IDK command' }
+    fdxs: { sw: 'Switch input → output', ssc: 'Straight (IN n → OUT n)', rcm: 'Recall crosspoint memory', scm: 'Save crosspoint memory', custom: 'Custom IDK command' },
+    lw3: { sw: 'Switch video input → output', swa: 'Switch audio input → output', mute: 'Mute output', unmute: 'Unmute output', lock: 'Lock output', unlock: 'Unlock output',
+      pload: 'Load preset', psave: 'Save preset (store current routing)', status: 'Get status (input on each output)', custom: 'Custom LW3 command' }
   };
   const swFam = (s) => (SW_MODELS[s.model] || SW_MODELS.em).fam;
   const swActs = (s) => SW_ACTS[swFam(s)];
@@ -1396,6 +1400,23 @@
       default: throw new Error('Choose an action');
     }
   }
+  const LW3_OUT_ACTS = { mute: 'muteDestination', unmute: 'unmuteDestination', lock: 'lockDestination', unlock: 'unlockDestination' };
+  function lw3Line(s) {               // Lightware MX2: one LW3 command (the signature and CR LF are added in commands.js)
+    switch (s.act) {
+      case 'sw': case 'swa': {
+        const xp = s.act === 'swa' ? '/MEDIA/XP/AUDIO' : '/MEDIA/XP/VIDEO';
+        const i = swNum(s.inp, 0, 999, 'Input (0 = none)'), o = swNum(s.out, 0, 999, 'Output (0 = all)');
+        const src = i ? `I${i}` : '0';
+        return o ? `CALL ${xp}:switch(${src}:O${o})` : `CALL ${xp}:switchAll(${src})`;
+      }
+      case 'mute': case 'unmute': case 'lock': case 'unlock': return `CALL /MEDIA/XP/VIDEO:${LW3_OUT_ACTS[s.act]}(O${swNum(s.out, 1, 999, 'Output')})`;
+      case 'pload': return `CALL /MEDIA/PRESET/${swNum(s.num, 1, 999, 'Preset number')}:load()`;
+      case 'psave': return `CALL /MEDIA/PRESET/${swNum(s.num, 1, 999, 'Preset number')}:store()`;
+      case 'status': return 'GET /MEDIA/XP/VIDEO.DestinationConnectionList';
+      case 'custom': { const c = String(s.cmd || '').trim(); if (!/^(GET|SET|CALL|OPEN|CLOSE|MAN)\s+\//i.test(c)) throw new Error('LW3 commands look like CALL /MEDIA/XP/VIDEO:switch(I1:O1) or GET /.ProductName'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
   function expandSwitcher(s) {
     const f = swFam(s);
     if (!swActs(s)[s.act]) throw new Error('Choose an action');
@@ -1403,6 +1424,7 @@
     if (f === 'awj') { const payload = awjMsgs(s).map((m) => JSON.stringify(m) + '\u0004').join(''); make = (d) => [{ type: 'tcp', raw: true, awj: true, host: d.ip, port: d.port, payload, readMs: 250, timeout: 2500 }]; }
     else if (f === 'em') { const [method, params] = emCall(s); const body = JSON.stringify({ params, method, id: '1234', jsonrpc: '2.0' }); make = (d) => [{ type: 'http', method: 'POST', rpc: method, url: `http://${d.ip}:${d.port}/`, headers: 'Content-Type: application/json', body }]; }
     else if (f === 'phue') { if (s.act === 'preset') swNum(s.num, 1, 9999, 'Preset number'); make = (d) => [{ type: 'pixelhue', host: d.ip, port: d.port, act: s.act, num: s.num, region: s.region, screens: s.screens, ms: s.ms, toggle: s.toggle }]; }
+    else if (f === 'lw3') { const line = lw3Line(s); make = (d) => [{ type: 'tcp', lw3: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 800, timeout: 2500 }]; }
     else { const line = idkLine(s); make = (d) => [{ type: 'tcp', idk: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 400, timeout: 2500 }]; }
     return swTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
   }
@@ -1454,12 +1476,13 @@
         last = await window.native.cmdRun(st);
         if (!last.ok) break;
       }
-      return { host: lane.host, kind: lane.steps[lane.steps.length - 1].type, ...last };
+      const lst = lane.steps[lane.steps.length - 1];
+      return { host: lane.host, kind: lst.lw3 ? 'lw3' : lst.type, ...last };
     }));
     const bad = results.filter((r) => !r.ok);
     const okList = results.filter((r) => r.ok).map((r) => r.host);
     if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
-    const one = results.length === 1 && results[0].kind === 'pjlink' && results[0].info ? ' · ' + results[0].info : '';
+    const one = results.length === 1 && (results[0].kind === 'pjlink' || results[0].kind === 'lw3') && results[0].info ? ' · ' + results[0].info : '';
     return { ok: true, info: `→ ${okList.join(', ')}${one}` };
   }
   function deviceSummary(s) {          // one line under a device step: where it will go
@@ -1609,7 +1632,7 @@
       <section>
         ${swRows}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="sw">＋ Add switcher</button><button class="btn small" data-dva="test" data-kind="sw">Test connection</button></div>
-        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
+        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
         <div class="devres muted" data-res="sw"></div>
       </section>`)
       + grp('projectors', 'Projectors', count(D.pj.length, 'projector', 'projectors'), `      <section>
@@ -1836,11 +1859,11 @@
     switcher: [['model', 'Switcher type', 'sel', () => Object.fromEntries(Object.entries(SW_MODELS).map(([k, m]) => [k, m.name]))],
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(SW_MODELS[s.model] || {}).short || ''} switchers (${liveHosts(swOf(s.model)).length})` }, Object.fromEntries(swOf(s.model).map((d) => [d.id, d.name || d.ip || 'Switcher'])))],
       ['act', 'Action', 'sel', (s) => swActs(s)],
-      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze'].includes(s.act) && !(swFam(s) === 'phue' && s.act === 'freeze')],
+      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze', 'pload', 'psave'].includes(s.act) && !(swFam(s) === 'phue' && s.act === 'freeze')],
       ['region', 'Load to', 'sel', { pvw: 'Preview (PVW)', pgm: 'Program (PGM)' }, (s) => ['preset', 'master', 'presetname'].includes(s.act)],
       ['screen', 'Screen(s)  (S1, S2 … A1 for aux; several: S1,S2)', 'text', null, (s) => swFam(s) === 'awj' && (s.act === 'preset' || s.act === 'take')],
-      ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act)],
-      ['inp', (s) => (s.act === 'aux' ? 'Source index (-1 = none)' : 'Input (0 = off)'), 'number', null, (s) => s.act === 'aux' || /^sw/.test(s.act)],
+      ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : LW3_OUT_ACTS[s.act] ? 'Output' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act) || (swFam(s) === 'lw3' && !!LW3_OUT_ACTS[s.act])],
+      ['inp', (s) => (s.act === 'aux' ? 'Source index (-1 = none)' : swFam(s) === 'lw3' ? 'Input (0 = none, disconnects)' : 'Input (0 = off)'), 'number', null, (s) => s.act === 'aux' || /^sw/.test(s.act)],
       ['name', 'Preset name', 'text', null, (s) => s.act === 'presetname'],
       ['screens', 'Screens (empty = the ones selected on the PixelHue; * = all; or names / numbers: 1,2)', 'text', null, (s) => swFam(s) === 'phue' && s.act !== 'preset'],
       ['ms', 'Time (ms, 0 = device setting)', 'number', null, (s) => swFam(s) === 'phue' && (s.act === 'take' || s.act === 'ftb')],
@@ -1851,7 +1874,7 @@
       ['value', 'Value (JSON: true, 3, "LIVE_2")', 'text', null, (s) => swFam(s) === 'awj' && s.act === 'custom'],
       ['method', 'Method (e.g. listPresets)', 'text', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
       ['params', 'Params (JSON, e.g. {"id":0})', 'area', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
-      ['cmd', 'Command (e.g. @SSW,1,2)', 'text', null, (s) => /idk|fdxs/.test(swFam(s)) && s.act === 'custom']],
+      ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3/.test(swFam(s)) && s.act === 'custom']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -1874,8 +1897,9 @@
     p('Multiviewer 1 · memory 1', { act: 'mv', num: 1, out: 1 }),
     { name: 'Memory 1 → Preview, wait 0.5 s, TAKE (screen 1)', steps: [{ type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'preset', num: 1, screen: 'S1', region: 'pvw' }, { type: 'wait', ms: 500 }, { type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'take', screen: 'S1' }] },
     p('Custom AWJ command (layer 1 source on screen 1, preset A)', { act: 'custom', path: 'DeviceObject/$screen/@items/S1/$preset/@items/A/$layer/@items/1/source/@props/inputNum', value: '"LIVE_1"' }) ]; };
-  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs');
+  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs'), lw = swp('lwmx2');
   const UNTESTED = 'From the maker’s public protocol docs. Not tried on real hardware yet.';
+  const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const SWITCHER_PRESETS = [
     { group: 'Analog Way LivePremier (uses Devices)', note: UNTESTED + ' AWJ on TCP 10606.', items: awjPresets('lp') },
     { group: 'Analog Way Zenith (uses Devices)', note: UNTESTED + ' Zenith runs LivePremier firmware: AWJ on TCP 10606.', items: awjPresets('zenith') },
@@ -1900,9 +1924,16 @@
     { group: 'IDK FDX-S series (uses Devices)', note: UNTESTED + ' IDK commands on TCP 1100.', items: [
       fdx('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), fdx('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }), fdx('Output 1 off', { act: 'sw', inp: 0, out: 1 }),
       fdx('Straight (IN n → OUT n)', { act: 'ssc' }), fdx('Recall crosspoint memory 1', { act: 'rcm', num: 1 }), fdx('Save crosspoint memory 1', { act: 'scm', num: 1 }),
-      fdx('Custom command (@GSW query)', { act: 'custom', cmd: '@GSW' }) ] }
+      fdx('Custom command (@GSW query)', { act: 'custom', cmd: '@GSW' }) ] },
+    { group: 'Lightware MX2 (uses Devices)', note: UNTESTED + ' LW3 commands on TCP 6107. Change the input / output / preset numbers to fit your matrix size.', items: [
+      ...pjSec('Switching', [lw('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), lw('Input 2 → output 1', { act: 'sw', inp: 2, out: 1 }),
+        lw('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }), lw('Output 1 → no input (disconnect)', { act: 'sw', inp: 0, out: 1 }),
+        lw('All outputs → no input (disconnect all)', { act: 'sw', inp: 0, out: 0 }), lw('Audio: input 1 → output 1', { act: 'swa', inp: 1, out: 1 })]),
+      ...pjSec('Outputs', [lw('Mute output 1', { act: 'mute', out: 1 }), lw('Unmute output 1', { act: 'unmute', out: 1 }),
+        lw('Lock output 1', { act: 'lock', out: 1 }), lw('Unlock output 1', { act: 'unlock', out: 1 })]),
+      ...pjSec('Presets', [lw('Load preset 1', { act: 'pload', num: 1 }), lw('Load preset 2', { act: 'pload', num: 2 }), lw('Save current routing as preset 1', { act: 'psave', num: 1 })]),
+      ...pjSec('Status', [lw('Get status (input on each output)', { act: 'status' }), lw('Custom LW3 command (product name)', { act: 'custom', cmd: 'GET /.ProductName' })]) ] }
   ];
-  const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT (uses Devices)', items: [
       wo('Run Timeline', { act: 'run' }), wo('Halt Timeline', { act: 'halt' }), wo('Kill Timeline (stop + reset)', { act: 'kill' }),

@@ -135,17 +135,23 @@ async function pjlink(d, ms) {
   return { probe: p, cmd: true, fb: true, detail: 'PJLink · ' + (PJ_POWER[body] || 'power ' + body), power: PJ_POWER[body] || body };
 }
 // Video switchers: the control port answering = ready. IDK switchers also get a "@GSW" query (feedback).
-const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S' };
-const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100 };
+const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S', lwmx2: 'Lightware MX2' };
+const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100, lwmx2: 6107 };
 async function switcher(d, ms) {
   const port = d.port || SW_PORT[d.model] || 9999, name = SW_NAME[d.model] || 'Switcher';
-  const idk = d.model === 'idk' || d.model === 'fdxs';
-  const p = await tcpProbe(d.ip, port, ms, idk ? async (sock) => { sock.write('@GSW\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); } : null);
+  const idk = d.model === 'idk' || d.model === 'fdxs', lw3 = d.model === 'lwmx2';
+  const p = await tcpProbe(d.ip, port, ms, idk ? async (sock) => { sock.write('@GSW\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); }
+    : lw3 ? async (sock) => { sock.write('GET /.ProductName\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); } : null);
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `${name} control port ${port} is closed` : `no answer on ${name} port ${port}` };
   if (idk) {
     const r = p.reply.trim();
     if (/^@/.test(r)) return { probe: p, cmd: true, fb: true, detail: `${name} answering · ${r.slice(0, 60)}` };
     return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to @GSW` };
+  }
+  if (lw3) {          // Lightware LW3: "pr /.ProductName=MX2-8x8-HDMI20"
+    const m = /ProductName=(.*)/.exec(p.reply || '');
+    if (m) return { probe: p, cmd: true, fb: true, detail: `${m[1].trim().slice(0, 60)} answering (LW3)` };
+    return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to GET /.ProductName` };
   }
   return { probe: p, cmd: true, fb: null, detail: `${name} control port ${port} open` };
 }

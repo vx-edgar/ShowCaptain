@@ -24,7 +24,7 @@ const check = (name, ok, extra) => { console.log((ok ? '  ok  ' : 'FAIL  ') + na
 const listen = (srv, ...a) => new Promise((r) => srv.listen(0, '127.0.0.1', ...a, () => r(srv.address().port)));
 
 // ---- fake devices
-const got = { awj: [], idk: [], em: [], ph: [], tcp: [], udp: [], http: [] };
+const got = { awj: [], idk: [], lw3: [], em: [], ph: [], tcp: [], udp: [], http: [] };
 const awj = net.createServer((sock) => {
   let buf = '';
   sock.on('data', (d) => {
@@ -44,6 +44,23 @@ const idk = net.createServer((sock) => {
     while ((i = buf.indexOf('\r\n')) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 2); got.idk.push(line);
       sock.write(/^@(SSW|SSV|SSA|RCM|SCM|SSC)/.test(line) ? line + '\r\nCompleted\r\n' : /^@GSW/.test(line) ? '@GSW,1,2,3,4\r\n' : '@ERR,2\r\n');
+    }
+  });
+});
+// fake Lightware MX2 (LW3 on TCP): replies wrapped in {sig … }, errors as mE / pE
+const lw3 = net.createServer((sock) => {
+  let buf = '';
+  sock.on('data', (d) => {
+    buf += d.toString('latin1');
+    let i;
+    while ((i = buf.indexOf('\r\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 2);
+      const m = /^(\d{4})#(.*)$/.exec(line); const sig = m ? m[1] : null, cmd = m ? m[2] : line; got.lw3.push(cmd);
+      const ans = /^GET \/\.ProductName/.test(cmd) ? 'pr /.ProductName=MX2-8x8-HDMI20'
+        : /DestinationConnectionList/.test(cmd) ? 'pr /MEDIA/XP/VIDEO.DestinationConnectionList=I1;I3;0;I2;I2;I2;I2;I2'
+        : /^CALL \/MEDIA\/(XP\/(VIDEO|AUDIO)|PRESET\/\d+):\w+\(/.test(cmd) && !/\(I99/.test(cmd) ? 'mO ' + cmd.slice(5).replace(/\(.*$/, '')
+        : /^CALL/.test(cmd) ? 'mE ' + cmd.slice(5).replace(/\(.*$/, '') + ' %E004:Invalid value' : 'pE %E001:Syntax error';
+      sock.write(sig ? `{${sig}\r\n${ans}\r\n}\r\n` : ans + '\r\n');
     }
   });
 });
@@ -112,7 +129,7 @@ app.whenReady().then(async () => {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ code: 0, data: { list: [{ SN, modelId: 1, protocols: [{ linkType: 'http', port: phApiPort }] }] } }));
   });
-  const P = { awj: await listen(awj), idk: await listen(idk), em: await listen(em), ph: await listen(phDisc), tcp: await listen(tcpSink), http: await listen(httpSink) };
+  const P = { awj: await listen(awj), idk: await listen(idk), lw3: await listen(lw3), em: await listen(em), ph: await listen(phDisc), tcp: await listen(tcpSink), http: await listen(httpSink) };
   await new Promise((r) => udpSink.bind(0, '127.0.0.1', r)); P.udp = udpSink.address().port;
   const pjA = fakePj('Stage Left', ''); await new Promise((r) => pjA.listen(0, '127.0.0.2', r)); P.pj = pjA.address().port;
   await new Promise((r) => fakePj('Stage Right', 'panasonic').listen(P.pj, '127.0.0.3', r));
@@ -134,7 +151,7 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
   check('clicking opens the preset list', await run(`!document.querySelector('#fireInsp [data-role=ppick]').classList.contains('hidden')`));
   const groups = await run(`[...document.querySelectorAll('#fireInsp .pgrp summary span')].map((x) => x.textContent)`);
-  for (const g of ['Analog Way LivePremier', 'Analog Way Zenith', 'Barco Event Master', 'PixelHue', 'IDK digital switchers', 'IDK FDX-S series', 'WATCHOUT', 'PJLink projectors'])
+  for (const g of ['Analog Way LivePremier', 'Analog Way Zenith', 'Barco Event Master', 'PixelHue', 'IDK digital switchers', 'IDK FDX-S series', 'Lightware MX2', 'WATCHOUT', 'PJLink projectors'])
     check(`group “${g}” is there`, groups.some((x) => x.startsWith(g)), groups);
   check('every group starts closed', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].every((d) => !d.open)`));
   check('switcher groups say they are untested', await run(`/Not tried on real hardware/.test([...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /Event Master/.test(d.textContent)).querySelector('.pnote').textContent)`));
@@ -161,6 +178,13 @@ app.whenReady().then(async () => {
   const pjn = await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => /^PJLink/.test(d.querySelector('summary span').textContent)).reduce((n, d) => n + d.querySelectorAll('.pitem').length, 0)`);
   check('PJLink presets cover the full command set (50+) in one PJLink group', pjn >= 50, pjn);
   check('PJLink group has its sections', (await run(`[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /^PJLink/.test(d.textContent.trim())).querySelectorAll('.psec').length`)) === 5);
+  // Lightware MX2 group: sections, and an output preset shows only the Output box
+  check('Lightware MX2 group has Switching / Outputs / Presets / Status', (await run(`[...[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /^Lightware MX2/.test(d.textContent.trim())).querySelectorAll('.psec')].map((x) => x.textContent).join()`)) === 'Switching,Outputs,Presets,Status');
+  await run(`[...document.querySelectorAll('#fireInsp .pitem')].find((b) => b.textContent === 'Mute output 1' && /Lightware/.test(b.closest('.pgrp').textContent)).click()`);
+  await sleep(100);
+  check('inserting “Mute output 1” adds an MX2 mute step', (await run(`(() => { const s = __sc.S.fire.items[0].actions.slice(-1)[0]; return s.type + ':' + s.model + ':' + s.act + ':' + s.out; })()`)) === 'switcher:lwmx2:mute:1');
+  await shot('lightware-step.png');
+  await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
   // ---- Devices drawer: four sections
   await run(`__sc.openDevices()`);
   const secs = await run(`[...document.querySelectorAll('#devBody .devgrp > summary span')].map((x) => x.textContent)`);
@@ -176,9 +200,9 @@ app.whenReady().then(async () => {
   await setSw(0, 'lp', P.awj);
   check('changing type to LivePremier moves the default port to 10606 first', await run(`__sc.S.devices.sw[0].model === 'lp'`));
   check('port typed by user kept', (await run(`__sc.S.devices.sw[0].port`)) === P.awj);
-  const models = [['em', P.em], ['phue', P.ph], ['idk', P.idk], ['fdxs', P.idk], ['zenith', P.awj]];
+  const models = [['em', P.em], ['phue', P.ph], ['idk', P.idk], ['fdxs', P.idk], ['zenith', P.awj], ['lwmx2', P.lw3]];
   for (let i = 0; i < models.length; i++) { await run(`document.querySelector('#devBody [data-dva=add][data-kind=sw]').click()`); await setSw(i + 1, models[i][0], models[i][1]); }
-  check('six switchers, one of each type', (await run(`__sc.S.devices.sw.map((d) => d.model).join()`)) === 'lp,em,phue,idk,fdxs,zenith');
+  check('seven switchers, one of each type', (await run(`__sc.S.devices.sw.map((d) => d.model).join()`)) === 'lp,em,phue,idk,fdxs,zenith,lwmx2');
   check('new switcher row uses the last type', true);
   await shot('devices-switchers.png');
 
@@ -242,6 +266,35 @@ app.whenReady().then(async () => {
   r = await ex({ model: 'fdxs', act: 'swv' });
   check('FDX-S has no video-only switch', !r.ok, r);
 
+  // ---- Lightware MX2 (LW3)
+  const lwx = async (o) => { got.lw3.length = 0; const res = await ex(Object.assign({ model: 'lwmx2' }, o)); return res; };
+  r = await lwx({ act: 'sw', inp: 3, out: 2 });
+  check('MX2: CALL /MEDIA/XP/VIDEO:switch(I3:O2) with a signature, reply ok', r.ok && got.lw3[0] === 'CALL /MEDIA/XP/VIDEO:switch(I3:O2)' && /mO/.test(r.info), { r, got: got.lw3 });
+  r = await lwx({ act: 'sw', inp: 4, out: 0 });
+  check('MX2: output 0 = switchAll(I4)', r.ok && got.lw3[0] === 'CALL /MEDIA/XP/VIDEO:switchAll(I4)', got.lw3);
+  r = await lwx({ act: 'sw', inp: 0, out: 5 });
+  check('MX2: input 0 disconnects output 5', r.ok && got.lw3[0] === 'CALL /MEDIA/XP/VIDEO:switch(0:O5)', got.lw3);
+  r = await lwx({ act: 'swa', inp: 1, out: 1 });
+  check('MX2: audio switch on /MEDIA/XP/AUDIO', r.ok && got.lw3[0] === 'CALL /MEDIA/XP/AUDIO:switch(I1:O1)', got.lw3);
+  for (const [act, m] of [['mute', 'muteDestination'], ['unmute', 'unmuteDestination'], ['lock', 'lockDestination'], ['unlock', 'unlockDestination']]) {
+    r = await lwx({ act, out: 3 });
+    check(`MX2: ${act} output 3 = ${m}(O3)`, r.ok && got.lw3[0] === `CALL /MEDIA/XP/VIDEO:${m}(O3)`, got.lw3);
+  }
+  r = await lwx({ act: 'pload', num: 4 });
+  check('MX2: load preset 4', r.ok && got.lw3[0] === 'CALL /MEDIA/PRESET/4:load()', got.lw3);
+  r = await lwx({ act: 'psave', num: 2 });
+  check('MX2: save preset 2', r.ok && got.lw3[0] === 'CALL /MEDIA/PRESET/2:store()', got.lw3);
+  r = await lwx({ act: 'status' });
+  check('MX2: status lists the input on each output', r.ok && /O1←I1, O2←I3, O3←none, O4←I2/.test(r.info), r);
+  r = await lwx({ act: 'sw', inp: 99, out: 1 });
+  check('MX2: an mE reply is a failure', !r.ok && /mE .*E004/.test(r.info), r);
+  r = await lwx({ act: 'custom', cmd: 'GET /.ProductName' });
+  check('MX2: custom LW3 command shows the reply', r.ok && /MX2-8x8-HDMI20/.test(r.info), r);
+  r = await lwx({ act: 'custom', cmd: 'hello' });
+  check('MX2: a non-LW3 custom command is caught before sending', !r.ok && /LW3 commands look like/.test(r.info) && !got.lw3.length, r);
+  r = await lwx({ act: 'mute', out: 0 });
+  check('MX2: mute needs a real output number', !r.ok && /Output must be 1/.test(r.info), r);
+
   // one switcher switched off -> "All" skips it; a named target still works
   await run(`(() => { const b = document.querySelectorAll('#devBody .devrow[data-kind=sw]:not(.sub) [data-dv=on]')[3]; b.checked = false; b.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   r = await ex({ model: 'idk', act: 'sw' });
@@ -253,7 +306,7 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('#devBody [data-dva=test][data-kind=sw]').click()`);
   await sleep(2500);
   const tres = await run(`document.querySelector('#devBody .devres[data-res=sw]').textContent`);
-  check('Test connection reports each switcher', (tres.match(/✓/g) || []).length === 5 && /IDK FDX-S answering/.test(tres), tres);
+  check('Test connection reports each switcher', (tres.match(/✓/g) || []).length === 6 && /IDK FDX-S answering/.test(tres) && /MX2-8x8-HDMI20 answering/.test(tres), tres);
 
   // ---- custom devices
   await run(`document.querySelector('#devBody [data-cda=add]').click()`);
