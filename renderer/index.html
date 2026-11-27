@@ -11,7 +11,7 @@
 <body data-state="stopped">
   <!-- ============ menu bar ============ -->
   <header class="menubar">
-    <div class="brand"><span class="brand-mark"></span>Show Captain</div>
+    <div class="brand"><span class="brand-mark"></span>Show Captain</div><i id="projDirty" class="tbdot hidden" role="img" aria-label="Unsaved changes" title="Unsaved changes"></i>
 
     <div class="menu-wrap project">
       <button id="projBtn" class="mbtn" aria-haspopup="true" aria-expanded="false">File</button>
@@ -57,7 +57,7 @@
       </div>
     </div>
 
-    <div class="doc-title"><span id="projName">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span></div>
+    <div class="doc-title"><span id="projName">Untitled</span></div>
     <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
       <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Surface</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
     </div>

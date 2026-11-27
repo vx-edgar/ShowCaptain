@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
   const run = (js) => win.webContents.executeJavaScript(js);
   await run(`(() => { const sc = __sc; sc.addFireItem('slider'); sc.addFireItem('slider'); const [a, b] = sc.S.fire.items; a.label = 'WATCHOUT variable with a very very long name indeed'; b.label = 'Short'; a.w = 4; b.w = 4; b.y = 3; sc.renderFire(); })()`);
   await sleep(500);
-  const r = await run(`(() => { const l = [...document.querySelectorAll('#fireGrid .fslider .flabel')]; return l.map((e) => ({ tk: e.classList.contains('tk'), anim: !!(e.querySelector('.tk-in') && e.querySelector('.tk-in').getAnimations().length) })); })()`);
+  const r = await run(`(() => { const l = [...document.querySelectorAll('#fireGrid .fslider .flabel')]; return l.map((e) => ({ tk: e.classList.contains('tk'), anim: !!(e.querySelector('.tk-in') && getComputedStyle(e.querySelector('.tk-in')).animationName.indexOf('sctk') === 0) })); })()`);
   check('long slider name scrolls', r[0] && r[0].tk && r[0].anim, r);
   check('short name stays still', r[1] && !r[1].tk, r);
   check('no console errors', errs.length === 0, errs);

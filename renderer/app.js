@@ -6979,7 +6979,7 @@
     const p = S.project;
     $('#projName').textContent = p.name;
     $('#projDirty').classList.toggle('hidden', !p.dirty);
-    document.title = `${p.dirty ? "🟠 " : ""}${p.name} — Show Captain`;
+    document.title = `${p.dirty ? '● ' : ''}${p.name} — Show Captain`;
     const box = $('#projRecent');
     box.innerHTML = '';
     if (!S.recent.length) { box.innerHTML = '<div class="none">No recent projects</div>'; return; }

@@ -896,3 +896,7 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .fpg.pg-drag { opacity: .45; }
 .fpg.pg-dl { box-shadow: inset 3px 0 0 var(--accent); }
 .fpg.pg-dr { box-shadow: inset -3px 0 0 var(--accent); }
+
+/* unsaved changes: a real orange dot at the top (menu bar, right after the name Show Captain) */
+.tbdot { flex: none; width: .62rem; height: .62rem; border-radius: 50%; background: var(--go, #f0a020); margin: 0 .55rem 0 -.2rem; align-self: center; }
+.tbdot.hidden { display: none; }
