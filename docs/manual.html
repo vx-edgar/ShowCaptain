@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show Captain Manual</title>
+<!-- UPDATE RULE: before every build, update this manual for what changed, set the version below, and add the build's "What's new". -->
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b1e23;--mut:#5b6370;--line:#dde1e7;--acc:#0a6cd6;--accbg:#e7f0fb;--warn:#8a5a00;--warnbg:#fff4dc}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121418;--card:#1b1e24;--fg:#e8eaee;--mut:#9aa3b0;--line:#2c313a;--acc:#5aa7ff;--accbg:#182638;--warn:#f0c060;--warnbg:#2e2614}}
+:root[data-theme="dark"]{--bg:#121418;--card:#1b1e24;--fg:#e8eaee;--mut:#9aa3b0;--line:#2c313a;--acc:#5aa7ff;--accbg:#182638;--warn:#f0c060;--warnbg:#2e2614}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+.wrap{display:grid;grid-template-columns:240px 1fr;max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:24px 16px;border-right:1px solid var(--line)}
+nav a{display:block;color:var(--mut);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:14px}
+nav a:hover{background:var(--accbg);color:var(--acc)}
+nav b{display:block;margin:0 8px 12px;font-size:16px}
+main{padding:28px 32px 80px;min-width:0}
+h1{font-size:28px;margin:0 0 4px}
+.ver{color:var(--mut);margin:0 0 24px}
+h2{font-size:21px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:22px 0 6px}
+section{scroll-margin-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:12px 0}
+.tip{background:var(--accbg);border-radius:8px;padding:10px 14px;margin:12px 0}
+.warn{background:var(--warnbg);color:var(--fg);border-left:3px solid var(--warn);border-radius:6px;padding:10px 14px;margin:12px 0}
+kbd{font:12px Consolas,monospace;background:var(--card);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--card)}
+.tbl{overflow-x:auto}
+ol li,ul li{margin:3px 0}
+@media (max-width:760px){.wrap{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 16px}nav a{display:inline-block}main{padding:16px}}
+@media print{nav{display:none}.wrap{display:block}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+<b>Show Captain</b>
+<a href="#new">What's new</a>
+<a href="#start">Getting started</a>
+<a href="#guides">Step-by-step guides</a>
+<a href="#views">The four views</a>
+<a href="#cue">TC Cue</a>
+<a href="#timeline">TC Timeline</a>
+<a href="#surface">Surface</a>
+<a href="#elements">Surface elements</a>
+<a href="#pages">Pages, frame and grid</a>
+<a href="#showmode">Show, pop-out and lock</a>
+<a href="#schedule">Schedule</a>
+<a href="#devices">Devices</a>
+<a href="#commands">Commands</a>
+<a href="#remote">iPad / browser remote</a>
+<a href="#deck">Stream Deck</a>
+<a href="#companion">Bitfocus Companion</a>
+<a href="#outputs">Timecode outputs</a>
+<a href="#projects">Projects and files</a>
+<a href="#looks">Look and themes</a>
+<a href="#keys">Keyboard shortcuts</a>
+<a href="#trouble">Good to know</a>
+<a href="#disclaimer">Disclaimer</a>
+</nav>
+<main>
+<h1>Show Captain Manual</h1>
+<p class="ver">For version <b>1.7.7sch</b> (Windows, portable .exe). This manual is updated with every build.</p>
+
+<section id="new">
+<h2>What's new in 1.7.7sch</h2>
+<ul>
+<li><b>Schedule</b>: press Surface buttons, or play TC Cue / TC Timeline cues, at set times. See <a href="#schedule">Schedule</a>.</li>
+<li><b>Schedule tab</b> next to Surface, TC Cue and TC Timeline at the top.</li>
+<li><b>Always on top</b> button on the Surface keeps the window above all others.</li>
+<li>Softer glow on buttons and faders, no glow under menus and pop-ups or round the Show pop-out.</li>
+<li><b>Rename folders</b> in the Elements list.</li>
+</ul>
+<p>The full list of changes for every version is in <b>Version history</b> in the README.</p>
+</section>
+
+<section id="start">
+<h2>Getting started</h2>
+<ol>
+<li>Double-click <b>Show-Captain-…-portable.exe</b>. Nothing is installed; you can run it from any folder or a USB stick.</li>
+<li>The <b>start screen</b> asks which view to open: <b>Surface</b>, <b>TC Cue</b> or <b>TC Timeline</b>. Pick one and press <b>Open</b>.</li>
+<li>Tick <b>Remember my choice and skip this screen</b> to go straight to the view you used last next time. The <b>⌂</b> button at the top brings the start screen back.</li>
+<li>Add your machines once in <b>Devices</b> (see <a href="#devices">Devices</a>), then build cues, markers and buttons that use them.</li>
+<li>Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>. A project is one <b>.edg</b> file.</li>
+</ol>
+<div class="tip">Windows may warn that the app is from an unknown publisher the first time. Choose <b>More info</b> then <b>Run anyway</b>.</div>
+</section>
+
+<section id="guides">
+<h2>Step-by-step guides</h2>
+<div class="card"><h3>1. Send timecode from a cue list</h3><ol>
+<li>Open <b>TC Cue</b>. Press <b>Add cue</b> and set its <b>Start TC</b> and <b>End TC</b>.</li>
+<li>Open <b>Outputs</b>, turn on LTC, MIDI Timecode or Art-Net and choose where it goes.</li>
+<li>Set the frame rate to match the receiving machine.</li>
+<li>Press <kbd>F1</kbd> (or select the cue and press <kbd>Enter</kbd>). The clock runs and every output sends it.</li></ol></div>
+<div class="card"><h3>2. Fire a command at an exact time in a cue</h3><ol>
+<li>Add the machine in <b>Devices</b> (for example a projector under Projectors).</li>
+<li>Open <b>TC Timeline</b>, move the playhead to the moment you want and press <b>Add marker</b>.</li>
+<li>In the marker's Properties press <b>Insert preset</b> and pick the command (for example PJLink Shutter close).</li>
+<li>Play the cue. The command goes out when the playhead passes the marker.</li></ol></div>
+<div class="card"><h3>3. Build a button page</h3><ol>
+<li>Open <b>Surface</b> and switch to <b>✎ Edit</b>.</li>
+<li>Add a <b>Button</b>, drag it into place, give it a name, colour or icon.</li>
+<li>In Properties, add its commands with <b>Insert preset</b>, or link it to a cue.</li>
+<li>Switch to <b>▶ Show</b> and press it. Save the project.</li></ol></div>
+<div class="card"><h3>4. Control the Surface from an iPad</h3><ol>
+<li>Put the PC and the iPad on the same network.</li>
+<li>On the Surface press <b>Remote</b>, turn it on and set a PIN.</li>
+<li>On the iPad open Safari and type the address shown. Enter the PIN.</li>
+<li>Tip: in Safari use Share ▸ Add to Home Screen for a full-screen app.</li></ol></div>
+<div class="card"><h3>5. Make something happen every day</h3><ol>
+<li>Make a Surface button that does the job (for example projectors on).</li>
+<li>Open the <b>Schedule</b> tab and double-click the calendar at the time you want.</li>
+<li>Choose the button, choose the days, and an end date or never.</li>
+<li>Press <b>▶ Fire now</b> to test it. Leave Show Captain open and the PC awake.</li></ol></div>
+<div class="card"><h3>6. Use a Stream Deck</h3><ol>
+<li>Close the Elgato Stream Deck app. Plug the deck in.</li>
+<li>On the Surface press <b>Stream Deck</b> ▸ <b>＋ Add to Surface</b>.</li>
+<li>In Edit mode click a key in the picture and give it commands, or link it to a Surface button.</li>
+<li>The real keys light up and work straight away.</li></ol></div>
+<div class="card"><h3>7. Move a show to another PC</h3><ol>
+<li>Save the project (.edg). Copy it and the Show Captain .exe to the other PC.</li>
+<li>Open it there. Check <b>Devices</b>: IP addresses and network adapters may differ on the new PC.</li>
+<li>Check the Outputs (audio and MIDI devices have different names on each PC).</li></ol></div>
+</section>
+
+<section id="views">
+<h2>The four views</h2>
+<p>All views work on the <b>same show</b>. A cue made in TC Cue is right there in TC Timeline and can be linked to a Surface button. Switch with the control at the top of the window:</p>
+<table>
+<tr><th>View</th><th>What it is for</th></tr>
+<tr><td><b>Surface</b></td><td>Your own control page: buttons, faders, knobs, text, pictures, monitors. Runs on the PC, an iPad or any browser, and on a Stream Deck.</td></tr>
+<tr><td><b>TC Cue</b></td><td>A simple cue list that sends timecode. Best for straightforward timecode playback.</td></tr>
+<tr><td><b>TC Timeline</b></td><td>The same cues laid out on a timeline, with <b>markers</b> that send commands at exact times.</td></tr>
+<tr><td><b>Schedule</b></td><td>A calendar of things that should happen at set times of day.</td></tr>
+</table>
+<p>Switching between Surface and TC Timeline is instant and timecode keeps running. Going to or from TC Cue reloads the window; if timecode is running it asks first.</p>
+<p>Shortcuts can open a view directly: add <code>--cue</code>, <code>--timeline</code>, <code>--panel</code> or <code>--choose</code> after the .exe name in a Windows shortcut.</p>
+</section>
+
+<section id="cue">
+<h2>TC Cue</h2>
+<p>A cue is a piece of timecode with a <b>Start TC</b> and an <b>End TC</b> (or a length), and optionally an <b>audio file</b> that plays with it.</p>
+<ul>
+<li><b>Add cue</b> to make one; double-click a value to change it. Timecode fields change with the mouse wheel or <kbd>↑</kbd>/<kbd>↓</kbd> (<kbd>Shift</kbd> = 10 at a time).</li>
+<li><b>At end</b> sets what happens when a cue finishes (stop, hold, go on to the next).</li>
+<li>Press <kbd>F1</kbd>–<kbd>F12</kbd> to fire cues 1–12, or select a cue and press <kbd>Enter</kbd> (GO).</li>
+<li><kbd>Space</kbd> pauses and resumes, <kbd>Esc</kbd> stops.</li>
+<li><b>Import / Export</b> saves or loads a cue list on its own (JSON or plain text).</li>
+<li>The <b>Mini window</b> is a small always-on-top window with the timecode and Play / Pause / Stop. It also appears when you minimise TC Cue or TC Timeline.</li>
+</ul>
+<p>Timecode outputs are set up in <b>Outputs</b>; see <a href="#outputs">Timecode outputs</a>.</p>
+</section>
+
+<section id="timeline">
+<h2>TC Timeline</h2>
+<p>Each cue is a clip on a timeline. <b>Markers</b> on a cue send commands to your machines when the playhead reaches them.</p>
+<h3>Working on the timeline</h3>
+<ul>
+<li>Drag a clip to move it, drag its edge to trim it.</li>
+<li>Double-click a lane (or press <b>Add marker</b>) to add a marker at the playhead. Drag a marker to change its time. Hold <kbd>Alt</kbd> while dragging to turn snapping off.</li>
+<li>Click the ruler to jump to that time. <kbd>Ctrl</kbd>+wheel zooms, <kbd>Shift</kbd>+wheel scrolls sideways, <kbd>Home</kbd> fits all cues, and the <b>− / +</b> buttons zoom too.</li>
+<li>Select several markers with <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+click to edit what they share at once.</li>
+<li>Each marker has its own colour. Its <b>Properties</b> hold the list of commands it sends (see <a href="#commands">Commands</a>).</li>
+</ul>
+<p><b>Sync / offset</b>: <b>Send offset</b> shifts the time sent on all outputs. <b>NTP</b> checks this PC's clock against an atomic clock for your time zone, and can set the Windows clock (needs Administrator).</p>
+</section>
+
+<section id="surface">
+<h2>Surface</h2>
+<p>The Surface is a page of controls you design yourself. It has two modes, switched in the header:</p>
+<ul>
+<li><b>✎ Edit</b>: add, move, resize and set up elements. Click an element to see its <b>Properties</b> on the right.</li>
+<li><b>▶ Show</b>: everything is live. Presses send commands; nothing can be moved by accident.</li>
+</ul>
+<p>The <b>Elements</b> list on the left shows every element as a layer stack: the top of the list is drawn in front. Drag elements and folders to reorder them, group them into folders, and rename a folder with its rename button. The eye and tick boxes hide an element or make it ignore presses.</p>
+<p>Select several elements with <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+click to change what they share in one go. The side panes can be resized by dragging their edge (double-click to reset).</p>
+</section>
+
+<section id="elements">
+<h2>Surface elements</h2>
+<table>
+<tr><th>Element</th><th>What it does</th></tr>
+<tr><td><b>Button</b></td><td>Runs a list of commands. <b>Momentary</b> fires on press, <b>Release</b> fires when you let go (slide off to cancel), <b>Toggle</b> sends an ON value then an OFF value. Can also just start a cue (Quick link). Can carry an icon from the AV icon set.</td></tr>
+<tr><td><b>Fader</b></td><td>Sends a level: OSC, a WATCHOUT variable, a Resolume or Hive parameter. Drawn tall = vertical, wide = horizontal.</td></tr>
+<tr><td><b>Knob</b></td><td>Like a fader you turn. <b>Min–max</b> stops at the ends, <b>Circular</b> goes round. Drag up/down or scroll (<kbd>Shift</kbd> = fine), double-click to reset. Optional centre button.</td></tr>
+<tr><td><b>Macro</b></td><td>A button that presses other Surface buttons, one after another (with a gap) or all at once.</td></tr>
+<tr><td><b>Icon</b></td><td>An icon from the library that works as a button. Leave its name empty and no text is shown.</td></tr>
+<tr><td><b>Text</b></td><td>A label with size, font (Word-style font picker), colour, bold, italic and alignment.</td></tr>
+<tr><td><b>Graphic</b></td><td>A PNG, SVG, JPEG or WebP picture, with fit / fill / stretch, opacity and blur. Saved inside the project.</td></tr>
+<tr><td><b>Monitor</b></td><td>Shows whether your Devices are online and ready, or lists the WATCHOUT timelines with play / pause / stop. The eye opens a live view of a timeline.</td></tr>
+<tr><td><b>Timeline inspector</b></td><td>Shows one WATCHOUT timeline live (layers, cues, moving playhead). Drag the playhead to move WATCHOUT there.</td></tr>
+<tr><td><b>Stream Deck</b></td><td>A picture of a Stream Deck whose keys and knobs you programme. See <a href="#deck">Stream Deck</a>.</td></tr>
+</table>
+<p>Text and graphics are only drawn: in Show mode, presses go through them to the buttons underneath.</p>
+</section>
+
+<section id="pages">
+<h2>Pages, frame and grid</h2>
+<ul>
+<li><b>Pages</b>: the bar at the bottom switches pages. In Edit mode: <b>＋ Page</b> adds one, double-click a tab to rename, ◀ ▶ reorder. <kbd>Page Up</kbd>/<kbd>Page Down</kbd> switch pages. A button can also switch page (on every remote too).</li>
+<li><b>Page bar in Show mode</b>: untick to hide the page bar while performing.</li>
+<li><b>Background</b>: a picture per page (Center, Stretch to fit, Top left), with blur. "Use on every page" copies it everywhere.</li>
+<li><b>Frame</b>: an outline of the screen you design for (16:9, 16:10, 3:2, 4:3, Custom). Only shown in Edit mode. On the iPad, the frame fills the screen.</li>
+<li><b>Grid</b>: Normal, Fine, Finer, Finest for finer snapping. Elements keep their size when you change it.</li>
+</ul>
+</section>
+
+<section id="showmode">
+<h2>Show, pop-out and lock</h2>
+<ul>
+<li><b>Show</b> pops the Surface out into its own window, ready to perform.</li>
+<li><b>Always on top</b> keeps the Surface window above every other window.</li>
+<li><b>Lock</b> covers the controls with an optional message. Nothing can be pressed until someone <b>slides to unlock</b>. Works on the PC, the pop-out and the iPad.</li>
+</ul>
+</section>
+
+<section id="schedule">
+<h2>Schedule</h2>
+<p>Open the <b>Schedule</b> tab at the top. It shows a <b>Day view</b> of everything planned.</p>
+<ul>
+<li><b>Column</b> view looks like an Outlook calendar; <b>Row</b> view looks like Hive. The grid step can be 5, 15, 30 or 60 minutes.</li>
+<li><b>Double-click</b> the calendar to add a time. <b>Drag</b> a block to move it. <b>Click</b> it to edit.</li>
+<li>Each time can <b>press a Surface button or macro</b>, <b>play a cue</b> from TC Cue / TC Timeline, or <b>run its own commands</b>.</li>
+<li><b>●</b> = one time only, <b>↻</b> = repeats (every day, weekdays, weekends or chosen days), from a start date until an end date or forever. You can delete just one day of a repeating time.</li>
+<li><b>Late</b>: if the PC was asleep or Show Captain was closed at that time, it still fires when it comes back within that many minutes.</li>
+<li><b>▶ Fire now</b> tests a time straight away. The <b>ⓘ</b> next to the title explains it all.</li>
+</ul>
+<div class="warn">The schedule only runs while Show Captain is open (any view, popped out or minimised is fine). Turn Windows sleep off on a show PC. Times follow this PC's clock, corrected by the atomic clock if NTP was checked.</div>
+</section>
+
+<section id="devices">
+<h2>Devices</h2>
+<p>Press <b>Devices</b> in the toolbar. Every machine is entered <b>once</b> and saved in the project; commands then just pick an action and go to all ticked machines at the same time. Devices is a pop-up window with four colour-coded sections:</p>
+<div class="tbl"><table>
+<tr><th>Section</th><th>Machines</th></tr>
+<tr><td>Media servers</td><td>WATCHOUT 7 (directors and nodes), Resolume (one or more PCs), Hive (queen)</td></tr>
+<tr><td>Video switchers</td><td>Analog Way LivePremier / Zenith, Barco Event Master, PixelHue, IDK MSD / FDX-S, Lightware MX2, NovaStar H series, MX / COEX, NovaPro / VX</td></tr>
+<tr><td>Projectors</td><td>Any PJLink projector (name, IP, password). <b>Scan</b> finds projectors on the network.</td></tr>
+<tr><td>Custom</td><td>Any device you control with text or hex over TCP, UDP, OSC or HTTP, with named commands</td></tr>
+</table></div>
+<p>For WATCHOUT choose the protocol: <b>WO6 commands</b> (TCP 3040, timelines by name; turn on the WATCHOUT 6 protocol on the director) or the <b>WO7 HTTP API</b> (port 3019).</p>
+<div class="warn">WATCHOUT, Resolume, Hive and the video switchers are built from the makers' documents and have <b>not yet been tried on real hardware</b>. Test before a show.</div>
+</section>
+
+<section id="commands">
+<h2>Commands</h2>
+<p>Markers, buttons, Stream Deck keys and schedule times all use the same <b>command list</b>. Use <b>Insert preset</b> to pick a ready-made command, then fill in the details. Steps run in order; add a <b>Wait</b> step for a pause.</p>
+<ul>
+<li><b>WATCHOUT</b>: run, halt, kill, go to time, go to control cue, set variable (with fade), cue set variant, reset, load show, restart services (buttons only).</li>
+<li><b>Resolume</b>: clips, columns, layers, groups, composition, decks, tempo, custom OSC.</li>
+<li><b>Hive</b>: play a file, play mode, intensity, speed, volume, blend, transitions, layer mix, playlist, timecode cue list, custom OSC.</li>
+<li><b>PJLink</b>: every class 1 and 2 command (power, input, shutter, freeze…), to one projector or all.</li>
+<li><b>Video switchers</b>: presets to preview / program, TAKE, CUT, freeze, routing, brightness and more, depending on the model.</li>
+<li><b>General</b>: OSC, TCP, UDP, HTTP, a custom device command, Bitfocus Companion presets.</li>
+</ul>
+<p>A toggle button sends its ON or OFF value in each command's value field (for example PJLink POWR 1 / 0).</p>
+</section>
+
+<section id="remote">
+<h2>iPad / browser remote</h2>
+<ol>
+<li>On the Surface press <b>Remote</b> and turn it on. Set a <b>PIN</b> if others share the network.</li>
+<li>On the iPad, phone or another computer on the same network, open the address it shows (port 8088).</li>
+<li>The Surface appears with all pages, buttons, faders, knobs, monitors, backgrounds and the lock. It follows the Windows 11 look.</li>
+</ol>
+<p>Each iPad keeps its own page and view. It works in every view, TC Cue too.</p>
+</section>
+
+<section id="deck">
+<h2>Stream Deck</h2>
+<ul>
+<li>Every Elgato model works: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, modules, and the + / + XL with knobs and touch strip. Plug it in and it shows within a few seconds.</li>
+<li>Press <b>Stream Deck</b> on the Surface, then <b>＋ Add to Surface</b>. You can also add a model's layout without the device and programme it ahead of time.</li>
+<li>In Edit mode click a key or knob in the picture. A <b>key</b> runs its own commands or does the same as a Surface button. A <b>knob</b> drives its own target or turns a Surface fader / knob; <b>Acceleration</b> makes fast turns take bigger steps.</li>
+<li>Show Captain draws the keys itself: label, colour, ON / OFF, a green or red flash for the result.</li>
+</ul>
+<div class="warn">Close the Elgato Stream Deck app while Show Captain drives a deck. A deck held by another app shows as <i>in use</i> with <b>Retry</b>.</div>
+</section>
+
+<section id="companion">
+<h2>Bitfocus Companion</h2>
+<p>Untick <b>Show Captain drives the Stream Decks</b> if Companion should own the hardware. Then:</p>
+<ul>
+<li><b>Companion presses Show Captain</b>: turn on Remote; in Companion use a Generic HTTP POST to <code>http://&lt;PC&gt;:8088/api/press</code> with header <code>x-sc: 1</code> and body <code>{"id":"Button 1"}</code>. Each item's Properties show its exact body (<b>Copy example body</b>).</li>
+<li><b>Show Captain presses Companion</b>: turn on OSC in Companion (port 12321) and use the <b>Bitfocus Companion</b> presets.</li>
+</ul>
+</section>
+
+<section id="outputs">
+<h2>Timecode outputs</h2>
+<p>One master clock drives every output at once. Turn on the ones you need in <b>Outputs</b>:</p>
+<table>
+<tr><th>Output</th><th>Settings</th></tr>
+<tr><td>LTC (audio)</td><td>Output device, level, left / right / both channels</td></tr>
+<tr><td>MIDI Timecode</td><td>MIDI output port</td></tr>
+<tr><td>Art-Net</td><td>Network adapter, destination IP (or the adapter's broadcast address)</td></tr>
+<tr><td>OSC</td><td>Host, port, address</td></tr>
+<tr><td>Generic UDP</td><td>Host, port, format</td></tr>
+</table>
+<p>Set the <b>frame rate</b> for the show. The source is the built-in generator or an audio file's own timecode.</p>
+</section>
+
+<section id="projects">
+<h2>Projects and files</h2>
+<ul>
+<li><b>File</b> menu: New project, Open, Recent projects, Save, Save as, Save a copy. <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>.</li>
+<li>A project is one <b>.edg</b> file: cues, markers, Surface pages, pictures, Devices, schedule. Copy it to another PC and everything comes with it.</li>
+<li>A dot in the title means there are unsaved changes.</li>
+</ul>
+</section>
+
+<section id="looks">
+<h2>Look and themes</h2>
+<p><b>View ▸ Theme &amp; fonts…</b> chooses the look. <b>Windows 11 Dark / Light</b> is the default, with a <b>Mica</b> (tinted by the wallpaper) or <b>Acrylic</b> backdrop and your Windows accent colour. Fonts and sizes can be changed there too. <b>View ▸ Reset panel sizes</b> puts the panes back.</p>
+<p>The <b>help ticker</b> at the bottom right describes whatever the mouse is over.</p>
+</section>
+
+<section id="keys">
+<h2>Keyboard shortcuts</h2>
+<div class="tbl"><table>
+<tr><th>Key</th><th>Does</th></tr>
+<tr><td><kbd>F1</kbd>–<kbd>F12</kbd></td><td>Fire cues 1–12 (<kbd>Shift</kbd> = only select)</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>GO the selected cue</td></tr>
+<tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td>Select cue</td></tr>
+<tr><td><kbd>Space</kbd></td><td>Pause / resume</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Stop</td></tr>
+<tr><td><kbd>Home</kbd></td><td>Fit the timeline</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Delete the selected marker</td></tr>
+<tr><td><kbd>Page Up</kbd> / <kbd>Page Down</kbd></td><td>Surface page</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>O</kbd> / <kbd>N</kbd></td><td>Save / open / new project</td></tr>
+<tr><td><kbd>Ctrl</kbd>+wheel, <kbd>Shift</kbd>+wheel</td><td>Zoom, scroll the timeline</td></tr>
+</table></div>
+<p>The same list is in the app under <b>Help ▸ Keyboard shortcuts</b>.</p>
+</section>
+
+<section id="trouble">
+<h2>Good to know</h2>
+<ul>
+<li>The schedule and timecode only run while Show Captain is open. Turn off Windows sleep on a show PC.</li>
+<li>Allow Show Captain through the Windows firewall (private networks) or Art-Net, OSC and the iPad remote won't reach the network.</li>
+<li>Gear marked "not yet tried on real hardware" above: test it in rehearsal first.</li>
+<li>Each build comes as one portable .exe. Keep the previous one until the new one is checked.</li>
+</ul>
+</section>
+<section id="disclaimer">
+<h2>Disclaimer</h2>
+<div class="card">
+<p><b>Use at your own risk.</b> Show Captain is provided "as is", without warranty of any kind, express or implied, including fitness for a particular purpose. The author is not liable for any loss, damage, missed cue, interrupted show or other harm arising from its use.</p>
+<p><b>Test before every show.</b> Always rehearse with the real equipment, keep a backup way to run the show, and never rely on Show Captain alone where safety is involved (pyrotechnics, rigging, moving machinery, emergency lighting or anything that could hurt people).</p>
+<p><b>Untested equipment.</b> Support for WATCHOUT, Resolume, Hive, Stream Deck, Bitfocus Companion, lighting consoles and the video switchers and LED processors listed in Devices was written from public documents and has not all been tried on real hardware. Behaviour may differ from the maker's own software.</p>
+<p><b>Trademarks.</b> WATCHOUT is a trademark of Dataton; Resolume of Resolume; Hive of Hive; Stream Deck and Elgato of Corsair; Bitfocus Companion of Bitfocus; PJLink of JBMIA; Analog Way, LivePremier and Zenith of Analog Way; Event Master of Barco; PixelHue, IDK, Lightware, NovaStar, grandMA (MA Lighting), ChamSys and Avolites of their owners; Windows of Microsoft. Show Captain is not made, endorsed or supported by any of them.</p>
+<p><b>Network and security.</b> The remote page and the HTTP API are meant for a closed show network. Set a PIN, and do not expose port 8088 to the internet.</p>
+<p><b>Unsigned build.</b> The .exe is not code-signed, so Windows SmartScreen may warn about it.</p>
+</div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

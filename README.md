@@ -89,6 +89,9 @@ The video switcher commands come from the makers' public protocol documents and 
 
 **Faders** (Fire page) send to: an OSC address, a WATCHOUT variable (with fade time; UDP on WO6, throttled HTTP on the WO7 API), a Resolume parameter, or a Hive parameter (including the layer mix).
 
+## Manual
+The user manual is `docs/manual.html` (plain language, guides, disclaimer). Update it before every build, together with the Version history row below.
+
 ## Version history
 | Version | What changed |
 |---|---|
