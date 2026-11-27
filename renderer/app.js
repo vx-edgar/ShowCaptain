@@ -1022,14 +1022,18 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
     if (!isObj(d)) return out;
     const host = (r) => ({ id: typeof (r && r.id) === 'string' && r.id ? r.id.slice(0, 24) : mkid(), name: String((r && r.name) ?? '').slice(0, 40), ip: String((r && r.ip) ?? '').trim().slice(0, 120), on: !(r && r.on === false) });      // id: lets the Monitor pane remember its picks
     if (isObj(d.wo)) {
-      out.wo.proto = d.wo.proto === 'http' ? 'http' : 'wo6';
+      const p0 = d.wo.proto === 'http' ? 'http' : 'wo6';                 // older projects: one protocol
+      out.wo.wo6 = typeof d.wo.wo6 === 'boolean' ? d.wo.wo6 : p0 === 'wo6';
+      out.wo.http = typeof d.wo.http === 'boolean' ? d.wo.http : p0 === 'http';
+      if (!out.wo.wo6 && !out.wo.http) out.wo.wo6 = true;
+      out.wo.proto = out.wo.wo6 ? 'wo6' : 'http';                         // commands: WO6 (timelines by name) when ticked, else the HTTP API
       if (Array.isArray(d.wo.directors)) out.wo.directors = d.wo.directors.filter(isObj).slice(0, 16).map(host);
       if (Array.isArray(d.wo.nodes)) out.wo.nodes = d.wo.nodes.filter(isObj).slice(0, 64).map(host);
     }
@@ -1567,18 +1571,17 @@
         <div class="devres muted" data-cres="${n}"></div>
       </div>`).join('') || '<div class="muted small pad0">None yet. Add any device that Show Captain does not have built in: give it an IP, port and protocol, then add its commands. Steps and buttons can then send them with “Custom device command”.</div>';
     el.innerHTML = grp('media', 'Media servers', count(nMedia, 'machine', 'machines'), `      <section>
-        <h4>WATCHOUT 7</h4>
-        <label>Protocol <select data-dvs="wo.proto">
-          <option value="wo6"${D.wo.proto === 'wo6' ? ' selected' : ''}>WO6 commands · TCP 3040 · timelines by name</option>
-          <option value="http"${D.wo.proto === 'http' ? ' selected' : ''}>WO7 HTTP API · port 3019 · timelines by ID number</option>
-        </select></label>
+        <h4>WATCHOUT</h4>
+        <div class="devsub">Protocol</div>
+        <label class="check"><input type="checkbox" data-dvs="wo.wo6"${D.wo.wo6 ? ' checked' : ''}> WATCHOUT 6 · WO6 commands · TCP 3040 · timelines by name</label>
+        <label class="check"><input type="checkbox" data-dvs="wo.http"${D.wo.http ? ' checked' : ''}> WATCHOUT 7 · HTTP API · port 3019 · timelines by ID number</label>
         <div class="devsub">Directors <span class="muted">· every command goes to all ticked directors at the same time</span></div>
         ${rows('wodir', D.wo.directors)}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="wodir">＋ Add director</button><button class="btn small" data-dva="test" data-kind="wo">Test connection</button></div>
         <div class="devsub">Other nodes <span class="muted">· also get “Restart WATCHOUT services” (port 3017)</span></div>
         ${rows('wonode', D.wo.nodes)}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="wonode">＋ Add node</button></div>
-        <p class="hint">${D.wo.proto === 'wo6' ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.'}</p>
+        <p class="hint">${[D.wo.wo6 ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : '', D.wo.http ? 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.' : '', D.wo.wo6 && D.wo.http ? 'With both ticked, commands use WO6 (timelines by name); the timeline monitor and “Set cue set variant” use the HTTP API.' : ''].filter(Boolean).join(' ')}</p>
         <div class="devres muted" data-res="wo"></div>
       </section>
       <section>
@@ -1707,7 +1710,13 @@
     body.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.dv === 'on') { const row = t.closest('.devrow'); devList(row.dataset.kind)[Number(row.dataset.n)].on = t.checked; devChanged(); }
-      else if (t.dataset.dvs === 'wo.proto') { S.devices.wo.proto = t.value === 'http' ? 'http' : 'wo6'; renderDevices(); devChanged(); }
+      else if (t.dataset.dvs === 'wo.wo6' || t.dataset.dvs === 'wo.http') {
+        const W = S.devices.wo, k = t.dataset.dvs === 'wo.http' ? 'http' : 'wo6';
+        W[k] = t.checked;
+        if (!W.wo6 && !W.http) W[k] = true;                       // at least one protocol stays ticked
+        W.proto = W.wo6 ? 'wo6' : 'http';
+        renderDevices(); devChanged();
+      }
       else if (t.dataset.dv === 'model') {          // switcher type: keep a port the user typed, else use the new type's port
         const row = t.closest('.devrow'), h = S.devices.sw[Number(row.dataset.n)];
         if (!SW_MODELS[t.value]) return;
@@ -1895,7 +1904,7 @@
   ];
   const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const BUILTIN_PRESETS = [
-    { group: 'WATCHOUT 7 (uses Devices)', items: [
+    { group: 'WATCHOUT (uses Devices)', items: [
       wo('Run Timeline', { act: 'run' }), wo('Halt Timeline', { act: 'halt' }), wo('Kill Timeline (stop + reset)', { act: 'kill' }),
       wo('Go to start, halted', { act: 'gototime', time: '0', state: 'pause' }), wo('Go to start and run', { act: 'gototime', time: '0', state: 'play' }),
       wo('Go to control cue', { act: 'gotocue', cue: 'Cue 1' }), wo('Set variable · fade over 2 s', { act: 'setinput', key: 'Variable1', value: 1, fade: 2000 }),

@@ -134,7 +134,7 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
   check('clicking opens the preset list', await run(`!document.querySelector('#fireInsp [data-role=ppick]').classList.contains('hidden')`));
   const groups = await run(`[...document.querySelectorAll('#fireInsp .pgrp summary span')].map((x) => x.textContent)`);
-  for (const g of ['Analog Way LivePremier', 'Analog Way Zenith', 'Barco Event Master', 'PixelHue', 'IDK digital switchers', 'IDK FDX-S series', 'WATCHOUT 7', 'PJLink projectors'])
+  for (const g of ['Analog Way LivePremier', 'Analog Way Zenith', 'Barco Event Master', 'PixelHue', 'IDK digital switchers', 'IDK FDX-S series', 'WATCHOUT', 'PJLink projectors'])
     check(`group “${g}” is there`, groups.some((x) => x.startsWith(g)), groups);
   check('every group starts closed', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].every((d) => !d.open)`));
   check('switcher groups say they are untested', await run(`/Not tried on real hardware/.test([...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /Event Master/.test(d.textContent)).querySelector('.pnote').textContent)`));
