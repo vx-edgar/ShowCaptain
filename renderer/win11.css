@@ -135,7 +135,7 @@ html[data-ui="win11"] input[type=search], html[data-ui="win11"] select, html[dat
   background: var(--w-input); border: 1px solid var(--w-ctl-line); border-bottom: 1px solid var(--w-input-line); outline: none;
 }
 html[data-ui="win11"] .tcin, html[data-ui="win11"] textarea, html[data-ui="win11"] .dv-ip { font-family: var(--mono); }
-html[data-ui="win11"] input[type=text]:hover, html[data-ui="win11"] input[type=number]:hover, html[data-ui="win11"] select:hover, html[data-ui="win11"] .tcin:hover, html[data-ui="win11"] textarea:hover { background: var(--w-ctl-h); }
+html[data-ui="win11"] input[type=text]:hover, html[data-ui="win11"] input[type=number]:hover, html[data-ui="win11"] select:hover, html[data-ui="win11"] .tcin:hover, html[data-ui="win11"] textarea:hover { background-color: var(--w-ctl-h); }
 html[data-ui="win11"] input[type=text]:focus, html[data-ui="win11"] input[type=number]:focus, html[data-ui="win11"] input[type=password]:focus,
 html[data-ui="win11"] .tcin:focus, html[data-ui="win11"] textarea:focus {
   background: var(--w-input-f); border-bottom: 2px solid var(--accent); padding-bottom: 5px; outline: none;

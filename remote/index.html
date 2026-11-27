@@ -136,7 +136,8 @@ body.hasbg #pages { border-top-color:transparent; }
 .ftext::before, .fimg::before { display:none; }
 .ftext { display:flex; flex-direction:column; overflow:hidden; }
 .ftext .ftx { width:100%; box-sizing:border-box; padding:2px 6px; line-height:1.15; white-space:pre-wrap; overflow-wrap:anywhere; }
-.fimg { overflow:hidden; }
+.fimg { overflow:hidden; container-type:size; }
+.ficon svg { transform: var(--xf, none); }
 .fimg > img { position:absolute; inset:0; width:100%; height:100%; }
 #pin .err { color:var(--danger); min-height:1.2em; font-size:.9rem; }
 .hbtn { display:inline-flex; align-items:center; gap:.4em; font:600 .9rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:.45rem .8rem; cursor:pointer; white-space:nowrap; flex:none; }
@@ -277,7 +278,11 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   }
 
   // ---- knob drawing (same code in remote/index.html): ring of dots lit up to the value, dot on the knob, optional centre button
-  function ico(it, cls) { return it.icon && window.SCIcons && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
+  // Graphic / Icon turned in 90° steps and mirrored (same drawing as the PC)
+  const xfCss = (it) => `rotate(${[90, 180, 270].includes(it.rot) ? it.rot : 0}deg) scale(${it.flipH ? -1 : 1},${it.flipV ? -1 : 1})`;
+  const xfOn = (it) => !!(it.flipH || it.flipV || [90, 180, 270].includes(it.rot));
+  const imgXf = (it) => (it.rot === 90 || it.rot === 270 ? `inset:auto;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) ${xfCss(it)}` : `transform:${xfCss(it)}`);
+  function ico(it, cls) { return it.icon && window.SCIcons && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${SCIcons.svg(it.icon)}</i>` : ''; }
   function knobSvg(it) {
     const span = (it.max - it.min) || 1, t = Math.min(1, Math.max(0, (it.value - it.min) / span));
     const wrap = !!it.wrap, N = wrap ? 32 : 31, a0 = wrap ? 0 : -135, sweep = wrap ? 360 : 270;
@@ -377,7 +382,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
         return `<div class="fitem ftext${it.press ? ' fpress' : ''}${it.press && !it.disabled ? '' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
       }
       if (it === bgItem) return '';
-      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg${it.press ? ' fpress' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
+      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg${it.press ? ' fpress' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}${xfOn(it) ? ';' + imgXf(it) : ''}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle';
         return `<div class="fitem ficonel fpress${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it) || '<i class="ficon"></i>'}${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}</div>`;
@@ -403,7 +408,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     const rows = m.rows.map((r) => `<div class="mrow ${esc(r.cls)}"><i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
       <span class="mstate">${esc(r.text)}</span><span class="mleds">${led(r.net, 'NET')}${led(r.cmd, 'CMD')}${led(r.fb, 'FB')}</span>
       ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
-    return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+    return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}${hasWO ? WOTL.hwPane((m.hw || []).map((e) => ({ name: e.name, ok: e.ok, hw: Object.assign({}, e.hw, { info: e.info }) })), woUi(it.id).fold.__hw === true) : ''}</div>`;
   }
   function paintMon(it) {
     const el = document.querySelector(`.fmon[data-id="${it.id}"]`); if (!el) return;
@@ -556,6 +561,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   grid.addEventListener('click', (e) => {
     const el = e.target.closest('.fmon'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id);
+    if (it.kind === 'monitor' && !isWo(it) && e.target.closest('[data-wa="hw"]')) { const f = woUi(it.id).fold; f.__hw = f.__hw !== true; paintMon(it); return; }     // Hardware status pane opens / closes on this device
     if (isWo(it)) {                                  // WATCHOUT timelines: view changes stay on this device, transport goes to the PC
       const b = e.target.closest('[data-wa]'); if (!b || !hasWO) return;
       if (b.dataset.wa === 'eye' && it.kind === 'monitor' && S.all.some((i) => i.kind === 'tlinsp')) { if (!it.disabled) post('/api/press', { id: it.id, phase: 'down', wo: { act: 'view', tl: b.dataset.tl } }); return; }   // eye: fill the Timeline inspector
