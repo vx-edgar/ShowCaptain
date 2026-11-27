@@ -61,10 +61,13 @@ app.whenReady().then(async () => {
   // double-click the calendar: a new one-time entry at that spot
   const pt = await run(`(() => { const r = ${sel('.scald')}.getBoundingClientRect(); const cal = ${sel('#schedCal')}; cal.scrollTop = 0; const px = 26 / 15; return [r.left + 300, ${sel('.scald')}.getBoundingClientRect().top + 600 * px + 3]; })()`);
   await run(`(() => { const el = document.elementFromPoint(${pt[0]}, ${pt[1]}) || ${sel('.scald')}; el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: ${pt[0]}, clientY: ${pt[1]} })); })()`);
-  check('double-click makes a time there (10:00, one time, Panel button)', await run(`(() => { const e = __sc.S.fire.schedule.items[0]; return !!e && e.time === '10:00:00' && !!e.date && e.target === __sc.S.fire.items[0].id; })()`), await run(`__sc.S.fire.schedule.items[0]`));
+  check('double-click makes a time there (10:00, one time, named New, nothing chosen)', await run(`(() => { const e = __sc.S.fire.schedule.items[0]; return !!e && e.time === '10:00:00' && !!e.date && e.name === 'New' && e.target === ''; })()`), await run(`__sc.S.fire.schedule.items[0]`));
   check('block drawn, one-time look', await run(`!!${sel('.sblk.once')}`));
   check('editor open for it', await run(`!!${sel('[data-se=time]')}`));
   // set it 1.5 s from now: it runs
+  await setv('[data-se=target]', await run(`__sc.S.fire.items[0].id`));
+  check('choose the button', await run(`__sc.S.fire.schedule.items[0].target === __sc.S.fire.items[0].id`));
+  await run(`__sc.S.fire.schedule.items[0].name = ''`);
   await run(`(() => { const d = new Date(Date.now() + 1500); const p = (n) => String(n).padStart(2, '0'); const e = __sc.S.fire.schedule.items[0]; e.time = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); e.date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); __sc.renderSchedule(); })()`);
   await sleep(2600);
   check('the button was pressed at its time', await run(`__sc.schedLog.length === 1 && __sc.schedLog[0].ok && __sc.schedLog[0].name === 'Doors'`), await run(`__sc.schedLog`));
@@ -108,6 +111,16 @@ app.whenReady().then(async () => {
   check('double-click in Row view makes a time (15:00)', await run(`__sc.S.fire.schedule.items.length === 2 && __sc.S.fire.schedule.items[1].time === '15:00:00'`), await run(`__sc.S.fire.schedule.items.map((e) => e.time)`));
   await shot('day-row.png');
   await click('[data-sx=col]'); await setv('[data-sx=res]', '15');
+  await click('[data-sx=zin]');
+  check('+ button zooms in (15 → 5 min)', await run(`__sc.S.ui.schedRes === 5`));
+  await click('[data-sx=zout]');
+  check('− button zooms out (5 → 15 min)', await run(`__sc.S.ui.schedRes === 15`));
+  await run(`${sel('#schedCal')}.focus && document.activeElement.blur()`);
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'numsub' }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'numsub' }); await sleep(150);
+  check('numpad − zooms out (15 → 30)', await run(`__sc.S.ui.schedRes === 30`), await run(`__sc.S.ui.schedRes`));
+  win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: '=', modifiers: ['control'] }); await sleep(150);
+  check('Ctrl + zooms in (30 → 15)', await run(`__sc.S.ui.schedRes === 15`), await run(`__sc.S.ui.schedRes`));
+  check('page itself not zoomed', win.webContents.getZoomFactor() === 1);
   // pause / resume
   let r = await run(`__sc.execStep({ type: 'schedule', on: true, op: 'pause' })`);
   check('Pause step pauses it', r.ok && (await run(`__sc.S.fire.schedule.on === false && !${sel('[data-sh=on]')}.checked`)));
@@ -116,7 +129,8 @@ app.whenReady().then(async () => {
   // cues
   await run(`(() => { document.getElementById('cueAdd').click(); __sc.SV.sel = __sc.S.fire.schedule.items[1].id; __sc.renderSchedule(); })()`);
   await setv('[data-se=what]', 'cue');
-  check('cue chosen', await run(`__sc.S.fire.schedule.items[1].target.startsWith('cue:')`));
+  await setv('[data-se=target]', await run(`'cue:' + __sc.S.cues[0].id`));
+  check('cue chosen', await run(`__sc.S.fire.schedule.items[1].target === 'cue:' + __sc.S.cues[0].id`));
   await click('[data-sx=test]');
   await sleep(800);
   check('Fire now on a cue plays it', await run(`__sc.schedLog[0].ok && document.body.dataset.state !== 'stopped'`), await run(`[__sc.schedLog[0], document.body.dataset.state]`));

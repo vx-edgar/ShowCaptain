@@ -104,7 +104,7 @@
   // One check of the clock. prevMs = last check (null on the first one, after the app starts).
   // Returns { fire: [{ e, t }], missed: [{ e, t }] }: fire = press now; missed = due while the PC slept, too late now.
   // Each entry fires at most once per check (its latest due time), so a long sleep never fires a burst.
-  const hasAction = (e) => (e.kind === 'cmds' ? e.actions.length > 0 : !!e.target);
+  const hasAction = (e) => (e.kind === 'cmds' ? e.actions.length > 0 : !!e.target && e.target !== 'cue:');
   const SLACK = 5000;                                   // a check up to 5 s late still counts as "on time"
   function check(sched, prevMs, nowMs) {
     const res = { fire: [], missed: [] };

@@ -96,3 +96,4 @@
 .sruler { position: sticky; top: 0; z-index: 4; }
 .scald.col { background: linear-gradient(to right, var(--sh2) 0 58px, transparent 58px), repeating-linear-gradient(to bottom, transparent 0 var(--hr), var(--sh1) var(--hr) calc(var(--hr) * 2)); }
 .scald.col .sgl span { color: var(--text); opacity: .7; }
+.szoom { min-width: 1.9rem; font-weight: 700; }
