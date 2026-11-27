@@ -432,7 +432,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 @keyframes fpulse { 50% { opacity: .25; } }
 .fire-grid.edit .fbtn.playing::after { display: none; }
 .fslider::before { transition: box-shadow .12s, border-color .12s; }
-.fslider.active::before { border-color: var(--fc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc) 40%, transparent), 0 0 10px color-mix(in srgb, var(--fc) 22%, transparent); }
+.fslider.active::before { border-color: color-mix(in srgb, var(--fc) 14%, var(--line)); box-shadow: none; }     /* in use: only a very faint hint, no ring, no glow */
 .fslider.active .ffill { opacity: 1; filter: brightness(1.25); }
 .fslider.active .fthumb { transform: scaleX(1.6); }
 .fslider.active .fval { color: #fff; font-size: 1.12rem; }

@@ -92,7 +92,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .ftrack { position:relative; flex:1; min-height:30px; max-height:56px; border-radius:10px; background:var(--bg); border:1px solid var(--line); touch-action:none; transition:box-shadow .12s; }
 .ffill { position:absolute; left:0; top:0; bottom:0; background:var(--fc); border-radius:9px 0 0 9px; opacity:.8; }
 .fthumb { position:absolute; top:-4px; bottom:-4px; width:12px; margin-left:-6px; border-radius:6px; background:#fff; box-shadow:0 0 8px #0009; transition:transform .1s; }
-.fslider.active::before { border-color:var(--fc); box-shadow:0 0 0 2px color-mix(in srgb,var(--fc) 40%,transparent); }
+.fslider.active::before { border-color:color-mix(in srgb, var(--fc) 14%, var(--line)); box-shadow:none; }
 .fslider.active .ffill { opacity:1; filter:brightness(1.25); }
 .fslider.active .fthumb { transform:scaleX(1.6); }
 .fslider.active .fval { color:#fff; font-size:1.2rem; }
