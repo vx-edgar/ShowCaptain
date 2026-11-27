@@ -42,6 +42,9 @@ app.whenReady().then(async () => {
   await click('undo');
   await click('vc'); await click('hc');
   check('centre both: same centre as the reference', JSON.stringify(await pos()) === JSON.stringify([[10, 10], [10, 10], [10, 10]]), await pos());
+  // guide lines
+  const g = await run(`(() => { const f = (id) => __sc.fireItem(id); f(T[0]).x = 10; f(T[0]).y = 10; f(T[1]).x = 10; f(T[1]).y = 4; f(T[2]).x = 30; f(T[2]).y = 30; __sc.renderFire(); __sc.paintGuides([f(T[1])], 20); const v = document.querySelectorAll('#fireGrid .fguide.v').length; __sc.clearGuides(); const after = document.querySelectorAll('#fireGrid .fguide').length; return { v, after }; })()`);
+  check('guide line shows when edges line up with another element, and clears', g.v >= 1 && g.after === 0, g);
   console.log(failed ? '\nFAILED' : '\nall align checks passed');
   app.exit(failed ? 1 : 0);
 });

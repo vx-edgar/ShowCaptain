@@ -3868,6 +3868,33 @@
     { k: 'min', l: 'Minimum', t: 'num', free: true }, { k: 'max', l: 'Maximum', t: 'num', free: true }, { k: 'def', l: 'Start value', t: 'num', free: true },
     { k: 'every', l: 'Check every (s)', t: 'num', lo: 2, hi: 120 }, { k: 'detail', l: 'Show details', t: 'bool' }
   ];
+  // ---- guide lines while moving: a line appears when an edge or the centre of what you drag lines up with another element on the
+  // page, and a different coloured one when it lines up with the centre of the frame (horizontally or vertically)
+  function clearGuides() { $$('#fireGrid .fguide').forEach((n) => n.parentNode && n.parentNode.removeChild(n)); }
+  function paintGuides(movers, cell) {
+    clearGuides();
+    const grid = $('#fireGrid'); if (!grid || !movers.length) return;
+    const ids = new Set(movers.map((m) => m.id)), eps = 0.01;
+    const bb = { x1: Math.min(...movers.map((m) => m.x)), y1: Math.min(...movers.map((m) => m.y)), x2: Math.max(...movers.map((m) => m.x + m.w)), y2: Math.max(...movers.map((m) => m.y + m.h)) };
+    const others = S.fire.items.filter((o) => onPage(o) && !ids.has(o.id) && !o.hidden && !o.sub);
+    const f = S.fire.frame, frame = f && f.ratio !== 'off' ? { x: f.x, y: f.y, w: f.w, h: f.h } : null;
+    const seen = new Set(), add = (cls, x1, y1, x2, y2) => {
+      const k = cls + [x1, y1, x2, y2].join(','); if (seen.has(k)) return; seen.add(k);
+      const d = document.createElement('i'); d.className = 'fguide ' + cls;
+      Object.assign(d.style, { left: x1 * cell + 'px', top: y1 * cell + 'px', width: Math.max(1, (x2 - x1) * cell) + 'px', height: Math.max(1, (y2 - y1) * cell) + 'px' });
+      grid.appendChild(d);
+    };
+    const mx = [bb.x1, (bb.x1 + bb.x2) / 2, bb.x2], my = [bb.y1, (bb.y1 + bb.y2) / 2, bb.y2];
+    for (const o of others) {
+      const ox = [o.x, o.x + o.w / 2, o.x + o.w], oy = [o.y, o.y + o.h / 2, o.y + o.h];
+      for (const a of mx) for (const b of ox) if (Math.abs(a - b) < eps) add('v', a, Math.min(bb.y1, o.y), a, Math.max(bb.y2, o.y + o.h));
+      for (const a of my) for (const b of oy) if (Math.abs(a - b) < eps) add('h', Math.min(bb.x1, o.x), a, Math.max(bb.x2, o.x + o.w), a);
+    }
+    if (frame) {
+      if (Math.abs(mx[1] - (frame.x + frame.w / 2)) < eps) add('v fc', mx[1], frame.y, mx[1], frame.y + frame.h);
+      if (Math.abs(my[1] - (frame.y + frame.h / 2)) < eps) add('h fc', frame.x, my[1], frame.x + frame.w, my[1]);
+    }
+  }
   // ---- Align and Spacing for several selected elements. The first element picked is the reference: the others line up to it.
   let alignUndo = null;                  // positions before the last Align / Spacing: [{ id, x, y }]
   let alignGap = '';                     // Spacing value, in grid cells ('' = none: just line up)
@@ -5109,8 +5136,9 @@
             const ge = fireEl(g.id); if (ge) Object.assign(ge.style, { left: g.x * cell + 'px', top: g.y * cell + 'px', width: g.w * cell + 'px', height: g.h * cell + 'px' });
           }
           Object.assign(el.style, { left: it.x * cell + 'px', top: it.y * cell + 'px', width: it.w * cell + 'px', height: it.h * cell + 'px' });
+          if (!resize) paintGuides(group ? group.map((q) => q.g) : [it], cell); else clearGuides();
         };
-        const up = () => { window.removeEventListener('pointermove', mv); if (moved) { renderFire(); scheduleSave(); } else if (group) { fireMulti = new Set([it.id]); fireSel = it.id; renderFire(); } };   // a plain click inside a multi-selection narrows it to that element
+        const up = () => { window.removeEventListener('pointermove', mv); clearGuides(); if (moved) { renderFire(); scheduleSave(); } else if (group) { fireMulti = new Set([it.id]); fireSel = it.id; renderFire(); } };   // a plain click inside a multi-selection narrows it to that element
         window.addEventListener('pointermove', mv);
         window.addEventListener('pointerup', up, { once: true });
         return;
@@ -7674,7 +7702,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

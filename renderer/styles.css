@@ -931,3 +931,7 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .algrow .alg svg { width: 100%; height: 100%; }
 .algrow input[data-algv] { width: 4.2rem; }
 .fitem.mref::before { content: ""; position: absolute; inset: -3px; border: 2px solid var(--accent, #3b8eea); border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+
+/* guide lines while moving Surface elements */
+.fguide { position: absolute; pointer-events: none; z-index: 50; background: #ff4fa3; opacity: .9; }
+.fguide.fc { background: #35d0ff; }
