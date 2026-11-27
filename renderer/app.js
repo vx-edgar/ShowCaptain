@@ -8,11 +8,11 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RATES = TC.RATES;
-  // Panel engine: a hidden copy of this page that main opens while TC Cue is on screen, so the iPad / browser remote
-  // keeps firing the Panel's buttons, sliders and knobs. It runs no timecode, audio or MIDI of its own, never writes the
-  // session (only the Panel's live state: toggle ON/OFF, slider values) and hands cue / transport actions to TC Cue.
+  // Surface engine: a hidden copy of this page that main opens while TC Cue is on screen, so the iPad / browser remote
+  // keeps firing the Surface's buttons, sliders and knobs. It runs no timecode, audio or MIDI of its own, never writes the
+  // session (only the Surface's live state: toggle ON/OFF, slider values) and hands cue / transport actions to TC Cue.
   const ENGINE = new URLSearchParams(location.search).get('engine') === '1';
-  // One-view test build (Panel-only or TC Timeline-only): the other views are switched off and the window stays on its page.
+  // One-view test build (Surface-only or TC Timeline-only): the other views are switched off and the window stays on its page.
   const ONLY = new URLSearchParams(location.search).get('only') || '';
   if (ONLY) document.documentElement.classList.add('only-' + ONLY);
 
@@ -163,7 +163,7 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {}, schedule: { on: true, items: [] } },   // Panel elements, pages, screen frame and schedule (saved in the project)
+    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {}, schedule: { on: true, items: [] } },   // Surface elements, pages, screen frame and schedule (saved in the project)
     devices: DEV_DEFAULTS(),            // WATCHOUT / Resolume / PJLink / Hive connections (saved in the project)
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
@@ -1588,7 +1588,7 @@
         <h4>Resolume Arena / Avenue</h4>
         <div class="grid2">
           <label>OSC input port <input type="number" min="1" max="65535" data-dvs="res.port" value="${D.res.port}"></label>
-          <label title="Used only by the Panel's Monitor pane to see if Resolume is running">Web server port <input type="number" min="1" max="65535" data-dvs="res.webPort" value="${D.res.webPort}"></label>
+          <label title="Used only by the Surface's Monitor pane to see if Resolume is running">Web server port <input type="number" min="1" max="65535" data-dvs="res.webPort" value="${D.res.webPort}"></label>
         </div>
         <div class="devsub">PCs <span class="muted">· main and backup get the same command at the same time</span></div>
         ${rows('respc', D.res.pcs)}
@@ -1781,7 +1781,7 @@
 
   // ================================================================== markers (command sequences)
   const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Panel page', schedule: 'Pause / resume the schedule' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
   const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
@@ -1991,7 +1991,7 @@
     try {
       const lanes = expandDeviceStep(s, !!(opts && opts.verify));
       if (lanes) return await runLanes(lanes);
-      if (s.type === 'page') {                // Panel page: this window and every remote switch to it
+      if (s.type === 'page') {                // Surface page: this window and every remote switch to it
         if (s.op !== 'goto') { stepPage(s.op === 'next' ? 1 : -1, 'action'); remoteEvt('page', { id: curPage() }); return { ok: true, info: 'page: ' + pageName(curPage()) }; }
         return goPage(s.pageId, 'action') ? { ok: true, info: 'page: ' + pageName(s.pageId) } : { ok: false, info: 'page not found (was it deleted?)' };
       }
@@ -2468,7 +2468,7 @@
   const FIRE_COLORS = ['#3b8eea', '#f0a020', '#3fc380', '#f2555a', '#a874ff', '#16b8c8', '#8a8a96', '#ff6fb1'];
   const SIZE_PRESETS = { S: [1, 1], M: [2, 1], L: [2, 2], XL: [3, 3], Wide: [4, 1], Tall: [1, 3] };
   let fireSel = null;
-  // Several Panel elements selected at once (Ctrl / Shift + click): the Properties window then shows what they share
+  // Several Surface elements selected at once (Ctrl / Shift + click): the Properties window then shows what they share
   let fireMulti = new Set();
   const multiIds = () => {
     if (!fireSel || fireMulti.size < 2 || !fireMulti.has(fireSel)) return [];
@@ -2515,7 +2515,7 @@
   }
   const fmtCells = (v) => String(Math.round(v * 10) / 10);
 
-  // ---- pictures (page backgrounds, Graphic elements): kept inside the Panel as data URLs, so the project file carries them
+  // ---- pictures (page backgrounds, Graphic elements): kept inside the Surface as data URLs, so the project file carries them
   const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
   const IMG_DATA = /^data:image\/(png|jpeg|webp|svg\+xml);base64,/;
   const IMG_MAX = 25 * 1024 * 1024;
@@ -2591,14 +2591,14 @@
     return { backgroundImage: `url('${url}')`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : sz, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' };
   }
   // Gaussian blur of whatever is behind (page background, or the picture in a Graphic): a see-through layer with a backdrop
-  // filter keeps the edges sharp. px is for a 60 px cell, so it grows and shrinks with the Panel like the picture does.
+  // filter keeps the edges sharp. px is for a 60 px cell, so it grows and shrinks with the Surface like the picture does.
   const blurCss = (px) => (px > 0 ? `-webkit-backdrop-filter:blur(${px.toFixed(1)}px);backdrop-filter:blur(${px.toFixed(1)}px)` : '');
   const cssText = (o) => (o ? Object.entries(o).map(([k, v]) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ':' + v).join(';') : '');
   function textStyle(it, cell) {
     return `--tsz:${(it.size * cell * gridN() / PX_CELL).toFixed(2)}px;color:${it.color};font-family:${fontCss(it.font)};font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${it.align};justify-content:${{ top: 'flex-start', middle: 'center', bottom: 'flex-end' }[it.valign]}`;
   }
 
-  // AV icon on a Panel element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
+  // AV icon on a Surface element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
   let icoOpen = false;                 // the icon picker stays open while you try icons
   function icoHtml(it, cls) { return it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
   function iconPickHtml(it) {
@@ -2630,7 +2630,7 @@
       out.pages.push(pg);
     }
     if (!out.pages.length) { out.pages.push({ id: 'p1', name: 'Page 1' }); pseen.add('p1'); }
-    // folders organise the Elements list (one page each); they never change how the Panel looks or works
+    // folders organise the Elements list (one page each); they never change how the Surface looks or works
     const fpage = new Map();
     for (const f of (Array.isArray(src.folders) ? src.folders : []).slice(0, 200)) {
       if (!isObj(f) || !pseen.has(f.page)) continue;
@@ -2640,9 +2640,9 @@
       out.folders.push({ id, page: f.page, name: String(f.name ?? '').slice(0, 40).trim() || 'Folder', open: f.open !== false });
     }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
-    out.schedule = SCSched.clean(src.schedule);   // Schedule: times that press Panel buttons, play cues or run their own commands
+    out.schedule = SCSched.clean(src.schedule);   // Schedule: times that press Surface buttons, play cues or run their own commands
     out.schedule.items.forEach((e) => { e.actions = e.actions.map(cleanStep).filter(Boolean).slice(0, 100); });
-    if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Panel is made for
+    if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Surface is made for
       const fr = src.frame, ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
       out.frame = { ratio, x: clamp(fnum(fr.x, 0), 0, 60 * g), y: clamp(fnum(fr.y, 0), 0, 60 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
       if (FRAME_RATIOS[ratio]) out.frame.h = out.frame.w / FRAME_RATIOS[ratio];
@@ -2676,7 +2676,7 @@
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
       if (['button', 'macro', 'slider', 'knob'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
-      if (base.kind === 'macro') {           // multi-task button: presses other Panel buttons, each running its own actions
+      if (base.kind === 'macro') {           // multi-task button: presses other Surface buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
         base.run = it.run === 'all' ? 'all' : 'seq';
@@ -2762,9 +2762,9 @@
     return it.type === 'i' ? Math.round(v) : v;
   }
 
-  // The mini window pops up on minimise only in TC Timeline (and TC Cue), never in Panel
+  // The mini window pops up on minimise only in TC Timeline (and TC Cue), never in Surface
   function miniAutoCfg() { if (!ENGINE) window.native.miniConfig({ auto: !!S.ui.floatAuto && S.ui.page !== 'fire' }); }
-  // Panel: optional "Always on top" for the window (only while the Panel page is showing)
+  // Surface: optional "Always on top" for the window (only while the Surface page is showing)
   function applyTop() {
     const on = !!S.ui.panelTop && S.ui.page === 'fire';
     try { if (window.native && window.native.winTop) window.native.winTop(on); } catch (_) { /* ok */ }
@@ -2828,7 +2828,7 @@
     grid.style.setProperty('--fcell', cell + 'px');
     grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
     grid.classList.toggle('edit', edit);
-    // page background: fills the screen frame when one is set, otherwise the whole Panel area
+    // page background: fills the screen frame when one is set, otherwise the whole Surface area
     const pg = S.fire.pages.find((p) => p.id === curPage()), bgk = cell * g / PX_CELL, inFrame = fr.ratio !== 'off';
     const bgc = pg && bgCss(pg.bg, bgk), scr = $('#fireScroll');
     for (const k of ['backgroundImage', 'backgroundRepeat', 'backgroundSize', 'backgroundPosition']) scr.style[k] = !inFrame && bgc ? bgc[k] : '';
@@ -2871,7 +2871,7 @@
     monKick();
   }
 
-  // ---- screen frame: the outline of the screen the Panel is made for (16:9, 16:10, 3:2, 4:3 or a custom rectangle)
+  // ---- screen frame: the outline of the screen the Surface is made for (16:9, 16:10, 3:2, 4:3 or a custom rectangle)
   const frameTag = (f) => `${f.ratio === 'custom' ? 'Custom' : f.ratio} · ${fmtCells(f.w)} × ${fmtCells(f.h)} cells`;
   function frameHtml(cell) {
     const f = S.fire.frame;
@@ -2900,7 +2900,7 @@
   function setFrameRatio(ratio) {
     const f = S.fire.frame;
     if (!FRAME_NAMES[ratio]) return;
-    if (f.ratio === 'off' && ratio !== 'off') {      // turning it on: as big as fits in the visible Panel area
+    if (f.ratio === 'off' && ratio !== 'off') {      // turning it on: as big as fits in the visible Surface area
       const sc = $('#fireScroll'), cell = fireCell(), r = FRAME_RATIOS[ratio] || 16 / 9;
       const vw = sc ? sc.clientWidth / cell - 0.5 : 16, vh = sc ? sc.clientHeight / cell - 0.5 : 9;
       f.x = 0; f.y = 0; f.w = Math.max(2, Math.floor(Math.min(vw, vh * r) * 2) / 2); f.h = f.w / r;
@@ -2929,7 +2929,7 @@
     setStatus(`Grid: ${GRID_NAMES[n]}${n > 1 ? ` (each cell split ${n} × ${n})` : ''}`);
   }
 
-  // ---- pages: tabs at the bottom of the Panel (always while editing; in Show mode only if "Page bar in Show mode" is on)
+  // ---- pages: tabs at the bottom of the Surface (always while editing; in Show mode only if "Page bar in Show mode" is on)
   function renderFirePages() {
     const bar = $('#firePages');
     if (!bar) return;
@@ -2942,15 +2942,15 @@
     const tabs = P.map((p) => `<button class="fpg${p.id === cur ? ' on' : ''}" data-pg="${esc(p.id)}" role="tab" aria-selected="${p.id === cur}"${edit ? ' title="Double-click to rename"' : ''}>${esc(p.name)}${edit ? `<small>${n(p.id)}</small>` : ''}</button>`).join('');
     const arrows = (side) => (P.length > 1 ? `<button class="fpg-arrow" data-pa="${side}" title="${side === 'prev' ? 'Previous page (Page Up)' : 'Next page (Page Down)'}">${side === 'prev' ? '‹' : '›'}</button>` : '');
     const ix = P.findIndex((p) => p.id === cur), fr = S.fire.frame.ratio;
-    bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Panel pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
+    bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Surface pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
       <span class="spacer"></span>
       <div class="fpg-tools">
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
-        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Panel needs at least one page"'}>Delete page</button>
+        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
         <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
-        <label class="fpg-frame" title="Outline of the screen this Panel is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
-        <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Panel page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
+        <label class="fpg-frame" title="Outline of the screen this Surface is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
+        <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Surface page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
       </div>` : '');
   }
   async function firePageAct(a) {
@@ -2958,7 +2958,7 @@
     if (a === 'prev' || a === 'next') { stepPage(a === 'next' ? 1 : -1); return; }
     if (a === 'bg') { fireSel = null; renderFire(); const b = $('#fireInsp [data-pgbg]'); if (b) b.focus(); return; }
     if (a === 'add') {
-      if (P.length >= 50) { setStatus('50 pages is the most a Panel can have', 'warn'); return; }
+      if (P.length >= 50) { setStatus('50 pages is the most a Surface can have', 'warn'); return; }
       let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
       const np = { id: mkid(), name: `Page ${k}` };
       P.splice(ix + 1, 0, np); scheduleSave(); goPage(np.id); renderFire();
@@ -3095,7 +3095,7 @@
   // The checks run in the main process (monitor.js); results are cached here by device key and painted into every monitor.
   const MON = { st: {}, busy: false, last: 0, timer: 0, again: false };
   const MON_SIZES = { S: ['Small', 1], M: ['Medium', 1.3], L: ['Large', 1.65], XL: ['Extra large', 2.1] };
-  // checks run while Panel is on screen, or while the web remote is on (an iPad may be showing the monitor)
+  // checks run while Surface is on screen, or while the web remote is on (an iPad may be showing the monitor)
   const devMons = () => S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo');
   const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || remLive());
   function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
@@ -3178,7 +3178,7 @@
       <label class="check"><input type="checkbox" data-ff="detail"${it.detail ? ' checked' : ''}> Show details under each device</label>
       <p class="hint"><b>NET</b> the machine answers on the network · <b>CMD</b> its control port / software is up and will take commands · <b>FB</b> it replied to a status query. A dimmed light means it can’t be told: Resolume and Hive take OSC over UDP, which never answers, so they are checked through their web server instead. Click a monitor in ▶ Show to check again.</p>`;
   }
-  // one poller for all monitors: checks the union of their devices at the fastest interval they ask for, only while Panel is showing
+  // one poller for all monitors: checks the union of their devices at the fastest interval they ask for, only while Surface is showing
   async function monRun() {
     clearTimeout(MON.timer); MON.timer = 0;
     const mons = devMons();
@@ -3296,7 +3296,7 @@
     deckTlRefresh();
     if (S.ui.fireEdit && fireSel && isWo(fireItem(fireSel)) && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
   }
-  function deckTlRefresh() {          // timeline status stripes: the picture on the Panel and the keys on the device
+  function deckTlRefresh() {          // timeline status stripes: the picture on the Surface and the keys on the device
     for (const it of S.fire.items) {
       if (it.kind !== 'deck') continue;
       const el = fireEl(it.id); if (!el) continue;
@@ -3322,7 +3322,7 @@
     if (r && r.ok === false) setStatus(`WATCHOUT ${act} “${t.name}”: ${r.error}`, 'err');
     else if (final) setStatus(`WATCHOUT ${act === 'seek' ? 'jump to ' + WOTL.fmt(time) : act} “${t.name}”`);
   }
-  // a click on a data-wa part of a WATCHOUT monitor (Panel ▶ Show)
+  // a click on a data-wa part of a WATCHOUT monitor (Surface ▶ Show)
   // eye in a timeline list: show that timeline in the Timeline inspector(s) (those on this page first); none = open it in the list itself
   function woToInspector(mon, tl) {
     const all = S.fire.items.filter((i) => i.kind === 'tlinsp' && !i.hidden);
@@ -3395,7 +3395,7 @@
       ${m ? `<label>Fit <select data-pgbg="fit">${Object.keys(BG_FITS).map((k) => `<option value="${k}"${bg.fit === k ? ' selected' : ''}>${BG_FITS[k]}</option>`).join('')}</select></label>
       <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-pgbg="blur" value="${bg.blur || 0}"><b>${bg.blur || 0}</b></span></label>
       ${S.fire.pages.length > 1 ? '<div class="acts"><button class="btn small" data-pgbg="all">Use on every page</button></div>' : ''}` : ''}
-      <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Panel area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
+      <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Surface area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
   }
   // ---- Text and Graphic elements
   function decoInspHtml(it, pageSel) {
@@ -3632,9 +3632,9 @@
         ${it.run === 'seq' ? `<label>Gap between buttons (ms) <input type="number" min="0" data-ff="gap" value="${it.gap}"></label>` : ''}
         <p class="hint">${it.run === 'seq' ? 'Presses each button in order and waits for its actions (and waits) to finish before the next one.' : 'Presses every button at the same moment; each runs its own actions.'} Disabled buttons are skipped. Hidden buttons still run.</p>
         <div class="mk-head"><h2>Buttons to press</h2><span class="muted">${it.targets.length}</span></div>
-        <div class="mtlist">${rows || '<div class="muted pad">No buttons yet. Add Panel buttons below.</div>'}</div>
+        <div class="mtlist">${rows || '<div class="muted pad">No buttons yet. Add Surface buttons below.</div>'}</div>
         <div class="addrow">
-          <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Panel buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}${S.fire.pages.length > 1 ? ' · ' + esc(pageName(b.page)) : ''}</option>`).join('')}</select>
+          <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Surface buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}${S.fire.pages.length > 1 ? ' · ' + esc(pageName(b.page)) : ''}</option>`).join('')}</select>
           ${btns.length ? '<button class="btn small" data-fa="macroall">＋ All buttons</button>' : ''}
         </div>
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
@@ -3816,7 +3816,7 @@
     remoteEvt('result', { id: it.id, ok });
     return ok;
   }
-  // Macro: press other Panel buttons, one after another (each finishes first) or all at once
+  // Macro: press other Surface buttons, one after another (each finishes first) or all at once
   async function fireMacro(it) {
     if (it.enabled === false) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const list = macroTargets(it);
@@ -3861,11 +3861,11 @@
   }
 
   // ================================================================== Stream Deck (USB · every model, incl. the + / + XL / Studio knobs)
-  // A "deck" item on the Panel is a picture of one Stream Deck. Each key works like a Panel button (its own commands, or the
-  // same as a button already on the Panel); each knob works like a Panel knob (its own target, or the same as a Panel knob /
+  // A "deck" item on the Surface is a picture of one Stream Deck. Each key works like a Surface button (its own commands, or the
+  // same as a button already on the Surface); each knob works like a Surface knob (its own target, or the same as a Surface knob /
   // fader). Show Captain draws the key images, the touch strip and the LED rings itself and sends them over USB.
   const deckLayout = (m) => DECK_MODELS.get(m) || null;
-  // Size on the Panel: one cell per key + a title row at 1×; the picture scales from ½× to 4× (corner handle or Size buttons)
+  // Size on the Surface: one cell per key + a title row at 1×; the picture scales from ½× to 4× (corner handle or Size buttons)
   const DECK_SCALES = [0.5, 0.75, 1, 1.5, 2, 3];
   const DECK_ACCEL = [1, 2, 5, 10];         // knob acceleration: maximum multiplier when turned fast
   const deckScale = (v) => clamp(Math.round(fnum(v, 1) * 4) / 4, 0.5, 4);
@@ -3918,7 +3918,7 @@
   const subIndex = (sub) => Number(sub.id.slice(sub.id.lastIndexOf(SUBSEP) + 2));
   const deckTarget = (s) => (s.link ? fireItem(s.link) : s);
 
-  // What a key / knob shows: its own settings, or those of the Panel item it points to
+  // What a key / knob shows: its own settings, or those of the Surface item it points to
   function keyView(deck, i) {
     const k = deck.keys[i];
     if (!k) return null;
@@ -3937,7 +3937,7 @@
     return { d, t, label: (d.link ? t.label : d.label) || `Knob ${i + 1}`, color: t.color, text: fmtSlider(t, t.value), frac, knob: { min: t.min, max: t.max, value: t.value, wrap: !!t.wrap, centerBtn: false } };
   }
 
-  // ---- the picture on the Panel
+  // ---- the picture on the Surface
   const deckDevs = () => ((E.deckSt && E.deckSt.enabled && E.deckSt.devices) || []).filter((d) => !d.error);
   function deckBindings() {             // serial -> deck item. A deck item with a serial takes that unit; otherwise the first free unit of the same layout.
     const map = new Map(), devs = deckDevs(), items = S.fire.items.filter((i) => i.kind === 'deck');
@@ -4020,7 +4020,7 @@
     S.ui.fireEdit = true;
     if (S.ui.page !== 'fire') setPage('fire'); else renderFire();
     scheduleSave();
-    setStatus(`${L.name} added to the Panel: click a key or knob to programme it`);
+    setStatus(`${L.name} added to the Surface: click a key or knob to programme it`);
   }
 
   // ---- inspector parts for decks and their keys / knobs
@@ -4037,13 +4037,13 @@
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       <label>Model <select data-ff="model">${[...DECK_MODELS.values()].map((m) => `<option value="${esc(m.id)}"${m.id === it.model ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label>Unit <select data-ff="serial">${opts.join('')}</select></label>
-      <div class="mk-head"><h2>Size on the Panel</h2><span class="muted">${it.scale}× · ${it.w}×${it.h} cells</span></div>
+      <div class="mk-head"><h2>Size on the Surface</h2><span class="muted">${it.scale}× · ${it.w}×${it.h} cells</span></div>
       <div class="presets">${DECK_SCALES.map((k) => `<button class="btn small${it.scale === k ? ' on' : ''}" data-dscale="${k}">${k === 0.5 ? '½' : k === 0.75 ? '¾' : k === 1.5 ? '1½' : k}×</button>`).join('')}</div>
       <label>Scale <input type="range" min="0.5" max="4" step="0.25" data-ff="scale" value="${it.scale}"></label>
       <p class="hint">Or drag the corner of the picture in ✎ Edit mode.</p>
       <div class="sdev${dev ? '' : ' bad'}"><span>${dev ? `Live on ${esc(dev.name)} · ${esc(dev.serial)}` : !S.streamdeck.on ? 'USB is off (Stream Deck button above)' : 'Not connected: you can still programme it'}</span><button class="linkbtn" data-fa="deckpop">Stream Deck…</button></div>
       ${L && L.lcds.length && !L.encoders.length ? `<label class="check"><input type="checkbox" data-ff="tcStrip"${it.tcStrip ? ' checked' : ''}> Show the timecode on the info bar</label>` : ''}
-      <p class="hint">Click a key${L && L.encoders.length ? ' or a knob' : ''} in the picture to programme it. A key can run its own commands or do the same as a button already on the Panel; a knob can drive its own target or follow a Panel knob / fader. ${progKeys} of ${it.keys.length} keys${L && L.encoders.length ? ` and ${progDials} of ${it.dials.length} knobs` : ''} programmed.</p>
+      <p class="hint">Click a key${L && L.encoders.length ? ' or a knob' : ''} in the picture to programme it. A key can run its own commands or do the same as a button already on the Surface; a knob can drive its own target or follow a Surface knob / fader. ${progKeys} of ${it.keys.length} keys${L && L.encoders.length ? ` and ${progDials} of ${it.dials.length} knobs` : ''} programmed.</p>
       <p class="hint">In ▶ Show mode the picture works too: click keys, scroll or drag knobs.</p>
       <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
   }
@@ -4054,15 +4054,15 @@
       <div class="ihead">${esc(deck.label)} · ${isKey ? 'key' : 'knob'} ${n + 1} <button class="linkbtn" data-fa="deckback">← whole deck</button></div>
       <label>${isKey ? 'This key' : 'This knob'} <select data-ff="link">
         <option value="">${isKey ? 'Runs its own commands (below)' : 'Drives its own target (below)'}</option>
-        ${pool.length ? `<optgroup label="${isKey ? 'Does the same as Panel button' : 'Turns Panel knob / fader'}">${pool.map((p) => `<option value="${esc(p.id)}"${it.link === p.id ? ' selected' : ''}>${esc(p.label || p.kind)}</option>`).join('')}</optgroup>` : ''}
+        ${pool.length ? `<optgroup label="${isKey ? 'Does the same as Surface button' : 'Turns Surface knob / fader'}">${pool.map((p) => `<option value="${esc(p.id)}"${it.link === p.id ? ' selected' : ''}>${esc(p.label || p.kind)}</option>`).join('')}</optgroup>` : ''}
       </select></label>`;
   }
   function linkedSubHtml(it, deck) {
     const t = fireItem(it.link), isKey = it.sub === 'key';
-    const what = t ? `“${esc(t.label)}”` : 'a Panel item that no longer exists';
+    const what = t ? `“${esc(t.label)}”` : 'a Surface item that no longer exists';
     return `
       <label>Label ${isKey ? 'on the key' : ''} <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false" placeholder="${esc(t ? t.label : '')}"></label>
-      <p class="hint">${isKey ? `Pressing this key presses ${what} on the Panel: same commands, same mode and toggle state, same colour. Change the button and the key follows.` : `Turning this knob moves ${what} on the Panel and sends its value. Pushing it jumps back to the reset value.`}</p>
+      <p class="hint">${isKey ? `Pressing this key presses ${what} on the Surface: same commands, same mode and toggle state, same colour. Change the button and the key follows.` : `Turning this knob moves ${what} on the Surface and sends its value. Pushing it jumps back to the reset value.`}</p>
       ${isKey ? '' : `<label>Clicks for the full range <input type="number" min="4" max="2000" data-ff="ticks" value="${it.ticks}"></label>
       <label>Acceleration <select data-ff="accel">${DECK_ACCEL.map((a) => `<option value="${a}"${it.accel === a ? ' selected' : ''}>${a === 1 ? 'Off (every click = 1 step)' : 'Up to ' + a + '× when turned fast'}</option>`).join('')}</select></label>`}
       <div class="acts">${isKey && t ? '<button class="btn gocue" data-fa="test">▶ Fire now</button>' : ''}${t ? `<button class="btn" data-fa="goto" data-id="${esc(t.id)}">Edit ${esc(t.label)}</button>` : ''}<button class="btn" data-fa="del">✕ Clear this ${isKey ? 'key' : 'knob'}</button></div>`;
@@ -4080,7 +4080,7 @@
   }
 
   // ---- drawing the hardware (renderer draws, main sends over USB)
-  const DECKFX = new Map();               // Panel item id -> { busy, flash }
+  const DECKFX = new Map();               // Surface item id -> { busy, flash }
   const deckCanvases = new Map();
   const deckTimers = new WeakMap();
   function deckFx(id, patch, ms) {
@@ -4222,7 +4222,7 @@
   // ---- input: hardware keys / knobs / touch strip (and the picture on screen in Show mode)
   function deckKeyPress(key, phase) {
     const t = deckTarget(key);
-    if (!t || t.kind !== 'button') { if (phase === 'down') setStatus(`Stream Deck key ${subIndex(key) + 1}: the Panel button it points to no longer exists`, 'warn'); return; }
+    if (!t || t.kind !== 'button') { if (phase === 'down') setStatus(`Stream Deck key ${subIndex(key) + 1}: the Surface button it points to no longer exists`, 'warn'); return; }
     if (!key.link && !t.actions.length) return;                  // empty key: nothing to do
     const up = phase === 'up';
     if (t.mode === 'release' ? up : !up) fireButton(t);
@@ -4325,7 +4325,7 @@
     else h = st.devices.map((d) => {
       if (d.error) return `<div class="dkdev bad"><div><b>${esc(d.name)}</b><small>In use by another app (close the Elgato Stream Deck app, or turn off the device in Companion) · ${esc(d.error)}</small></div><button class="btn small" data-dk="retry">Retry</button></div>`;
       const it = binds.get(d.serial);
-      return `<div class="dkdev"><div><b>${esc(d.name)}</b><small>Serial ${esc(d.serial)}${it ? ' · on the Panel as “' + esc(it.label) + '”' : ''}</small></div>${it ? `<button class="btn small" data-dk="show" data-id="${esc(it.id)}">Show</button>` : `<button class="btn small" data-dk="add" data-model="${esc(d.model)}" data-serial="${esc(d.serial)}">＋ Add to Panel</button>`}</div>`;
+      return `<div class="dkdev"><div><b>${esc(d.name)}</b><small>Serial ${esc(d.serial)}${it ? ' · on the Surface as “' + esc(it.label) + '”' : ''}</small></div>${it ? `<button class="btn small" data-dk="show" data-id="${esc(it.id)}">Show</button>` : `<button class="btn small" data-dk="add" data-model="${esc(d.model)}" data-serial="${esc(d.serial)}">＋ Add to Surface</button>`}</div>`;
     }).join('');
     $('#dkList').innerHTML = h;
     const sel = $('#dkModel');
@@ -4620,7 +4620,7 @@
       const it = fireItem(e.target.closest('.frow').dataset.id);
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
-    $('#fireTop').addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Panel stays on top of other windows' : 'Panel no longer stays on top'); });
+    $('#fireTop').addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Surface stays on top of other windows' : 'Surface no longer stays on top'); });
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
     $('#fireAddTli').addEventListener('click', () => addFireItem('tlinsp'));
     $('#fireAddText').addEventListener('click', () => addFireItem('text'));
@@ -4636,11 +4636,11 @@
       const a = e.target.dataset.pa;
       if (a === 'frame') setFrameRatio(e.target.value);
       else if (a === 'grid') setGrid(e.target.value);
-      else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Panel page” buttons still switch pages)'); }
+      else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Surface page” buttons still switch pages)'); }
     });
     $$('#fireMode button').forEach((b) => b.addEventListener('click', () => {
       const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon();
-      if (!edit && !ENGINE && window.native.popOpen) popOpen();       // Show: the Panel pops out in a window of its own
+      if (!edit && !ENGINE && window.native.popOpen) popOpen();       // Show: the Surface pops out in a window of its own
     }));
     // Lock (Show mode): covers the whole window until someone slides to unlock; an optional message shows on the cover
     $('#fireLock').addEventListener('click', () => SCLock.ask((msg) => { SCLock.lock(msg); setStatus(msg ? 'Controls locked: ' + msg : 'Controls locked'); }));
@@ -5531,15 +5531,15 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } }, true);
     return el;
   }
-  // ---- Scheduling: at set times, presses a Panel button / macro, plays a cue (TC Cue / TC Timeline) or runs its own commands.
-  // Runs in the Panel page (in TC Cue: the hidden Panel engine), so it works in every view, popped out or minimised.
+  // ---- Scheduling: at set times, presses a Surface button / macro, plays a cue (TC Cue / TC Timeline) or runs its own commands.
+  // Runs in the Surface page (in TC Cue: the hidden Surface engine), so it works in every view, popped out or minimised.
   // The Schedule window is a Day view: Column (time runs down, like Outlook) or Row (time runs across, one row per action, like Hive).
   const schedTargets = () => S.fire.items.filter((i) => i.kind === 'button' || i.kind === 'macro');
   const schedCue = (t) => (typeof t === 'string' && t.startsWith('cue:') ? S.cues.find((c) => c.id === t.slice(4)) || null : null);
   const schedWhat = (e) => {                         // what a line does, in words, plus a colour family
     if (e.kind === 'cmds') return { key: 'cmds:' + e.id, text: (e.name || 'Own commands'), sub: `${e.actions.filter((a) => a.on).length} command${e.actions.length === 1 ? '' : 's'}`, cls: 'k-cmds', tag: 'CMD' };
     const c = schedCue(e.target); if (c) return { key: e.target, text: 'GO ' + (c.name || 'cue'), sub: 'cue ' + (S.cues.indexOf(c) + 1), cls: 'k-cue', tag: 'CUE' };
-    const it = fireItem(e.target); if (it) return { key: e.target, text: it.label || '(no name)', sub: it.kind === 'macro' ? 'macro' : 'Panel button', cls: it.kind === 'macro' ? 'k-macro' : 'k-btn', tag: it.kind === 'macro' ? 'MAC' : 'BTN' };
+    const it = fireItem(e.target); if (it) return { key: e.target, text: it.label || '(no name)', sub: it.kind === 'macro' ? 'macro' : 'Surface button', cls: it.kind === 'macro' ? 'k-macro' : 'k-btn', tag: it.kind === 'macro' ? 'MAC' : 'BTN' };
     return { key: 'none:' + e.id, text: e.target && e.target !== 'cue:' ? '(deleted)' : '(nothing chosen)', sub: '', cls: 'k-none', tag: '?' };
   };
   const schedName = (e) => e.name || schedWhat(e).text;
@@ -5554,7 +5554,7 @@
     if (schedOpen()) renderSchedLog();
   }
   async function schedFire(e) {
-    if (e.kind === 'cmds') {                          // its own commands, like a Panel button's actions
+    if (e.kind === 'cmds') {                          // its own commands, like a Surface button's actions
       if (!e.actions.some((a) => a.on)) { schedLog(e, false, 'no commands yet'); return; }
       setStatus(`Schedule: running “${schedName(e)}”`);
       const ok = await runMarker({ name: schedName(e), steps: e.actions, delay: 0, fire: true }, 'Schedule');
@@ -5599,7 +5599,7 @@
     const nx = SCSched.upcoming(sc, schedNow(), 1)[0];
     b.classList.toggle('paused', !sc.on && sc.items.length > 0);
     b.innerHTML = `⏰ Schedule <small>${!sc.items.length ? '' : !sc.on ? 'paused' : nx ? esc(fmtWhen(nx.t)) : 'nothing due'}</small>`;
-    b.title = !sc.on ? 'Schedule paused: nothing runs until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Run Panel buttons, cues or commands at set times and days';
+    b.title = !sc.on ? 'Schedule paused: nothing runs until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Run Surface buttons, cues or commands at set times and days';
   }
   const schedOpen = () => !!E.schedView;
   function renderSchedLog() {
@@ -5702,7 +5702,7 @@
   }
   function renderSchedInfo() {
     const info = $('#schedPanel [data-role=info]'); if (!info) return;
-    const help = `A Day view of everything scheduled. Each time presses a Panel button or macro, plays a cue from TC Cue / TC Timeline, or runs its own commands. ● = one time, ↻ = repeats (every day, weekdays, weekends or chosen days, from a start date, forever or until an end date). Double-click the calendar to add a time, drag a block to move it, click it to edit. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Panel popped out or the window minimised, as long as Show Captain is open. Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.`;
+    const help = `A Day view of everything scheduled. Each time presses a Surface button or macro, plays a cue from TC Cue / TC Timeline, or runs its own commands. ● = one time, ↻ = repeats (every day, weekdays, weekends or chosen days, from a start date, forever or until an end date). Double-click the calendar to add a time, drag a block to move it, click it to edit. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Surface popped out or the window minimised, as long as Show Captain is open. Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.`;
     const open = !!$('.sinfo-pop:not(.hidden)', info);
     info.innerHTML = `<button class="sinfo" data-sx="info" title="${esc(help)}" aria-label="About the schedule" aria-expanded="${open}">i</button><div class="sinfo-pop${open ? '' : ' hidden'}">${esc(help)}</div>`;
   }
@@ -5729,7 +5729,7 @@
       <label class="check"><input type="checkbox" data-se="on"${e.on ? ' checked' : ''}> On</label>
       <div class="sgrid2"><label>Time<input type="time" step="1" data-se="time" value="${esc(e.time)}"></label>
         <label title="If the PC was asleep or Show Captain was closed at that time, still run it when it comes back within this many minutes (0 = only on time)">Late (min)<input type="number" min="0" max="720" data-se="late" value="${e.late}"></label></div>
-      <label>What it does<select data-se="what"><option value="press"${what === 'press' ? ' selected' : ''}>Press a Panel button or macro</option><option value="cue"${what === 'cue' ? ' selected' : ''}>Play a cue (TC Cue / TC Timeline)</option><option value="cmds"${what === 'cmds' ? ' selected' : ''}>Run its own commands</option></select></label>
+      <label>What it does<select data-se="what"><option value="press"${what === 'press' ? ' selected' : ''}>Press a Surface button or macro</option><option value="cue"${what === 'cue' ? ' selected' : ''}>Play a cue (TC Cue / TC Timeline)</option><option value="cmds"${what === 'cmds' ? ' selected' : ''}>Run its own commands</option></select></label>
       ${what === 'press' ? `<label>Button<select data-se="target">${btnOpts}</select></label>` : what === 'cue' ? `<label>Cue<select data-se="target">${cueOpts}</select></label>`
         : `<div class="scmds">${stepsSectionHtml(e.actions, 'No commands yet. Add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP steps and waits below, or insert a preset.', { fire: true })}</div>`}
       <label>Repeat<select data-se="repeat">${Object.entries({ once: 'One time', daily: 'Every day', weekdays: 'Weekdays (Mon–Fri)', weekends: 'Weekends (Sat, Sun)', days: 'Weekly on chosen days' }).map(([k, v]) => `<option value="${k}"${rep === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -5761,7 +5761,7 @@
       <label class="check"><input type="checkbox" data-se="on"${on ? ' checked' : ''}> On ${on === undefined ? diff : ''}</label>
       <div class="sgrid2"><label>Time ${time === undefined ? diff : ''}<input type="time" step="1" data-se="time" value="${esc(time || '')}"></label>
         <label>Late (min) ${late === undefined ? diff : ''}<input type="number" min="0" max="720" data-se="late" value="${late ?? ''}" placeholder="different"></label></div>
-      <label>What it does<select data-se="what">${dOpt(what)}<option value="press"${what === 'press' ? ' selected' : ''}>Press a Panel button or macro</option><option value="cue"${what === 'cue' ? ' selected' : ''}>Play a cue (TC Cue / TC Timeline)</option><option value="cmds"${what === 'cmds' ? ' selected' : ''}>Run its own commands</option></select></label>
+      <label>What it does<select data-se="what">${dOpt(what)}<option value="press"${what === 'press' ? ' selected' : ''}>Press a Surface button or macro</option><option value="cue"${what === 'cue' ? ' selected' : ''}>Play a cue (TC Cue / TC Timeline)</option><option value="cmds"${what === 'cmds' ? ' selected' : ''}>Run its own commands</option></select></label>
       ${what === 'press' ? `<label>Button<select data-se="target">${btnOpts}</select></label>` : what === 'cue' ? `<label>Cue<select data-se="target">${cueOpts}</select></label>` : what === 'cmds' ? '<p class="muted small">Own commands: select one time to edit its commands.</p>' : ''}
       <label>Repeat<select data-se="repeat">${dOpt(rep)}${Object.entries({ once: 'One time', daily: 'Every day', weekdays: 'Weekdays (Mon–Fri)', weekends: 'Weekends (Sat, Sun)', days: 'Weekly on chosen days' }).map(([k, v]) => `<option value="${k}"${rep === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       ${rep === 'once' ? `<label>Date ${date === undefined ? diff : ''}<input type="date" data-se="date" value="${esc(date || '')}"></label>` : ''}
@@ -5829,7 +5829,7 @@
     if (!$('#schedCal')) $('#schedBody').innerHTML = '<div class="sview"><div id="schedCal" class="scal"></div><aside id="schedSide" class="sside"></aside></div>';
     renderSchedHead(); renderSchedInfo(); renderDayGrid(); renderSchedSide();
   }
-  // The Schedule is a view of its own (like Panel / TC Timeline), in this window: the view switch and the Panel's ⏰ button open it
+  // The Schedule is a view of its own (like Surface / TC Timeline), in this window: the view switch and the Surface's ⏰ button open it
   function schedPageEl() {
     let el = $('#schedPanel');
     if (el) return el;
@@ -5888,7 +5888,7 @@
     try { if (!ENGINE && localStorage.getItem('sc-open-sched') === '1') { localStorage.removeItem('sc-open-sched'); setTimeout(openSchedule, 300); } } catch (_) { /* ok */ }   // asked for from the Schedule tab in TC Cue
     const cur = () => S.fire.schedule.items.find((x) => x.id === SV.sel) || null;
     const changed = (side) => { scheduleSave(); renderSchedBtn(); renderDayGrid(); if (side) renderSchedSide(); };
-    attachStepsEditor(sp, {                          // the "own commands" of the selected line (same editor as Panel buttons)
+    attachStepsEditor(sp, {                          // the "own commands" of the selected line (same editor as Surface buttons)
       steps: () => { const e = cur(); return e && e.kind === 'cmds' ? e.actions : null; },
       rerender: () => renderSchedSide(), touch: () => { scheduleSave(); renderDayGrid(); },
       owner: () => { const e = cur(); return e ? schedName(e) : 'Schedule'; }
@@ -6042,7 +6042,7 @@
     schedTick();
   }
 
-  // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
+  // ---- views: TC Cue / TC Timeline / Surface all work on the same show (one shared session + project)
   const VIEW = new URLSearchParams(location.search).get('view') || '';
   const running = () => document.body.dataset.state !== 'stopped';
   function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
@@ -6069,7 +6069,7 @@
     $$('#viewSw [data-v]').forEach((b) => b.addEventListener('click', () => goView(b.dataset.v)));
     window.native.onModeView((v) => setPage(v === 'panel' ? 'fire' : 'main'));
     window.native.onModeSave(() => saveNow());
-    const tbTc = $('#tbTc');      // small timecode readout in the toolbar (visible in Panel, where the big clock is hidden)
+    const tbTc = $('#tbTc');      // small timecode readout in the toolbar (visible in Surface, where the big clock is hidden)
     new MutationObserver(() => { tbTc.textContent = $('#tcDisplay').textContent; }).observe($('#tcDisplay'), { childList: true, characterData: true, subtree: true });
     for (const b of $$('.mbtn[data-menu]')) {
       b.addEventListener('click', (e) => {
@@ -6344,7 +6344,7 @@
     setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc2, true); }, 0);
   }
 
-  // ---- Panel elements (several at once, folders kept): Ctrl+C / X / V / D and the right-click menu
+  // ---- Surface elements (several at once, folders kept): Ctrl+C / X / V / D and the right-click menu
   let clipPasteN = 0;
   function fireClipItems() {
     const ids = multiIds().length > 1 ? multiIds() : (fireSel ? [fireSel] : []);
@@ -6369,7 +6369,7 @@
   async function firePaste(dup) {
     const data = dup ? (fireClipItems().length ? firePack(fireClipItems()) : null) : await clipGet('fire');
     if (!data || !Array.isArray(data.items) || !data.items.length) { setStatus('Nothing to paste: copy an element first', 'warn'); return; }
-    if (S.fire.items.length + data.items.length > 300) { setStatus('A project can hold 300 Panel elements', 'warn'); return; }
+    if (S.fire.items.length + data.items.length > 300) { setStatus('A project can hold 300 Surface elements', 'warn'); return; }
     const page = curPage(), g = gridN(), n = dup ? 1 : ++clipPasteN, map = {}, newIds = [];
     for (const [id, m] of Object.entries(data.media || {})) if (!S.fire.media[id] && isObj(m)) S.fire.media[id] = m;
     if (!S.fire.folders) S.fire.folders = [];
@@ -6494,7 +6494,7 @@
     return true;
   }
   document.addEventListener('contextmenu', (e) => { if (e.defaultPrevented) return; if (cueCtx(e) || markerCtx(e) || fireCtx(e)) e.stopPropagation(); });
-  // which thing do Ctrl+C / X / V / D act on? the Panel elements, the selected markers, or the selected cue
+  // which thing do Ctrl+C / X / V / D act on? the Surface elements, the selected markers, or the selected cue
   function clipTarget() {
     if (E.schedView) return '';
     if (S.ui.page === 'fire') return S.ui.fireEdit ? 'fire' : '';
@@ -6937,7 +6937,7 @@
     if (E.active) return `${E.active.label} · ${E.rate.label}`;
     return st === 'stopped' ? `Ready · ${E.rate.label}` : E.rate.label;
   }
-  // The timecode is only shown while a timecode view is in use (TC Timeline) or timecode is actually running; in Panel, idle, it is hidden
+  // The timecode is only shown while a timecode view is in use (TC Timeline) or timecode is actually running; in Surface, idle, it is hidden
   function tcShown() { return (S.ui.page === 'main' && !E.schedView) || document.body.dataset.state !== 'stopped'; }
   function applyTcVis() {
     document.body.classList.toggle('notc', !tcShown());

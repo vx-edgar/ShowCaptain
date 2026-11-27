@@ -8,7 +8,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const RATES = TC.RATES;
-  // TC Cue-only test build: Panel / TC Timeline are switched off.
+  // TC Cue-only test build: Surface / TC Timeline are switched off.
   const ONLY = new URLSearchParams(location.search).get('only') || '';
   if (ONLY) document.documentElement.classList.add('only-' + ONLY);
 
@@ -1616,9 +1616,9 @@
   function pushMiniTheme() {
     window.native.miniTheme({ vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: lookOf(S.theme) });
   }
-  // ---- Panel remote (iPad / browser) while TC Cue is on screen
-  // The Panel's buttons keep working from the remote: main runs them in a hidden Panel page. That page hands
-  // GO cue / transport actions here, and sends back the Panel's live state (toggle ON / OFF, slider values).
+  // ---- Surface remote (iPad / browser) while TC Cue is on screen
+  // The Surface's buttons keep working from the remote: main runs them in a hidden Surface page. That page hands
+  // GO cue / transport actions here, and sends back the Surface's live state (toggle ON / OFF, slider values).
   function pushRemoteRun(force) {
     const run = { state: document.body.dataset.state, tc: $('#tcDisplay').textContent, label: miniLabel(), activeCueId: E.active && E.active.kind === 'cue' && S.cues[E.active.index] ? S.cues[E.active.index].id : '' };
     const key = run.tc + '|' + run.state + '|' + run.label + '|' + run.activeCueId;
@@ -1656,14 +1656,14 @@
     if (E.remoteOn) pushRemoteRun(true);
   }
 
-  // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
+  // ---- views: TC Cue / TC Timeline / Surface all work on the same show (one shared session + project)
   async function goView(v) {
     if (v === 'cue') return;
     if (ONLY) return;
-    if (v === 'schedule') { try { localStorage.setItem('sc-open-sched', '1'); } catch (_) { /* ok */ } v = 'panel'; }   // the Schedule lives in Panel: open it there
+    if (v === 'schedule') { try { localStorage.setItem('sc-open-sched', '1'); } catch (_) { /* ok */ } v = 'panel'; }   // the Schedule lives in Surface: open it there
     if (v === 'home') { saveNow(); window.native.changeMode(); return; }
     if (document.body.dataset.state !== 'stopped') {
-      const c = await askChoice(v === 'panel' ? 'Switch to Panel' : 'Switch to TC Timeline', 'Timecode is running. Switching reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
+      const c = await askChoice(v === 'panel' ? 'Switch to Surface' : 'Switch to TC Timeline', 'Timecode is running. Switching reloads the window and stops it.', [{ label: 'Stop and switch', value: 'go', primary: true }, { label: 'Cancel', value: 'cancel' }]);
       if (c !== 'go') return;
       stopNow();
     }

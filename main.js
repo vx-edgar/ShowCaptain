@@ -28,13 +28,13 @@ let miniAuto = false;                 // opened automatically because the main w
 const miniCfg = { auto: true };
 // ---------------------------------------------------------------- start-up mode
 // Three views of ONE show: TC Cue (the simple cue-list screen, renderer-basic), TC Timeline (renderer, main page) and
-// Panel (renderer, Fire page). They share one session file and the same project files, so cues, markers, devices and
-// Fire buttons made in one view are there in the others. TC Timeline <-> Panel switch inside the same window
+// Surface (renderer, Fire page). They share one session file and the same project files, so cues, markers, devices and
+// Fire buttons made in one view are there in the others. TC Timeline <-> Surface switch inside the same window
 // (timecode keeps running); TC Cue <-> the others reload the window.
 const MODES = {
   cue: { dir: 'renderer-basic', view: '', title: 'Show Captain — TC Cue' },
   timeline: { dir: 'renderer', view: 'timeline', title: 'Show Captain — TC Timeline' },
-  panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Panel' }
+  panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Surface' }
 };
 const OLD_MODE = { basic: 'cue', advanced: 'timeline' };     // names used by 1.5 / 1.6
 // One-view test builds (build-panel.js / build-cue.js / build-timeline.js stamp "scBuild": "panel" | "cue" | "timeline"
@@ -106,13 +106,13 @@ function createWindow(m) {
   syncEngine();
 }
 
-// ---------------------------------------------------------------- Panel engine (remote keeps working in TC Cue)
-// TC Cue is a different page that has no Panel. So while it is on screen, a hidden copy of the Panel page
+// ---------------------------------------------------------------- Surface engine (remote keeps working in TC Cue)
+// TC Cue is a different page that has no Surface. So while it is on screen, a hidden copy of the Surface page
 // (renderer/index.html?engine=1) runs the Fire buttons for the iPad / browser remote. The remote server itself lives
 // here in main and simply keeps running across view switches.
 let engine = null;
-let engineFire = null;                 // latest Panel state from the engine (JSON string)
-let engineKnown = new Set();           // Panel states TC Cue may still hold: saving one of these is not a change
+let engineFire = null;                 // latest Surface state from the engine (JSON string)
+let engineKnown = new Set();           // Surface states TC Cue may still hold: saving one of these is not a change
 let engineDevices = null;
 const engineCalls = new Map();
 let engineCallId = 0;
@@ -130,14 +130,14 @@ function startEngine() {
   engineKnown = new Set([engineFire]);
   engineDevices = JSON.stringify(st.devices === undefined ? null : st.devices);
   engine = new BrowserWindow({
-    show: false, width: 1280, height: 800, title: 'Show Captain — Panel engine', skipTaskbar: true, focusable: false,
+    show: false, width: 1280, height: 800, title: 'Show Captain — Surface engine', skipTaskbar: true, focusable: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   engine.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: Object.assign({ view: 'panel', engine: '1' }, process.argv.includes('--sc-test') ? { test: '1' } : {}) });
   const me = engine;
   me.on('closed', () => { if (engine === me) engine = null; });
 }
-// The engine also runs the Panel's Schedule in TC Cue, so scheduled Panel buttons still fire there.
+// The engine also runs the Surface's Schedule in TC Cue, so scheduled Surface buttons still fire there.
 function schedNeeded(st) {
   const sc = st && st.fire && st.fire.schedule;
   return !!sc && sc.on !== false && Array.isArray(sc.items) && sc.items.some((e) => e && e.on !== false && (e.kind === 'cmds' ? Array.isArray(e.actions) && e.actions.length > 0 : !!e.target));
@@ -153,7 +153,7 @@ async function syncEngine() {
   if (mode === 'cue' && win && !win.isDestroyed()) startEngine();
 }
 const engineAlive = () => !!(engine && !engine.isDestroyed());
-// Panel state changed in the engine (toggle ON / OFF, slider value from the iPad): keep it and tell TC Cue,
+// Surface state changed in the engine (toggle ON / OFF, slider value from the iPad): keep it and tell TC Cue,
 // so TC Cue's own saves and project files carry it.
 ipcMain.on('engine:fire', (e, json) => {
   if (!engineAlive() || e.sender !== engine.webContents || typeof json !== 'string') return;
@@ -215,19 +215,19 @@ ipcMain.on('mode:change', () => { if (!ONLY) openLauncher(true); });          //
 ipcMain.on('mode:cancel', () => { if (launcher && !launcher.isDestroyed()) launcher.close(); });
 function goMode(m) {
   const old = win && !win.isDestroyed() ? win : null;
-  if (old && MODES[mode].dir === MODES[m].dir) {                 // TC Timeline <-> Panel: same window, the renderer flips the page
+  if (old && MODES[mode].dir === MODES[m].dir) {                 // TC Timeline <-> Surface: same window, the renderer flips the page
     mode = m;
     old.setTitle(MODES[m].title);
     if (MODES[m].view) old.webContents.send('mode:view', MODES[m].view);
     return;
   }
-  // The iPad / browser remote keeps running across views: in TC Cue a hidden Panel engine answers it (see syncEngine).
-  // Stream Decks are let go with the Panel window; in TC Cue the engine (when the remote is on) takes them back.
+  // The iPad / browser remote keeps running across views: in TC Cue a hidden Surface engine answers it (see syncEngine).
+  // Stream Decks are let go with the Surface window; in TC Cue the engine (when the remote is on) takes them back.
   if (old && MODES[mode].dir === 'renderer') decks.setEnabled(false);
   createWindow(m);                                                // new window first, so the app never has zero windows
   if (old) old.destroy();
 }
-// From the TC Cue / TC Timeline / Panel switch in the window (the renderer has saved its session first)
+// From the TC Cue / TC Timeline / Surface switch in the window (the renderer has saved its session first)
 ipcMain.on('mode:go', (_e, m) => {
   m = normMode(m); if (!m) return;
   const pref = readModePref();
@@ -329,7 +329,7 @@ const { runStep } = require('./commands.js');
 const { checkDevices } = require('./monitor.js');
 const { RemoteServer, lanUrls } = require('./remote.js');
 const toRenderer = (ch, payload) => {
-  const to = engineAlive() ? engine : win;          // in TC Cue the hidden Panel engine fires the buttons
+  const to = engineAlive() ? engine : win;          // in TC Cue the hidden Surface engine fires the buttons
   if (to && !to.isDestroyed()) to.webContents.send(ch, payload);
 };
 const remote = new RemoteServer({
@@ -344,11 +344,11 @@ ipcMain.handle('remote:start', async (_e, o) => {
 });
 ipcMain.handle('remote:stop', async () => { await remote.stop(); return true; });
 ipcMain.handle('remote:status', () => ({ on: !!remote.server, port: remote.port, clients: remote.count() }));
-// Layout and button feedback come from whichever page runs the Panel; the clock comes from the window on screen.
+// Layout and button feedback come from whichever page runs the Surface; the clock comes from the window on screen.
 const fromPanel = (e) => (engineAlive() ? e.sender === engine.webContents : !!(win && !win.isDestroyed() && e.sender === win.webContents));
 const fromWin = (e) => !!(win && !win.isDestroyed() && e.sender === win.webContents);
 ipcMain.on('remote:layout', (e, p) => { if (p && fromPanel(e)) remote.setLayout(p.layout, p.theme); });
-ipcMain.on('remote:media', (e, p) => { if (p && typeof p === 'object' && fromPanel(e)) remote.setMedia(p); });   // Panel pictures for /media/<id>
+ipcMain.on('remote:media', (e, p) => { if (p && typeof p === 'object' && fromPanel(e)) remote.setMedia(p); });   // Surface pictures for /media/<id>
 ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
   if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
@@ -376,7 +376,7 @@ ipcMain.handle('look:set', (e, o) => {
   return { mica };
 });
 // ---------------------------------------------------------------- Pop-out Show window (PC)
-// ▶ Show on the Panel opens the Panel in a window of its own, beside the main app: a normal window (move, resize,
+// ▶ Show on the Surface opens the Surface in a window of its own, beside the main app: a normal window (move, resize,
 // maximise, minimise) with an "Always on top" switch. It is the remote page, served to this PC only (remote.startLocal),
 // so it always shows exactly what an iPad shows and presses go through the same path.
 let pop = null;
@@ -423,7 +423,7 @@ ipcMain.on('pop:close', (e) => { if (fromWin(e)) closePop(); });
 ipcMain.handle('pop:status', () => ({ on: popAlive() }));
 ipcMain.on('clip:write', (_e, s) => { try { clipboard.writeText(String(s).slice(0, 60 * 1024 * 1024)); } catch (_) { /* ignore */ } });   // copy / paste between Show Captain windows and projects
 ipcMain.handle('clip:read', () => { try { return clipboard.readText(); } catch (_) { return ''; } });
-ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Panel window stays above other windows
+ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Surface window stays above other windows
 ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
 // ---------------------------------------------------------------- Stream Deck (USB)
 const { DeckManager, modelList } = require('./streamdeck.js');
@@ -455,7 +455,7 @@ ipcMain.handle('ntp:setsystem', (_e, server) => new Promise((resolve) => {
   });
 }));
 ipcMain.handle('cmd:run', (_e, step) => runStep(step));
-// Panel ▸ Monitor pane ▸ WATCHOUT timelines: live show + playback from WATCHOUT 7 directors (wo7.js)
+// Surface ▸ Monitor pane ▸ WATCHOUT timelines: live show + playback from WATCHOUT 7 directors (wo7.js)
 const { WoHub } = require('./wo7.js');
 const woSubs = new Set();
 const wo = new WoHub((ch, snap) => {
@@ -472,7 +472,7 @@ ipcMain.on('wo:watch', (e, hosts) => {
 ipcMain.handle('wo:cmd', (_e, o) => wo.cmd(o && o.host, o && o.id, o && o.act, o && o.time).catch((err) => ({ ok: false, error: String(err.message || err) })));
 ipcMain.handle('wo:raw', (_e, o) => wo.raw(o && o.host).catch((err) => ({ error: String(err.message || err) })));
 app.on('before-quit', () => wo.stopAll());
-ipcMain.handle('mon:check', (_e, o) => checkDevices(o && o.devices, o && o.timeout));   // Panel ▸ Monitor pane
+ipcMain.handle('mon:check', (_e, o) => checkDevices(o && o.devices, o && o.timeout));   // Surface ▸ Monitor pane
 const { scanPjlink } = require('./pjscan.js');
 ipcMain.handle('pj:scan', (_e, o) => scanPjlink({ password: o && typeof o.password === 'string' ? o.password.slice(0, 64) : '', timeout: o && o.timeout, hosts: o && Array.isArray(o.hosts) && process.argv.includes('--sc-test') ? o.hosts : undefined, port: o && process.argv.includes('--sc-test') ? o.port : undefined }));   // Devices ▸ Projectors ▸ Scan
 ipcMain.handle('file:read', (_e, p) => {
@@ -565,8 +565,8 @@ ipcMain.on('settings:save', (e, json) => {
     const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
     let reloadEngine = false;
     if (engineAlive() && obj(inc) && win && !win.isDestroyed() && e.sender === win.webContents) {
-      // TC Cue saving while the Panel engine runs: a Panel it already knows keeps the engine's latest state;
-      // a new Panel or new devices (TC Cue opened another project) restart the engine on that project.
+      // TC Cue saving while the Surface engine runs: a Surface it already knows keeps the engine's latest state;
+      // a new Surface or new devices (TC Cue opened another project) restart the engine on that project.
       const f = JSON.stringify(inc.fire === undefined ? null : inc.fire), d = JSON.stringify(inc.devices === undefined ? null : inc.devices);
       if (engineKnown.has(f)) { if (engineFire !== f) inc.fire = JSON.parse(engineFire); }
       else reloadEngine = true;

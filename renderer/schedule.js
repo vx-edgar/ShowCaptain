@@ -1,6 +1,6 @@
 'use strict';
 /* Show Captain — Scheduling module: the timing maths (no screen code here, so it can be tested on its own).
- * A schedule entry presses a Panel button (or macro) at a time of day, on chosen weekdays or on one date:
+ * A schedule entry presses a Surface button (or macro) at a time of day, on chosen weekdays or on one date:
  *   { id, on, name, time: 'HH:MM' | 'HH:MM:SS', days: [0..6] (0 = Sunday), date: '' | 'YYYY-MM-DD', target: <element id>, late: minutes,
  *     from: '' | 'YYYY-MM-DD', until: '' | 'YYYY-MM-DD', skip: ['YYYY-MM-DD'] }   (from / until: the repeating times are only used between these dates;
  *     skip: single days left out of a repeating time, "delete only this day")
@@ -46,7 +46,7 @@
       skip: Array.isArray(e.skip) ? [...new Set(e.skip.map((d) => String(d).trim()).filter((d) => parseDate(d)))].sort().slice(-400) : [],
       target: typeof e.target === 'string' ? e.target.slice(0, 40) : '',
       late: Math.max(0, Math.min(720, Math.round(Number(e.late) || 0))),
-      kind: e.kind === 'cmds' ? 'cmds' : 'press',         // press = a Panel button / macro or a cue (target); cmds = its own commands
+      kind: e.kind === 'cmds' ? 'cmds' : 'press',         // press = a Surface button / macro or a cue (target); cmds = its own commands
       actions: Array.isArray(e.actions) ? e.actions.slice(0, 100) : []
     };
   }

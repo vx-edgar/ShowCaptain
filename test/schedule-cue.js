@@ -1,5 +1,5 @@
 'use strict';
-// Headless test: in TC Cue the hidden Panel engine starts so the Schedule still fires.
+// Headless test: in TC Cue the hidden Surface engine starts so the Schedule still fires.
 //   xvfb-run -a npx electron --no-sandbox test/schedule-cue.js --cue --sc-test
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
@@ -19,7 +19,7 @@ const check = (name, ok, extra) => { console.log((ok ? '  ok  ' : 'FAIL  ') + na
 app.whenReady().then(async () => {
   await sleep(2500);
   const eng = BrowserWindow.getAllWindows().find((w) => !w.isVisible() && /engine=1/.test(w.webContents.getURL()));
-  check('TC Cue starts the hidden Panel for the Schedule (remote off)', !!eng);
+  check('TC Cue starts the hidden Surface for the Schedule (remote off)', !!eng);
   if (eng) {
     await sleep(6000);
     const log = await eng.webContents.executeJavaScript(`(window.__sc && __sc.schedLog) || 'no hooks'`).catch((e) => String(e));

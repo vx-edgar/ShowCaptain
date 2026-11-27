@@ -1,5 +1,5 @@
 'use strict';
-// Device status checks for the Panel's Monitor pane (runs in the main process).
+// Device status checks for the Surface's Monitor pane (runs in the main process).
 // For each device it answers three questions:
 //   net  - is the machine on the network?          (ping, or any answer on its control port)
 //   cmd  - is it ready to accept commands?          (its control port / service answers)

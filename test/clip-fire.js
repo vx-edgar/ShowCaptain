@@ -1,5 +1,5 @@
 'use strict';
-// Headless test for copy / cut / paste of Panel elements:
+// Headless test for copy / cut / paste of Surface elements:
 //   xvfb-run -a npx electron --no-sandbox test/clip-fire.js --panel --sc-test
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');

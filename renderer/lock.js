@@ -1,5 +1,5 @@
 /* Lock the controls: a full-window cover with an optional message and an iOS-style "slide to unlock".
-   Shared by the Panel on the PC (renderer/app.js), the iPad / browser remote and the pop-out Show window (remote/index.html;
+   Shared by the Surface on the PC (renderer/app.js), the iPad / browser remote and the pop-out Show window (remote/index.html;
    remote.js serves this file at /lock.js). No time-out: it stays locked until someone slides it open.
    SCLock.ask(onLock(msg))   asks for the optional message, then calls onLock
    SCLock.lock(msg, onUnlock) covers the window; onUnlock runs after the slide

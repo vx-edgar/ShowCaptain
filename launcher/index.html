@@ -78,7 +78,7 @@
 
   <div class="cards" role="radiogroup" aria-label="View">
     <button class="card" data-mode="panel" role="radio" aria-checked="false">
-      <div class="top"><span class="name">Panel</span><span class="now">CURRENT</span><span class="key">1</span></div>
+      <div class="top"><span class="name">Surface</span><span class="now">CURRENT</span><span class="key">1</span></div>
       <span class="tag">Buttons and faders</span>
       <p class="desc">Run the show from one screen.</p>
       <ul>
@@ -125,7 +125,7 @@
     const $ = (s) => document.querySelector(s);
     const cards = [...document.querySelectorAll('.card')];
     const MODES = ['panel', 'cue', 'timeline'];
-    const NAMES = { cue: 'TC Cue', timeline: 'TC Timeline', panel: 'Panel' };
+    const NAMES = { cue: 'TC Cue', timeline: 'TC Timeline', panel: 'Surface' };
     let sel = 'timeline';
     let switching = false;
 

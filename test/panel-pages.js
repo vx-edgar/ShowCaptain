@@ -1,5 +1,5 @@
 'use strict';
-// Headless test for Panel pages, the page bar and the screen frame:
+// Headless test for Surface pages, the page bar and the screen frame:
 //   xvfb-run -a npx electron --no-sandbox test/panel-pages.js --panel --sc-test
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
@@ -29,7 +29,7 @@ app.whenReady().then(async () => {
 
   check('starts with one page', (await run(`__sc.S.fire.pages.length`)) === 1);
   check('page bar shown in Edit mode', await run(`!document.getElementById('firePages').classList.contains('hidden')`));
-  check('mini window does not pop up automatically in Panel', miniCfgs.length > 0 && miniCfgs[miniCfgs.length - 1] === false, miniCfgs);
+  check('mini window does not pop up automatically in Surface', miniCfgs.length > 0 && miniCfgs[miniCfgs.length - 1] === false, miniCfgs);
 
   await run(`(() => { const sc = __sc; sc.addFireItem('button'); sc.addFireItem('button'); sc.S.fire.items[0].label = 'One A'; sc.S.fire.items[1].label = 'One B'; sc.renderFire(); })()`);
   await run(`__sc.firePageAct('add')`);
@@ -85,7 +85,7 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'PageDown' }); await sleep(150);
   check('Page Down goes to the next page', (await run(`__sc.curPage()`)) === p2);
   const res = await run(`__sc.execStep({ type: 'page', op: 'goto', pageId: '${p1}', on: true })`);
-  check('"Go to a Panel page" step switches page', res.ok && (await run(`__sc.curPage()`)) === p1, res);
+  check('"Go to a Surface page" step switches page', res.ok && (await run(`__sc.curPage()`)) === p1, res);
   check('page step survives a save / load', await run(`(() => { const s = __sc.S.fire.items[0]; s.actions = [{ type: 'page', op: 'next', on: true }]; return true; })()`));
 
   // move an element to another page from Properties

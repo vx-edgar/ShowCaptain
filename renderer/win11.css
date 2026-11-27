@@ -320,7 +320,7 @@ html[data-ui="win11"] ::-webkit-scrollbar-thumb { background: var(--w-scroll); b
 html[data-ui="win11"] ::-webkit-scrollbar-thumb:hover { border-width: 3px; }
 html[data-ui="win11"] ::-webkit-scrollbar-track, html[data-ui="win11"] ::-webkit-scrollbar-corner { background: transparent; }
 
-/* ---------- Panel elements: Fluent tiles (user colours kept) ---------- */
+/* ---------- Surface elements: Fluent tiles (user colours kept) ---------- */
 html[data-ui="win11"] .fitem::before { border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.16), inset 0 0 0 1px rgba(255,255,255,.08); }
 html[data-ui="win11"] .fbtn .flabel { font-family: "Segoe UI Variable Display", var(--sans); font-weight: 600; }
 html[data-ui="win11"] .fslider::before, html[data-ui="win11"] .fmon::before, html[data-ui="win11"] .fknob::before { background: var(--w-card); border: 1px solid var(--w-cardline); box-shadow: none; }
@@ -332,7 +332,7 @@ html[data-ui="win11"] .swatch { border-radius: 4px; }
 html[data-ui="win11"] .swatch.on { border-color: var(--w-text); }
 html[data-ui="win11"] .fire-grid.edit { background-image: linear-gradient(to right, var(--w-divider) 1px, transparent 1px), linear-gradient(to bottom, var(--w-divider) 1px, transparent 1px); }
 
-/* keep the Panel's Edit-only / Show-only buttons hidden when an icon makes them inline-flex */
+/* keep the Surface's Edit-only / Show-only buttons hidden when an icon makes them inline-flex */
 html[data-ui="win11"] .firepage.editing .show-only, html[data-ui="win11"] .firepage:not(.editing) .edit-only { display: none; }
 
 /* Devices window: a ContentDialog-style card on a smoke layer */
@@ -353,7 +353,7 @@ html[data-ui="win11"] .viewsw button.on { color: var(--accent); font-weight: 600
 html[data-ui="win11"] .viewsw .vhome { font-size: 1.1rem; }
 html[data-ui="win11"] .doc-title { font-size: .93rem; }
 
-/* toolbar buttons: larger, transport hidden in Panel mode (styles.css) */
+/* toolbar buttons: larger, transport hidden in Surface mode (styles.css) */
 html[data-ui="win11"] .toolbar-bar .tbtn { min-height: 40px; padding: 0 18px; font-size: 1.07rem; }
 html[data-ui="win11"] .toolbar-bar .tbtn.tport { min-width: 104px; }
 html[data-ui="win11"] .toolbar-bar .tbtn.go { min-width: 180px; }

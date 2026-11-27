@@ -1,6 +1,6 @@
 /* Windows 11 look, the parts CSS can't do alone (win11.css does the rest):
    - Segoe Fluent Icons on the toolbar / dock buttons, in place of the text symbols (put back for the classic look)
-   - the selection pill under tabs (TC Cue | TC Timeline | Panel, Edit | Show, …) that slides and stretches like WinUI's
+   - the selection pill under tabs (TC Cue | TC Timeline | Surface, Edit | Show, …) that slides and stretches like WinUI's
    W11.set(true|false) is called by applyTheme in app.js. */
 (function (root) {
   'use strict';

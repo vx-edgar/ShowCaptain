@@ -29,13 +29,13 @@ app.whenReady().then(async () => {
 
   const vis = (sel) => run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && getComputedStyle(e).display !== 'none'; })()`);
   await run(`__sc.setPage('fire')`); await sleep(300);
-  check('Panel, idle: clock hidden', !(await vis('#tbTc')));
-  check('Panel, idle: frame rate hidden', !(await vis('.toolbar-bar label.inline')));
+  check('Surface, idle: clock hidden', !(await vis('#tbTc')));
+  check('Surface, idle: frame rate hidden', !(await vis('.toolbar-bar label.inline')));
   await run(`__sc.setPage('main')`); await sleep(300);
   check('TC Timeline: big clock shown', await vis('#tcDisplay'));
   check('TC Timeline: frame rate shown', await vis('.toolbar-bar label.inline'));
   await run(`__sc.setPage('fire')`); await sleep(200);
-  check('back to Panel: hidden again', !(await vis('#tbTc')));
+  check('back to Surface: hidden again', !(await vis('#tbTc')));
   console.log(failed ? '\nFAILED' : '\nall tc-hidden checks passed');
   app.exit(failed ? 1 : 0);
 });

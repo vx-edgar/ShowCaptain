@@ -1,4 +1,4 @@
-/* WATCHOUT timeline monitor: drawing shared by the Panel (renderer/app.js) and the iPad / browser remote (remote/index.html).
+/* WATCHOUT timeline monitor: drawing shared by the Surface (renderer/app.js) and the iPad / browser remote (remote/index.html).
    Pure HTML strings + a tick() that moves times and playheads without redrawing.
    Model m = {
      label, link: { ok, err, via, name }, tls: [{ id, name, path: [folders], onTop, auto, dur, layers: [names], cues: [{ id, name, start, dur, layer, kind: media|ctl|mark, ctl }] }],

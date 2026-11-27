@@ -1,6 +1,6 @@
-/* Panel icons: a small, plain line set for AV control, drawn for Show Captain (24 × 24 grid, 1.75 stroke, round ends).
-   Shared by the Panel (renderer/app.js) and the iPad / browser remote (remote.js serves it at /icons.js).
-   The colour comes from CSS (currentColor): on a Panel button it is a soft version of the text colour that suits the
+/* Surface icons: a small, plain line set for AV control, drawn for Show Captain (24 × 24 grid, 1.75 stroke, round ends).
+   Shared by the Surface (renderer/app.js) and the iPad / browser remote (remote.js serves it at /icons.js).
+   The colour comes from CSS (currentColor): on a Surface button it is a soft version of the text colour that suits the
    button's colour (light on dark buttons, dark on light ones), never full white or black.
    SCIcons.list = [{ k, n (name), g (group) }] · SCIcons.svg(key) = '<svg …>' or '' */
 (function (root) {

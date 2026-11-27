@@ -16,7 +16,7 @@
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
 html,body { margin:0; height:100%; height:100dvh; background:var(--bg); color:var(--text); font:15px/1.35 var(--sans); overflow:hidden; overscroll-behavior:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
 body { display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
-/* no page bar: keep the Panel clear of the iPhone/iPad home indicator */
+/* no page bar: keep the Surface clear of the iPhone/iPad home indicator */
 body:not(.navon) main { padding-bottom:env(safe-area-inset-bottom); }
 header { display:flex; align-items:center; gap:.9rem; padding:.55rem .9rem; background:var(--panel); border-bottom:1px solid var(--line); flex:none; }
 .brand { font-weight:600; letter-spacing:.02em; white-space:nowrap; }
@@ -149,7 +149,7 @@ body.ontop .topsw i::after { left:calc(100% - 1.35em + 4px); background:#fff; }
 body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar) */
 @keyframes glow { from { opacity:.75; } to { opacity:1; } }
 
-/* AV icons on Panel elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */
+/* AV icons on Surface elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */
 .ficon { display: inline-flex; flex: none; line-height: 0; pointer-events: none; }
 .ficon svg { width: 100%; height: 100%; display: block; }
 .fbtn .ficon { width: 1.9rem; height: 1.9rem; color: color-mix(in srgb, var(--on) 70%, var(--fc)); }
@@ -273,7 +273,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   // ---------------------------------------------------------------- layout
   let cell = 60;
   // Pages: this device keeps its own page (tabs at the bottom); "Go to page" buttons move every remote.
-  // Screen frame set on the Panel: the frame fills the screen (16:9, 4:3 …), so the iPad shows exactly that area.
+  // Screen frame set on the Surface: the frame fills the screen (16:9, 4:3 …), so the iPad shows exactly that area.
   let ox = 0, oy = 0;
   function setLayout(L) {
     S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
@@ -320,7 +320,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     // Center / Top left keep the picture's size and sit in the screen frame when one is set. Sizes are px for a 60 px cell.
     const k = cell * (S.grid || 1) / 60, pg = S.pages.find((p) => p.id === S.page), bg = pg && pg.bg, bm = bg && S.media[bg.media];
     const full = !!(bm && bg.fit === 'stretch'), bgl = $('#bgl');
-    // a Stretch graphic laid over the whole screen frame (or the whole Panel) is a background too: it fills the browser window
+    // a Stretch graphic laid over the whole screen frame (or the whole Surface) is a background too: it fills the browser window
     const bgItem = full ? null : S.items.find((it) => it.kind === 'image' && it.fit === 'stretch' && S.media[it.media] && it.x <= ox && it.y <= oy && it.x + it.w >= ox + cols && it.y + it.h >= oy + rows);
     const bgSrc = full ? bg.media : bgItem ? bgItem.media : '';
     document.body.classList.toggle('hasbg', !!bgSrc);

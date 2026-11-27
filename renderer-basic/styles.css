@@ -240,7 +240,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 #miniBtn.on { border-color: var(--accent); color: var(--accent); }
 
-/* View switch: TC Cue | TC Timeline | Panel  (+ start screen) */
+/* View switch: TC Cue | TC Timeline | Surface  (+ start screen) */
 .viewsw { display: flex; align-items: stretch; margin: 0 .8rem; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; height: 1.9rem; }
 .viewsw button { font: 600 .82rem var(--sans); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 0 .85rem; cursor: pointer; white-space: nowrap; }
 .viewsw button:last-child { border-right: 0; }
@@ -258,7 +258,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .hint-ticker { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); height: 1.2em; line-height: 1.2; contain: layout paint size; }
 .hint-ticker .hint-text { display: inline-block; white-space: nowrap; }
 
-/* View switch (Panel | TC Cue | TC Timeline): bigger and centred; the project sits next to the logo */
+/* View switch (Surface | TC Cue | TC Timeline): bigger and centred; the project sits next to the logo */
 .topbar .viewsw { margin: 0 auto; height: 2.3rem; }
 .topbar .viewsw button { font-size: 1rem; padding: 0 1.2rem; }
 .topbar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }

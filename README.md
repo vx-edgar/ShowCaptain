@@ -4,36 +4,36 @@ Windows show-control app (Electron). One master clock drives every timecode outp
 
 ## Three views of one show
 On start-up Show Captain asks which view to open:
-* **Panel**: the Fire page: buttons and faders, pages, Show / Edit mode, iPad remote.
+* **Surface**: the Fire page: buttons and faders, pages, Show / Edit mode, iPad remote.
 * **TC Cue**: the simple cue-list screen (cues, timecode outputs, audio files, mini window).
 * **TC Timeline**: the same cues on a timeline, with markers that fire commands, and Devices.
 
-All three share one session and the same project files, so a cue made in TC Cue or TC Timeline is right there in Panel (Quick link to a cue), and Panel buttons, markers and Devices survive a trip through TC Cue.
-Switch with the **Panel | TC Cue | TC Timeline** control in the top bar. TC Timeline ↔ Panel switch instantly in the same window and timecode keeps running; going to or from TC Cue reloads the window (it asks first if timecode is running). **⌂** opens the start screen, where *Remember my choice* skips it next time (the app then opens in the view you used last).
+All three share one session and the same project files, so a cue made in TC Cue or TC Timeline is right there in Surface (Quick link to a cue), and Surface buttons, markers and Devices survive a trip through TC Cue.
+Switch with the **Surface | TC Cue | TC Timeline** control in the top bar. TC Timeline ↔ Surface switch instantly in the same window and timecode keeps running; going to or from TC Cue reloads the window (it asks first if timecode is running). **⌂** opens the start screen, where *Remember my choice* skips it next time (the app then opens in the view you used last).
 Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choose`.
 
-## Panel: buttons, faders and knobs
+## Surface: buttons, faders and knobs
 * **Buttons** have a mode: **Momentary** fires on press; **Release** fires when you let go (slide off to cancel); **Toggle** alternates an ON and an OFF value, sent in each command's value field (OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter such as POWR 1 / 0, TCP / UDP text, or `{value}` in an HTTP URL or body).
 * **Knobs** drive the same targets as faders. **Min–max** stops at the ends; **Circular** wraps round past the maximum. Optional **centre button** shows ↻ circular / ↔ min–max and switches between them when pressed. Drag up / down or scroll to turn (Shift = fine), double-click to reset.
 * All of it works on the iPad / browser remote too.
 
-## Panel: pages and screen frame (1.7.2)
-* **Pages**: the bar at the bottom of the Panel switches pages. In Edit mode add (＋ Page), rename (double-click a tab), reorder (◀ ▶) and delete pages; move an element with **Page** in its Properties. Page Up / Page Down switch pages, and a button action **Go to a Panel page** (a page, next or previous) switches the Panel and every remote.
+## Surface: pages and screen frame (1.7.2)
+* **Pages**: the bar at the bottom of the Surface switches pages. In Edit mode add (＋ Page), rename (double-click a tab), reorder (◀ ▶) and delete pages; move an element with **Page** in its Properties. Page Up / Page Down switch pages, and a button action **Go to a Surface page** (a page, next or previous) switches the Surface and every remote.
 * **Page bar in Show mode** (Edit mode, bottom bar): untick it to hide the bar while performing; it stays visible in Edit mode.
 * **Grid** (Edit mode, bottom bar): Normal, Fine, Finer or Finest splits each cell 2×2, 3×3 or 4×4 so elements snap more finely. Elements keep their size on screen when you change it.
-* **Frame**: outline of the screen the Panel is made for: 16:9, 16:10, 3:2, 4:3 or Custom. Drag its label to move it and its corner to resize it (presets keep their ratio). Shown only in Edit mode. On the remote the frame fills the screen.
-* The mini window pops up on minimise only in TC Cue and TC Timeline, not in Panel.
+* **Frame**: outline of the screen the Surface is made for: 16:9, 16:10, 3:2, 4:3 or Custom. Drag its label to move it and its corner to resize it (presets keep their ratio). Shown only in Edit mode. On the remote the frame fills the screen.
+* The mini window pops up on minimise only in TC Cue and TC Timeline, not in Surface.
 
-## Panel: backgrounds, text and graphics (1.7.2)
+## Surface: backgrounds, text and graphics (1.7.2)
 
-* **Background** (page bar ▸ Background…, or click an empty spot in Edit mode): a picture per page with **Center**, **Stretch to fit** or **Top left**. It fills the screen frame when one is set, otherwise the whole Panel area. Center and Top left show the picture at its own size, growing and shrinking with the grid. "Use on every page" copies it to all pages.
+* **Background** (page bar ▸ Background…, or click an empty spot in Edit mode): a picture per page with **Center**, **Stretch to fit** or **Top left**. It fills the screen frame when one is set, otherwise the whole Surface area. Center and Top left show the picture at its own size, growing and shrinking with the grid. "Use on every page" copies it to all pages.
 * **＋ Text**: multi-line text with size, font (any installed font; type its name), colour, bold, italic, left / centre / right and top / middle / bottom alignment.
 * **＋ Graphic**: a PNG, SVG, JPEG or WebP picture (up to 25 MB) with Fit / Fill / Stretch and opacity. "Match picture shape" sets the box to the picture's proportions.
 * Text and graphics are only drawn: in Show mode and on the remote, presses go through them to the buttons underneath. Bring to front / Send to back set the drawing order.
 * Pictures are stored inside the project file (`.edg`), so a project copied to another PC keeps them. Pictures no element uses are dropped. The iPad remote shows all of it; it loads pictures from `/media/<id>` (PIN protected).
 * Test: `xvfb-run -a npx electron --no-sandbox test/panel-graphics.js`.
 
-## Panel: Monitor pane, WATCHOUT timelines (1.7.2)
+## Surface: Monitor pane, WATCHOUT timelines (1.7.2)
 
 A Monitor pane shows either **Devices** (online / ready status, unchanged) or **WATCHOUT timelines** (choose in its Properties ▸ Monitor).
 In WATCHOUT mode it lists the director's timelines in WATCHOUT's own order and folders (or one flat list by timeline ID: Properties ▸ Order) with play / pause / stop state (clickable),
@@ -43,25 +43,25 @@ each device keeps its own view. Uses the WATCHOUT 7 HTTP API on port 3019 (`/v0/
 whatever the WATCHOUT protocol choice in Devices. Code: `wo7.js` (main process), `renderer/wo-tl.js` (drawing, shared with `remote/index.html`).
 Dataton does not document the JSON fields; folders, always on top and autorun names are guessed. **Not yet tried on a real WATCHOUT system.**
 *Save WATCHOUT data…* in the pane's Properties saves what the director sends, to check the field names.
-**Timeline inspector** (＋ Timeline inspector) is its own Panel element: the eye in a WATCHOUT timeline list shows that timeline there
+**Timeline inspector** (＋ Timeline inspector) is its own Surface element: the eye in a WATCHOUT timeline list shows that timeline there
 (the inspectors on the same page; with no inspector the timeline opens inside the list as before). It remembers its timeline, shows cue names
 (the cue's name, else its media file name such as video.mp4), and has play / pause / stop and the draggable playhead. On the iPad too.
 Test: `xvfb-run -a npx electron --no-sandbox test/wo-timelines.js` (fake director on 127.0.0.1).
 
-## Panel: Stream Deck (1.7.2)
-Press **Stream Deck** on the Panel. Every Elgato model is supported: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, the 6 / 15 / 32 modules, and the ones with knobs and a touch strip (**Stream Deck +** and **+ XL**).
-* Plugged-in decks are detected within a couple of seconds (hot-plug). **＋ Add to Panel** puts a picture of the deck on the Panel (scale it from ½× to 4× with the corner handle or the Size buttons); you can also add any model's layout without the device and programme it ahead of time. A layout goes live on the first connected unit of that model, or on one unit picked by serial number.
-* In ✎ Edit mode click a key or knob in the picture to programme it. A **key** either runs its own commands (same editor as a Panel button: momentary / release / toggle, cues, WATCHOUT, Resolume, Hive, PJLink, OSC, TCP, UDP, HTTP, waits) or does the same as a button already on the Panel (same commands, toggle state and colour). A **knob** either drives its own target (OSC, WATCHOUT variable, Resolume or Hive parameter, like a Panel knob) or turns a Panel knob / fader; set how many clicks cover the full range, and an **Acceleration** (off, 2×, 5× or 10×) so turning fast takes bigger steps while slow turns stay fine. Pushing a knob, or tapping the touch strip above it, runs its *When pushed* commands or jumps back to the reset value.
+## Surface: Stream Deck (1.7.2)
+Press **Stream Deck** on the Surface. Every Elgato model is supported: Stream Deck, MK.2, Mini, XL, Neo, Pedal, Studio, the 6 / 15 / 32 modules, and the ones with knobs and a touch strip (**Stream Deck +** and **+ XL**).
+* Plugged-in decks are detected within a couple of seconds (hot-plug). **＋ Add to Surface** puts a picture of the deck on the Surface (scale it from ½× to 4× with the corner handle or the Size buttons); you can also add any model's layout without the device and programme it ahead of time. A layout goes live on the first connected unit of that model, or on one unit picked by serial number.
+* In ✎ Edit mode click a key or knob in the picture to programme it. A **key** either runs its own commands (same editor as a Surface button: momentary / release / toggle, cues, WATCHOUT, Resolume, Hive, PJLink, OSC, TCP, UDP, HTTP, waits) or does the same as a button already on the Surface (same commands, toggle state and colour). A **knob** either drives its own target (OSC, WATCHOUT variable, Resolume or Hive parameter, like a Surface knob) or turns a Surface knob / fader; set how many clicks cover the full range, and an **Acceleration** (off, 2×, 5× or 10×) so turning fast takes bigger steps while slow turns stay fine. Pushing a knob, or tapping the touch strip above it, runs its *When pushed* commands or jumps back to the reset value.
 * Show Captain draws the keys itself (label, colour, ON / OFF for toggles, white while busy, green / red flash for the result, green bar while the linked cue plays), the touch strip (name, value and a bar per knob), the Studio's LED rings, and the timecode on the Neo's info bar. Brightness is in the Stream Deck pop-up.
 * Close the Elgato Stream Deck app while Show Captain drives a deck. A deck that another app holds is listed as *in use* with a **Retry** button.
 * In ▶ Show mode the picture works like the device: click keys, scroll or drag knobs.
 
 ### Bitfocus Companion
 Untick *Show Captain drives the Stream Decks* when Companion should own the hardware. The two connect both ways:
-* **Companion → Show Captain**: turn on **Remote**; in Companion add a *Generic HTTP* connection and a POST action to `http://<PC>:8088/api/press` with header `x-sc: 1` (and `x-pin` if you set a PIN) and body `{"id":"Button 1"}`: the label or id of a Panel button or a Stream Deck key. Faders and knobs: `/api/slider` with `{"id":"…","value":0.5,"final":true}`. Each item's Properties show its exact body.
+* **Companion → Show Captain**: turn on **Remote**; in Companion add a *Generic HTTP* connection and a POST action to `http://<PC>:8088/api/press` with header `x-sc: 1` (and `x-pin` if you set a PIN) and body `{"id":"Button 1"}`: the label or id of a Surface button or a Stream Deck key. Faders and knobs: `/api/slider` with `{"id":"…","value":0.5,"final":true}`. Each item's Properties show its exact body.
 * **Show Captain → Companion**: enable OSC in Companion (port 12321) and use the *Bitfocus Companion* presets in any command list: press, hold / release, rotate left / right, set button text, set a custom variable, rescan surfaces.
 
-## Devices and media-server commands (TC Timeline and Panel)
+## Devices and media-server commands (TC Timeline and Surface)
 **Devices** (toolbar) holds every connection once, saved in the project. Commands and faders just pick an action and go to all ticked machines at the same time. It has four folding sections: **Media servers** (WATCHOUT, Resolume, Hive), **Video switchers**, **Projectors** (PJLink) and **Custom**.
 
 | Device | Settings | How commands are sent |
@@ -96,14 +96,14 @@ The video switcher commands come from the makers' public protocol documents and 
 | 1.5.0 | Start-up Basic / Advanced picker; Basic = the 1.1.0 interface on the current engine |
 | 1.5.1 | macOS builds (Apple Silicon and Intel): Mac app menu, permission prompts, mini window over full-screen apps |
 | 1.6.0 | Devices panel (WATCHOUT directors, Resolume PCs, PJLink projectors, Hive queen); WATCHOUT / Resolume / Hive commands and presets; faders for WATCHOUT variables, Resolume and Hive parameters |
-| 1.7.0 | Start screen with three views of one show: TC Cue, TC Timeline, Panel; shared session; instant TC Timeline ↔ Panel switch |
-| 1.7.1 | Panel: knobs (min–max or circular, optional centre button); button modes momentary / release / toggle |
-| 1.7.2 | Stream Deck on the Panel (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Panel items; Bitfocus Companion both ways (HTTP press by label, OSC presets); Panel pages and screen frame; video switchers (LivePremier, Zenith, Event Master, PixelHue, IDK MSD, IDK FDX-S); custom devices; Devices in four sections; Insert preset groups fold open / closed; every PJLink class 1 + 2 command as a preset |
-| 1.7.3 | First build with everything together: all 1.7.2 work plus Panel backgrounds, text and graphics with a Word-style font picker, grid density, macro button and element list, Monitor pane with WATCHOUT timelines and the Timeline inspector, PJLink network scan, Stream Deck picture scaling and knob acceleration, web remote fixes (works in TC Cue, Monitor on the iPad, full-window background), projects saved as .edg; portable .exe only |
-| 1.7.4 | Windows 11 Dark / Light looks (Mica or Acrylic, Windows accent colour) on every screen: Panel, TC Cue, TC Timeline, Mini window, start screen and the iPad / browser remote; AV icon set for Panel buttons, faders and knobs; help ticker at the bottom right; Devices as a pop-up window; larger view switch with the project name beside the menus; folders in the Panel Elements list; larger left-aligned Fire header |
-| 1.7.5 | Fixes to 1.7.4: Devices window floats again and the icon picker shows its icons (styles had been lost); Windows 11 is the default look; Mini window resizable; start screen shows only a border on the selected mode; toolbar transport bigger and hidden in Panel mode |
-| 1.7.6 | iPad / browser fader and monitor look like the PC Panel; Timeline inspector and monitor titles stay small; TC Timeline markers without glow and with their own colour; Panel panes resizable; select several Panel elements or markers (Ctrl / Shift + click) and edit what they share; Elements list works as layers (top = front, drag elements and folders); Panel header Edit / Show, Stream Deck and Remote aligned right |
-| 1.7.7sch | Panel Schedule: press Panel buttons, or run TC Cue / TC Timeline cues, at set times; Schedule tab in the view switch; Day view as Column (like Outlook) or Row (like Hive) with 5 / 15 / 30 / 60 min grid, double-click to add, drag to move; one-time or repeating on chosen weekdays, with an end date or never; schedule items can hold their own commands; ⓘ help next to the title. Also: Always on top button on the Panel, softer glow, no glow under menus, drawers and pop-ups or round the Show pop-out, rename folders in the Elements list. Second update: Schedule is its own view (not a pop-up); 1 min grid step, −/+ zoom (buttons, numpad, Ctrl+/−, Ctrl+wheel); arrow keys move the selected time; shaded sections; new times named New; clicking a time keeps your place; File > Save a copy; WATCHOUT presets on any timeline; Stream Deck keys show timeline status (red / green / orange); Panel header split left / right. Third update: timecode clock hidden when no timecode view is used; At end can go to any cue number; Ctrl+8 / numpad * jumps the Schedule to now; Schedule multi-select with shared settings, Delete key, repeating times ask "only this day" or "whole entry", Ctrl+Z undo; Devices: WATCHOUT section name and protocol check boxes |
+| 1.7.0 | Start screen with three views of one show: TC Cue, TC Timeline, Surface; shared session; instant TC Timeline ↔ Surface switch |
+| 1.7.1 | Surface: knobs (min–max or circular, optional centre button); button modes momentary / release / toggle |
+| 1.7.2 | Stream Deck on the Surface (all models incl. + / + XL knobs and touch strip, Studio, Neo, Pedal); keys and knobs programmed in Show Captain or linked to Surface items; Bitfocus Companion both ways (HTTP press by label, OSC presets); Surface pages and screen frame; video switchers (LivePremier, Zenith, Event Master, PixelHue, IDK MSD, IDK FDX-S); custom devices; Devices in four sections; Insert preset groups fold open / closed; every PJLink class 1 + 2 command as a preset |
+| 1.7.3 | First build with everything together: all 1.7.2 work plus Surface backgrounds, text and graphics with a Word-style font picker, grid density, macro button and element list, Monitor pane with WATCHOUT timelines and the Timeline inspector, PJLink network scan, Stream Deck picture scaling and knob acceleration, web remote fixes (works in TC Cue, Monitor on the iPad, full-window background), projects saved as .edg; portable .exe only |
+| 1.7.4 | Windows 11 Dark / Light looks (Mica or Acrylic, Windows accent colour) on every screen: Surface, TC Cue, TC Timeline, Mini window, start screen and the iPad / browser remote; AV icon set for Surface buttons, faders and knobs; help ticker at the bottom right; Devices as a pop-up window; larger view switch with the project name beside the menus; folders in the Surface Elements list; larger left-aligned Fire header |
+| 1.7.5 | Fixes to 1.7.4: Devices window floats again and the icon picker shows its icons (styles had been lost); Windows 11 is the default look; Mini window resizable; start screen shows only a border on the selected mode; toolbar transport bigger and hidden in Surface mode |
+| 1.7.6 | iPad / browser fader and monitor look like the PC Surface; Timeline inspector and monitor titles stay small; TC Timeline markers without glow and with their own colour; Surface panes resizable; select several Surface elements or markers (Ctrl / Shift + click) and edit what they share; Elements list works as layers (top = front, drag elements and folders); Surface header Edit / Show, Stream Deck and Remote aligned right |
+| 1.7.7sch | Surface Schedule: press Surface buttons, or run TC Cue / TC Timeline cues, at set times; Schedule tab in the view switch; Day view as Column (like Outlook) or Row (like Hive) with 5 / 15 / 30 / 60 min grid, double-click to add, drag to move; one-time or repeating on chosen weekdays, with an end date or never; schedule items can hold their own commands; ⓘ help next to the title. Also: Always on top button on the Surface, softer glow, no glow under menus, drawers and pop-ups or round the Show pop-out, rename folders in the Elements list. Second update: Schedule is its own view (not a pop-up); 1 min grid step, −/+ zoom (buttons, numpad, Ctrl+/−, Ctrl+wheel); arrow keys move the selected time; shaded sections; new times named New; clicking a time keeps your place; File > Save a copy; WATCHOUT presets on any timeline; Stream Deck keys show timeline status (red / green / orange); Surface header split left / right. Third update: timecode clock hidden when no timecode view is used; At end can go to any cue number; Ctrl+8 / numpad * jumps the Schedule to now; Schedule multi-select with shared settings, Delete key, repeating times ask "only this day" or "whole entry", Ctrl+Z undo; Devices: WATCHOUT section name and protocol check boxes |
 
 ## Files
 | File | Role |
@@ -115,10 +115,10 @@ The video switcher commands come from the makers' public protocol documents and 
 | `ntp.js` | SNTP client; regional pool from the PC's time zone |
 | `remote.js` + `remote/index.html` | LAN web server for the Fire page (default port 8088); also takes Companion / HTTP presses |
 | `streamdeck.js` | Stream Deck over USB: model layouts, hot-plug, key / strip images, input events (`@elgato-stream-deck/node`) |
-| `launcher/index.html` | Start screen: TC Cue / TC Timeline / Panel |
-| `renderer/` | TC Timeline + Panel UI (`app.js`), styles, LTC AudioWorklet, mini window (shared) |
+| `launcher/index.html` | Start screen: TC Cue / TC Timeline / Surface |
+| `renderer/` | TC Timeline + Surface UI (`app.js`), styles, LTC AudioWorklet, mini window (shared) |
 | `renderer-basic/` | TC Cue UI (from v1.1.0) |
-| `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC. `test/panel-pages.js` — Panel pages, page bar and screen frame (`xvfb-run -a npx electron --no-sandbox test/panel-pages.js --panel --sc-test`). `test/streamdeck-e2e.js` — Stream Deck end-to-end in the real app with a simulated deck (`xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test` on Linux, `npm run test:deck` on Windows) |
+| `test/` | `npm test` — timecode, LTC decode, MTC, Art-Net, OSC. `test/panel-pages.js` — Surface pages, page bar and screen frame (`xvfb-run -a npx electron --no-sandbox test/panel-pages.js --panel --sc-test`). `test/streamdeck-e2e.js` — Stream Deck end-to-end in the real app with a simulated deck (`xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test` on Linux, `npm run test:deck` on Windows) |
 
 ## Build
 Needs Node.js 20+. Run `build.bat` (or `npm install && npm test && npm run dist`); the portable .exe lands in `dist/` (the installer target is off for now; add `nsis` back to the `dist` script to build it). `npm start` runs it without building.

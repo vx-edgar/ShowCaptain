@@ -474,7 +474,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .linkbtn { font: inherit; font-size: .85rem; background: none; border: 0; color: var(--text); text-decoration: underline; cursor: pointer; padding: 0; white-space: nowrap; }
 .badge.watchout { color: #f3b14e; } .badge.resolume { color: #59c6ff; } .badge.hive { color: #f5d142; }
 
-/* View switch: TC Cue | TC Timeline | Panel  (+ start screen) */
+/* View switch: TC Cue | TC Timeline | Surface  (+ start screen) */
 .viewsw { display: flex; align-items: stretch; margin: 0 .8rem; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; height: 1.9rem; }
 .viewsw button { font: 600 .82rem var(--sans); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 0 .85rem; cursor: pointer; white-space: nowrap; }
 .viewsw button:last-child { border-right: 0; }
@@ -519,7 +519,7 @@ body[data-page="fire"] .tb-tc { display: inline-block; }
 .tstate b.on { color: var(--ok); }
 .tstate .btn { margin-left: auto; }
 
-/* ---- Panel: element list (edit mode), hidden / disabled elements, macro buttons */
+/* ---- Surface: element list (edit mode), hidden / disabled elements, macro buttons */
 .firepage:not(.editing) .fire-list { display: none; }
 .frow-head { display: grid; grid-template-columns: 2rem 1.6rem 1fr; gap: .3rem; padding: .3rem .5rem .2rem; border-bottom: 1px solid var(--line); }
 .flist { padding: .2rem 0; }
@@ -549,7 +549,7 @@ body[data-page="fire"] .tb-tc { display: inline-block; }
 .mtrow .check { margin: 0; }
 .mtrow.off .fname, .mtrow.dis .fname { opacity: .5; }
 .fire-list .small { font-size: .75rem; }
-/* ---- Stream Deck on the Panel */
+/* ---- Stream Deck on the Surface */
 .deck-pop { width: 30rem; }
 .deck-pop .dkbri { display: flex; flex-direction: row; align-items: center; gap: .6rem; }
 .deck-pop .dkbri input { flex: 1; }
@@ -595,7 +595,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fdeck::before { display: none; }
 .fire-grid.edit .fdeck .dkey, .fire-grid.edit .fdeck .ddial, .fire-grid.edit .fdeck .dzone { cursor: pointer; }
 
-/* ---- Panel screen frame (edit mode): outline of the target screen, everything outside dimmed */
+/* ---- Surface screen frame (edit mode): outline of the target screen, everything outside dimmed */
 .fframe { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 2px; pointer-events: none; z-index: 4;
   box-shadow: 0 0 0 100vmax color-mix(in srgb, #000 22%, transparent); }
 .fframe.drag { border-style: solid; }
@@ -604,7 +604,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fframe .ffr-rz { position: absolute; right: -7px; bottom: -7px; width: 16px; height: 16px; pointer-events: auto; cursor: nwse-resize; background: var(--accent); border: 2px solid var(--panel); border-radius: 3px; }
 .fframe.custom .ffr-rz { border-radius: 50%; }
 
-/* ---- Panel pages: bar at the bottom */
+/* ---- Surface pages: bar at the bottom */
 .fire-pages { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-top: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; min-width: 0; }
 .fire-pages.hidden { display: none; }
 .fpg-tabs { display: flex; gap: 4px; overflow-x: auto; min-width: 0; flex: 0 1 auto; scrollbar-width: thin; }
@@ -677,7 +677,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .pjf-main small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .pjfound.bad .pjf-main small { color: var(--danger); }
 
-/* ---- Panel: page background, Text and Graphic elements */
+/* ---- Surface: page background, Text and Graphic elements */
 .fbg { position: absolute; pointer-events: none; z-index: 0; }
 .fblur { position: absolute; pointer-events: none; z-index: 0; }
 .fitem.ftext, .fitem.fimg { padding: 0; }
@@ -729,7 +729,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fire-dock > .dock-head .seg button { min-height: 2.25rem; padding: 0 1.15rem; font-size: 1rem; }
 .fire-dock > .dock-head .menu-wrap { margin-left: 0; }
 
-/* View switch (Panel | TC Cue | TC Timeline): bigger, centred, sits where the project name was; the project name
+/* View switch (Surface | TC Cue | TC Timeline): bigger, centred, sits where the project name was; the project name
    sits next to the menus. */
 .doc-title { margin: 0 .9rem 0 .6rem; }
 .menubar { height: 2.9rem; }
@@ -751,7 +751,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .frow[draggable="true"] { -webkit-user-drag: element; }
 .frow .fname.noname { font-style: italic; color: var(--muted); }
 
-/* Toolbar transport (Play / Pause / Stop / GO selected cue): bigger, and not shown in Panel mode */
+/* Toolbar transport (Play / Pause / Stop / GO selected cue): bigger, and not shown in Surface mode */
 .toolbar-bar .tbtn { min-height: 2.6rem; padding: 0 1.1rem; font-size: 1.07rem; }
 .toolbar-bar .tbtn.tport { min-width: 6.2rem; font-weight: 600; }
 .toolbar-bar .tbtn.go { min-width: 11rem; }
@@ -783,7 +783,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .devgrp .devsub { margin-top: .9rem; padding-top: .55rem; border-top: 1px dashed var(--line); }
 .cdev { padding: .8rem; margin-top: .7rem; border: 1px solid var(--line); border-radius: 8px; }
 
-/* AV icons on Panel elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */
+/* AV icons on Surface elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */
 .ficon { display: inline-flex; flex: none; line-height: 0; pointer-events: none; }
 .ficon svg { width: 100%; height: 100%; display: block; }
 .fbtn .ficon { width: 1.9rem; height: 1.9rem; color: color-mix(in srgb, var(--on) 70%, var(--fc)); }
@@ -809,7 +809,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fmon .mhead .flabel { font-size: .9rem; }
 .fmon .mhead .msum { font-size: .72rem; }
 
-/* Panel mode: the Elements list and the Properties dock can be resized with the splitters between the panes */
+/* Surface mode: the Elements list and the Properties dock can be resized with the splitters between the panes */
 .firepage.editing { grid-template-columns: var(--flw, 15rem) 6px minmax(0, 1fr) 6px var(--frw, var(--rw)); gap: 0; }
 .firepage:not(.editing) .fsplit { display: none; }
 
@@ -854,7 +854,7 @@ body.notc #tbTc, body.notc .toolbar-bar label.inline:has(#rate) { display: none;
 /* project name + unsaved dot live in the window title bar only */
 .menubar .doc-title { display: none; }
 
-/* transport (Play / Pause / Stop / GO) belongs to TC Cue and TC Timeline only: hide on Panel and Schedule */
+/* transport (Play / Pause / Stop / GO) belongs to TC Cue and TC Timeline only: hide on Surface and Schedule */
 
 /* transport + frame rate + timecode: TC Cue / TC Timeline, or any page while a cue is running */
 body.notc .toolbar-bar .tport { display: none !important; }
