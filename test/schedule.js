@@ -121,6 +121,16 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: '=', modifiers: ['control'] }); await sleep(150);
   check('Ctrl + zooms in (30 → 15)', await run(`__sc.S.ui.schedRes === 15`), await run(`__sc.S.ui.schedRes`));
   check('page itself not zoomed', win.webContents.getZoomFactor() === 1);
+  await run(`(() => { __sc.SV.sel = __sc.S.fire.schedule.items[0].id; __sc.S.fire.schedule.items[0].time = '12:30:00'; __sc.renderSchedule(); document.activeElement && document.activeElement.blur(); })()`);
+  const key = async (k) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode: k }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: k }); await sleep(120); };
+  await key('Down');
+  check('↓ moves the selected time one step (15 min) later', await run(`__sc.S.fire.schedule.items[0].time === '12:45:00'`), await run(`__sc.S.fire.schedule.items[0].time`));
+  await key('Left');
+  check('← moves it one step earlier', await run(`__sc.S.fire.schedule.items[0].time === '12:30:00'`));
+  await setv('[data-sx=res]', '1');
+  await key('Right');
+  check('1 min step: → adds one minute', await run(`__sc.S.ui.schedRes === 1 && __sc.S.fire.schedule.items[0].time === '12:31:00'`), await run(`__sc.S.fire.schedule.items[0].time`));
+  await setv('[data-sx=res]', '15');
   // pause / resume
   let r = await run(`__sc.execStep({ type: 'schedule', on: true, op: 'pause' })`);
   check('Pause step pauses it', r.ok && (await run(`__sc.S.fire.schedule.on === false && !${sel('[data-sh=on]')}.checked`)));

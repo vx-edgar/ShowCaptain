@@ -5554,7 +5554,7 @@
 
   // ---- the Day view
   const SV = { day: null, sel: null };               // day shown (local midnight, ms) and the selected line
-  const RES = [5, 15, 30, 60];
+  const RES = [1, 5, 15, 30, 60];
   const svLayout = () => (S.ui.schedLayout === 'row' ? 'row' : 'col');
   const svRes = () => (RES.includes(S.ui.schedRes) ? S.ui.schedRes : 15);
   const svDay = () => { if (SV.day == null) { const d = new Date(schedNow()); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } return SV.day; };
@@ -5776,6 +5776,19 @@
     // + / − (numpad too, with or without Ctrl) zoom the grid while the Schedule is open; Ctrl + mouse wheel too
     document.addEventListener('keydown', (ev) => {
       if (!schedOpen() || ev.altKey || ev.metaKey) return;
+      if (/^Arrow(Up|Down|Left|Right)$/.test(ev.key) && SV.sel) {     // arrows move the selected time by one grid step
+        const tg = ev.target;
+        if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+        const e = cur(); if (!e) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const res = svRes(), t = SCSched.parseTime(e.time), m = t.h * 60 + t.mi, back = ev.key === 'ArrowUp' || ev.key === 'ArrowLeft';
+        const m1 = Math.min(1440 - res, Math.max(0, back ? Math.ceil(m / res) * res - res : Math.floor(m / res) * res + res));
+        if (m1 === m && !t.s) return;
+        e.time = `${p2(Math.floor(m1 / 60))}:${p2(m1 % 60)}:00`;
+        SV.focus = true; changed(true);
+        setStatus(`“${schedName(e)}” at ${e.time.slice(0, 5)}`);
+        return;
+      }
       const zin = ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd', zout = ev.key === '-' || ev.key === '_' || ev.code === 'NumpadSubtract';
       if (!zin && !zout) return;
       const tg = ev.target, typing = tg && (tg.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) && !/^(checkbox|radio|button)$/.test(tg.type || '')));
@@ -5797,6 +5810,7 @@
     sp.addEventListener('mousedown', (ev) => {
       const b = ev.target.closest('#schedCal .sblk'); if (!b || ev.button !== 0) return;
       ev.preventDefault();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so the arrow keys move this time, not a box on the right
       const e = S.fire.schedule.items.find((x) => x.id === b.dataset.id); if (!e) return;
       const col = svLayout() === 'col', start = col ? ev.clientY : ev.clientX, t0 = SCSched.parseTime(e.time), m0 = t0.h * 60 + t0.mi, res = svRes(), px = svPxMin();
       let moved = false, m1 = m0;
