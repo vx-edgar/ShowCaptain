@@ -832,3 +832,12 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 .menu, .drawer, .modal, .remote-pop, .devwin, .fontpop { box-shadow: none !important; }
 
 .viewsw button.open { color: var(--accent); }
+
+/* Fire header: left = what you add (left-aligned), right = Edit / Show, Stream Deck, Remote... (right-aligned). Each side wraps onto new lines on its own when the window is small. */
+.fire-dock > .dock-head { justify-content: space-between; align-items: flex-start; }
+.fire-dock > .dock-head .fh-left, .fire-dock > .dock-head .fh-right { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .5rem; min-width: 0; }
+.fire-dock > .dock-head .fh-left { flex: 1 1 18rem; justify-content: flex-start; }
+.fire-dock > .dock-head .fh-right { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }
+.fire-dock > .dock-head #fireMode { margin-left: 0; }
+html[data-ui="win11"] .fire-dock > .dock-head { justify-content: space-between; align-items: flex-start; }
+html[data-ui="win11"] .fire-dock > .dock-head .fh-left, html[data-ui="win11"] .fire-dock > .dock-head .fh-right { gap: 6px; }
