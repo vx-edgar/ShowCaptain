@@ -785,6 +785,14 @@
     }
     showTod(); refreshState();
   }
+  // the small system-time display next to “Time of day”: this PC's time as timecode, frames ticking at the project rate
+  function showSysClock() {
+    const el = $('#sysClockTc'); if (!el) return;
+    const r = E.rate, fr = Math.floor(todSec() * r.fps + 1e-9);
+    if (fr !== E.sysFr) { E.sysFr = fr; el.textContent = TC.framesToString(fr, r); }
+    const f = $('#sysClockFps'), lbl = `${+r.fps.toFixed(3)} fps${r.df ? ' DF' : ''}`;
+    if (f.textContent !== lbl) f.textContent = lbl;
+  }
   function showTod() {
     const b = $('#btnTod');
     if (b) { b.classList.toggle('on', !!E.tod); b.setAttribute('aria-pressed', E.tod ? 'true' : 'false'); b.textContent = E.tod ? '◷ Time of day: ON' : '◷ Time of day'; }
@@ -864,7 +872,7 @@
         if (Math.abs(est - ltcX(pos)) > 1.0) ltcStart(pos);   // drifted by more than a frame: re-align
       }
     }
-    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); updatePlayhead(now); pushRemoteRun(false); if (E.miniOpen) pushMini(false); }
+    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); showSysClock(); updatePlayhead(now); pushRemoteRun(false); if (E.miniOpen) pushMini(false); }
   }
 
   // ------------------------------------------------------------------ UI updates

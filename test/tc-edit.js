@@ -166,6 +166,16 @@ app.whenReady().then(async () => {
     const w2 = await run(`document.querySelector('.ruler-head').getBoundingClientRect().width`);
     check('dragging the column edge makes it narrower again', w2 < w1 - 100 && (await run(`__sc.S.ui.headW`)) > 0, { w1, w2 });
   }
+  // system time display next to Time of day
+  {
+    const a = await run(`document.querySelector('#sysClockTc').textContent`);
+    await sleep(300);
+    const b = await run(`document.querySelector('#sysClockTc').textContent`);
+    const nd = new Date();
+    check('system time display shows this PC time as timecode, frames ticking', a !== b && b.slice(0, 5) === `${String(nd.getHours()).padStart(2, '0')}:${String(nd.getMinutes()).padStart(2, '0')}`, [a, b]);
+    check('…with the frame rate', (await run(`document.querySelector('#sysClockFps').textContent`)) === '25 fps');
+    await shot(CUE ? 'cue-sysclock.png' : 'tl-sysclock.png');
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);
