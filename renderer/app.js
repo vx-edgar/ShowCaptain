@@ -5614,21 +5614,37 @@
   const selEntries = () => selIds().map((id) => S.fire.schedule.items.find((x) => x.id === id));
   const selectOne = (id) => { SV.sel = id || null; SV.sels = id ? [id] : []; };
   const RES = [1, 5, 15, 30, 60];
-  const svLayout = () => (S.ui.schedLayout === 'row' ? 'row' : 'col');
+  const SPANS = ['day', 'week', 'month', 'year'];
+  const svSpan = () => (SPANS.includes(S.ui.schedSpan) ? S.ui.schedSpan : 'day');
+  const svLayout = () => (svSpan() === 'week' ? 'col' : S.ui.schedLayout === 'row' ? 'row' : 'col');
   const svRes = () => (RES.includes(S.ui.schedRes) ? S.ui.schedRes : 15);
   const svDay = () => { if (SV.day == null) { const d = new Date(schedNow()); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } return SV.day; };
   const dayEnd = (d0) => { const d = new Date(d0); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
   const minOfDay = (t) => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
   const svPxMin = () => (svLayout() === 'col' ? 26 : 56) / svRes();   // one grid step = 26 px tall (Column) / 56 px wide (Row)
-  function svOccurrences() {                        // every time a line runs on the day shown (switched-off lines too, greyed)
-    const d0 = svDay(), d1 = dayEnd(d0), out = [];
-    for (const e of S.fire.schedule.items) for (const t of SCSched.dueTimes(e, d0 - 1, d1 - 1)) out.push({ e, t, m: minOfDay(t), once: !!e.date, w: schedWhat(e) });
-    return out.sort((a, b) => a.t - b.t);
+  const dayAdd = (d0, n) => { const d = new Date(d0); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
+  const weekStart = (d0) => { const d = new Date(d0); return dayAdd(d0, -((d.getDay() + 6) % 7)); };   // weeks start on Monday
+  function svRange() {                             // [first day, day after the last] the current view shows
+    const d0 = svDay(), d = new Date(d0), sp = svSpan();
+    if (sp === 'week') { const w = weekStart(d0); return [w, dayAdd(w, 7)]; }
+    if (sp === 'month') { const f = new Date(d.getFullYear(), d.getMonth(), 1).getTime(); return [f, new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()]; }
+    if (sp === 'year') return [new Date(d.getFullYear(), 0, 1).getTime(), new Date(d.getFullYear() + 1, 0, 1).getTime()];
+    return [d0, dayEnd(d0)];
   }
-  const blockHtml = (o, style) => `<div class="sblk ${o.w.cls}${o.once ? ' once' : ' rep'}${o.e.on ? '' : ' off'}${selIds().includes(o.e.id) ? ' sel' : ''}" data-id="${esc(o.e.id)}" style="${style}" title="${esc(`${o.e.time.replace(/:00$/, '')} ${schedName(o.e)} · ${o.w.text} · ${SCSched.describe(o.e)}${o.e.on ? '' : ' · switched off'}`)}">
+  function occIn(a, b) {                           // every time a line runs from day a to day b (switched-off lines too, greyed), day by day
+    const out = [];
+    for (let d = a; d < b; d = dayAdd(d, 1)) { const e1 = dayAdd(d, 1); for (const e of S.fire.schedule.items) for (const t of SCSched.dueTimes(e, d - 1, e1 - 1)) out.push({ e, t, day: d, m: minOfDay(t), once: !!e.date, w: schedWhat(e) }); }
+    return out.sort((x, y) => x.t - y.t);
+  }
+  function svOccurrences() { const [a, b] = svSpan() === 'year' ? [svDay(), dayEnd(svDay())] : svRange(); return occIn(a, b); }
+  const blockHtml = (o, style) => `<div class="sblk ${o.w.cls}${o.once ? ' once' : ' rep'}${o.e.on ? '' : ' off'}${selIds().includes(o.e.id) ? ' sel' : ''}" data-id="${esc(o.e.id)}" data-day="${o.day || ''}" style="${style}" title="${esc(`${o.e.time.replace(/:00$/, '')} ${schedName(o.e)} · ${o.w.text} · ${SCSched.describe(o.e)}${o.e.on ? '' : ' · switched off'}`)}">
       <span class="sico">${o.once ? '●' : '↻'}</span><b>${esc(o.e.time.replace(/:00$/, ''))}</b> ${esc(schedName(o.e))}<small>${esc(o.e.name ? o.w.text + ' · ' : '')}${o.once ? 'one time' : esc(SCSched.describe(o.e).replace(/ at [\d:]+/, ''))}</small></div>`;
   function renderDayGrid() {
     const cal = $('#schedCal'); if (!cal) return;
+    cal.dataset.span = svSpan();
+    if (svSpan() === 'week') return renderWeekGrid(cal);
+    if (svSpan() === 'month') return renderMonthGrid(cal);
+    if (svSpan() === 'year') return renderYearGrid(cal);
     const res = svRes(), px = svPxMin(), occ = svOccurrences(), col = svLayout() === 'col';
     const keepTop = cal.scrollTop, oldRow = $('.srow-scroll', cal), keepLeft = oldRow ? oldRow.scrollLeft : 0, wasCol = !!$('.scald.col', cal);
     const lab = (m) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
@@ -5663,9 +5679,66 @@
     const selB = SV.sel && $(`.sblk[data-id="${CSS.escape(SV.sel)}"]`, cal);
     if (selB && SV.focus) { SV.focus = false; selB.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }   // bring the picked one into view, without jumping
   }
+  const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const todayMs = () => { const d = new Date(schedNow()); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  function renderWeekGrid(cal) {
+    const res = svRes(), px = svPxMin(), [w0] = svRange(), occ = occIn(w0, dayAdd(w0, 7)), td = todayMs();
+    const keep = $('.scald.wk', cal) ? cal.scrollTop : null;
+    const H = 1440 * px, blkH = Math.max(22, Math.min(res * px, 34));
+    const lab = (m) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
+    let lines = '';
+    for (let m = 0; m < 1440; m += res) lines += `<div class="sgl${m % 60 ? '' : ' hr'}" style="top:${m * px}px">${m % 60 && px * res < 18 ? '' : `<span>${lab(m)}</span>`}</div>`;
+    let hd = '<div class="swk-hd"><div></div>', cols = '';
+    for (let i = 0; i < 7; i++) {
+      const d = dayAdd(w0, i), dt = new Date(d), mine = occ.filter((o) => o.day === d), lanes = [];
+      mine.forEach((o) => { let l = 0; while (lanes[l] != null && lanes[l] > o.m * px - 1) l++; lanes[l] = o.m * px + blkH; o.lane = l; });
+      const nL = Math.max(1, lanes.length);
+      hd += `<button class="swk-d${d === td ? ' today' : ''}${d === svDay() ? ' cur' : ''}" data-sx="openday" data-day="${d}" title="Open this day">${DAYN[dt.getDay()]}<b>${dt.getDate()}</b></button>`;
+      cols += `<div class="swk-col${dt.getDay() % 6 === 0 ? ' we' : ''}${d === svDay() ? ' cur' : ''}" data-day="${d}" style="left:calc(56px + (100% - 56px) * ${i / 7});width:calc((100% - 56px) / 7)">`
+        + mine.map((o) => blockHtml(o, `top:${o.m * px}px;height:${blkH}px;left:calc(2px + (100% - 4px) * ${o.lane / nL});width:calc((100% - 4px) / ${nL} - 2px)`)).join('')
+        + (d === td ? '<div class="snow"></div>' : '') + '</div>';
+    }
+    cal.innerHTML = hd + '</div>' + `<div class="scald wk" style="height:${H}px;--hr:${60 * px}px">${lines}${cols}</div>`;
+    if (keep != null) cal.scrollTop = keep;
+    const n = $('.swk-col .snow', cal); if (n) n.style.top = minOfDay(schedNow()) * px + 'px';
+    const selB = SV.sel && $(`.sblk[data-id="${CSS.escape(SV.sel)}"]`, cal);
+    if (selB && SV.focus) { SV.focus = false; selB.scrollIntoView({ block: 'nearest' }); }
+  }
+  function renderMonthGrid(cal) {
+    const d = new Date(svDay()), f = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), g0 = weekStart(f);
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(), weeks = Math.ceil((last - g0) / 86400000 / 7 - 1e-9);
+    const g1 = dayAdd(g0, weeks * 7), occ = occIn(g0, g1), td = todayMs(), sid = selIds();
+    let h = `<div class="smo" style="grid-template-rows:26px repeat(${weeks}, minmax(92px, 1fr))">` + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<div class="smo-wd">${x}</div>`).join('');
+    for (let k = 0; k < weeks * 7; k++) {
+      const day = dayAdd(g0, k), dt = new Date(day), mine = occ.filter((o) => o.day === day), out = dt.getMonth() !== d.getMonth();
+      const vis = mine.slice(0, 3);
+      h += `<div class="smo-c${out ? ' out' : ''}${day === td ? ' today' : ''}${day === svDay() ? ' cur' : ''}" data-day="${day}">
+        <button class="smo-n" data-sx="openday" data-day="${day}" title="Open this day">${dt.getDate() === 1 ? dt.toLocaleDateString([], { month: 'short' }) + ' ' : ''}${dt.getDate()}</button>
+        ${vis.map((o) => `<div class="sblk mini ${o.w.cls}${o.once ? ' once' : ' rep'}${o.e.on ? '' : ' off'}${sid.includes(o.e.id) ? ' sel' : ''}" data-id="${esc(o.e.id)}" data-day="${day}" title="${esc(`${o.e.time.replace(/:00$/, '')} ${schedName(o.e)} · ${SCSched.describe(o.e)}`)}">${o.once ? '●' : '↻'} ${esc(o.e.time.slice(0, 5))} ${esc(schedName(o.e))}</div>`).join('')}
+        ${mine.length > 3 ? `<button class="smo-more" data-sx="pickday" data-day="${day}">+${mine.length - 3} more</button>` : ''}</div>`;
+    }
+    cal.innerHTML = h + '</div>';
+  }
+  function renderYearGrid(cal) {
+    const y = new Date(svDay()).getFullYear(), a = new Date(y, 0, 1).getTime(), b = new Date(y + 1, 0, 1).getTime(), td = todayMs();
+    const cnt = new Map(), names = new Map();
+    for (const o of occIn(a, b)) { cnt.set(o.day, (cnt.get(o.day) || 0) + 1); const l = names.get(o.day) || []; if (l.length < 8) l.push(`${o.e.time.slice(0, 5)} ${schedName(o.e)}`); names.set(o.day, l); }
+    let h = '<div class="syr">';
+    for (let m = 0; m < 12; m++) {
+      const f = new Date(y, m, 1), lead = (f.getDay() + 6) % 7, L = new Date(y, m + 1, 0).getDate();
+      h += `<div class="syr-m"><button class="syr-t" data-sx="openmonth" data-day="${f.getTime()}">${esc(f.toLocaleDateString([], { month: 'long' }))}</button><div class="syr-g">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="h">${x}</span>`).join('')}${'<span></span>'.repeat(lead)}`;
+      for (let dd = 1; dd <= L; dd++) {
+        const day = new Date(y, m, dd).getTime(), n = cnt.get(day) || 0, lv = !n ? '' : n <= 2 ? ' l1' : n <= 5 ? ' l2' : ' l3';
+        h += `<button class="syr-d${lv}${day === td ? ' today' : ''}${day === svDay() ? ' cur' : ''}" data-sx="openday" data-day="${day}" title="${esc(new Date(day).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + (n ? ` · ${n} time${n > 1 ? 's' : ''}\n` + names.get(day).join('\n') + (n > 8 ? '\n…' : '') : ' · nothing'))}">${dd}</button>`;
+      }
+      h += '</div></div>';
+    }
+    cal.innerHTML = h + '</div>';
+  }
   function placeNowLine() {
     const n = $('#schedCal .snow'); if (!n) return;
     const now = schedNow(), d0 = svDay();
+    if (svSpan() === 'week') { const c = $('#schedCal .swk-col .snow'); if (c) c.style.top = minOfDay(now) * svPxMin() + 'px'; return; }
     if (now < d0 || now >= dayEnd(d0)) { n.style.display = 'none'; return; }
     n.style.display = '';
     const v = minOfDay(now) * svPxMin();
@@ -5673,6 +5746,8 @@
   }
   function scrollToNow() {
     const cal = $('#schedCal'); if (!cal) return;
+    if (svSpan() === 'month' || svSpan() === 'year') { cal.scrollTop = 0; return; }
+    if (svSpan() === 'week') { const [w0, w1] = svRange(), now = schedNow(), occ = occIn(w0, w1); const m = now >= w0 && now < w1 ? minOfDay(now) - 60 : occ.length ? Math.min(...occ.map((o) => o.m)) - 30 : 8 * 60; cal.scrollTop = Math.max(0, m * svPxMin()); return; }
     const occ = svOccurrences(), now = schedNow(), d0 = svDay();
     const m = now >= d0 && now < dayEnd(d0) ? minOfDay(now) - 60 : occ.length ? occ[0].m - 30 : 8 * 60;
     const v = Math.max(0, m * svPxMin());
@@ -5680,8 +5755,9 @@
   }
   // Ctrl+8 / numpad *: back to today, the current time in the middle of the view
   function schedGoNow() {
-    SV.day = null; SV.focus = false; renderSchedHead(); renderDayGrid();
+    SV.day = null; SV.focus = false; renderSchedHead(); renderDayGrid(); if (svSpan() !== 'day') renderSchedSide();
     const cal = $('#schedCal'); if (!cal) return;
+    if (svSpan() === 'month' || svSpan() === 'year') { setStatus('Schedule: today'); return; }
     const v = Math.max(0, minOfDay(schedNow()) * svPxMin());
     if (svLayout() === 'col') cal.scrollTop = Math.max(0, v - cal.clientHeight / 2);
     else { cal.scrollTop = 0; const sc = $('.srow-scroll', cal); if (sc) sc.scrollLeft = Math.max(0, v - sc.clientWidth / 2); }
@@ -5690,13 +5766,18 @@
   function renderSchedHead() {
     const head = $('#schedPanel [data-role=head]'); if (!head) return;
     const d = new Date(svDay()), today = new Date(schedNow()); today.setHours(0, 0, 0, 0);
-    head.innerHTML = `<button class="btn small" data-sx="prev" title="Previous day">◀</button><button class="btn small${d.getTime() === today.getTime() ? ' on' : ''}" data-sx="today">Today</button><button class="btn small" data-sx="next" title="Next day">▶</button>
-      <input type="date" class="sdate" data-sx="day" value="${ymd(d)}" title="Go to a date"><b class="sdaytxt">${esc(d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</b>
+    const sp = svSpan(), [r0, r1] = svRange(), unit = { day: 'day', week: 'week', month: 'month', year: 'year' }[sp];
+    const inRange = today.getTime() >= r0 && today.getTime() < r1;
+    const title = sp === 'week' ? (() => { const a = new Date(r0), b = new Date(r1 - 1); return `${a.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${b.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`; })()
+      : sp === 'month' ? d.toLocaleDateString([], { month: 'long', year: 'numeric' }) : sp === 'year' ? String(d.getFullYear()) : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    head.innerHTML = `<button class="btn small" data-sx="prev" title="Previous ${unit}">◀</button><button class="btn small${inRange ? ' on' : ''}" data-sx="today">Today</button><button class="btn small" data-sx="next" title="Next ${unit}">▶</button>
+      <input type="date" class="sdate" data-sx="day" value="${ymd(d)}" title="Go to a date"><b class="sdaytxt">${esc(title)}</b>
       <span class="spacer"></span>
-      <span class="seg sseg"><button class="btn small${svLayout() === 'col' ? ' on' : ''}" data-sx="col" title="Time runs down the page (like Outlook)">▥ Column</button><button class="btn small${svLayout() === 'row' ? ' on' : ''}" data-sx="row" title="Time runs across, one row per button, cue or command (like Hive)">☰ Row</button></span>
-      <button class="btn small szoom" data-sx="zout" title="Zoom out: bigger grid steps (− key, Ctrl −)">−</button>
+      <span class="seg sseg sspan">${SPANS.map((k) => `<button class="btn small${sp === k ? ' on' : ''}" data-sx="span" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span>
+      ${sp === 'day' ? `<span class="seg sseg"><button class="btn small${svLayout() === 'col' ? ' on' : ''}" data-sx="col" title="Time runs down the page (like Outlook)">▥ Column</button><button class="btn small${svLayout() === 'row' ? ' on' : ''}" data-sx="row" title="Time runs across, one row per button, cue or command (like Hive)">☰ Row</button></span>` : ''}
+      ${sp === 'day' || sp === 'week' ? `<button class="btn small szoom" data-sx="zout" title="Zoom out: bigger grid steps (− key, Ctrl −)">−</button>
       <label class="slate" title="Size of one grid step">Every <select data-sx="res">${RES.map((r) => `<option value="${r}"${r === svRes() ? ' selected' : ''}>${r === 60 ? '1 hour' : r + ' min'}</option>`).join('')}</select></label>
-      <button class="btn small szoom" data-sx="zin" title="Zoom in: smaller grid steps (+ key, Ctrl +)">+</button>
+      <button class="btn small szoom" data-sx="zin" title="Zoom in: smaller grid steps (+ key, Ctrl +)">+</button>` : ''}
       <button class="btn small" data-sx="new" title="Add a time (or double-click the calendar)">＋ New</button>
       <label class="check"><input type="checkbox" data-sh="on"${S.fire.schedule.on ? ' checked' : ''}> Schedule running</label>`;
   }
@@ -5712,6 +5793,14 @@
     const logHtml = `<div class="slogwrap"><h3>What ran</h3><div id="schedLog" class="slogs"></div></div>`;
     const many = selEntries();
     if (many.length > 1) { renderSchedSideMulti(side, many, logHtml); return; }
+    if (!e && svSpan() !== 'day') {
+      const day = svDay(), mine = occIn(day, dayEnd(day));
+      side.innerHTML = `<h3>${esc(new Date(day).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+        ${mine.length ? mine.map((o) => `<button class="snext-i" data-sx="pickocc" data-id="${esc(o.e.id)}" data-day="${day}"><span>${o.once ? '●' : '↻'} ${esc(o.e.time.slice(0, 5))}</span><b>${esc(schedName(o.e))}</b></button>`).join('') : '<p class="muted small">Nothing on this day.</p>'}
+        <div class="sbtns"><button class="btn small" data-sx="openday" data-day="${day}">Open in Day view</button><button class="btn small" data-sx="newday" data-day="${day}">＋ New on this day</button></div>
+        <p class="hint">Click a day to list its times here, click a time to edit it, double-click a day to add a time on it.</p>${logHtml}`;
+      renderSchedLog(); return;
+    }
     if (!e) {
       const nx = SCSched.upcoming(S.fire.schedule, schedNow(), 6);
       side.innerHTML = `<h3>Coming up</h3>${!S.fire.schedule.on ? '<p class="muted small">Schedule paused: nothing runs until you tick “Schedule running”.</p>' : ''}
@@ -5956,7 +6045,8 @@
     if (sc2 && mid != null) { const v = Math.max(0, mid * svPxMin() - span / 2); if (col) sc2.scrollTop = v; else sc2.scrollLeft = v; }
     setStatus(`Schedule grid: every ${RES[j] === 60 ? 'hour' : RES[j] + ' min'}`);
   }
-  function schedNew(min) {                           // a new line on the day shown, at min (minutes) or the next whole grid step
+  function schedNew(min, onDay) {                    // a new line on the day shown (or onDay), at min (minutes) or the next whole grid step
+    if (onDay != null) SV.day = onDay;
     const res = svRes(), d0 = svDay(), now = schedNow();
     if (min == null) min = now >= d0 && now < dayEnd(d0) ? Math.ceil((minOfDay(now) + 1) / res) * res : 9 * 60;
     min = Math.min(1439, Math.max(0, Math.round(min)));
@@ -6013,6 +6103,8 @@
     }
     sp.addEventListener('click', (ev) => {
       if (ev.target.closest('.step, .addrow, .ppick')) return;     // steps editor
+      const cell = ev.target.closest('#schedCal .smo-c[data-day]');
+      if (cell && !ev.target.closest('.sblk, button')) { SV.day = Number(cell.dataset.day); if (!(ev.ctrlKey || ev.shiftKey)) selectOne(null); renderSchedHead(); renderDayGrid(); renderSchedSide(); return; }
       const rn = ev.target.closest('#schedCal .srow-n[data-key]');
       if (rn && !ev.target.closest('.srow-del')) { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); SV.focus = true; schedClickSel((E.schedRowIds && E.schedRowIds.get(rn.dataset.key)) || [], ev); return; }
       const t = ev.target.closest('button'); if (!t) return;
@@ -6024,8 +6116,18 @@
       }
       if (a === 'rowdel') { const ids = (E.schedRowIds && E.schedRowIds.get(t.dataset.key)) || []; schedDelete(ids.map((id) => S.fire.schedule.items.find((x) => x.id === id))); return; }
       if (a === 'info') { const pop = t.nextElementSibling; if (pop) { pop.classList.toggle('hidden'); t.setAttribute('aria-expanded', String(!pop.classList.contains('hidden'))); } }
-      else if (a === 'prev' || a === 'next') { const d = new Date(svDay()); SV.day = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (a === 'next' ? 1 : -1)).getTime(); renderSchedHead(); renderDayGrid(); scrollToNow(); }
-      else if (a === 'today') { SV.day = null; renderSchedHead(); renderDayGrid(); scrollToNow(); }
+      else if (a === 'prev' || a === 'next') {
+        const d = new Date(svDay()), k = a === 'next' ? 1 : -1, sp = svSpan();
+        SV.day = sp === 'week' ? dayAdd(svDay(), 7 * k) : sp === 'month' ? new Date(d.getFullYear(), d.getMonth() + k, 1).getTime() : sp === 'year' ? new Date(d.getFullYear() + k, d.getMonth(), 1).getTime() : dayAdd(svDay(), k);
+        renderSchedHead(); renderDayGrid(); scrollToNow(); if (sp !== 'day') renderSchedSide();
+      }
+      else if (a === 'span') { S.ui.schedSpan = t.dataset.v; saveUiSoon(); renderSchedule(); scrollToNow(); setStatus(`Schedule: ${t.dataset.v} view`); }
+      else if (a === 'openday') { SV.day = Number(t.dataset.day); S.ui.schedSpan = 'day'; saveUiSoon(); renderSchedule(); scrollToNow(); }
+      else if (a === 'openmonth') { SV.day = Number(t.dataset.day); S.ui.schedSpan = 'month'; saveUiSoon(); renderSchedule(); }
+      else if (a === 'pickday') { SV.day = Number(t.dataset.day); selectOne(null); renderSchedHead(); renderDayGrid(); renderSchedSide(); }
+      else if (a === 'newday') schedNew(null, Number(t.dataset.day));
+      else if (a === 'pickocc') { SV.day = Number(t.dataset.day); selectOne(t.dataset.id); renderSchedHead(); renderDayGrid(); renderSchedSide(); }
+      else if (a === 'today') { SV.day = null; renderSchedHead(); renderDayGrid(); scrollToNow(); if (svSpan() !== 'day') renderSchedSide(); }
       else if (a === 'col' || a === 'row') { S.ui.schedLayout = a; saveUiSoon(); renderSchedHead(); renderDayGrid(); scrollToNow(); }
       else if (a === 'new') schedNew();
       else if (a === 'zin' || a === 'zout') schedZoom(a === 'zin' ? 1 : -1);
@@ -6084,13 +6186,14 @@
       }
       const zin = ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd', zout = ev.key === '-' || ev.key === '_' || ev.code === 'NumpadSubtract';
       if (!zin && !zout) return;
+      if (svSpan() === 'month' || svSpan() === 'year') return;
       const tg = ev.target, typing = tg && (tg.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) && !/^(checkbox|radio|button)$/.test(tg.type || '')));
       if (typing && !ev.ctrlKey) return;              // typing a minus sign in a field stays a minus sign
       ev.preventDefault(); ev.stopPropagation();       // no page zoom
       schedZoom(zin ? 1 : -1);
     }, true);
     sp.addEventListener('wheel', (ev) => {
-      if (!ev.ctrlKey || !ev.target.closest('#schedCal')) return;
+      if (!ev.ctrlKey || !ev.target.closest('#schedCal') || svSpan() === 'month' || svSpan() === 'year') return;
       ev.preventDefault();
       const now = Date.now(); if (E.schedWheelAt && now - E.schedWheelAt < 180) return; E.schedWheelAt = now;
       schedZoom(ev.deltaY < 0 ? 1 : -1);
@@ -6098,6 +6201,9 @@
     sp.addEventListener('mousedown', (ev) => {                 // a click on empty calendar space marks where Paste goes
       if (ev.button !== 0 && ev.button !== 2) return;
       if (!ev.target.closest('#schedCal') || ev.target.closest('.sblk, .srow-names')) return;
+      if (svSpan() === 'month' || svSpan() === 'year') return;
+      const wc = ev.target.closest('.swk-col[data-day]');
+      if (wc && Number(wc.dataset.day) !== svDay()) { SV.day = Number(wc.dataset.day); $$('#schedCal .swk-col.cur, #schedCal .swk-d.cur').forEach((x) => x.classList.remove('cur')); wc.classList.add('cur'); const hd = $(`#schedCal .swk-d[data-day="${wc.dataset.day}"]`); if (hd) hd.classList.add('cur'); if (!selIds().length) renderSchedSide(); }
       const m = posMin(ev); if (m == null || m < 0 || m >= 1440) return;
       E.schedClickMin = Math.floor(m / svRes()) * svRes(); E.schedClickAt = Date.now(); E.schedClickDay = svDay();
     });
@@ -6113,8 +6219,12 @@
     document.addEventListener('mousedown', (ev) => { if (!ev.target.closest('.sctx')) closeSchedMenu(); }, true);
     window.addEventListener('blur', closeSchedMenu);
     sp.addEventListener('dblclick', (ev) => {
-      if (!ev.target.closest('#schedCal') || ev.target.closest('.sblk, .srow-names')) return;
+      if (!ev.target.closest('#schedCal') || ev.target.closest('.sblk, .srow-names, .swk-hd, .smo-n, .smo-more')) return;
+      const span = svSpan();
+      if (span === 'year') return;
+      if (span === 'month') { const c = ev.target.closest('.smo-c[data-day]'); if (c) schedNew(null, Number(c.dataset.day)); return; }
       const m = posMin(ev); if (m == null) return;
+      if (span === 'week') { const c = ev.target.closest('.swk-col[data-day]'); if (!c) return; schedNew(Math.floor(m / svRes()) * svRes(), Number(c.dataset.day)); return; }
       schedNew(Math.floor(m / svRes()) * svRes());
     });
     sp.addEventListener('mousedown', (ev) => {
@@ -6123,20 +6233,29 @@
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so the arrow keys move this time, not a box on the right
       const e = S.fire.schedule.items.find((x) => x.id === b.dataset.id); if (!e) return;
       const mods = { ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey };
+      if (b.dataset.day) SV.day = Number(b.dataset.day);
+      if (svSpan() === 'month') { schedClickSel([e.id], mods); renderSchedHead(); return; }
+      const fromCol = b.closest('.swk-col');
       const col = svLayout() === 'col', start = col ? ev.clientY : ev.clientX, t0 = SCSched.parseTime(e.time), m0 = t0.h * 60 + t0.mi, res = svRes(), px = svPxMin();
       let moved = false, m1 = m0;
       const move = (mv) => {
         const dpx = (col ? mv.clientY : mv.clientX) - start;
-        if (!moved && Math.abs(dpx) < 4) return;
+        if (!moved && Math.abs(dpx) < 4 && !(fromCol && Math.abs(mv.clientX - ev.clientX) >= 8)) return;
         moved = true;
         m1 = Math.min(1440 - res, Math.max(0, Math.round((m0 + dpx / px) / res) * res));
         b.classList.add('drag');
         if (col) b.style.top = m1 * px + 'px'; else b.style.left = m1 * px + 'px';
+        if (fromCol) b.style.transform = `translateX(${mv.clientX - ev.clientX}px)`;   // Week: follow the pointer to another day
         const lb = $('b', b); if (lb) lb.textContent = `${p2(Math.floor(m1 / 60))}:${p2(m1 % 60)}`;
       };
-      const up = () => {
+      const up = (uev) => {
         window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
-        if (!moved) { schedClickSel([e.id], mods); return; }
+        if (!moved) { schedClickSel([e.id], mods); if (fromCol) renderSchedHead(); return; }
+        if (fromCol && uev) {                          // Week: dropped on another day = a one-time time moves to that day
+          const over = document.elementFromPoint(uev.clientX, uev.clientY), col = over && over.closest('.swk-col[data-day]');
+          if (col && col !== fromCol && e.date) { e.date = ymd(new Date(Number(col.dataset.day))); SV.day = Number(col.dataset.day); }
+          else if (col && col !== fromCol && !e.date) setStatus('A repeating time keeps its weekdays: change them on the right', 'warn');
+        }
         const group = selIds().includes(e.id) ? selEntries() : [e];
         if (!group.includes(e)) group.push(e);
         if (group.length === 1) selectOne(e.id); else SV.sel = e.id;
@@ -6144,7 +6263,8 @@
           const dm = m1 - m0;
           for (const x of group) { const t = SCSched.parseTime(x.time), m = Math.min(1440 - res, Math.max(0, t.h * 60 + t.mi + dm)); x.time = `${p2(Math.floor(m / 60))}:${p2(m % 60)}:00`; }
           setStatus(group.length > 1 ? `${group.length} times moved` : `“${schedName(e)}” moved to ${e.time.slice(0, 5)}`); changed(true);
-        } else { renderDayGrid(); renderSchedSide(); }
+        } else if (fromCol) { scheduleSave(); renderSchedBtn(); renderSchedHead(); renderDayGrid(); renderSchedSide(); }
+        else { renderDayGrid(); renderSchedSide(); }
       };
       window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
     });
