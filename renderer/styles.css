@@ -752,7 +752,6 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .frow .fname.noname { font-style: italic; color: var(--muted); }
 
 /* Toolbar transport (Play / Pause / Stop / GO selected cue): bigger, and not shown in Panel mode */
-body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 .toolbar-bar .tbtn { min-height: 2.6rem; padding: 0 1.1rem; font-size: 1.07rem; }
 .toolbar-bar .tbtn.tport { min-width: 6.2rem; font-weight: 600; }
 .toolbar-bar .tbtn.go { min-width: 11rem; }
@@ -856,4 +855,6 @@ body.notc #tbTc, body.notc .toolbar-bar label.inline:has(#rate) { display: none;
 .menubar .doc-title { display: none; }
 
 /* transport (Play / Pause / Stop / GO) belongs to TC Cue and TC Timeline only: hide on Panel and Schedule */
-body[data-page="sched"] .toolbar-bar .tport { display: none !important; }
+
+/* transport + frame rate + timecode: TC Cue / TC Timeline, or any page while a cue is running */
+body.notc .toolbar-bar .tport { display: none !important; }

@@ -357,7 +357,6 @@ html[data-ui="win11"] .doc-title { font-size: .93rem; }
 html[data-ui="win11"] .toolbar-bar .tbtn { min-height: 40px; padding: 0 18px; font-size: 1.07rem; }
 html[data-ui="win11"] .toolbar-bar .tbtn.tport { min-width: 104px; }
 html[data-ui="win11"] .toolbar-bar .tbtn.go { min-width: 180px; }
-html[data-ui="win11"] body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 html[data-ui="win11"] .transport .btn { min-height: 42px; padding: 0 20px; font-size: 1.1rem; }
 
 /* no drop-shadow halo under flyouts, drawers and dialogs */

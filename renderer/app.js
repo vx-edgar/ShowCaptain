@@ -2774,9 +2774,8 @@
     S.ui.page = ONLY === 'panel' ? 'fire' : ONLY === 'timeline' ? 'main' : name === 'fire' ? 'fire' : 'main';
     miniAutoCfg();
     applyTop();
-    applyTcVis();
     document.body.dataset.page = S.ui.page;
-    E.schedView = false; const spg = $('#schedPanel'); if (spg) spg.classList.add('hidden');   // leaving the Schedule view
+    E.schedView = false; applyTcVis(); const spg = $('#schedPanel'); if (spg) spg.classList.add('hidden');   // leaving the Schedule view
     const stb = $('#viewSw [data-v="schedule"]'); if (stb) stb.setAttribute('aria-pressed', 'false');
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
     $('#pageFire').classList.toggle('hidden', S.ui.page !== 'fire');
@@ -5848,7 +5847,7 @@
     closeDevices();
     E.schedView = true;
     $('#pageMain').classList.add('hidden'); $('#pageFire').classList.add('hidden'); el.classList.toggle('hidden', false);
-    document.body.dataset.page = 'sched';
+    document.body.dataset.page = 'sched'; applyTcVis();
     $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === 'schedule'));
     markSchedTab(true);
     renderSchedule(); scrollToNow();
@@ -6939,7 +6938,7 @@
     return st === 'stopped' ? `Ready · ${E.rate.label}` : E.rate.label;
   }
   // The timecode is only shown while a timecode view is in use (TC Timeline) or timecode is actually running; in Panel, idle, it is hidden
-  function tcShown() { return S.ui.page === 'main' || document.body.dataset.state !== 'stopped'; }
+  function tcShown() { return (S.ui.page === 'main' && !E.schedView) || document.body.dataset.state !== 'stopped'; }
   function applyTcVis() {
     document.body.classList.toggle('notc', !tcShown());
     pushMini();
