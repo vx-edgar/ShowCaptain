@@ -3182,7 +3182,8 @@
         folder: typeof it.folder === 'string' && fpage.get(it.folder) === page ? it.folder : '',     // Elements-list folder ('' = none)
         added: Math.max(0, Math.round(fnum(it.added, 0))),     // when it was made (ms); 0 = older project, keeps its place when sorting by time
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
-        enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
+        enabled: it.enabled !== false,       // disabled = drawn greyed out and ignores presses / moves (on by default)
+        locked: it.locked === true           // locked = cannot be dragged or resized in Edit mode (still selectable); marquee selection skips it
       };
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
@@ -3334,6 +3335,42 @@
   const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
+  // Drag on empty canvas (Edit mode): a rubber band selects every unlocked, visible element it touches; Shift / Ctrl adds to the selection.
+  // A click without dragging clears the selection. Middle button pans and Ctrl + wheel zooms, so they never start this.
+  function marquee(e) {
+    const grid = $('#fireGrid'); if (!grid) return;
+    const g0 = grid.getBoundingClientRect(), cell = fireCell(), add = e.shiftKey || e.ctrlKey || e.metaKey;
+    const base = add ? new Set(multiIds().length ? multiIds() : (fireSel ? [fireSel] : [])) : new Set();
+    const x0 = e.clientX, y0 = e.clientY;
+    let box = null, moved = false;
+    const rect = (ev) => ({ l: Math.min(x0, ev.clientX), t: Math.min(y0, ev.clientY), r: Math.max(x0, ev.clientX), b: Math.max(y0, ev.clientY) });
+    const hit = (ev) => {
+      const q = rect(ev), L = (q.l - g0.left) / cell, T = (q.t - g0.top) / cell, R = (q.r - g0.left) / cell, B = (q.b - g0.top) / cell;
+      return S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.locked && !i.sub && i.kind !== 'deck' && i.x < R && i.x + i.w > L && i.y < B && i.y + i.h > T).map((i) => i.id);
+    };
+    const mv = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      moved = true;
+      if (!box) { box = document.createElement('i'); box.className = 'fmarq'; grid.appendChild(box); }
+      const q = rect(ev);
+      Object.assign(box.style, { left: q.l - g0.left + 'px', top: q.t - g0.top + 'px', width: q.r - q.l + 'px', height: q.b - q.t + 'px' });
+      const ids = new Set([...base, ...hit(ev)]);
+      $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', ids.has(n.dataset.id)));
+    };
+    const up = (ev) => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointercancel', up);
+      if (box && box.parentNode) box.parentNode.removeChild(box);
+      if (!moved) { if (!add && fireSel) { fireSel = null; fireMulti = new Set(); renderFire(); } return; }
+      const ids = [...new Set([...base, ...hit(ev)])];
+      fireMulti = new Set(ids); fireSel = ids.length ? ids[ids.length - 1] : null;
+      renderFire();
+      if (ids.length) setStatus(`${ids.length} element${ids.length === 1 ? '' : 's'} selected`);
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointercancel', up); window.addEventListener('pointerup', up, { once: true });
+  }
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const UNLOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.4-2.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const rzHtml = (it) => (it.locked ? `<i class="flk" title="Locked: cannot be moved or resized">${LOCK_SVG}</i>` : '<i class="rz"></i>');   // the resize corner, or a padlock when the element is locked
   function renderFire() {
     woSync();
     queueRemoteLayout();
@@ -3368,33 +3405,33 @@
       const sel = (edit && inMulti(it.id) && multiIds()[0] === it.id ? ' mref' : '') + (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
-      if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? rzHtml(it) : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'macro') {
-        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'button') {
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
-      if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
-      if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? rzHtml(it) : ''}</div>`;
+      if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? rzHtml(it) : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
-        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
-          ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+          ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
       return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">
         <span class="flabel">${it.icon ? icoHtml(it) : ''}${esc(it.label)}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
-        ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
     }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
     renderFireList();
     renderFireInsp();
@@ -3738,7 +3775,7 @@
         <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
         <i class="fdot" style="background:${it.color}"></i>
         <span class="fname${it.label || it.kind === 'text' ? '' : ' noname'}" title="${it.label || it.kind === 'text' ? '' : 'No label: nothing is written on this element'}">${esc(itemName(it))}</span>
-        <small class="fkind">${KIND_NAME[it.kind]}</small>
+        <span class="fend"><button class="ibtn lk${it.locked ? ' on' : ''}" data-fl="lock" title="${it.locked ? 'Locked — click to unlock' : 'Unlocked — click to lock (cannot be dragged by accident)'}" aria-pressed="${!!it.locked}">${it.locked ? LOCK_SVG : UNLOCK_SVG}</button><small class="fkind">${KIND_NAME[it.kind]}</small></span>
       </div>`;
     const folderRow = (f, shownMem) => {
       const mem = shownMem || items.filter((i) => i.folder === f.id).reverse(), allHid = mem.length > 0 && mem.every((i) => i.hidden);
@@ -3782,7 +3819,7 @@
   function setFireFlag(it, key, val) {
     it[key] = val;
     renderFire(); scheduleSave();
-    setStatus(`“${itemName(it)}”: ${key === 'hidden' ? (val ? 'hidden' : 'shown') : (val ? 'enabled' : 'disabled')}`);
+    setStatus(`“${itemName(it)}”: ${key === 'hidden' ? (val ? 'hidden' : 'shown') : key === 'locked' ? (val ? 'locked' : 'unlocked') : (val ? 'enabled' : 'disabled')}`);
   }
   // ---- Monitor pane: online / ready / feedback status of the machines set up in Devices
   // The checks run in the main process (monitor.js); results are cached here by device key and painted into every monitor.
@@ -4339,7 +4376,7 @@
     if (items.length < 2) return false;
     if (HIST) HIST.commit();         // anything not yet in the history becomes its own step, so Undo takes back only this align
     const ref = items[0], n = gridN(), max = 60 * n, before = items.map((i) => ({ id: i.id, x: i.x, y: i.y }));
-    const put = (it, x, y) => { it.x = clamp(Math.round(x), 0, max); it.y = clamp(Math.round(y), 0, max); };
+    const put = (it, x, y) => { if (it.locked) return; it.x = clamp(Math.round(x), 0, max); it.y = clamp(Math.round(y), 0, max); };
     const rest = items.slice(1), g = gap === null || gap === undefined || gap === '' || !isFinite(Number(gap)) ? null : Math.max(0, Number(gap)) * n;
     const horiz = act === 'left' || act === 'right' || act === 'hc', vert = act === 'top' || act === 'bottom' || act === 'vc';
     if (act === 'distx' || act === 'disty') {                // outer two stay, the ones between get equal gaps
@@ -4416,6 +4453,7 @@
       <div class="grid2">
         <label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>
         <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
+        <label class="check" title="A locked element cannot be dragged or resized by accident"><input type="checkbox" data-ff="locked"${it.locked ? ' checked' : ''}> Locked</label>
       </div>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       ${it.trans !== undefined ? `<label title="How see-through the element is: 0 = solid, 100 = invisible. Snaps to 0 / 25 / 50 / 75 / 100">Transparency <span class="rangev"><input type="range" min="0" max="100" step="25" list="transTicks" data-ff="trans" value="${it.trans}"><b>${it.trans}%</b></span><datalist id="transTicks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="75"></option><option value="100"></option></datalist></label>` : ''}
@@ -5326,6 +5364,7 @@
       const row = e.target.closest('.frow'), it = row && fireItem(row.dataset.id);
       if (!it) return;
       if (e.target.closest('[data-fl="eye"]')) { setFireFlag(it, 'hidden', !it.hidden); return; }
+      if (e.target.closest('[data-fl="lock"]')) { setFireFlag(it, 'locked', !it.locked); return; }
       if (e.target.closest('label.check')) return;            // the enable tick has its own change handler
       if ((e.ctrlKey || e.metaKey || e.shiftKey) && it.kind !== 'deck') {
         const cur0 = fireSel && fireItem(fireSel);
@@ -5504,7 +5543,7 @@
       const frh = S.ui.fireEdit && e.target.closest('.ffr-tag, .ffr-rz');
       if (frh) { frameDrag(e, frh.classList.contains('ffr-rz')); return; }
       let el = e.target.closest('.fitem');
-      if (!el) { if (S.ui.fireEdit && fireSel) { fireSel = null; renderFire(); } return; }
+      if (!el) { if (S.ui.fireEdit) marquee(e); return; }
       const it = fireItem(el.dataset.id);
       if (!it) return;
       e.preventDefault();
@@ -5519,13 +5558,14 @@
           renderFire(); return;
         }
         const resize = !!e.target.closest('.rz');
-        const group = inMulti(it.id) ? multiIds().map(fireItem).map((g) => ({ g, o: { x: g.x, y: g.y, w: g.w, h: g.h } })) : null;
+        const group = inMulti(it.id) ? multiIds().map(fireItem).filter((g) => !g.locked || g === it).map((g) => ({ g, o: { x: g.x, y: g.y, w: g.w, h: g.h } })) : null;
         if (!group && fireSel !== it.id) {
           fireMulti = new Set([it.id]);
           fireSel = it.id;
           if (it.kind === 'deck') { renderFire(); el = fireEl(it.id) || el; }
           else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); syncListSel(); }
         }
+        if (it.locked) return;                                  // a locked element only gets selected
         const cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
         let moved = false;
         const mv = (ev) => {
@@ -5746,6 +5786,7 @@
       if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.folder = ''; it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
+      if (f === 'locked') { setFireFlag(it, 'locked', t.checked); return; }
       if (f === 'color') it.color = t.value.toLowerCase();
       else if (f === 'gap') it.gap = clamp(Math.round(Number(t.value) || 0), 0, 600000);
       else if (f === 'mall') { it.all = t.value === 'all'; if (!it.all && !it.devs.length) it.devs = monDevices().map((d) => d.key); monCheckNow(); }
@@ -7629,7 +7670,8 @@
     }
     const sel = fireClipItems(), has = sel.length > 0;
     ctxMenu(e.clientX, e.clientY, [
-      { label: 'Rename', fn: () => renameItemCtx(sel[0]), off: sel.length !== 1 }, '-',
+      { label: 'Rename', fn: () => renameItemCtx(sel[0]), off: sel.length !== 1 },
+      { label: sel.length && sel.every((i) => i.locked) ? 'Unlock' : 'Lock', fn: () => { const to = !sel.every((i) => i.locked); sel.forEach((i) => { i.locked = to; }); renderFire(); scheduleSave(); setStatus(to ? 'Locked: cannot be dragged' : 'Unlocked'); }, off: !has }, '-',
       { label: 'Cut', key: 'Ctrl+X', fn: () => fireCopy(true), off: !has }, { label: 'Copy', key: 'Ctrl+C', fn: () => fireCopy(false), off: !has },
       { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => firePaste(true), off: !has }, '-',
       { label: 'Delete', key: 'Del', fn: () => fireDelete(sel.map((i) => i.id)), off: !has }]);
@@ -8285,7 +8327,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
