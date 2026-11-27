@@ -2649,6 +2649,23 @@
   const cleanFont = (f) => String(f ?? '').replace(/[^\w \-.]/g, '').replace(/\s+/g, ' ').slice(0, 60).trim();
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
+  // Graphic and Icon: turn in 90° steps and mirror. rot is 0 / 90 / 180 / 270, flipH / flipV mirror the picture.
+  const ROTS = [0, 90, 180, 270];
+  const xfCss = (it) => `rotate(${ROTS.includes(it.rot) ? it.rot : 0}deg) scale(${it.flipH ? -1 : 1},${it.flipV ? -1 : 1})`;
+  // a picture turned a quarter turn keeps filling its box: it is laid out swapped (container units) and then turned
+  const imgXf = (it) => (it.rot === 90 || it.rot === 270 ? `inset:auto;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) ${xfCss(it)}` : `transform:${xfCss(it)}`);
+  const xfOn = (it) => !!(it.flipH || it.flipV || (it.rot && ROTS.includes(it.rot)));
+  const xfCtlHtml = (it) => `<div class="lbl">Turn and mirror</div><div class="acts xfacts">
+      <button class="btn small" data-fa="rotl" title="Rotate 90° to the left (anticlockwise)">⟲ 90°</button><button class="btn small" data-fa="rotr" title="Rotate 90° to the right (clockwise)">⟳ 90°</button>
+      <button class="btn small${it.flipH ? ' on' : ''}" data-fa="fliph" title="Mirror left ↔ right">⇋ Flip H</button><button class="btn small${it.flipV ? ' on' : ''}" data-fa="flipv" title="Mirror top ↕ bottom">⇅ Flip V</button></div>`;
+  function xfAct(it, a) {
+    if (a === 'rotl' || a === 'rotr') it.rot = (((it.rot || 0) + (a === 'rotr' ? 90 : 270)) % 360 + 360) % 360;
+    else if (a === 'fliph') it.flipH = !it.flipH;
+    else if (a === 'flipv') it.flipV = !it.flipV;
+    else return false;
+    if (!it.rot) delete it.rot; if (!it.flipH) delete it.flipH; if (!it.flipV) delete it.flipV;
+    renderFire(); scheduleSave(); return true;
+  }
   const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed (a text with "Acts as button" ticked is pressed too)
   const isBtn = (it) => !!it && (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && !!it.btn));    // anything that runs a list of actions when pressed
   const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
@@ -2832,6 +2849,7 @@
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
         base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
         base.blur = clamp(Math.round(fnum(it.blur, 0)), 0, 40);      // Gaussian blur, px at a 60 px cell
+        if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true;
         base.btn = !!it.btn;                                         // "Acts as button" (same actions / modes as a button)
         if (base.btn) {
           base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
@@ -2852,6 +2870,7 @@
         base.woSort = it.woSort === 'id' ? 'id' : 'wo';                     // list order: as in WATCHOUT, or by timeline ID                                      // every timeline, or only the ticked ones
         base.woTls = (Array.isArray(it.woTls) ? it.woTls : []).filter((k) => typeof k === 'string' || typeof k === 'number').slice(0, 500).map((k) => String(k).slice(0, 40));
       } else if (base.kind === 'button' || base.kind === 'icon') {     // an Icon element is a button drawn as just a picture
+        if (base.kind === 'icon') { if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true; }
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
         base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
@@ -2986,7 +3005,7 @@
       if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2999,7 +3018,7 @@
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
-        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true">${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
@@ -3759,7 +3778,7 @@
     return `<div class="ihead">Graphic</div>
       <label>Name <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(it.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No picture yet.</p>'}
-      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>
+      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>${xfCtlHtml(it)}
       ${pageSel}${vis}
       <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
@@ -4071,7 +4090,7 @@
     } else if (it.kind === 'tlinsp') {
       el.innerHTML = common + tliInspHtml(it) + foot;
     } else if (it.kind === 'button' || it.kind === 'icon') {
-      el.innerHTML = common + btnBodyHtml(it, deck);
+      el.innerHTML = common + (it.kind === 'icon' ? xfCtlHtml(it) : '') + btnBodyHtml(it, deck);
     } else {
       const T = it.target;
       const opt = (map, v) => Object.keys(map).map((k) => `<option value="${esc(k)}"${String(v) === String(k) ? ' selected' : ''}>${esc(map[k])}</option>`).join('');
@@ -4793,7 +4812,7 @@
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
-        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'tlinsp'
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
@@ -4803,7 +4822,7 @@
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
         : it.kind === 'icon'
-        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
+        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', trans: it.trans || 0 }
         : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
@@ -5478,6 +5497,7 @@
         renderFire(); scheduleSave(); return;
       }
       if (a === 'imgpick' && it.kind === 'image') { pickImage((id, m) => { it.media = id; if (/^Graphic \d+$/.test(it.label) || !it.label) it.label = m.name.replace(/\.[^.]+$/, ''); gcMedia(); renderFire(); scheduleSave(); }); return; }
+      if ((it.kind === 'image' || it.kind === 'icon') && xfAct(it, a)) return;
       if (a === 'imgratio' && it.kind === 'image') { const m = S.fire.media[it.media]; if (m) { it.h = clamp(Math.round(it.w * m.h / m.w), 1, maxH(it)); renderFire(); scheduleSave(); } return; }
       if (a === 'fontpick' && it.kind === 'text') { openFontPicker(fa, it); return; }
       if (a === 'front' || a === 'back') {
