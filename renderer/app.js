@@ -3471,7 +3471,8 @@
     const ready = rows.filter((r) => r.cls === 'ok').length;
     const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
     const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
-    return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
+    const hw = list.filter((d) => d.kind === 'wodir').map((d) => { const L = WO.links[d.ip]; return L && L.show ? { name: d.name, ok: !!L.ok, hw: L.show.hw, info: L.info } : null; }).filter(Boolean);   // hardware of the WATCHOUT directors shown here
+    return { rows, hw, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
   }
   function monInnerHtml(it) {
     if (it.mode === 'wo') return WOTL.html(woModel(it), Date.now());
@@ -3482,7 +3483,7 @@
         <span class="mleds">${monLed(r.net, 'NET', 'On the network')}${monLed(r.cmd, 'CMD', 'Ready to accept commands')}${monLed(r.fb, 'FB', 'Sends feedback')}</span>
         ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
     return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div>
-      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}${WOTL.hwPane((m.hw || []).map((e) => ({ name: e.name, ok: e.ok, hw: Object.assign({}, e.hw, { info: e.info }) })), woUi(it.id).fold.__hw === true)}</div>`;
   }
   function paintMonitors() {
     for (const it of S.fire.items) {
@@ -3583,7 +3584,7 @@
       : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
-      hw: L && L.show ? Object.assign({}, L.show.hw, { info: L.info }) : null, tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+      tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   // a button (or Stream Deck key) that runs / halts / kills / jumps a WATCHOUT timeline
@@ -3602,7 +3603,8 @@
   }
   const TL_COL = { run: '#3fc380', pause: '#f0a020', stop: '#f2555a' };     // playing green, paused orange, stopped red
   function woSync() {
-    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []))].sort();
+    const devDirs = S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo').flatMap((i) => monShown(i).filter((d) => d.kind === 'wodir' && ipOk(d.ip)).map((d) => d.ip));    // the Devices monitor's Hardware status needs the director's data
+    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []).concat(devDirs))].sort();
     const sig = hosts.join(',');
     if (sig === WO.sig) return;
     WO.sig = sig; window.native.woWatch(hosts);
@@ -3631,9 +3633,10 @@
   }
   function woOnShow(snap) {
     const L = WO.links[snap.host] || (WO.links[snap.host] = {});
-    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, show: snap.show || L.show || null });
+    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, info: snap.info || L.info || null, show: snap.show || L.show || null });
     woLocal(snap, L);
     woPaint(snap.host, true);
+    paintMonitors();                                   // the Devices monitors show the director's hardware
     deckTlRefresh();
     if (S.ui.fireEdit && fireSel && isWo(fireItem(fireSel)) && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
   }
@@ -5207,7 +5210,10 @@
         if (WOTL.drag(el, e, (tl, ms, fin) => woTransport(it, tl, 'seek', ms, fin))) return;
         const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
       }
-      if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
+      if (it.kind === 'monitor') {                           // ---- run: click a monitor to check again now; the Hardware status header opens / closes its pane
+        if (e.target.closest('[data-wa="hw"]')) { const f = woUi(it.id).fold; f.__hw = f.__hw !== true; paintMonitors(); return; }
+        monCheckNow(); return;
+      }
       if (isBtn(it) || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press (a text that acts as a button too)
         el.classList.add('down');
         const up = (ev) => {

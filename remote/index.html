@@ -408,7 +408,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     const rows = m.rows.map((r) => `<div class="mrow ${esc(r.cls)}"><i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
       <span class="mstate">${esc(r.text)}</span><span class="mleds">${led(r.net, 'NET')}${led(r.cmd, 'CMD')}${led(r.fb, 'FB')}</span>
       ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
-    return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+    return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}${hasWO ? WOTL.hwPane((m.hw || []).map((e) => ({ name: e.name, ok: e.ok, hw: Object.assign({}, e.hw, { info: e.info }) })), woUi(it.id).fold.__hw === true) : ''}</div>`;
   }
   function paintMon(it) {
     const el = document.querySelector(`.fmon[data-id="${it.id}"]`); if (!el) return;
@@ -561,6 +561,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   grid.addEventListener('click', (e) => {
     const el = e.target.closest('.fmon'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id);
+    if (it.kind === 'monitor' && !isWo(it) && e.target.closest('[data-wa="hw"]')) { const f = woUi(it.id).fold; f.__hw = f.__hw !== true; paintMon(it); return; }     // Hardware status pane opens / closes on this device
     if (isWo(it)) {                                  // WATCHOUT timelines: view changes stay on this device, transport goes to the PC
       const b = e.target.closest('[data-wa]'); if (!b || !hasWO) return;
       if (b.dataset.wa === 'eye' && it.kind === 'monitor' && S.all.some((i) => i.kind === 'tlinsp')) { if (!it.disabled) post('/api/press', { id: it.id, phase: 'down', wo: { act: 'view', tl: b.dataset.tl } }); return; }   // eye: fill the Timeline inspector
