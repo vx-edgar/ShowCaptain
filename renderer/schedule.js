@@ -2,7 +2,8 @@
 /* Show Captain — Scheduling module: the timing maths (no screen code here, so it can be tested on its own).
  * A schedule entry presses a Panel button (or macro) at a time of day, on chosen weekdays or on one date:
  *   { id, on, name, time: 'HH:MM' | 'HH:MM:SS', days: [0..6] (0 = Sunday), date: '' | 'YYYY-MM-DD', target: <element id>, late: minutes,
- *     from: '' | 'YYYY-MM-DD', until: '' | 'YYYY-MM-DD' }   (from / until: the repeating times are only used between these dates)
+ *     from: '' | 'YYYY-MM-DD', until: '' | 'YYYY-MM-DD', skip: ['YYYY-MM-DD'] }   (from / until: the repeating times are only used between these dates;
+ *     skip: single days left out of a repeating time, "delete only this day")
  * "late": if the PC was asleep or Show Captain was closed at that time, still press it when it comes back within
  * that many minutes (0 = only right on time).
  */
@@ -25,6 +26,7 @@
     const t = new Date(y, mo, da);
     return t.getFullYear() === y && t.getMonth() === mo && t.getDate() === da ? { y, mo, da } : null;
   }
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   let idn = 0;
   const mkid = () => 's' + Date.now().toString(36) + (idn++).toString(36);
 
@@ -41,6 +43,7 @@
       date: parseDate(e.date) ? String(e.date).trim() : '',
       from: parseDate(e.from) ? String(e.from).trim() : '',
       until: parseDate(e.until) ? String(e.until).trim() : '',
+      skip: Array.isArray(e.skip) ? [...new Set(e.skip.map((d) => String(d).trim()).filter((d) => parseDate(d)))].sort().slice(-400) : [],
       target: typeof e.target === 'string' ? e.target.slice(0, 40) : '',
       late: Math.max(0, Math.min(720, Math.round(Number(e.late) || 0))),
       kind: e.kind === 'cmds' ? 'cmds' : 'press',         // press = a Panel button / macro or a cue (target); cmds = its own commands
@@ -83,7 +86,7 @@
       const day = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k, tm.h, tm.mi, tm.s);
       const t = day.getTime();
       if (t > toMs) break;
-      if (t > fromMs && e.days.includes(day.getDay())) out.push(t);
+      if (t > fromMs && e.days.includes(day.getDay()) && !(e.skip && e.skip.length && e.skip.includes(ymd(day)))) out.push(t);
     }
     return out;
   }
@@ -137,9 +140,10 @@
     if (e.from && e.until) s += `, ${e.from} to ${e.until}`;
     else if (e.from) s += `, from ${e.from}`;
     else if (e.until) s += `, until ${e.until}`;
+    if (e.skip && e.skip.length) s += `, ${e.skip.length} day${e.skip.length > 1 ? 's' : ''} left out`;
     return s;
   }
-  const api = { hasAction, repeatOf, REPEAT_DAYS, clean, cleanEntry, newEntry, dueTimes, nextDue, upcoming, check, describe, parseTime, parseDate, DAY_SHORT };
+  const api = { ymd, hasAction, repeatOf, REPEAT_DAYS, clean, cleanEntry, newEntry, dueTimes, nextDue, upcoming, check, describe, parseTime, parseDate, DAY_SHORT };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SCSched = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -101,3 +101,15 @@
 .scald.col .sgl span { color: var(--text); opacity: .7; }
 .szoom { min-width: 1.9rem; font-weight: 700; }
 .schedwin .spacer { flex: 1; } .schedwin .devwin-head { gap: .6rem; justify-content: flex-start; }
+
+/* multi-select */
+.srow-n { cursor: pointer; position: relative; }
+.srow-n.sel { background: color-mix(in srgb, var(--accent, #1e6fd9) 16%, transparent); }
+.srow-n .srow-del { margin-left: auto; opacity: 0; flex: none; }
+.srow-n:hover .srow-del, .srow-n.sel .srow-del { opacity: .8; }
+.sday.part { background: color-mix(in srgb, var(--accent, #1e6fd9) 30%, transparent); }
+.sdiff { font-weight: 400; opacity: .6; font-style: italic; margin-left: .3em; }
+.smulti-t { flex: 1; font-size: 1rem; }
+.smulti-l { display: flex; flex-wrap: wrap; gap: .25rem; max-height: 6.5rem; overflow: auto; }
+.smulti-l span { font-size: .78rem; padding: .1rem .45rem; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.smulti-n { font-size: .8rem; font-weight: 700; min-width: 1.6em; text-align: center; border-radius: 6px; background: var(--accent); color: #fff; padding: .1rem .3rem; }
