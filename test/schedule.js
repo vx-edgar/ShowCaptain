@@ -93,6 +93,10 @@ app.whenReady().then(async () => {
   const ev = (type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 });
   ev('mouseDown', b[0], b[1]); for (let k = 1; k <= 6; k++) { ev('mouseMove', b[0], b[1] + 26 * 2 * k / 6); await sleep(30); } ev('mouseUp', b[0], b[1] + 52); await sleep(300);
   check('drag down two steps: 12:30', await run(`__sc.S.fire.schedule.items[0].time === '12:30:00'`), await run(`__sc.S.fire.schedule.items[0].time`));
+  const top0 = await run(`${sel('#schedCal')}.scrollTop`);
+  const b2 = await run(`(() => { const r = ${sel('.sblk')}.getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`);
+  ev('mouseDown', b2[0], b2[1]); ev('mouseUp', b2[0], b2[1]); await sleep(300);
+  check('clicking a block keeps the view where it was (no jump to 00:00)', top0 > 500 && (await run(`${sel('#schedCal')}.scrollTop`)) === top0, [top0, await run(`${sel('#schedCal')}.scrollTop`)]);
   await shot('day-column.png');
   // Row view, resolution
   await click('[data-sx=row]');

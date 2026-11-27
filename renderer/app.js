@@ -5571,6 +5571,7 @@
   function renderDayGrid() {
     const cal = $('#schedCal'); if (!cal) return;
     const res = svRes(), px = svPxMin(), occ = svOccurrences(), col = svLayout() === 'col';
+    const keepTop = cal.scrollTop, oldRow = $('.srow-scroll', cal), keepLeft = oldRow ? oldRow.scrollLeft : 0, wasCol = !!$('.scald.col', cal);
     const lab = (m) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
     let h = '';
     if (col) {
@@ -5581,6 +5582,7 @@
       for (let m = 0; m < 1440; m += res) h += `<div class="sgl${m % 60 ? '' : ' hr'}" style="top:${m * px}px" data-m="${m}">${m % 60 && px * res < 18 ? '' : `<span>${lab(m)}</span>`}</div>`;
       h += occ.map((o) => blockHtml(o, `top:${o.m * px}px;height:${blkH}px;left:calc(64px + (100% - 76px) * ${o.lane / nL});width:calc((100% - 76px) / ${nL} - 4px)`)).join('');
       cal.innerHTML = `<div class="scald col" style="height:${H}px">${h}<div class="snow"></div></div>`;
+      if (wasCol) cal.scrollTop = keepTop;          // redrawing (select, edit, drag) keeps the view where it was
     } else {
       const W = 1440 * px, rows = [];
       const rowOf = new Map();
@@ -5595,7 +5597,10 @@
         <div class="srow-scroll"><div class="srow-in" style="width:${W}px"><div class="sruler">${ruler}</div>
         <div class="srow-body" style="height:${Math.max(1, rows.length) * 48}px">${rows.map((_, i) => `<div class="srow-line" style="top:${i * 48}px"></div>`).join('')}${h}</div><div class="snow"></div></div></div></div>`;
     }
+    if (!col && oldRow) { const sc = $('.srow-scroll', cal); if (sc) sc.scrollLeft = keepLeft; }
     placeNowLine();
+    const selB = SV.sel && $(`.sblk[data-id="${CSS.escape(SV.sel)}"]`, cal);
+    if (selB && SV.focus) { SV.focus = false; selB.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }   // bring the picked one into view, without jumping
   }
   function placeNowLine() {
     const n = $('#schedCal .snow'); if (!n) return;
@@ -5739,7 +5744,7 @@
       else if (a === 'today') { SV.day = null; renderSchedHead(); renderDayGrid(); scrollToNow(); }
       else if (a === 'col' || a === 'row') { S.ui.schedLayout = a; saveUiSoon(); renderSchedHead(); renderDayGrid(); scrollToNow(); }
       else if (a === 'new') schedNew();
-      else if (a === 'pick') { SV.sel = t.dataset.id; const x = cur(); if (x && x.date) { const p = SCSched.parseDate(x.date); SV.day = new Date(p.y, p.mo, p.da).getTime(); } else if (x) { const nd = SCSched.nextDue(x, schedNow()); if (nd) { const d = new Date(nd); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } } renderSchedule(); scrollToNow(); }
+      else if (a === 'pick') { SV.sel = t.dataset.id; const x = cur(); if (x && x.date) { const p = SCSched.parseDate(x.date); SV.day = new Date(p.y, p.mo, p.da).getTime(); } else if (x) { const nd = SCSched.nextDue(x, schedNow()); if (nd) { const d = new Date(nd); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } } SV.focus = true; renderSchedule(); }
       else if (a === 'desel') { SV.sel = null; renderDayGrid(); renderSchedSide(); }
       else if (a === 'test' && e) schedFire(e);
       else if (a === 'dup' && e) { const c = SCSched.cleanEntry(JSON.parse(JSON.stringify(Object.assign({}, e, { id: '' })))); c.actions = JSON.parse(JSON.stringify(e.actions)); S.fire.schedule.items.push(c); SV.sel = c.id; changed(true); }
