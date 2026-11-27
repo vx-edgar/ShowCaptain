@@ -5680,8 +5680,8 @@
       window.addEventListener('pointermove', mv);
       window.addEventListener('pointerup', up, { once: true });
     });
-    grid.addEventListener('wheel', (e) => {                // Ctrl + wheel over a knob / Stream Deck dial turns it (a plain wheel never changes a value)
-      if (S.ui.fireEdit || !e.ctrlKey) return;
+    grid.addEventListener('wheel', (e) => {                // scroll a knob to turn it (knobs keep the plain wheel; only entry fields need Ctrl)
+      if (S.ui.fireEdit) return;
       const dd = e.target.closest('.fdeck [data-sub^="d"]');
       if (dd) { const dk = fireItem(dd.closest('.fdeck').dataset.id), d = dk && dk.dials[Number(dd.dataset.sub.slice(1))]; if (d) { e.preventDefault(); deckTurn(d, e.deltaY < 0 ? 1 : -1); } return; }
       const el = e.target.closest('.fknob'), it = el && fireItem(el.dataset.id);
@@ -6483,7 +6483,7 @@
     ['Cues and transport', [['F1 – F12', 'Fire cues 1–12'], ['Shift + F1 – F12', 'Select a cue without firing it'], ['Enter', 'GO the selected cue'], ['↑ / ↓', 'Select the previous / next cue'], ['Space', 'Pause / resume'], ['Esc', 'Deselect cues (stops playback when nothing is selected)']]],
     ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['Ctrl + 8 / numpad *', 'Jump the view to the playhead']]],
     ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also, Ctrl 0 = 100%)'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
-    ['Fields and knobs', [['Ctrl + wheel', 'Change a timecode, number, list or Surface knob value (a plain wheel only scrolls)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10 (fine steps on knobs)']]],
+    ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
   function showKeys() {
@@ -7373,7 +7373,7 @@
     }, { passive: false });
 
     // number boxes and drop-down lists: Chromium changes a focused one with a plain wheel. Here only Ctrl + wheel does
-    // (Shift = ×10 on numbers); a plain wheel just scrolls the page. Same rule as timecode fields and Surface knobs.
+    // (Shift = ×10 on numbers); a plain wheel just scrolls the page. Same rule as timecode fields (Surface knobs keep the plain wheel).
     document.addEventListener('wheel', (e) => {
       const el = e.target && e.target.closest ? e.target.closest('input[type="number"], select') : null;
       if (!el || el.disabled || el.readOnly || (el.tagName === 'SELECT' && (el.multiple || el.size > 1))) return;

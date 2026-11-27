@@ -1071,7 +1071,7 @@
     }, { passive: false });
 
     // number boxes and drop-down lists: Chromium changes a focused one with a plain wheel. Here only Ctrl + wheel does
-    // (Shift = ×10 on numbers); a plain wheel just scrolls the page. Same rule as timecode fields and Surface knobs.
+    // (Shift = ×10 on numbers); a plain wheel just scrolls the page. Same rule as timecode fields (Surface knobs keep the plain wheel).
     document.addEventListener('wheel', (e) => {
       const el = e.target && e.target.closest ? e.target.closest('input[type="number"], select') : null;
       if (!el || el.disabled || el.readOnly || (el.tagName === 'SELECT' && (el.multiple || el.size > 1))) return;
