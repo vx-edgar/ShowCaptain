@@ -891,3 +891,8 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .filterpop { padding: .6rem; width: 15rem; display: flex; flex-direction: column; gap: .5rem; }
 .filterpop .flt-text { width: 100%; box-sizing: border-box; }
 .filterpop .flt-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem .6rem; }
+
+/* dragging a page tab: drop marker on the side it will land */
+.fpg.pg-drag { opacity: .45; }
+.fpg.pg-dl { box-shadow: inset 3px 0 0 var(--accent); }
+.fpg.pg-dr { box-shadow: inset -3px 0 0 var(--accent); }

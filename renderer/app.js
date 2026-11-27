@@ -2954,7 +2954,7 @@
     bar.classList.toggle('navoff', edit && !S.fire.nav);
     if (!show) return;
     const n = (id) => S.fire.items.filter((i) => i.page === id).length;
-    const tabs = P.map((p) => `<button class="fpg${p.id === cur ? ' on' : ''}" data-pg="${esc(p.id)}" role="tab" aria-selected="${p.id === cur}"${edit ? ' title="Double-click to rename"' : ''}>${esc(p.name)}${edit ? `<small>${n(p.id)}</small>` : ''}</button>`).join('');
+    const tabs = P.map((p) => `<button class="fpg${p.id === cur ? ' on' : ''}" data-pg="${esc(p.id)}" role="tab" aria-selected="${p.id === cur}"${edit ? ' title="Double-click to rename · drag to change the page order" draggable="true"' : ''}>${esc(p.name)}${edit ? `<small>${n(p.id)}</small>` : ''}</button>`).join('');
     const arrows = (side) => (P.length > 1 ? `<button class="fpg-arrow" data-pa="${side}" title="${side === 'prev' ? 'Previous page (Page Up)' : 'Next page (Page Down)'}">${side === 'prev' ? '‹' : '›'}</button>` : '');
     const ix = P.findIndex((p) => p.id === cur), fr = S.fire.frame.ratio;
     bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Surface pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
@@ -4736,6 +4736,30 @@
       if (pg) goPage(pg.dataset.pg);
       else if (pa && !pa.disabled) firePageAct(pa.dataset.pa);
     });
+    // drag a page tab left / right to reorder the pages (pages keep their elements, numbering and selection; the remote follows the same order)
+    let pgDrag = null;
+    const pgClear = () => pbar.querySelectorAll('.pg-dl, .pg-dr').forEach((n) => n.classList.remove('pg-dl', 'pg-dr'));
+    const pgDrop = (e) => { const t = e.target.closest('[data-pg]'); if (!t || t.dataset.pg === pgDrag) return null; const r = t.getBoundingClientRect(); return { id: t.dataset.pg, after: e.clientX > r.left + r.width / 2, el: t }; };
+    pbar.addEventListener('dragstart', (e) => {
+      const t = S.ui.fireEdit && e.target.closest && e.target.closest('[data-pg]'); if (!t) return;
+      pgDrag = t.dataset.pg; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', pgDrag); } catch (_) { /* ok */ }
+      t.classList.add('pg-drag');
+    });
+    pbar.addEventListener('dragover', (e) => {
+      if (!pgDrag) return; e.preventDefault(); pgClear();
+      const d = pgDrop(e); if (d) d.el.classList.add(d.after ? 'pg-dr' : 'pg-dl');
+    });
+    pbar.addEventListener('drop', (e) => {
+      if (!pgDrag) return; e.preventDefault();
+      const d = pgDrop(e), P = S.fire.pages, from = P.findIndex((p) => p.id === pgDrag);
+      pgClear(); pgDrag = null;
+      if (!d || from < 0) return;
+      const [pg] = P.splice(from, 1);
+      let to = P.findIndex((p) => p.id === d.id); if (d.after) to++;
+      P.splice(to, 0, pg);
+      renderFire(); scheduleSave(); setStatus(`Page “${pg.name}” moved`);
+    });
+    pbar.addEventListener('dragend', () => { pgClear(); pgDrag = null; pbar.querySelectorAll('.pg-drag').forEach((n) => n.classList.remove('pg-drag')); });
     pbar.addEventListener('dblclick', (e) => { if (S.ui.fireEdit && e.target.closest('[data-pg]')) firePageAct('rename'); });
     pbar.addEventListener('change', (e) => {
       const a = e.target.dataset.pa;
