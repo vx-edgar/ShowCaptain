@@ -144,6 +144,28 @@ app.whenReady().then(async () => {
     m = JSON.parse(await m3());
     check('dragging it back inside the cue switches it on again', m.on === true && !m.auto && m.offset <= 40, m);
   }
+  if (!CUE) {
+    // long cue names: rolling ticker, resizable column, double-click = fit
+    await run(`(() => { __sc.S.cues[1].name = 'Cue 4lf;ajd;lkd lkjsdf a very long cue name for the ticker'; __sc.renderTimeline(); })()`);
+    await sleep(200);
+    check('a long cue name in the timeline scrolls (ticker)', await run(`!!document.querySelector('#tlLanes .lane[data-i="1"] .nm.tk .tk-in')`));
+    check('a short one stays still', await run(`!document.querySelector('#tlLanes .lane[data-i="0"] .nm.tk')`));
+    await shot('tl-ticker.png');
+    const w0 = await run(`document.querySelector('.ruler-head').getBoundingClientRect().width`);
+    await run(`document.querySelector('#tlHeadGrip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    await sleep(200);
+    const w1 = await run(`document.querySelector('.ruler-head').getBoundingClientRect().width`);
+    check('double-click the column edge: fits the longest name', w1 > w0 + 50 && await run(`!document.querySelector('#tlLanes .lane[data-i="1"] .nm.tk')`), { w0, w1 });
+    await shot('tl-wide.png');
+    const g = JSON.parse(await run(`(() => { const r = document.querySelector('#tlHeadGrip').getBoundingClientRect(); return JSON.stringify({ x: r.left + 3, y: r.top + 20 }); })()`));
+    const wc = win.webContents;
+    wc.sendInputEvent({ type: 'mouseDown', x: Math.round(g.x), y: Math.round(g.y), button: 'left', clickCount: 1 });
+    for (let k = 1; k <= 5; k++) { wc.sendInputEvent({ type: 'mouseMove', x: Math.round(g.x - k * 30), y: Math.round(g.y), button: 'left' }); await sleep(30); }
+    wc.sendInputEvent({ type: 'mouseUp', x: Math.round(g.x - 150), y: Math.round(g.y), button: 'left', clickCount: 1 });
+    await sleep(200);
+    const w2 = await run(`document.querySelector('.ruler-head').getBoundingClientRect().width`);
+    check('dragging the column edge makes it narrower again', w2 < w1 - 100 && (await run(`__sc.S.ui.headW`)) > 0, { w1, w2 });
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);

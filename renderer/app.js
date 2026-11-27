@@ -169,7 +169,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, fireL: 0, fireR: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -6000,10 +6000,46 @@
     if (!S.cues.length) html = '<div class="empty">Add a cue — each cue gets its own lane here. Drag clips to move, drag their edges to trim, double-click a lane to drop a marker.</div>';
     lanes.innerHTML = html;
     $$('.clip', lanes).forEach(paintWave);
+    laneTicker();
     highlightLanes();
     updatePlayhead();
     for (const c of S.cues) if (c.mode === 'file' && c.file && !TL.peaks.has(c.file.path)) loadPeaks(c.file.path);
   }
+  // Cue names in the timeline: too long for the column = a rolling ticker (same pace as the Surface ticker).
+  // The phase follows one clock, so the frequent timeline redraws don't restart the scrolling.
+  let laneTkSheet = null; const laneTkMade = new Set();
+  function laneTkFrames(w) {
+    const name = 'lntk' + w;
+    if (laneTkMade.has(name)) return name;
+    if (!laneTkSheet) { const st = document.createElement('style'); document.head.appendChild(st); laneTkSheet = st.sheet; }
+    try { laneTkSheet.insertRule(`@keyframes ${name} { 0%,20% { transform: translateX(0); } 80%,100% { transform: translateX(-${w}px); } }`, laneTkSheet.cssRules.length); } catch (_) { /* ok */ }
+    laneTkMade.add(name); return name;
+  }
+  function laneTicker() {
+    for (const nm of $$('#tlLanes .lane-head .nm')) {
+      const over = Math.ceil(nm.scrollWidth - nm.clientWidth);
+      if (over <= 4) continue;
+      const inner = document.createElement('span');
+      inner.className = 'tk-in'; inner.textContent = nm.textContent;
+      nm.textContent = ''; nm.appendChild(inner); nm.classList.add('tk');
+      nm.title = inner.textContent;
+      const dur = 1600 + over * 28;
+      inner.style.animation = `${laneTkFrames(over)} ${dur}ms ease-in-out infinite`;
+      inner.style.animationDelay = `-${Math.round(performance.now() % dur)}ms`;
+    }
+  }
+  // width that shows the longest cue name in full (double-click the column edge)
+  function headFitW() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+    const ref = $('#tlLanes .lane-head .nm'); if (ref) probe.style.font = getComputedStyle(ref).font;
+    document.body.appendChild(probe);
+    let w = 0;
+    for (const c of S.cues) { probe.textContent = c.name || 'Untitled'; w = Math.max(w, probe.getBoundingClientRect().width); }
+    document.body.removeChild(probe);
+    return Math.ceil(w) + 64;                     // F-key, gaps and padding
+  }
+
   function highlightLanes() {
     const act = E.active && E.active.kind === 'cue' ? E.active.index : -1;
     $$('#tlLanes .lane, #tlLanes .clip').forEach((el) => {
@@ -6304,6 +6340,7 @@
     if (u.leftW > 0) root.setProperty('--lw', u.leftW + 'px'); else root.removeProperty('--lw');
     if (u.rightW > 0) root.setProperty('--rw', u.rightW + 'px'); else root.removeProperty('--rw');
     if (u.tlH > 0) root.setProperty('--th', u.tlH + 'px'); else root.removeProperty('--th');
+    if (u.headW > 0) root.setProperty('--head-w', u.headW + 'px'); else root.removeProperty('--head-w');   // TC Timeline cue-name column
     if (u.fireL > 0) root.setProperty('--flw', u.fireL + 'px'); else root.removeProperty('--flw');
     if (u.fireR > 0) root.setProperty('--frw', u.fireR + 'px'); else root.removeProperty('--frw');
   }
@@ -6336,6 +6373,22 @@
         window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up, { once: true });
       });
       el.addEventListener('dblclick', () => { S.ui.fireR = 0; applyLayout(); saveUiSoon(); });
+    }
+    // TC Timeline cue-name column: drag its right edge wider / narrower; double-click = fit the longest name (again = default)
+    {
+      const el = $('#tlHeadGrip');
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); el.classList.add('drag');
+        const x0 = e.clientX, w0 = $('.ruler-head').getBoundingClientRect().width;
+        const mv = (ev) => { S.ui.headW = clamp(Math.round(w0 + ev.clientX - x0), 90, 700); applyLayout(); queueTimeline(); };
+        const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('drag'); saveUiSoon(); };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up, { once: true });
+      });
+      el.addEventListener('dblclick', () => {
+        const fit = clamp(headFitW(), 90, 700);
+        S.ui.headW = Math.abs((S.ui.headW || 0) - fit) < 2 ? 0 : fit;
+        applyLayout(); queueTimeline(); saveUiSoon();
+      });
     }
     bind('#splitB', 'y', () => $('#tlDock').getBoundingClientRect().height, (v) => { S.ui.tlH = v ? clamp(v, 120, window.innerHeight - 260) : 0; });
     // the bottom splitter drags *up* to grow the timeline
