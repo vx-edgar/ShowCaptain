@@ -250,7 +250,7 @@ function normShow(j, assets) {
 // ({ infos: { <uuid>: { key, orig_name, path, kind } } } in a .watch file). Where WATCHOUT serves them over HTTP is not
 // documented, so a few likely addresses are tried and the first that answers with asset infos is kept. UNTESTED.
 // guesses for a live hardware / machine status address (WATCHOUT 7 documents none we could find); "Save WATCHOUT data…" records which answer
-const HW_TRIES = ['/v0/nodes', '/v0/hosts', '/v0/machines', '/v0/hardware', '/v0/status', '/v0/displays', '/v0/cluster', '/v0/health', '/v0/diagnostics', '/v0/gpus', '/v0/system', '/v0/license', '/v0/outputs', '/v0/devices'];
+const HW_TRIES = ['/v0/nodes', '/v0/hosts', '/v0/machines', '/v0/hardware', '/v0/status', '/v0/displays', '/v0/cluster', '/v0/health', '/v0/diagnostics', '/v0/gpus', '/v0/system', '/v0/license', '/v0/outputs', '/v0/devices', '/v0/midi', '/v0/ltc', '/v0/timecode', '/v0/bridge', '/v0/bridges', '/v0/inputs', '/v0/settings', '/v0/preferences', '/v0/sync'];
 const ASSET_TRIES = [[3023, '/asset_infos'], [3023, '/v0/asset_infos'], [3023, '/v0/asset-infos'], [3023, '/api/asset_infos'], [3023, '/v0/assets'], [3023, '/api/assets'], [3023, '/assets'], [3023, '/infos'], [3019, '/v0/asset-infos'], [3019, '/v0/assets']];
 function assetNames(j) {
   const out = {}; let n = 0;

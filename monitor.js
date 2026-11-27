@@ -173,6 +173,32 @@ async function switcher(d, ms) {
   }
   return { probe: p, cmd: true, fb: null, detail: `${name} control port ${port} open` };
 }
+// Lighting consoles. grandMA2: Telnet greeting + login. grandMA3 / ChamSys: OSC never answers, so only "on the network".
+// Avolites Titan: the WebAPI answers GET /titan/get/2/System/SoftwareVersion.
+async function lighting(d, ms) {
+  if (d.model === 'ma3' || d.model === 'mq') return { probe: null, cmd: null, fb: null, detail: `${d.model === 'ma3' ? 'grandMA3' : 'ChamSys'} OSC can’t be confirmed (it doesn’t answer); check In / Out OSC on the console` };
+  if (d.model === 'titan') {
+    const port = d.port || 4430, p = await httpProbe(d.ip, port, '/titan/get/2/System/SoftwareVersion', ms);
+    if (p.status) {
+      if (p.status >= 400) return { probe: { state: 'open' }, cmd: false, fb: true, detail: `Titan WebAPI answered ${p.status}` };
+      const v = String(p.body || '').replace(/["\s]+/g, ' ').trim().slice(0, 40);
+      return { probe: { state: 'open' }, cmd: true, fb: true, detail: `Avolites Titan answering${v ? ' · v' + v : ''}` };
+    }
+    return { probe: { state: p.state || 'timeout' }, cmd: false, fb: false, detail: `no answer from the Titan WebAPI on port ${port}` };
+  }
+  const port = d.port || 30000;
+  const p = await tcpProbe(d.ip, port, ms, async (sock) => {
+    const hi = await readUntil(sock, Math.min(ms, 1200), (b) => /login/i.test(b));
+    sock.write(`Login "${String(d.user || 'administrator').replace(/"/g, '')}" "${String(d.password || '').replace(/"/g, '')}"\r\n`);
+    return hi + await readUntil(sock, Math.min(ms, 1200), (b) => /Logged in as User|no login|wrong|invalid/i.test(b));
+  });
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `grandMA2 Telnet port ${port} closed (Telnet login disabled?)` : `no answer on grandMA2 Telnet port ${port}` };
+  const r = String(p.reply || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+  if (/no login|wrong|invalid/i.test(r)) return { probe: p, cmd: false, fb: true, detail: 'grandMA2 refused the user / password' };
+  const u = /Logged in as User\s*:?\s*"?([^"\r\n]+)/i.exec(r);
+  if (u) return { probe: p, cmd: !/guest/i.test(u[1]), fb: true, detail: `grandMA2 · logged in as ${u[1].trim().slice(0, 30)}` };
+  return { probe: p, cmd: true, fb: false, detail: `grandMA2 Telnet port ${port} open, no login reply` };
+}
 async function custom(d, ms) {
   if (d.proto === 'udp' || d.proto === 'osc') return { probe: null, cmd: null, fb: null, detail: `${d.proto === 'osc' ? 'OSC' : 'UDP'} can’t be confirmed (it never answers)` };
   const port = d.port || (d.proto === 'http' ? 80 : 5000);
@@ -180,7 +206,7 @@ async function custom(d, ms) {
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
   return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink, sw: switcher, custom };
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink, sw: switcher, lx: lighting, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {

@@ -1072,7 +1072,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], lx: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1107,6 +1107,14 @@
       out.sw = d.sw.filter(isObj).slice(0, 64).map((x) => {
         const model = SW_MODELS[x.model] ? x.model : 'em';
         return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, SW_MODELS[model].port)), 1, 65535) });
+      });
+    }
+    if (Array.isArray(d.lx)) {
+      const nid = uniq(new Set());
+      out.lx = d.lx.filter(isObj).slice(0, 32).map((x) => {
+        const model = LX_MODELS[x.model] ? x.model : 'ma3';
+        return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, LX_MODELS[model].port)), 1, 65535),
+          user: String(x.user ?? 'administrator').slice(0, 40), pass: String(x.pass ?? '').slice(0, 64), prefix: String(x.prefix ?? '').replace(/[^\w-]/g, '').slice(0, 30) });
       });
     }
     if (Array.isArray(d.custom)) {
@@ -1544,6 +1552,114 @@
     return swTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
   }
 
+  // ---- Lighting consoles (from the makers' manuals and the Bitfocus Companion modules; none tried on a real console yet)
+  //  grandMA2: command line over Telnet, TCP 30000, after "Login user password" (Setup ▸ Console ▸ Global Settings ▸ Telnet: Login Enabled). Runs in commands.js.
+  //  grandMA3: command line over OSC: /cmd "Go+ Sequence 1" (Menu ▸ In & Out ▸ OSC: Receive + Receive Command on)
+  //  ChamSys MagicQ: OSC /pb/1/go, /pb/1 50, /dbo 1, /exec/1/1 0.5, /rpc … (Setup ▸ View Settings ▸ Network ▸ OSC RX port)
+  //  Avolites Titan: WebAPI, HTTP GET http://IP:4430/titan/script/2/CueLists/Play?handle_userNumber=1 (Titan v14+, T2 key or desk)
+  const LX_MODELS = {
+    ma2: { name: 'MA Lighting grandMA2 (console / onPC)', short: 'grandMA2', fam: 'ma2', port: 30000, via: 'Telnet · TCP' },
+    ma3: { name: 'MA Lighting grandMA3 (console / onPC)', short: 'grandMA3', fam: 'ma3', port: 8000, via: 'OSC · UDP' },
+    mq: { name: 'ChamSys MagicQ (console / PC)', short: 'ChamSys', fam: 'mq', port: 8000, via: 'OSC · UDP' },
+    titan: { name: 'Avolites Titan (console / Titan PC)', short: 'Avolites', fam: 'titan', port: 4430, via: 'Titan WebAPI · HTTP' }
+  };
+  const LX_ACTS = {
+    ma2: { go: 'GO (executor)', back: 'GO BACK (executor)', pause: 'Pause (executor)', off: 'Release / off (executor)', gotocue: 'Go to cue (executor)', fader: 'Executor fader level',
+      macro: 'Run macro', gm: 'Grand master level', clear: 'Clear programmer', custom: 'Custom command line' },
+    ma3: { go: 'GO+ (sequence)', back: 'GO- / back (sequence)', pause: 'Pause (sequence)', off: 'Release / off (sequence)', gotocue: 'Go to cue (sequence)', fader: 'Executor fader level',
+      macro: 'Run macro', gm: 'Grand master level', clear: 'Clear programmer', custom: 'Custom command line' },
+    mq: { go: 'GO (playback)', pause: 'Pause (playback)', off: 'Release (playback)', gotocue: 'Jump to cue (playback)', fader: 'Playback fader level', flash: 'Flash on / off (playback)',
+      exec: 'Execute item level', dbo: 'Desk blackout (DBO)', custom: 'Custom OSC / remote command' },
+    titan: { go: 'GO (cue list)', back: 'GO BACK (cue list)', pause: 'Pause (cue list)', off: 'Release playback', offall: 'Release all playbacks', gotocue: 'Go to cue (cue list)',
+      fader: 'Fire playback at level', macro: 'Run macro', dbo: 'Desk blackout on / off', gm: 'Grand master level', custom: 'Custom WebAPI call' }
+  };
+  const lxFam = (s) => (LX_MODELS[s.model] || LX_MODELS.ma3).fam;
+  const lxActs = (s) => LX_ACTS[lxFam(s)];
+  const lxOf = (model) => S.devices.lx.filter((d) => d.model === model);
+  const lxPct = (v) => swNum(v, 0, 100, 'Level %');
+  const lxCueNo = (v) => { const t = String(v ?? '').trim(); if (!/^\d{1,5}(\.\d{1,3})?$/.test(t)) throw new Error('Cue number like 5 or 2.5'); return t; };
+  function lxTargets(s) {
+    const M = LX_MODELS[s.model];
+    if (!M) throw new Error('Choose the console type');
+    const list = s.dev === '*' || !s.dev ? liveHosts(lxOf(s.model)) : S.devices.lx.filter((d) => d.id === s.dev && ipOk(d.ip));
+    if (!list.length) throw new Error(s.dev === '*' || !s.dev ? `No ${M.short} console set — open Devices ▸ Lighting consoles` : 'That console was removed or has no IP — open Devices');
+    return list;
+  }
+  // grandMA2 / grandMA3: one command-line text (the same words you would type on the console)
+  function maLine(s) {
+    const m3 = lxFam(s) === 'ma3', n = () => swNum(s.num, 1, 9999, m3 ? 'Sequence number' : 'Executor number');
+    const ex = () => `${swNum(s.page, 1, 9999, 'Page')}.${swNum(s.num, 1, 9999, 'Executor number')}`;
+    const obj = () => (m3 ? `Sequence ${n()}` : `Executor ${ex()}`);
+    switch (s.act) {
+      case 'go': return `${m3 ? 'Go+' : 'Go'} ${obj()}`;
+      case 'back': return `${m3 ? 'Go-' : 'GoBack'} ${obj()}`;
+      case 'pause': return `Pause ${obj()}`;
+      case 'off': return `Off ${obj()}`;
+      case 'gotocue': return `Goto Cue ${lxCueNo(s.cue)} ${obj()}`;
+      case 'fader': return m3 ? `FaderMaster Page ${ex()} At ${lxPct(s.lvl)}` : `Executor ${ex()} At ${lxPct(s.lvl)}`;
+      case 'macro': return `${m3 ? 'Go+' : 'Go'} Macro ${swNum(s.num, 1, 9999, 'Macro number')}`;
+      case 'gm': return m3 ? `Master 2.1 At ${lxPct(s.lvl)}` : `SpecialMaster "grandmaster"."Grand" At ${lxPct(s.lvl)}`;
+      case 'clear': return 'ClearAll';
+      case 'custom': { const c = String(s.cmd || '').replace(/[\r\n]+/g, ' ').trim(); if (!c) throw new Error('Type the command, as you would on the console, e.g. Go+ Sequence 1'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
+  // ChamSys MagicQ: one OSC message. Playbacks 1–10 (MagicQ's OSC reaches the first 10), execute pages 1–10.
+  function mqMsg(s) {
+    const pb = () => swNum(s.num, 1, 10, 'Playback (1–10)'), on = String(s.toggle) === '1';
+    switch (s.act) {
+      case 'go': return [`/pb/${pb()}/go`, ''];
+      case 'pause': return [`/pb/${pb()}/pause`, ''];
+      case 'off': return [`/pb/${pb()}/release`, ''];
+      case 'gotocue': return [`/pb/${pb()}/${lxCueNo(s.cue)}`, ''];
+      case 'fader': return [`/pb/${pb()}`, `i:${lxPct(s.lvl)}`];
+      case 'flash': return [`/pb/${pb()}/flash`, `i:${on ? 1 : 0}`];
+      case 'exec': return [`/exec/${swNum(s.page, 1, 10, 'Execute page (1–10)')}/${swNum(s.num, 1, 1000, 'Execute item')}`, `f:${lxPct(s.lvl) / 100}`];
+      case 'dbo': return ['/dbo', `i:${on ? 1 : 0}`];
+      case 'custom': {
+        const c = String(s.cmd || '').trim();
+        if (c[0] === '/') { const m = /^(\S+)\s*([\s\S]*)$/.exec(c); return [m[1], m[2].trim()]; }
+        if (!c) throw new Error('Type an OSC address (/pb/1/go) or a ChamSys remote command (e.g. 1,50L)');
+        return ['/rpc', '', c];
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
+  // Avolites Titan WebAPI: one or more GET paths under /titan/ (playbacks / cue lists by their user number)
+  function titanPaths(s) {
+    const un = () => swNum(s.num, 1, 99999, 'Playback user number'), q = (o) => new URLSearchParams(o).toString();
+    switch (s.act) {
+      case 'go': return [`script/2/CueLists/Play?${q({ handle_userNumber: un() })}`];
+      case 'back': return [`script/2/CueLists/GoBack?${q({ handle_userNumber: un() })}`];
+      case 'pause': return [`script/2/CueLists/Pause?${q({ handle_userNumber: un(), goBackIfPaused: false })}`];
+      case 'off': return [`script/2/Playbacks/ReleasePlayback?${q({ handle_userNumber: un(), fadeTime: 0, useMasterReleaseTime: true })}`];
+      case 'offall': return [`script/2/Playbacks/ReleaseAllPlaybacks?${q({ fadeTime: 0, useMasterReleaseTime: true })}`];
+      case 'gotocue': { const n = un(), c = swNum(s.cue, 1, 9999, 'Cue number'); return [`script/2/CueLists/SetNextCue?${q({ handle_userNumber: n, stepNumber: c })}`, `script/2/CueLists/Play?${q({ handle_userNumber: n })}`]; }
+      case 'fader': return [`script/2/Playbacks/FirePlaybackAtLevel?${q({ handle_userNumber: un(), level_level: lxPct(s.lvl) / 100, alwaysRefire: true })}`];
+      case 'macro': return [`script/2/UserMacros/RecallMacro?${q({ handle_userNumber: swNum(s.num, 1, 99999, 'Macro user number') })}`];
+      case 'dbo': return [`script/2/Masters/BlackOutDesk?${q({ deskBlackOutState: String(s.toggle) === '1' })}`];
+      case 'gm': return [`script/2/Masters/SetGrandMasterFaderLevel?oldValue=&value=${lxPct(s.lvl)}`];
+      case 'custom': { const c = String(s.cmd || '').trim().replace(/^\/?(titan\/)?/, ''); if (!/^(script|get|set)\/\d\//.test(c)) throw new Error('WebAPI paths look like script/2/CueLists/Play?handle_userNumber=1'); return [c]; }
+      default: throw new Error('Choose an action');
+    }
+  }
+  function lxLine(s) {               // what the step sends, as text (used in the step summary)
+    const f = lxFam(s);
+    if (f === 'mq') { const [a, g, str] = mqMsg(s); return `${a}${str !== undefined ? ' "' + str + '"' : g ? ' ' + g.replace(/^[if]:/, '') : ''}`; }
+    if (f === 'titan') return '/titan/' + titanPaths(s).join(' + ').replace(/script\/2\//g, '');
+    return maLine(s);
+  }
+  function expandConsole(s) {
+    const f = lxFam(s);
+    if (!lxActs(s)[s.act]) throw new Error('Choose an action');
+    let make;
+    if (f === 'ma2') { const line = maLine(s); make = (d) => [{ type: 'tcp', ma2: true, host: d.ip, port: d.port, payload: line, user: d.user, pass: d.pass, readMs: 600, timeout: 6000 }]; }
+    else if (f === 'ma3') { const line = maLine(s); make = (d) => [{ type: 'osc', host: d.ip, port: d.port, address: (d.prefix ? '/' + d.prefix : '') + '/cmd', args: '', str: line }]; }
+    else if (f === 'mq') { const [address, args, str] = mqMsg(s); make = (d) => [Object.assign({ type: 'osc', host: d.ip, port: d.port, address, args }, str !== undefined ? { str } : {})]; }
+    else { const paths = titanPaths(s); make = (d) => paths.map((pth) => ({ type: 'http', method: 'GET', url: `http://${d.ip}:${d.port}/titan/${pth}`, headers: '', body: '' })); }
+    return lxTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
+  }
+
   // ---- Custom devices: anything not built in. The user gives IP, port, protocol and a list of named commands.
   const CUSTOM_PROTOS = { tcp: 'TCP', udp: 'UDP', osc: 'OSC (UDP)', http: 'HTTP' };
   const customCmd = (d, cmdId) => d && d.cmds.find((c) => c.id === cmdId);
@@ -1579,6 +1695,7 @@
     if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resMsgs(s));
     if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
     if (s.type === 'switcher') return expandSwitcher(s);
+    if (s.type === 'console') return expandConsole(s);
     if (s.type === 'custom') return expandCustom(s);
     if (s.type === 'pjlink' && s.dev) return pjTargets(s).map((p) => ({ host: hostName(p), steps: [{ type: 'pjlink', host: p.ip, port: p.port, password: p.password, cls: s.cls, command: s.command, timeout: s.timeout }] }));
     return null;
@@ -1608,6 +1725,7 @@
       const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
         : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
+        : s.type === 'console' ? `${LX_MODELS[s.model].via} · ${lxLine(s)}`
         : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
         : 'PJLink';
       return { ok: true, text: `→ ${lanes.map((l) => l.host).join(', ')}  ·  ${via}` };
@@ -1682,6 +1800,20 @@
         <select data-dv="model" aria-label="Switcher type">${Object.entries(SW_MODELS).map(([k, m]) => `<option value="${k}"${h.model === k ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
         <span class="muted small">${esc(SW_MODELS[h.model].via)}</span>
       </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
+    const lxRows = D.lx.map((h, n) => `
+      <div class="devrow" data-kind="lx" data-n="${n}">
+        <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
+        <input type="text" data-dv="name" value="${esc(h.name)}" placeholder="Name" spellcheck="false" class="dv-name">
+        <input type="text" data-dv="ip" value="${esc(h.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+        <input type="number" data-dv="port" value="${h.port}" min="1" max="65535" title="Port (${LX_MODELS[h.model].via})" class="dv-port">
+        <button class="ibtn" data-dva="del" title="Remove">✕</button>
+      </div>
+      <div class="devrow sub" data-kind="lx" data-n="${n}">
+        <select data-dv="model" aria-label="Console type">${Object.entries(LX_MODELS).map(([k, m]) => `<option value="${k}"${h.model === k ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        <span class="muted small">${esc(LX_MODELS[h.model].via)}</span>
+        ${h.model === 'ma2' ? `<input type="text" data-dv="user" value="${esc(h.user)}" placeholder="User" title="grandMA2 user name (Setup ▸ Console ▸ User Profiles)" spellcheck="false" class="dv-pw"><input type="text" data-dv="pass" value="${esc(h.pass)}" placeholder="Password" title="That user's password (empty if none)" spellcheck="false" class="dv-pw">` : ''}
+        ${h.model === 'ma3' ? `<input type="text" data-dv="prefix" value="${esc(h.prefix)}" placeholder="Prefix (optional)" title="The OSC prefix set in grandMA3 In & Out ▸ OSC (leave empty if none)" spellcheck="false" class="dv-pw">` : ''}
+      </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
     const customHtml = D.custom.map((d, n) => `
       <div class="cdev" data-cn="${n}">
         <div class="devrow">
@@ -1750,6 +1882,17 @@
         <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107), NovaStar H series (UDP 6000), NovaStar MX / COEX (HTTP 8001), NovaStar NovaPro UHD Jr / VX / J6 (TCP 5200). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
         <div class="devres muted" data-res="sw"></div>
       </section>`)
+      + grp('lighting', 'Lighting consoles', count(D.lx.length, 'console', 'consoles'), `
+      <section>
+        ${lxRows}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="lx">＋ Add console</button><button class="btn small" data-dva="test" data-kind="lx">Test connection</button></div>
+        <p class="hint"><b>grandMA2</b>: Telnet on TCP 30000. On the console: Setup ▸ Console ▸ Global Settings ▸ Telnet ▸ Login Enabled, and type a user + password that exist in the show (the factory one is administrator / admin).
+          <b>grandMA3</b>: OSC, port 8000 here. On the console: Menu ▸ In &amp; Out ▸ OSC ▸ add a line with this computer's IP and the same port, and tick Receive and Receive Command.
+          <b>ChamSys MagicQ</b>: OSC, port 8000 here. On MagicQ: Setup ▸ View Settings ▸ Network ▸ set the OSC RX port (8000).
+          <b>Avolites Titan</b>: Titan WebAPI on port 4430 (Titan v14 or newer; needs a desk or a T2 / T3 key, not Titan One).
+          Built from the makers' manuals and the Bitfocus Companion modules; <b>not tried on a real console yet</b>.</p>
+        <div class="devres muted" data-res="lx"></div>
+      </section>`)
       + grp('projectors', 'Projectors', count(D.pj.length, 'projector', 'projectors'), `      <section>
         <h4>PJLink projectors / displays</h4>
         ${rows('pj', D.pj, (p) => `<input type="number" data-dv="port" value="${p.port}" min="1" max="65535" title="Port" class="dv-port"><input type="text" data-dv="password" value="${esc(p.password)}" placeholder="Password" spellcheck="false" class="dv-pw">`)}
@@ -1773,7 +1916,7 @@
         <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
       </section>`);
   }
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj, sw: S.devices.sw }[kind]);
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -1793,10 +1936,10 @@
           : { type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }));
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
-      } else if (kind === 'sw') {
-        const list = liveHosts(S.devices.sw);
-        if (!list.length) throw new Error('Add a switcher with an IP first');
-        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind: 'sw', model: d.model, ip: d.ip, port: d.port })), timeout: 2000 });
+      } else if (kind === 'sw' || kind === 'lx') {
+        const list = liveHosts(kind === 'lx' ? S.devices.lx : S.devices.sw);
+        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : 'Add a switcher with an IP first');
+        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: d.port, user: d.user, password: d.pass })), timeout: 2500 });
         const bad = res.filter((r) => !r.cmd);
         out.innerHTML = res.map((r) => { const d = list.find((x) => x.id === r.key); return `<div class="${r.cmd ? '' : 'bad'}">${r.cmd ? '✓' : '✗'} ${esc(hostName(d))}: ${esc(r.detail || '')}</div>`; }).join('');
         out.classList.toggle('bad', bad.length === res.length);
@@ -1825,8 +1968,8 @@
       const t = e.target;
       if (t.dataset.dv && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
         const row = t.closest('.devrow'), h = devList(row.dataset.kind)[Number(row.dataset.n)];
-        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : 4352;
-        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : (t.dataset.dv === 'ip' ? t.value.trim() : t.value);
+        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : row.dataset.kind === 'lx' ? LX_MODELS[h.model].port : 4352;
+        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : t.dataset.dv === 'ip' ? t.value.trim() : t.dataset.dv === 'prefix' ? t.value.replace(/[^\w-]/g, '') : t.value;
         devChanged();
       } else if (t.dataset.role === 'pjscanpw') { PJSCAN.pw = t.value;
       } else if (t.dataset.cd && t.type !== 'checkbox' && t.tagName !== 'SELECT') {        // custom device fields
@@ -1855,10 +1998,10 @@
         W.proto = W.wo6 ? 'wo6' : 'http';
         renderDevices(); devChanged();
       }
-      else if (t.dataset.dv === 'model') {          // switcher type: keep a port the user typed, else use the new type's port
-        const row = t.closest('.devrow'), h = S.devices.sw[Number(row.dataset.n)];
-        if (!SW_MODELS[t.value]) return;
-        if (h.port === SW_MODELS[h.model].port) h.port = SW_MODELS[t.value].port;
+      else if (t.dataset.dv === 'model') {          // switcher / console type: keep a port the user typed, else use the new type's port
+        const row = t.closest('.devrow'), MODELS = row.dataset.kind === 'lx' ? LX_MODELS : SW_MODELS, h = devList(row.dataset.kind)[Number(row.dataset.n)];
+        if (!MODELS[t.value]) return;
+        if (h.port === MODELS[h.model].port) h.port = MODELS[t.value].port;
         h.model = t.value; renderDevices(); devChanged();
       } else if (t.dataset.cd === 'on') { S.devices.custom[Number(t.closest('.cdev').dataset.cn)].on = t.checked; devChanged(); }
       else if (t.dataset.cd && t.tagName === 'SELECT') {
@@ -1904,10 +2047,11 @@
       }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : `Projector ${list.length + 1}`;
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
         const h = { id: mkid(), name, ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
+        if (kind === 'lx') { const last = list[list.length - 1], model = last ? last.model : 'ma3'; Object.assign(h, { model, port: LX_MODELS[model].port, user: 'administrator', pass: 'admin', prefix: '' }); }
         list.push(h);
       } else if (act === 'del') {
         const row = b.closest('.devrow'); devList(row.dataset.kind).splice(Number(row.dataset.n), 1);
@@ -1918,9 +2062,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'custom'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -1931,6 +2075,7 @@
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
+    console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
     custom: { dev: '', cmd: '' },
     wait: { ms: 1000 },
     cue: { cueId: '' },
@@ -1997,6 +2142,15 @@
       ['method', 'Method (e.g. listPresets)', 'text', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
       ['params', (s) => (swFam(s) === 'coex' ? 'Body (JSON, e.g. {"value":0,"screenIdList":[]})' : 'Params (JSON, e.g. {"id":0})'), 'area', null, (s) => (swFam(s) === 'em' || (swFam(s) === 'coex' && s.verb !== 'GET')) && s.act === 'custom'],
       ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : swFam(s) === 'nsh' ? 'JSON command (screens / presets count from 0 here)' : swFam(s) === 'nsvx' ? 'Hex bytes, whole frame with checksum (55 AA …)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3|nsh|nsvx/.test(swFam(s)) && s.act === 'custom']],
+    console: [['model', 'Console type', 'sel', () => Object.fromEntries(Object.entries(LX_MODELS).map(([k, m]) => [k, m.name]))],
+      ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(LX_MODELS[s.model] || {}).short || ''} consoles (${liveHosts(lxOf(s.model)).length})` }, Object.fromEntries(lxOf(s.model).map((d) => [d.id, d.name || d.ip || 'Console'])))],
+      ['act', 'Action', 'sel', (s) => lxActs(s)],
+      ['page', (s) => (lxFam(s) === 'mq' ? 'Execute page (1–10)' : 'Executor page'), 'number', null, (s) => (lxFam(s) === 'ma2' && ['go', 'back', 'pause', 'off', 'gotocue', 'fader'].includes(s.act)) || (lxFam(s) === 'ma3' && s.act === 'fader') || (lxFam(s) === 'mq' && s.act === 'exec')],
+      ['num', (s) => (s.act === 'macro' ? (lxFam(s) === 'titan' ? 'Macro user number' : 'Macro number') : lxFam(s) === 'titan' ? 'Playback user number (shown on the playback)' : lxFam(s) === 'mq' ? (s.act === 'exec' ? 'Execute item' : 'Playback (1–10)') : lxFam(s) === 'ma3' && s.act !== 'fader' ? 'Sequence number' : 'Executor number (e.g. 1, or 201 on grandMA3)'), 'number', null, (s) => !['gm', 'clear', 'custom', 'dbo', 'offall'].includes(s.act)],
+      ['cue', 'Cue number', 'text', null, (s) => s.act === 'gotocue'],
+      ['lvl', 'Level (0–100 %)', 'number', null, (s) => ['fader', 'gm', 'exec'].includes(s.act)],
+      ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'flash' || s.act === 'dbo'],
+      ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -2075,6 +2229,42 @@
         nv('Brightness 100 %', { act: 'bright', lvl: 100 }), nv('Brightness 50 %', { act: 'bright', lvl: 50 }), nv('Brightness 20 %', { act: 'bright', lvl: 20 })]),
       ...pjSec('Test patterns', [nv('Test pattern: white', { act: 'tpat', pat: '05' }), nv('Test pattern: red', { act: 'tpat', pat: '02' }), nv('Test pattern: grey scale', { act: 'tpat', pat: '09' }), nv('Test pattern OFF', { act: 'tpat', pat: '00' })]) ] }
   ];
+  const lxp = (model) => (name, o) => ({ name, step: { type: 'console', ...STEP_DEFAULTS.console, model, dev: '*', ...o } });
+  const LX_UNTESTED = 'From the maker’s manual and the Bitfocus Companion module. Not tried on a real console yet.';
+  const maPresets = (model) => {
+    const p = lxp(model), m3 = model === 'ma3', what = m3 ? 'sequence' : 'executor', ex = (n) => (m3 ? { num: n } : { page: 1, num: n });
+    const nm = (n) => (m3 ? `sequence ${n}` : `executor 1.${n}`), fx = m3 ? 201 : 1;
+    return [
+      ...pjSec('Playback', [p(`GO · ${nm(1)}`, { act: 'go', ...ex(1) }), p(`GO · ${nm(2)}`, { act: 'go', ...ex(2) }), p(`GO BACK · ${nm(1)}`, { act: 'back', ...ex(1) }),
+        p(`Pause · ${nm(1)}`, { act: 'pause', ...ex(1) }), p(`Release (off) · ${nm(1)}`, { act: 'off', ...ex(1) }),
+        p(`Go to cue 1 · ${nm(1)}`, { act: 'gotocue', cue: '1', ...ex(1) }), p(`Go to cue 5 · ${nm(1)}`, { act: 'gotocue', cue: '5', ...ex(1) })]),
+      ...pjSec('Levels', [p(`Executor fader 1.${fx} → 100 %`, { act: 'fader', page: 1, num: fx, lvl: 100 }), p(`Executor fader 1.${fx} → 0 %`, { act: 'fader', page: 1, num: fx, lvl: 0 }),
+        p('Grand master 100 %', { act: 'gm', lvl: 100 }), p('Grand master 0 % (all dark)', { act: 'gm', lvl: 0 })]),
+      ...pjSec('Other', [p('Run macro 1', { act: 'macro', num: 1 }), p('Clear programmer (ClearAll)', { act: 'clear' }),
+        p(m3 ? 'Custom command (Go+ Sequence 1 Cue 3)' : 'Custom command (Goto Cue 3 Executor 1.1)', { act: 'custom', cmd: m3 ? 'Go+ Sequence 1 Cue 3' : 'Goto Cue 3 Executor 1.1' }),
+        ...(m3 ? [p('Custom command (release all sequences)', { act: 'custom', cmd: 'Off Sequence Thru' })] : [p('Custom command (release all executors on page 1)', { act: 'custom', cmd: 'Off Page 1' })])]) ];
+  };
+  const mqp = lxp('mq'), tip = lxp('titan');
+  const LIGHTING_PRESETS = [
+    { group: 'grandMA2 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over Telnet (TCP 30000). “Executor 1.1” = page 1, executor 1. Change the numbers to fit your show.', items: maPresets('ma2') },
+    { group: 'grandMA3 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over OSC (/cmd). Sequence numbers are the ones in the sequence pool; executor 1.201 = page 1, first fader. Change the numbers to fit your show.', items: maPresets('ma3') },
+    { group: 'ChamSys MagicQ (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' OSC to the MagicQ OSC RX port. MagicQ’s OSC reaches playbacks 1–10 and execute pages 1–10. There is no GO BACK over OSC. Blackout follows the console’s DBO setting (momentary / latched).', items: [
+      ...pjSec('Playback', [mqp('GO · playback 1', { act: 'go', num: 1 }), mqp('GO · playback 2', { act: 'go', num: 2 }), mqp('Pause · playback 1', { act: 'pause', num: 1 }),
+        mqp('Release · playback 1', { act: 'off', num: 1 }), mqp('Jump to cue 1 · playback 1', { act: 'gotocue', num: 1, cue: '1' }), mqp('Jump to cue 5 · playback 1', { act: 'gotocue', num: 1, cue: '5' })]),
+      ...pjSec('Levels', [mqp('Playback 1 fader → 100 %', { act: 'fader', num: 1, lvl: 100 }), mqp('Playback 1 fader → 0 %', { act: 'fader', num: 1, lvl: 0 }),
+        mqp('Flash ON · playback 1', { act: 'flash', num: 1, toggle: '1' }), mqp('Flash OFF · playback 1', { act: 'flash', num: 1, toggle: '0' }),
+        mqp('Execute page 1 item 1 → on (100 %)', { act: 'exec', page: 1, num: 1, lvl: 100 }), mqp('Execute page 1 item 1 → off (0 %)', { act: 'exec', page: 1, num: 1, lvl: 0 })]),
+      ...pjSec('Blackout & other', [mqp('Desk blackout ON (DBO)', { act: 'dbo', toggle: '1' }), mqp('Desk blackout OFF (DBO)', { act: 'dbo', toggle: '0' }),
+        mqp('Custom remote command (playback 1 to 50 %)', { act: 'custom', cmd: '1,50L' })]) ] },
+    { group: 'Avolites Titan (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Titan WebAPI on port 4430 (Titan v14+, desk or T2 / T3 key). Playbacks are picked by their user number (shown on the playback in Titan).', items: [
+      ...pjSec('Cue lists', [tip('GO · cue list 1', { act: 'go', num: 1 }), tip('GO · cue list 2', { act: 'go', num: 2 }), tip('GO BACK · cue list 1', { act: 'back', num: 1 }),
+        tip('Pause · cue list 1', { act: 'pause', num: 1 }), tip('Go to cue 1 · cue list 1', { act: 'gotocue', num: 1, cue: 1 }), tip('Go to cue 5 · cue list 1', { act: 'gotocue', num: 1, cue: 5 })]),
+      ...pjSec('Playbacks', [tip('Fire playback 1 at 100 %', { act: 'fader', num: 1, lvl: 100 }), tip('Fire playback 1 at 50 %', { act: 'fader', num: 1, lvl: 50 }),
+        tip('Release playback 1', { act: 'off', num: 1 }), tip('Release all playbacks', { act: 'offall' }), tip('Run macro 1', { act: 'macro', num: 1 })]),
+      ...pjSec('Masters', [tip('Desk blackout ON', { act: 'dbo', toggle: '1' }), tip('Desk blackout OFF', { act: 'dbo', toggle: '0' }),
+        tip('Grand master 100 %', { act: 'gm', lvl: 100 }), tip('Grand master 0 % (all dark)', { act: 'gm', lvl: 0 }),
+        tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] }
+  ];
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT (uses Devices)', items: [
       wo('Run Timeline', { act: 'run' }), wo('Halt Timeline', { act: 'halt' }), wo('Kill Timeline (stop + reset)', { act: 'kill' }),
@@ -2096,6 +2286,7 @@
       hv('Transition 1 s · Alpha', { act: 'transition', ms: 1000, blend: '0' }), hv('Master brightness 0 (blackout)', { act: 'master', value: 0 }), hv('Master brightness 100%', { act: 'master', value: 1 }),
       hv('Playlist · play next', { act: 'plnext' }), hv('Playlist · play row 1', { act: 'plrow', row: 0 }), hv('Playlist · pause', { act: 'plpause' }) ] },
     ...SWITCHER_PRESETS,
+    ...LIGHTING_PRESETS,
     { group: 'PJLink projectors (uses Devices)', note: 'Every PJLink class 1 and class 2 command. Goes to every projector ticked in Devices ▸ Projectors (pick one projector in the step to send to just that one). Input numbers: 1x RGB, 2x Video, 3x Digital, 4x Storage, 5x Network; which socket is which depends on the projector. Class 2 needs a class 2 projector (“PJLink class?” tells you). Answers to “?” commands show in the step result and the log.', items: [
       ...pjSec('Power & shutter', [
       pj('Power on', 'POWR 1'), pj('Power off (standby)', 'POWR 0'),
@@ -2369,17 +2560,30 @@
   const fireOnly = (st) => st && st.type === 'watchout' && st.act === 'restart';
   // Insert preset: a pop-up list where each group folds open / closed (all closed at first, remembered while the app runs)
   const presetOpen = new Set();
+  // A button set to Toggle sends an ON value, then an OFF value. Only steps that carry a value can use that (withToggleValue below):
+  // presets without any such step (go to a cue, take, wait, page…) are hidden from the list while the button is a toggle.
+  function toggleSuited(st) {
+    switch (st && st.type) {
+      case 'osc': case 'tcp': case 'udp': return true;
+      case 'http': return String(st.url || '').includes('{value}') || String(st.body || '').includes('{value}');
+      case 'pjlink': return !/\?\s*$/.test(String(st.command || ''));
+      case 'watchout': return st.act === 'setinput';
+      case 'resolume': return RES_VALUE_ACTS.includes(st.act) || /bypass|solo/.test(st.act);
+      case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act);
+      default: return false;
+    }
+  }
   function presetPickHtml(ctx) {
-    const fire = !!(ctx && ctx.fire);
+    const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
       <details class="pgrp" data-pg="${esc(key)}"${presetOpen.has(key) ? ' open' : ''}>
         <summary><span>${esc(title)}</span><small>${items.length}</small></summary>
         ${note ? `<div class="pnote">${esc(note)}</div>` : ''}
         ${items.map(([v, name, sec], i) => `${sec && sec !== (items[i - 1] || [])[2] ? `<div class="psec">${esc(sec)}</div>` : ''}<button class="pitem" data-ma="insertpreset" data-pv="${v}" title="Insert “${esc(name)}”">${esc(name)}</button>`).join('')}
       </details>` : '';
-    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => fire || !p.steps.some(fireOnly)).map(([p, i]) => ['u' + i, p.name]);
+    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => (fire || !p.steps.some(fireOnly)) && (!tog || p.steps.some(toggleSuited))).map(([p, i]) => ['u' + i, p.name]);
     return `<div class="ppick-tools"><input type="search" data-role="pfind" placeholder="Search presets…" spellcheck="false"><button class="btn small" data-ma="pfold" data-open="1" title="Open every group">Open all</button><button class="btn small" data-ma="pfold" data-open="0" title="Close every group">Close all</button></div>
-      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => (fire || !p.fire ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
+      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => ((fire || !p.fire) && (!tog || (p.steps || [p.step]).some(toggleSuited)) ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
   }
   // The editable list of steps (shared by markers and Fire-page buttons)
   function stepsSectionHtml(steps, emptyText, ctx) {
@@ -2453,6 +2657,7 @@
         const st = t.closest('.step'), s = steps[Number(st.dataset.n)];
         s[t.dataset.sf] = t.value;
         if (s.type === 'switcher' && t.dataset.sf === 'model') { s.dev = '*'; if (!swActs(s)[s.act]) s.act = Object.keys(swActs(s))[0]; }
+        if (s.type === 'console' && t.dataset.sf === 'model') { s.dev = '*'; if (!lxActs(s)[s.act]) s.act = Object.keys(lxActs(s))[0]; }
         if (s.type === 'custom' && t.dataset.sf === 'dev') { const d = S.devices.custom.find((x) => x.id === s.dev); s.cmd = d && d.cmds[0] ? d.cmds[0].id : ''; }
         ctx.touch();
         if (['transport', 'cue', 'page', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
@@ -2728,6 +2933,23 @@
   const cleanFont = (f) => String(f ?? '').replace(/[^\w \-.]/g, '').replace(/\s+/g, ' ').slice(0, 60).trim();
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
+  // Graphic and Icon: turn in 90° steps and mirror. rot is 0 / 90 / 180 / 270, flipH / flipV mirror the picture.
+  const ROTS = [0, 90, 180, 270];
+  const xfCss = (it) => `rotate(${ROTS.includes(it.rot) ? it.rot : 0}deg) scale(${it.flipH ? -1 : 1},${it.flipV ? -1 : 1})`;
+  // a picture turned a quarter turn keeps filling its box: it is laid out swapped (container units) and then turned
+  const imgXf = (it) => (it.rot === 90 || it.rot === 270 ? `inset:auto;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) ${xfCss(it)}` : `transform:${xfCss(it)}`);
+  const xfOn = (it) => !!(it.flipH || it.flipV || (it.rot && ROTS.includes(it.rot)));
+  const xfCtlHtml = (it) => `<div class="lbl">Turn and mirror</div><div class="acts xfacts">
+      <button class="btn small" data-fa="rotl" title="Rotate 90° to the left (anticlockwise)">⟲ 90°</button><button class="btn small" data-fa="rotr" title="Rotate 90° to the right (clockwise)">⟳ 90°</button>
+      <button class="btn small${it.flipH ? ' on' : ''}" data-fa="fliph" title="Mirror left ↔ right">⇋ Flip H</button><button class="btn small${it.flipV ? ' on' : ''}" data-fa="flipv" title="Mirror top ↕ bottom">⇅ Flip V</button></div>`;
+  function xfAct(it, a) {
+    if (a === 'rotl' || a === 'rotr') it.rot = (((it.rot || 0) + (a === 'rotr' ? 90 : 270)) % 360 + 360) % 360;
+    else if (a === 'fliph') it.flipH = !it.flipH;
+    else if (a === 'flipv') it.flipV = !it.flipV;
+    else return false;
+    if (!it.rot) delete it.rot; if (!it.flipH) delete it.flipH; if (!it.flipV) delete it.flipV;
+    renderFire(); scheduleSave(); return true;
+  }
   const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed (a text with "Acts as button" ticked is pressed too)
   const isBtn = (it) => !!it && (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && !!it.btn));    // anything that runs a list of actions when pressed
   const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
@@ -2911,6 +3133,7 @@
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
         base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
         base.blur = clamp(Math.round(fnum(it.blur, 0)), 0, 40);      // Gaussian blur, px at a 60 px cell
+        if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true;
         base.btn = !!it.btn;                                         // "Acts as button" (same actions / modes as a button)
         if (base.btn) {
           base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
@@ -2931,6 +3154,7 @@
         base.woSort = it.woSort === 'id' ? 'id' : 'wo';                     // list order: as in WATCHOUT, or by timeline ID                                      // every timeline, or only the ticked ones
         base.woTls = (Array.isArray(it.woTls) ? it.woTls : []).filter((k) => typeof k === 'string' || typeof k === 'number').slice(0, 500).map((k) => String(k).slice(0, 40));
       } else if (base.kind === 'button' || base.kind === 'icon') {     // an Icon element is a button drawn as just a picture
+        if (base.kind === 'icon') { if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true; }
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
         base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
@@ -3065,7 +3289,7 @@
       if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -3078,7 +3302,7 @@
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
-        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true">${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
@@ -3175,7 +3399,7 @@
         <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100% (Ctrl+0)">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="fit" title="Fit everything in the window">Fit</button></span>
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
-        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
+        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="dup" title="Copy this page with all its elements"${P.length < 50 ? '' : ' disabled'}>Duplicate page</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
         <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
         <label class="fpg-frame" title="Outline of the screen this Surface is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
         <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Surface page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
@@ -3190,6 +3414,27 @@
       let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
       const np = { id: mkid(), name: `Page ${k}` };
       P.splice(ix + 1, 0, np); scheduleSave(); goPage(np.id); renderFire();
+      return;
+    }
+    if (a === 'dup') {                                           // a copy of this page with everything on it, right after it
+      if (P.length >= 50) { setStatus('50 pages is the most a Surface can have', 'warn'); return; }
+      let name = `${page.name} copy`, k = 2; while (P.some((p) => p.name === name)) name = `${page.name} copy ${k++}`;
+      const np = Object.assign(JSON.parse(JSON.stringify(page)), { id: mkid(), name: name.slice(0, 40) });
+      const fmap = {}, imap = {}, now = Date.now();
+      const nf = (S.fire.folders || []).filter((f) => f.page === cur).map((f) => { const c = Object.assign(JSON.parse(JSON.stringify(f)), { id: mkid(), page: np.id }); fmap[f.id] = c.id; return c; });
+      const copies = S.fire.items.filter((i) => i.page === cur).map((i, n) => {
+        const c = JSON.parse(JSON.stringify(i)); c.id = mkid(); c.page = np.id; c.added = now + n; imap[i.id] = c.id;
+        if (c.folder) c.folder = fmap[c.folder] || '';
+        if (c.kind === 'deck') c.serial = '';                       // a physical Stream Deck belongs to one element only
+        return c;
+      });
+      for (let n = 0; n < copies.length; n++) {                     // anything that points at an element of this page (macro targets, show / hide steps) now points at its copy
+        let s = JSON.stringify(copies[n]); for (const [o, nw] of Object.entries(imap)) s = s.split(`"${o}"`).join(`"${nw}"`);
+        const own = copies[n].id; copies[n] = JSON.parse(s); copies[n].id = own;
+      }
+      P.splice(ix + 1, 0, np); S.fire.items.push(...copies); S.fire.folders = (S.fire.folders || []).concat(nf);
+      scheduleSave(); goPage(np.id); renderFire();
+      setStatus(`Page “${page.name}” duplicated with ${copies.length} element${copies.length === 1 ? '' : 's'}`);
       return;
     }
     if (a === 'left' || a === 'right') {
@@ -3264,7 +3509,7 @@
       renderFire(); scheduleSave(); return;
     }
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
-    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id);   // drop it from any macro
+    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id && !String(t.id).startsWith(id + SUBSEP));   // drop it from any macro
     gcMedia();
     if (fireSel === id || (fireSel || '').startsWith(id + SUBSEP)) fireSel = null;
     renderFire(); scheduleSave();
@@ -3472,6 +3717,7 @@
     D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
     if (ipOk(D.hive.queen)) out.push({ key: 'hive', kind: 'hive', group: 'Hive', name: 'Hive queen', ip: D.hive.queen, port: D.hive.port });
     D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
+    D.lx.forEach((h) => out.push({ key: 'lx:' + h.id, kind: 'lx', group: LX_MODELS[h.model].short, model: h.model, name: h.name || LX_MODELS[h.model].short, ip: h.ip, port: h.port, user: h.user, password: h.pass }));
     D.custom.forEach((h) => out.push({ key: 'cu:' + h.id, kind: 'custom', group: 'Custom', proto: h.proto, name: h.name || 'Custom device', ip: h.ip, port: h.port }));
     return out;
   }
@@ -3497,7 +3743,8 @@
     const ready = rows.filter((r) => r.cls === 'ok').length;
     const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
     const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
-    return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
+    const hw = list.filter((d) => d.kind === 'wodir').map((d) => { const L = WO.links[d.ip]; return L && L.show ? { name: d.name, ok: !!L.ok, hw: L.show.hw, info: L.info } : null; }).filter(Boolean);   // hardware of the WATCHOUT directors shown here
+    return { rows, hw, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
   }
   function monInnerHtml(it) {
     if (it.mode === 'wo') return WOTL.html(woModel(it), Date.now());
@@ -3508,7 +3755,7 @@
         <span class="mleds">${monLed(r.net, 'NET', 'On the network')}${monLed(r.cmd, 'CMD', 'Ready to accept commands')}${monLed(r.fb, 'FB', 'Sends feedback')}</span>
         ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
     return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div>
-      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}${WOTL.hwPane((m.hw || []).map((e) => ({ name: e.name, ok: e.ok, hw: Object.assign({}, e.hw, { info: e.info }) })), woUi(it.id).fold.__hw === true)}</div>`;
   }
   function paintMonitors() {
     for (const it of S.fire.items) {
@@ -3609,7 +3856,7 @@
       : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
-      hw: L && L.show ? Object.assign({}, L.show.hw, { info: L.info }) : null, tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+      tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   // a button (or Stream Deck key) that runs / halts / kills / jumps a WATCHOUT timeline
@@ -3628,7 +3875,8 @@
   }
   const TL_COL = { run: '#3fc380', pause: '#f0a020', stop: '#f2555a' };     // playing green, paused orange, stopped red
   function woSync() {
-    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []))].sort();
+    const devDirs = S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo').flatMap((i) => monShown(i).filter((d) => d.kind === 'wodir' && ipOk(d.ip)).map((d) => d.ip));    // the Devices monitor's Hardware status needs the director's data
+    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []).concat(devDirs))].sort();
     const sig = hosts.join(',');
     if (sig === WO.sig) return;
     WO.sig = sig; window.native.woWatch(hosts);
@@ -3657,9 +3905,10 @@
   }
   function woOnShow(snap) {
     const L = WO.links[snap.host] || (WO.links[snap.host] = {});
-    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, show: snap.show || L.show || null });
+    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, info: snap.info || L.info || null, show: snap.show || L.show || null });
     woLocal(snap, L);
     woPaint(snap.host, true);
+    paintMonitors();                                   // the Devices monitors show the director's hardware
     deckTlRefresh();
     if (S.ui.fireEdit && fireSel && isWo(fireItem(fireSel)) && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
   }
@@ -3774,7 +4023,7 @@
         <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
         <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
         <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
-        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
+        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle' })}
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
   }
@@ -3817,7 +4066,7 @@
     return `<div class="ihead">Graphic</div>
       <label>Name <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(it.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No picture yet.</p>'}
-      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>
+      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>${xfCtlHtml(it)}
       ${pageSel}${vis}
       <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
@@ -3980,7 +4229,7 @@
     }
   }
   // ---- Align and Spacing for several selected elements. The first element picked is the reference: the others line up to it.
-  let alignUndo = null;                  // positions before the last Align / Spacing: [{ id, x, y }]
+  let alignUndo = null, alignUndoT = 0;                  // positions before the last Align / Spacing: [{ id, x, y }]
   let alignGap = '';                     // Spacing value, in grid cells ('' = none: just line up)
   const ALIGN_ICON = {
     left: '<path d="M4 3v18" /><rect x="7" y="6" width="12" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/>',
@@ -4039,7 +4288,7 @@
       }
     }
     if (!items.some((i, k) => i.x !== before[k].x || i.y !== before[k].y)) return false;
-    alignUndo = before;
+    alignUndo = before; alignUndoT = Date.now();
     renderFire(); scheduleSave();
     return true;
   }
@@ -4129,7 +4378,7 @@
     } else if (it.kind === 'tlinsp') {
       el.innerHTML = common + tliInspHtml(it) + foot;
     } else if (it.kind === 'button' || it.kind === 'icon') {
-      el.innerHTML = common + btnBodyHtml(it, deck);
+      el.innerHTML = common + (it.kind === 'icon' ? xfCtlHtml(it) : '') + btnBodyHtml(it, deck);
     } else {
       const T = it.target;
       const opt = (map, v) => Object.keys(map).map((k) => `<option value="${esc(k)}"${String(v) === String(k) ? ' selected' : ''}>${esc(map[k])}</option>`).join('');
@@ -4382,10 +4631,10 @@
       }
       dials.push(d);
     }
-    const scale = deckScale(it.scale), sz = deckSize(L, scale);
+    const scale = deckScale(it.scale), g = gridN(), sz = deckSize(L, scale, g);
     return {
       id, kind: 'deck', scale, label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
-      x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60), w: sz.w, h: sz.h,
+      x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g), w: sz.w, h: sz.h,
       model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials,
       hidden: !!it.hidden, enabled: it.enabled !== false
     };
@@ -4851,7 +5100,7 @@
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
-        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'tlinsp'
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
@@ -4861,7 +5110,7 @@
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
         : it.kind === 'icon'
-        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
+        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', trans: it.trans || 0 }
         : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
@@ -5233,7 +5482,10 @@
         if (WOTL.drag(el, e, (tl, ms, fin) => woTransport(it, tl, 'seek', ms, fin))) return;
         const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
       }
-      if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
+      if (it.kind === 'monitor') {                           // ---- run: click a monitor to check again now; the Hardware status header opens / closes its pane
+        if (e.target.closest('[data-wa="hw"]')) { const f = woUi(it.id).fold; f.__hw = f.__hw !== true; paintMonitors(); return; }
+        monCheckNow(); return;
+      }
       if (isBtn(it) || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press (a text that acts as a button too)
         el.classList.add('down');
         const up = (ev) => {
@@ -5332,7 +5584,7 @@
       if (c) { applyMulti('color', c.dataset.mmcol, false); return; }
       const ids = multiIds();
       if (a.dataset.mmact === 'one') { fireSel = ids[0]; fireMulti = new Set([fireSel]); renderFire(); }
-      else if (a.dataset.mmact === 'del') { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
+      else if (a.dataset.mmact === 'del') fireDelete(ids);
     }, true);
     attachStepsEditor(insp, {
       steps: () => { const it = cur(); return it && (isBtn(it) || it.sub === 'dial') ? it.actions : null; },
@@ -5536,6 +5788,7 @@
         renderFire(); scheduleSave(); return;
       }
       if (a === 'imgpick' && it.kind === 'image') { pickImage((id, m) => { it.media = id; if (/^Graphic \d+$/.test(it.label) || !it.label) it.label = m.name.replace(/\.[^.]+$/, ''); gcMedia(); renderFire(); scheduleSave(); }); return; }
+      if ((it.kind === 'image' || it.kind === 'icon') && xfAct(it, a)) return;
       if (a === 'imgratio' && it.kind === 'image') { const m = S.fire.media[it.media]; if (m) { it.h = clamp(Math.round(it.w * m.h / m.w), 1, maxH(it)); renderFire(); scheduleSave(); } return; }
       if (a === 'fontpick' && it.kind === 'text') { openFontPicker(fa, it); return; }
       if (a === 'front' || a === 'back') {
@@ -5543,8 +5796,8 @@
         if (i >= 0) { L.splice(i, 1); if (a === 'front') L.push(it); else L.unshift(it); renderFire(); scheduleSave(); }
         return;
       }
-      if (a === 'del') deleteFireItem(it.id);
-      else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); cp.added = Date.now(); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      if (a === 'del') fireDelete([it.id]);
+      else if (a === 'dup' && it.kind === 'deck') { fireMulti = new Set(); fireSel = it.id; firePaste(true); }
       else if (a === 'test' && it.sub) { deckKeyPress(it, 'down'); deckKeyPress(it, 'up'); }
       else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.added = Date.now(); if (cp.kind !== 'text') cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test') pressItem(it);
@@ -7101,7 +7354,60 @@
   let clipPasteN = 0;
   function fireClipItems() {
     const ids = multiIds().length > 1 ? multiIds() : (fireSel ? [fireSel] : []);
-    return ids.map(fireItem).filter((i) => i && !i.sub && i.kind !== 'deck');
+    return ids.map(fireItem).filter((i) => i && !i.sub);
+  }
+  // ---- one Ctrl+Z step back for delete / cut / paste / duplicate (keyboard, right-click menu, inspector)
+  let fireDelUndo = null;
+  function fireSnap() {
+    fireDelUndo = { t: Date.now(), items: JSON.parse(JSON.stringify(S.fire.items)), folders: JSON.parse(JSON.stringify(S.fire.folders || [])), media: Object.assign({}, S.fire.media) };
+  }
+  function fireDelete(ids, quiet) {
+    const list = (ids || []).map(fireItem).filter(Boolean);
+    if (!list.length) return false;
+    fireSnap();
+    const keySel = list.length === 1 && list[0].sub ? list[0].id : null;
+    fireMulti = new Set(); list.map((i) => i.id).forEach((id) => deleteFireItem(id));
+    fireSel = keySel; renderFire();
+    if (!quiet) setStatus(`${keySel ? 'Cleared' : 'Deleted'} ${list.length === 1 ? '“' + itemName(list[0]) + '”' : list.length + ' elements'} · Ctrl+Z to undo`);
+    return true;
+  }
+  function fireDelUndoRun() {
+    const u = fireDelUndo; if (!u) return false;
+    S.fire.items = u.items; S.fire.folders = u.folders;
+    for (const [k, m] of Object.entries(u.media)) if (!S.fire.media[k]) S.fire.media[k] = m;
+    fireDelUndo = null; fireMulti = new Set();
+    if (fireSel && !fireItem(fireSel)) fireSel = null;
+    renderFire(); scheduleSave(); setStatus('Undone');
+    return true;
+  }
+  // ---- one Stream Deck key or knob: copy / cut / paste onto another key (keys to keys, knobs to knobs)
+  function deckSubCopy(cut) {
+    const sub = fireSel && fireItem(fireSel); if (!sub || !sub.sub) return false;
+    const data = JSON.parse(JSON.stringify(sub)); delete data.id;
+    clipPut('deckkey', { sub: sub.sub, data });
+    if (cut) fireDelete([sub.id], true);
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${sub.sub === 'key' ? 'key' : 'knob'} “${itemName(sub)}”`);
+    return true;
+  }
+  async function deckSubPaste() {
+    const sub = fireSel && fireItem(fireSel); if (!sub || !sub.sub) return false;
+    const c = await clipGet('deckkey');
+    if (!c || !isObj(c.data) || c.sub !== sub.sub) { setStatus(sub.sub === 'key' ? 'Nothing to paste: copy a Stream Deck key first' : 'Nothing to paste: copy a Stream Deck knob first', 'warn'); return true; }
+    const deck = deckOf(sub); if (!deck) return true;
+    fireSnap();
+    const n = subIndex(sub), src = JSON.parse(JSON.stringify(c.data));
+    const fresh = cleanDeck(Object.assign(JSON.parse(JSON.stringify(deck)), sub.sub === 'key' ? { keys: deck.keys.map((k, i) => (i === n ? src : k)) } : { dials: deck.dials.map((d, i) => (i === n ? src : d)) }), deck.id);
+    if (sub.sub === 'key') deck.keys[n] = fresh.keys[n]; else deck.dials[n] = fresh.dials[n];
+    if ((sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link === sub.id) (sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link = '';
+    renderFire(); scheduleSave();
+    setStatus(`Pasted onto ${sub.sub === 'key' ? 'key' : 'knob'} ${n + 1} · Ctrl+Z to undo`);
+    return true;
+  }
+  async function renameItemCtx(it) {
+    if (!it) return;
+    const name = await askText(it.sub ? (it.sub === 'key' ? 'Rename key' : 'Rename knob') : 'Rename', it.label || '');
+    if (name == null) return;
+    it.label = String(name).slice(0, 60); renderFire(); scheduleSave();
   }
   function firePack(items) {
     const fol = {}, media = {};
@@ -7115,8 +7421,8 @@
     items = items || fireClipItems();
     if (!items.length) return false;
     clipPut('fire', firePack(items)); clipPasteN = 0;
-    if (cut) { fireMulti = new Set(); items.map((i) => i.id).forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
-    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}`);
+    if (cut) fireDelete(items.map((i) => i.id), true);
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}${cut ? ' · Ctrl+Z to undo' : ''}`);
     return true;
   }
   async function firePaste(dup) {
@@ -7137,13 +7443,21 @@
       it.id = mkid(); map[old] = it.id; newIds.push(it.id); it.added = Date.now() + newIds.length;
       it.page = page; it.folder = folderFor[src.folder] || '';
       it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 60 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 60 * g);
+      if (it.kind === 'deck') {                     // a Stream Deck: its keys and knobs get new ids, and it waits to be given a unit
+        const keep = { page: it.page, folder: it.folder, added: it.added, x: it.x, y: it.y };
+        const d = Object.assign(cleanDeck(Object.assign(it, { serial: '' }), it.id), keep);
+        (src.keys || []).forEach((k, i) => { if (isObj(k) && d.keys[i]) map[k.id] = d.keys[i].id; });
+        (src.dials || []).forEach((k, i) => { if (isObj(k) && d.dials[i]) map[k.id] = d.dials[i].id; });
+        return d;
+      }
       return it;
     });
     for (const it of made) if (it.kind === 'macro' && Array.isArray(it.targets)) it.targets = it.targets.map((t) => (map[t.id] ? Object.assign({}, t, { id: map[t.id] }) : t));
-    S.fire.items.push(...made);
+    for (const it of made) if (it.kind === 'deck') for (const s of [...it.keys, ...it.dials]) if (s.link && map[s.link]) s.link = map[s.link];
+    fireSnap(); S.fire.items.push(...made);
     fireMulti = new Set(newIds); fireSel = newIds[newIds.length - 1];
     renderFire(); scheduleSave();
-    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)}`);
+    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)} · Ctrl+Z to undo`);
   }
   function fireCtx(e) {
     if (S.ui.page !== 'fire' || !S.ui.fireEdit || E.schedView) return false;
@@ -7158,15 +7472,32 @@
         { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }]);
       return true;
     }
+    const subEl = row && row.matches('#fireGrid .fitem') && e.target.closest('[data-sub]');
+    if (subEl) {                                    // a key / knob on a Stream Deck picture
+      const deck = fireItem(row.dataset.id), sb = subEl.dataset.sub;
+      if (!deck || deck.kind !== 'deck') return true;
+      const sid = subId(deck.id, sb[0], Number(sb.slice(1))), sub = fireItem(sid);
+      if (!sub) return true;
+      fireMulti = new Set(); fireSel = sid; renderFire();
+      const what = sub.sub === 'key' ? 'key' : 'knob';
+      ctxMenu(e.clientX, e.clientY, [
+        { label: `Rename ${what}`, fn: () => renameItemCtx(sub) }, '-',
+        { label: `Cut ${what}`, key: 'Ctrl+X', fn: () => deckSubCopy(true) }, { label: `Copy ${what}`, key: 'Ctrl+C', fn: () => deckSubCopy(false) },
+        { label: `Paste onto this ${what}`, key: 'Ctrl+V', fn: () => deckSubPaste() }, '-',
+        { label: `Clear ${what}`, key: 'Del', fn: () => fireDelete([sid]) },
+        { label: 'Delete Stream Deck', fn: () => fireDelete([deck.id]) }]);
+      return true;
+    }
     if (row) {
       const id = row.dataset.id, it = fireItem(id);
       if (it && !inMulti(id)) { fireMulti = new Set([id]); fireSel = id; renderFire(); }
     }
-    const has = fireClipItems().length > 0;
+    const sel = fireClipItems(), has = sel.length > 0;
     ctxMenu(e.clientX, e.clientY, [
+      { label: 'Rename', fn: () => renameItemCtx(sel[0]), off: sel.length !== 1 }, '-',
       { label: 'Cut', key: 'Ctrl+X', fn: () => fireCopy(true), off: !has }, { label: 'Copy', key: 'Ctrl+C', fn: () => fireCopy(false), off: !has },
       { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => firePaste(true), off: !has }, '-',
-      { label: 'Delete', key: 'Del', fn: () => { const ids = fireClipItems().map((i) => i.id); fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }, off: !has }]);
+      { label: 'Delete', key: 'Del', fn: () => fireDelete(sel.map((i) => i.id)), off: !has }]);
     return true;
   }
   async function renameFolderCtx(fo) {
@@ -7256,6 +7587,7 @@
   }
   function clipKey(k) {
     const t = clipTarget(); if (!t) return false;
+    if (t === 'fire' && fireSel && (fireItem(fireSel) || {}).sub) { if (k === 'v') { deckSubPaste(); return true; } if (k === 'd') return false; return deckSubCopy(k === 'x'); }
     if (t === 'fire') { if (k === 'v') firePaste(false); else if (k === 'd') firePaste(true); else if (!fireCopy(k === 'x')) return false; return true; }
     if (t === 'marker') { if (k === 'v') markerPaste(false); else if (k === 'd') markerPaste(true); else markerCopy(k === 'x'); return true; }
     if (k === 'v') cuePaste(false); else if (k === 'd') cuePaste(true); else cueCopy(k === 'x');
@@ -7359,7 +7691,11 @@
       stopNow();
       return;
     }
-    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && alignUndo) { e.preventDefault(); fireAlignUndo(); return; }
+    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && (alignUndo || fireDelUndo)) {
+      e.preventDefault();
+      if (fireDelUndo && (!alignUndo || fireDelUndo.t >= alignUndoT)) fireDelUndoRun(); else fireAlignUndo();
+      return;
+    }
     if (typing) return;
     if (e.key === ' ') { e.preventDefault(); togglePause(); }
     else if (e.key === 'Enter') { e.preventDefault(); goSelected(); }
@@ -7367,7 +7703,7 @@
     else if (e.key === 'ArrowUp') { e.preventDefault(); selectCue(selected - 1); }
     else if (e.key === 'Home') { e.preventDefault(); fitTimeline(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.ui.page === 'fire') { e.preventDefault(); stepPage(e.key === 'PageDown' ? 1 : -1); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); if (ids.length > 1) { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); } else deleteFireItem(fireSel); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); fireDelete(ids.length > 1 ? ids : [fireSel]); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); const set = mkSet(); if (set.length > 1) deleteMarkers(set); else deleteMarker(selMk.i, selMk.id); }
   }
 
@@ -7819,7 +8155,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

@@ -188,7 +188,7 @@ app.whenReady().then(async () => {
   // ---- Devices drawer: four sections
   await run(`__sc.openDevices()`);
   const secs = await run(`[...document.querySelectorAll('#devBody .devgrp > summary span')].map((x) => x.textContent)`);
-  check('Devices has Media servers, Video switchers, Projectors, Custom', secs.join('|') === 'Media servers|Video switchers|Projectors|Custom', secs);
+  check('Devices has Media servers, Video switchers, Lighting consoles, Projectors, Custom', secs.join('|') === 'Media servers|Video switchers|Lighting consoles|Projectors|Custom', secs);
   check('media servers hold WATCHOUT, Resolume, Hive', await run(`(() => { const t = document.querySelector('#devBody .devgrp[data-grp=media]').textContent; return /WATCHOUT 7/.test(t) && /Resolume/.test(t) && /Hive/.test(t) && !/PJLink/.test(t); })()`));
   check('projectors hold PJLink', await run(`/PJLink/.test(document.querySelector('#devBody .devgrp[data-grp=projectors]').textContent)`));
   await run(`document.querySelector('#devBody [data-dva=add][data-kind=sw]').click()`);
