@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const TC = require('./tc.js');
 
 const IDK_ERR = { 1: 'wrong parameter format or value', 2: 'unknown command', 3: 'cannot be used right now', 4: 'EDID load failed' };
+const NOVA_ACK = { 1: 'command failed / timed out', 2: 'checksum error', 3: 'command not supported', 4: 'wrong length' };
 const EOL = { none: '', cr: '\r', lf: '\n', crlf: '\r\n' };
 
 function unescapeText(s) {
@@ -117,14 +118,44 @@ async function runTcp(s) {
   // idk: IDK switchers answer a refused command with "@ERR,n"
   if (s.idk) { const m = /@ERR,(\d)/.exec(res || ''); if (m) return { ok: false, info: `${s.host}:${port} replied @ERR,${m[1]} (${IDK_ERR[m[1]] || 'error'})` }; }
   if (s.lw3) return lw3Result(s, port, sig, res);
+  // nova: NovaStar binary protocol (VX / NovaPro / J6 / MCTRL). The answer frame starts AA 55, then an ack byte (0 = done).
+  if (s.nova) {
+    const i = String(res || '').indexOf('\xAA\x55');
+    if (i < 0) return { ok: true, info: `sent ${data.length} B to ${s.host}:${port} (no reply)` };
+    const ack = res.charCodeAt(i + 2);
+    if (ack) return { ok: false, info: `${s.host}:${port} refused the command (NovaStar ack code ${ack}${NOVA_ACK[ack] ? ': ' + NOVA_ACK[ack] : ''})` };
+    return { ok: true, info: `${s.host}:${port} · done` };
+  }
   // awj: Analog Way LivePremier only answers a write when it is refused: {"error":{"code":"E12","message":…}}
   if (s.awj && /"error"\s*:/.test(res || '')) { let msg = res.trim(); try { const j = JSON.parse(msg.split('\u0004')[0]); msg = `${j.error.code} ${j.error.message || ''}`; } catch (_) { /* */ } return { ok: false, info: `${s.host}:${port} refused: ${String(msg).slice(0, 160)}` }; }
   if (s.awj) return { ok: true, info: `sent to ${s.host}:${port}` };
   return { ok: true, info: `sent ${data.length} B to ${s.host}:${port}` + (res ? ' · reply: ' + JSON.stringify(res.trim()).slice(0, 200) : '') };
 }
+// Send one UDP packet and wait up to `ms` for the first answer from that host (or '' when none comes).
+function udpTalk(host, port, buf, ms) {
+  return new Promise((resolve, reject) => {
+    const sock = dgram.createSocket(net.isIPv6(host) ? 'udp6' : 'udp4');
+    let done = false;
+    const finish = (err, val) => { if (done) return; done = true; clearTimeout(t); try { sock.close(); } catch (_) { /* */ } err ? reject(err) : resolve(val); };
+    const t = setTimeout(() => finish(null, ''), Math.max(100, ms));
+    sock.on('error', (e) => finish(e));
+    sock.on('message', (msg) => finish(null, msg.toString('utf8')));
+    sock.bind(0, () => sock.send(buf, port, host, (err) => { if (err) finish(err); }));
+  });
+}
+// NovaStar H series answers each command with the same JSON list: [{"cmd":"W0605","ack":"Ok",…}]
+function nshResult(s, port, res) {
+  if (!res) return { ok: true, info: `sent to ${s.host}:${port} (no reply)` };
+  let j = null; try { j = JSON.parse(res); } catch (_) { /* */ }
+  const r = Array.isArray(j) ? j[0] : j;
+  if (!r || typeof r !== 'object') return { ok: true, info: `${s.host}:${port} · reply: ${res.trim().slice(0, 160)}` };
+  if (r.ack !== undefined && String(r.ack).toLowerCase() !== 'ok') return { ok: false, info: `${s.host}:${port} refused ${r.cmd || ''}: ack ${r.ack}`.replace(/\s+:/, ':') };
+  return { ok: true, info: `${s.host}:${port} · ${r.cmd || 'command'} ok` };
+}
 async function runUdp(s) {
   needHost(s); const port = needPort(s);
-  const data = buildPayload(s.payload, s.fmt, s.eol);
+  const data = s.raw ? Buffer.from(String(s.payload || ''), 'utf8') : buildPayload(s.payload, s.fmt, s.eol);
+  if (s.nsh) return nshResult(s, port, await udpTalk(s.host, port, data, Number(s.readMs) || 600));
   await sendUdp(s.host, port, data);
   return { ok: true, info: `sent ${data.length} B to ${s.host}:${port}` };
 }
@@ -309,6 +340,78 @@ async function runPixelhue(s) {
   return { ok: true, info: `${info} → ${s.host}` };
 }
 
+// ---- NovaStar COEX (MX20 / MX30 / MX40 Pro / CX80 Pro / KU20): HTTP JSON API on port 8001, firmware 1.5+ ----
+// Every answer is {"code":0,"message":"…","data":…}; a code other than 0 is a refusal ("device locked" = VMP is connected from another computer).
+function httpJson(method, url, obj, ms) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const body = obj === undefined ? null : Buffer.from(JSON.stringify(obj), 'utf8');
+    const headers = body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {};
+    const req = http.request(u, { method, headers, timeout: ms || 4000 }, (res) => {
+      let txt = '';
+      res.on('data', (d) => { if (txt.length < 200000) txt += d.toString('utf8'); });
+      res.on('end', () => { let json = null; try { json = JSON.parse(txt); } catch (_) { /* */ } resolve({ status: res.statusCode, json, text: txt }); });
+    });
+    req.on('timeout', () => req.destroy(new Error('request timed out')));
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+async function coexCall(base, method, path, obj) {
+  const r = await httpJson(method, base + path, obj);
+  const j = r.json;
+  if (r.status >= 400) throw new Error(`${method} ${path} → HTTP ${r.status}${j && j.message ? ' · ' + j.message : ''}`);
+  if (j && j.code !== undefined && Number(j.code) !== 0) {
+    const locked = /lock/i.test(String(j.message || ''));
+    throw new Error(`${path} refused: ${j.message || 'code ' + j.code}${locked ? ' (close NovaStar VMP on the other computer, or run Show Captain on that computer)' : ''}`);
+  }
+  return j ? (j.data !== undefined ? j.data : j) : r.text;
+}
+const COEX_PATTERN_PARAMS = { red: 4095, green: 4095, blue: 4095, gray: 255, gridWidth: 255, moveSpeed: 100, gradientStretch: 1 };
+async function runCoex(s) {
+  needHost(s); const port = needPort(s, 8001);
+  const base = `http://${s.host}:${port}`;
+  const pct = () => { const n = Number(s.lvl); if (!(n >= 0 && n <= 100)) throw new Error('Brightness must be 0–100 %'); return n; };
+  switch (s.act) {
+    case 'preset': {
+      const seq = Math.round(Number(s.num)); if (!(seq >= 1)) throw new Error('Preset number must be 1 or more');
+      const d = await coexCall(base, 'GET', '/api/v1/screen');
+      const screens = (d && (d.screens || (Array.isArray(d) ? d : []))) || [];
+      const want = String(s.screen || '').trim().toLowerCase();
+      const list = want ? screens.filter((x) => String(x.screenID).toLowerCase() === want || String(x.screenName || '').toLowerCase() === want) : screens.slice(0, 1);
+      if (!list.length) throw new Error(want ? `No screen called "${s.screen}" on ${s.host}` : `${s.host} reported no screens`);
+      for (const x of list) await coexCall(base, 'POST', '/api/v1/preset/current/update', { screenID: String(x.screenID), sequenceNumber: seq });
+      return { ok: true, info: `preset ${seq} on ${list.map((x) => x.screenName || x.screenID).join(', ')} → ${s.host}` };
+    }
+    case 'input': {
+      const want = String(s.name || '').trim(); if (!want) throw new Error('Enter the input name (as shown in VMP), e.g. HDMI 1');
+      const d = await coexCall(base, 'GET', '/api/v1/device/input/sources');
+      const src = (Array.isArray(d) ? d : (d && (d.data || d.sources)) || []).find((x) => String(x.name).toLowerCase() === want.toLowerCase() || String(x.groupId) === want);
+      if (!src) throw new Error(`No input called "${want}" on ${s.host}`);
+      await coexCall(base, 'PUT', '/api/v1/screen/layer/input', { groupId: src.groupId });
+      return { ok: true, info: `input ${src.name || want} → ${s.host}` };
+    }
+    case 'bright': { const n = pct(); await coexCall(base, 'PUT', '/api/v1/screen/brightness', { screenIdList: [], brightness: n / 100 }); return { ok: true, info: `brightness ${n} % → ${s.host}` }; }
+    case 'mode': { const v = Number(s.dmode) || 0; await coexCall(base, 'PUT', '/api/v1/screen/output/displaymode', { value: v, screenIdList: [] }); return { ok: true, info: `${['normal', 'blackout', 'freeze'][v] || 'mode ' + v} → ${s.host}` }; }
+    case 'ctemp': { const k = Math.round(Number(s.kelvin)); if (!(k >= 1700 && k <= 15000)) throw new Error('Colour temperature must be 1700–15000 K'); await coexCall(base, 'PUT', '/api/v1/screen/colortemperature', { screenIdList: [], colorTemperature: k }); return { ok: true, info: `${k} K → ${s.host}` }; }
+    case 'tpat': case 'tpoff': {
+      const mode = s.act === 'tpoff' ? 0 : Math.round(Number(s.pat) || 0);
+      await coexCall(base, 'PUT', '/api/v1/device/input/pattern/test', { mode, parameters: Object.assign({}, COEX_PATTERN_PARAMS, { state: s.act === 'tpoff' ? 0 : 1 }) });
+      return { ok: true, info: `test pattern ${s.act === 'tpoff' ? 'off' : mode} → ${s.host}` };
+    }
+    case 'custom': {
+      const verb = String(s.verb || 'GET').toUpperCase(); const path = String(s.path || '').trim();
+      if (!/^\/api\//.test(path)) throw new Error('The API path starts with /api/, e.g. /api/v1/screen');
+      let body; const txt = String(s.params || '').trim();
+      if (txt && verb !== 'GET') { try { body = JSON.parse(txt); } catch (_) { throw new Error('The body must be JSON, e.g. {"value":0}'); } }
+      const d = await coexCall(base, verb, path, body);
+      return { ok: true, info: `${verb} ${path} → ${s.host}${d !== undefined && d !== null ? ' · ' + JSON.stringify(d).slice(0, 160) : ''}` };
+    }
+    default: throw new Error('unknown COEX action');
+  }
+}
+
 async function runStep(step) {
   try {
     switch (step && step.type) {
@@ -318,6 +421,7 @@ async function runStep(step) {
       case 'http': return await runHttp(step);
       case 'pjlink': return await runPjlink(step);
       case 'pixelhue': return await runPixelhue(step);
+      case 'coex': return await runCoex(step);
       default: return { ok: false, info: 'unknown step type' };
     }
   } catch (err) {

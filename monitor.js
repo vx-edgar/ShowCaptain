@@ -6,6 +6,7 @@
 //   fb   - does it send feedback?                   (it replied to a status query)
 // Each is true / false, or null when it can't be known (e.g. OSC over UDP never answers).
 const net = require('net');
+const dgram = require('dgram');
 const http = require('http');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
@@ -135,10 +136,27 @@ async function pjlink(d, ms) {
   return { probe: p, cmd: true, fb: true, detail: 'PJLink · ' + (PJ_POWER[body] || 'power ' + body), power: PJ_POWER[body] || body };
 }
 // Video switchers: the control port answering = ready. IDK switchers also get a "@GSW" query (feedback).
-const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S', lwmx2: 'Lightware MX2' };
-const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100, lwmx2: 6107 };
+const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S', lwmx2: 'Lightware MX2', nsh: 'NovaStar H', nsmx: 'NovaStar MX', nsvx: 'NovaStar' };
+const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100, lwmx2: 6107, nsh: 6000, nsmx: 8001, nsvx: 5200 };
+// NovaStar H series listens on UDP only: ask for the screen list and wait for the JSON answer.
+function nshProbe(host, port, ms) {
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket(net.isIPv6(host) ? 'udp6' : 'udp4');
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; clearTimeout(t); try { sock.close(); } catch (_) { /* */ } resolve(r); };
+    const t = setTimeout(() => finish(''), Math.min(ms, 1500));
+    sock.on('error', () => finish(''));
+    sock.on('message', (m) => finish(m.toString('utf8')));
+    sock.bind(0, () => sock.send(Buffer.from('[{"cmd":"R0400","deviceId":0}]'), port, host, (e) => { if (e) finish(''); }));
+  });
+}
 async function switcher(d, ms) {
   const port = d.port || SW_PORT[d.model] || 9999, name = SW_NAME[d.model] || 'Switcher';
+  if (d.model === 'nsh') {
+    const r = await nshProbe(d.ip, port, ms);
+    if (/"cmd"\s*:\s*"R0400"/.test(r)) { let n = ''; try { n = ` · ${JSON.parse(r)[0].screens.length} screen(s)`; } catch (_) { /* */ } return { probe: { state: 'open', reply: r }, cmd: true, fb: true, detail: `${name} answering (UDP ${port})${n}` }; }
+    return { probe: { state: 'timeout', reply: '' }, cmd: null, fb: false, detail: `no answer from ${name} on UDP ${port}` };
+  }
   const idk = d.model === 'idk' || d.model === 'fdxs', lw3 = d.model === 'lwmx2';
   const p = await tcpProbe(d.ip, port, ms, idk ? async (sock) => { sock.write('@GSW\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); }
     : lw3 ? async (sock) => { sock.write('GET /.ProductName\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); } : null);

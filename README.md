@@ -75,6 +75,9 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 | PixelHue P10 / P20 / P80 / Q8 | IP, port 19998 | Unico API (same as Bitfocus Companion): token from the device, preset to PVW/PGM by number, TAKE, CUT, FTB, freeze per screen |
 | IDK MSD / FDX-S | IP, port 1100 | `@SSW,in,out` (+ `@SSV` / `@SSA` on MSD), `@RCM` / `@SCM` crosspoint memories, `@SSC`, any `@` command; `@ERR` replies show as failures |
 | Lightware MX2 | IP, port 6107 (LW3) | route input → output (0 = all outputs / no input), audio routing, mute / unmute and lock / unlock an output, load / save presets, status (input on each output), any LW3 command; `mE` / `pE` replies show as failures |
+| NovaStar H series (H2 / H5 / H9 / H15 / H20) | IP, port 6000 (UDP) | load a preset on a screen, load a preset group, TAKE, screen brightness, fade to black on / off, freeze on / off, test pattern on / off, any H-series JSON command; refused commands show as failures |
+| NovaStar MX series / COEX (MX20 / MX30 / MX40 Pro / CX80 Pro / KU20) | IP, port 8001 (HTTP, firmware 1.5+) | load a preset (first screen or a screen by name), switch input by name, brightness, normal / blackout / freeze, colour temperature, test patterns on / off, any COEX API call. Close VMP on other computers first ("device locked") |
+| NovaStar NovaPro UHD Jr / VX400 / VX600 / VX1000 / VX16s / VX Pro / J6 | IP, port 5200 (TCP) | load a preset, brightness, normal / freeze / black, test patterns, any hex command |
 | Custom | Name, IP, port, TCP / UDP / OSC / HTTP, named commands | Each command is sent as written (text with \r \n \xHH, or hex). A **Custom device command** step picks device + command |
 
 The video switcher commands come from the makers' public protocol documents and are **not yet tried on real hardware**.
