@@ -1317,6 +1317,9 @@
   //  Barco Event Master: JSON-RPC 2.0, HTTP POST to port 9999 (Barco JSON-RPC for Event Master)
   //  PixelHue P10 / P20 / P80 / Q8: Unico HTTP API with a token (handled in commands.js)
   //  IDK MSD digital switchers / FDX-S matrix: "@XXX,a,b" + CR LF on TCP 1100 (IDK command guides)
+  //  NovaStar H series: JSON list [{"cmd":"W0605","deviceId":0,…}] over UDP 6000 (NovaStar's own Companion module, companion-module-novastar-splicer)
+  //  NovaStar COEX MX series: HTTP JSON API on port 8001, firmware 1.5+ (NovaStar's @novastar-dev/coex library); runs in commands.js
+  //  NovaStar NovaPro UHD Jr / VX / J6: binary 55 AA frames on TCP 5200 (companion-module-novastar-controller)
   //  Lightware MX2 matrix: LW3 text commands + CR LF on TCP 6107, e.g. CALL /MEDIA/XP/VIDEO:switch(I1:O1) (MX2 user manual, LW3 chapter)
   const SW_MODELS = {
     lp: { name: 'Analog Way LivePremier (Aquilon)', short: 'LivePremier', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
@@ -1325,7 +1328,10 @@
     phue: { name: 'PixelHue (P10 / P20 / P80 / Q8)', short: 'PixelHue', fam: 'phue', port: 19998, via: 'Unico API' },
     idk: { name: 'IDK digital switcher (MSD series)', short: 'IDK', fam: 'idk', port: 1100, via: 'IDK · TCP' },
     fdxs: { name: 'IDK FDX-S series matrix', short: 'IDK FDX-S', fam: 'fdxs', port: 1100, via: 'IDK · TCP' },
-    lwmx2: { name: 'Lightware MX2 matrix', short: 'Lightware MX2', fam: 'lw3', port: 6107, via: 'LW3 · TCP' }
+    lwmx2: { name: 'Lightware MX2 matrix', short: 'Lightware MX2', fam: 'lw3', port: 6107, via: 'LW3 · TCP' },
+    nsh: { name: 'NovaStar H series (H2 / H5 / H9 / H15 / H20)', short: 'NovaStar H', fam: 'nsh', port: 6000, via: 'NovaStar H · UDP' },
+    nsmx: { name: 'NovaStar COEX MX series (MX20 / MX30 / MX40 Pro / CX80 Pro / KU20)', short: 'NovaStar MX', fam: 'coex', port: 8001, via: 'COEX API · HTTP' },
+    nsvx: { name: 'NovaStar NovaPro UHD Jr / VX series (VX400 / VX600 / VX1000 / VX16s / VX Pro) / J6', short: 'NovaStar Jr / VX', fam: 'nsvx', port: 5200, via: 'NovaStar · TCP' }
   };
   const SW_ACTS = {
     awj: { preset: 'Load screen memory (preset)', master: 'Load master memory', take: 'TAKE screen(s)', mv: 'Load multiviewer memory', custom: 'Custom AWJ command' },
@@ -1334,9 +1340,16 @@
     idk: { sw: 'Switch input → output (video + audio)', swv: 'Switch video only', swa: 'Switch audio only', rcm: 'Recall crosspoint memory', custom: 'Custom IDK command' },
     fdxs: { sw: 'Switch input → output', ssc: 'Straight (IN n → OUT n)', rcm: 'Recall crosspoint memory', scm: 'Save crosspoint memory', custom: 'Custom IDK command' },
     lw3: { sw: 'Switch video input → output', swa: 'Switch audio input → output', mute: 'Mute output', unmute: 'Unmute output', lock: 'Lock output', unlock: 'Unlock output',
-      pload: 'Load preset', psave: 'Save preset (store current routing)', status: 'Get status (input on each output)', custom: 'Custom LW3 command' }
+      pload: 'Load preset', psave: 'Save preset (store current routing)', status: 'Get status (input on each output)', custom: 'Custom LW3 command' },
+    nsh: { preset: 'Load preset (on a screen)', pgroup: 'Load preset group', bright: 'Screen brightness', ftb: 'Fade to black (FTB)', freeze: 'Freeze screen', tpat: 'Test pattern on / off', take: 'TAKE (preview → program)', custom: 'Custom H-series command (JSON)' },
+    coex: { preset: 'Load preset', input: 'Switch input source (by name)', bright: 'Brightness (all screens)', mode: 'Display: normal / blackout / freeze', ctemp: 'Colour temperature', tpat: 'Test pattern on', tpoff: 'Test pattern off', custom: 'Custom COEX API call' },
+    nsvx: { preset: 'Load preset', bright: 'Brightness', mode: 'Display: normal / freeze / black', tpat: 'Test pattern', custom: 'Custom command (hex bytes)' }
   };
+  const NS_PATTERNS = { nsvx: { '00': 'Off (normal picture)', '02': 'Red', '03': 'Green', '04': 'Blue', '05': 'White', '06': 'Horizontal lines', '07': 'Vertical lines', '08': 'Diagonal lines', '09': 'Grey scale', '0a': 'Aging (all colours)' },
+    coex: { 0: 'Pure colour (white)', 16: 'Horizontal stripes (down)', 17: 'Horizontal stripes (right)', 18: 'Slashes', 19: 'Backslashes', 20: 'Grid (bottom right)', 21: 'Grid (right)', 32: 'Red gradient', 33: 'Green gradient', 34: 'Blue gradient', 35: 'Grey gradient (left → right)', 39: 'Grey gradient (top → bottom)', 48: 'Lightning' } };
+  const nsPat = (s) => { const t = NS_PATTERNS[swFam(s)] || {}; return s.pat in t ? s.pat : Object.keys(t)[swFam(s) === 'nsvx' ? 4 : 0]; };
   const swFam = (s) => (SW_MODELS[s.model] || SW_MODELS.em).fam;
+  const NS_FAM = (s) => /^(nsh|coex|nsvx)$/.test(swFam(s));
   const swActs = (s) => SW_ACTS[swFam(s)];
   const swOf = (model) => S.devices.sw.filter((d) => d.model === model);
   function swTargets(s) {
@@ -1417,6 +1430,50 @@
       default: throw new Error('Choose an action');
     }
   }
+  // NovaStar H series: one JSON command. Screens and presets are typed 1, 2, 3 … here; the device counts from 0.
+  function nshMsg(s) {
+    const scr = () => swNum(s.scr, 1, 40, 'Screen number') - 1, on = String(s.toggle) === '1';
+    const m = (cmd, o) => [Object.assign({}, o, { cmd, deviceId: 0 })];
+    switch (s.act) {
+      case 'preset': return m('W0605', { screenId: scr(), presetId: swNum(s.num, 1, 128, 'Preset number') - 1 });
+      case 'pgroup': return m('W0625', { presetCollectionId: swNum(s.num, 1, 999, 'Preset group number') - 1 });
+      case 'bright': return m('W0410', { screenId: scr(), brightness: swNum(s.lvl, 0, 100, 'Brightness %') });
+      case 'ftb': return m('W0409', { screenId: scr(), type: on ? 0 : 1 });
+      case 'freeze': return m('W040A', { screenId: scr(), enable: on ? 1 : 0 });
+      case 'tpat': return m('W0303', { screenId: scr(), enable: on ? 1 : 0, type: 0 });
+      case 'take': return m('W0412', { screenId: scr(), enNonTime: 1, manualPlay: 1 });
+      case 'custom': {
+        let j; try { j = JSON.parse(String(s.cmd || '').trim()); } catch (_) { throw new Error('H-series commands are JSON, e.g. [{"cmd":"W040A","screenId":0,"enable":1}]'); }
+        const list = (Array.isArray(j) ? j : [j]).map((o) => Object.assign({ deviceId: 0 }, o));
+        if (!list.length || !list.every((o) => o && /^[RW][0-9A-F]{4}$/i.test(o.cmd))) throw new Error('Each H-series command needs "cmd", e.g. "W0605"');
+        return list;
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
+  // NovaStar NovaPro UHD Jr / VX / J6: 55 AA 00 serial FE <5-byte destination> 01 00 <4-byte register> <length LE> <data> <checksum LE>
+  // checksum = sum of every byte after 55 AA, plus 0x5555
+  function novaFrame(dest, reg, data) {
+    const b = [0x55, 0xAA, 0x00, 0x00, 0xFE, ...dest, 0x01, 0x00, ...reg, data.length & 255, data.length >> 8, ...data];
+    const sum = b.slice(2).reduce((a, x) => a + x, 0) + 0x5555;
+    b.push(sum & 255, (sum >> 8) & 255);
+    return b.map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+  }
+  function nsvxHex(s) {
+    const ALL_RX = [0xFF, 0x01, 0xFF, 0xFF, 0xFF], DEV = [0, 0, 0, 0, 0], RX = [0x00, 0x01, 0xFF, 0xFF, 0xFF];
+    switch (s.act) {
+      case 'preset': return novaFrame(DEV, [0x00, 0x01, 0x51, 0x13], [swNum(s.num, 1, 255, 'Preset number') - 1]);
+      case 'bright': return novaFrame(ALL_RX, [0x01, 0x00, 0x00, 0x02], [Math.round(swNum(s.lvl, 0, 100, 'Brightness %') * 2.55)]);
+      case 'mode': return novaFrame(DEV, [0x04, 0x00, 0x00, 0x13], [[0x03, 0x04, 0x05][Number(s.dmode) || 0] || 0x03, 0x00]);
+      case 'tpat': return novaFrame(RX, [0x01, 0x01, 0x00, 0x02], [parseInt(nsPat(s), 16) || 0]);
+      case 'custom': {
+        const h = String(s.cmd || '').replace(/0x/gi, ' ').trim();
+        if (!/^55aa/i.test(h.replace(/[^0-9a-f]/gi, ''))) throw new Error('NovaStar commands are hex bytes starting 55 AA');
+        return h;
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
   function expandSwitcher(s) {
     const f = swFam(s);
     if (!swActs(s)[s.act]) throw new Error('Choose an action');
@@ -1424,6 +1481,14 @@
     if (f === 'awj') { const payload = awjMsgs(s).map((m) => JSON.stringify(m) + '\u0004').join(''); make = (d) => [{ type: 'tcp', raw: true, awj: true, host: d.ip, port: d.port, payload, readMs: 250, timeout: 2500 }]; }
     else if (f === 'em') { const [method, params] = emCall(s); const body = JSON.stringify({ params, method, id: '1234', jsonrpc: '2.0' }); make = (d) => [{ type: 'http', method: 'POST', rpc: method, url: `http://${d.ip}:${d.port}/`, headers: 'Content-Type: application/json', body }]; }
     else if (f === 'phue') { if (s.act === 'preset') swNum(s.num, 1, 9999, 'Preset number'); make = (d) => [{ type: 'pixelhue', host: d.ip, port: d.port, act: s.act, num: s.num, region: s.region, screens: s.screens, ms: s.ms, toggle: s.toggle }]; }
+    else if (f === 'nsh') { const payload = JSON.stringify(nshMsg(s)); make = (d) => [{ type: 'udp', nsh: true, raw: true, host: d.ip, port: d.port, payload, readMs: 800 }]; }
+    else if (f === 'nsvx') { const payload = nsvxHex(s); make = (d) => [{ type: 'tcp', nova: true, host: d.ip, port: d.port, payload, fmt: 'hex', readMs: 600, timeout: 2500 }]; }
+    else if (f === 'coex') {
+      if (s.act === 'preset') swNum(s.num, 1, 9999, 'Preset number');
+      if (s.act === 'bright') swNum(s.lvl, 0, 100, 'Brightness %');
+      if (s.act === 'input' && !String(s.name || '').trim()) throw new Error('Enter the input name (as shown in VMP)');
+      make = (d) => [{ type: 'coex', host: d.ip, port: d.port, act: s.act, num: s.num, screen: s.scrname, name: s.name, lvl: s.lvl, dmode: s.dmode, pat: nsPat(s), kelvin: s.kelvin, verb: s.verb, path: s.path, params: s.params }];
+    }
     else if (f === 'lw3') { const line = lw3Line(s); make = (d) => [{ type: 'tcp', lw3: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 800, timeout: 2500 }]; }
     else { const line = idkLine(s); make = (d) => [{ type: 'tcp', idk: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 400, timeout: 2500 }]; }
     return swTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
@@ -1477,12 +1542,12 @@
         if (!last.ok) break;
       }
       const lst = lane.steps[lane.steps.length - 1];
-      return { host: lane.host, kind: lst.lw3 ? 'lw3' : lst.type, ...last };
+      return { host: lane.host, kind: lst.lw3 ? 'lw3' : lst.nsh ? 'nsh' : lst.type, ...last };
     }));
     const bad = results.filter((r) => !r.ok);
     const okList = results.filter((r) => r.ok).map((r) => r.host);
     if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
-    const one = results.length === 1 && (results[0].kind === 'pjlink' || results[0].kind === 'lw3') && results[0].info ? ' · ' + results[0].info : '';
+    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
     return { ok: true, info: `→ ${okList.join(', ')}${one}` };
   }
   function deviceSummary(s) {          // one line under a device step: where it will go
@@ -1632,7 +1697,7 @@
       <section>
         ${swRows}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="sw">＋ Add switcher</button><button class="btn small" data-dva="test" data-kind="sw">Test connection</button></div>
-        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
+        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107), NovaStar H series (UDP 6000), NovaStar MX / COEX (HTTP 8001), NovaStar NovaPro UHD Jr / VX / J6 (TCP 5200). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
         <div class="devres muted" data-res="sw"></div>
       </section>`)
       + grp('projectors', 'Projectors', count(D.pj.length, 'projector', 'projectors'), `      <section>
@@ -1815,7 +1880,7 @@
     watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
-    switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '' },
+    switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
     custom: { dev: '', cmd: '' },
     wait: { ms: 1000 },
     cue: { cueId: '' },
@@ -1859,22 +1924,29 @@
     switcher: [['model', 'Switcher type', 'sel', () => Object.fromEntries(Object.entries(SW_MODELS).map(([k, m]) => [k, m.name]))],
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(SW_MODELS[s.model] || {}).short || ''} switchers (${liveHosts(swOf(s.model)).length})` }, Object.fromEntries(swOf(s.model).map((d) => [d.id, d.name || d.ip || 'Switcher'])))],
       ['act', 'Action', 'sel', (s) => swActs(s)],
-      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze', 'pload', 'psave'].includes(s.act) && !(swFam(s) === 'phue' && s.act === 'freeze')],
-      ['region', 'Load to', 'sel', { pvw: 'Preview (PVW)', pgm: 'Program (PGM)' }, (s) => ['preset', 'master', 'presetname'].includes(s.act)],
+      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : s.act === 'pgroup' ? 'Preset group number (1 = first)' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : NS_FAM(s) ? 'Preset number (1 = first)' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze', 'pload', 'psave', 'pgroup'].includes(s.act) && !((swFam(s) === 'phue' || NS_FAM(s)) && s.act === 'freeze')],
+      ['scr', 'Screen number (1 = first screen)', 'number', null, (s) => swFam(s) === 'nsh' && !['pgroup', 'custom'].includes(s.act)],
+      ['scrname', 'Screen (empty = first screen, or its name in VMP)', 'text', null, (s) => swFam(s) === 'coex' && s.act === 'preset'],
+      ['lvl', 'Brightness (0–100 %)', 'number', null, (s) => NS_FAM(s) && s.act === 'bright'],
+      ['dmode', 'Display', 'sel', (s) => (swFam(s) === 'coex' ? { 0: 'Normal', 1: 'Blackout', 2: 'Freeze' } : { 0: 'Normal', 1: 'Freeze', 2: 'Black' }), (s) => NS_FAM(s) && s.act === 'mode'],
+      ['pat', 'Pattern', 'sel', (s) => NS_PATTERNS[swFam(s)] || {}, (s) => (swFam(s) === 'coex' || swFam(s) === 'nsvx') && s.act === 'tpat'],
+      ['kelvin', 'Colour temperature (1700–15000 K)', 'number', null, (s) => swFam(s) === 'coex' && s.act === 'ctemp'],
+      ['region', 'Load to', 'sel', { pvw: 'Preview (PVW)', pgm: 'Program (PGM)' }, (s) => ['preset', 'master', 'presetname'].includes(s.act) && !NS_FAM(s)],
       ['screen', 'Screen(s)  (S1, S2 … A1 for aux; several: S1,S2)', 'text', null, (s) => swFam(s) === 'awj' && (s.act === 'preset' || s.act === 'take')],
       ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : LW3_OUT_ACTS[s.act] ? 'Output' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act) || (swFam(s) === 'lw3' && !!LW3_OUT_ACTS[s.act])],
       ['inp', (s) => (s.act === 'aux' ? 'Source index (-1 = none)' : swFam(s) === 'lw3' ? 'Input (0 = none, disconnects)' : 'Input (0 = off)'), 'number', null, (s) => s.act === 'aux' || /^sw/.test(s.act)],
-      ['name', 'Preset name', 'text', null, (s) => s.act === 'presetname'],
+      ['name', (s) => (s.act === 'input' ? 'Input name (as shown in VMP, e.g. HDMI 1)' : 'Preset name'), 'text', null, (s) => s.act === 'presetname' || (swFam(s) === 'coex' && s.act === 'input')],
       ['screens', 'Screens (empty = the ones selected on the PixelHue; * = all; or names / numbers: 1,2)', 'text', null, (s) => swFam(s) === 'phue' && s.act !== 'preset'],
       ['ms', 'Time (ms, 0 = device setting)', 'number', null, (s) => swFam(s) === 'phue' && (s.act === 'take' || s.act === 'ftb')],
-      ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'ftb' || s.act === 'freeze'],
+      ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'ftb' || s.act === 'freeze' || (swFam(s) === 'nsh' && s.act === 'tpat')],
       ['cueop', 'Cue action', 'sel', { 0: 'Play', 1: 'Pause', 2: 'Stop' }, (s) => s.act === 'cue'],
       ['dtype', 'What to freeze', 'sel', { 0: 'Input source', 1: 'Background', 2: 'Screen destination', 3: 'Aux destination' }, (s) => swFam(s) === 'em' && s.act === 'freeze'],
-      ['path', 'AWJ path (DeviceObject/…)', 'text', null, (s) => swFam(s) === 'awj' && s.act === 'custom'],
+      ['path', (s) => (swFam(s) === 'coex' ? 'API path (e.g. /api/v1/screen)' : 'AWJ path (DeviceObject/…)'), 'text', null, (s) => (swFam(s) === 'awj' || swFam(s) === 'coex') && s.act === 'custom'],
+      ['verb', 'HTTP method', 'sel', { GET: 'GET (read)', PUT: 'PUT', POST: 'POST' }, (s) => swFam(s) === 'coex' && s.act === 'custom'],
       ['value', 'Value (JSON: true, 3, "LIVE_2")', 'text', null, (s) => swFam(s) === 'awj' && s.act === 'custom'],
       ['method', 'Method (e.g. listPresets)', 'text', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
-      ['params', 'Params (JSON, e.g. {"id":0})', 'area', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
-      ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3/.test(swFam(s)) && s.act === 'custom']],
+      ['params', (s) => (swFam(s) === 'coex' ? 'Body (JSON, e.g. {"value":0,"screenIdList":[]})' : 'Params (JSON, e.g. {"id":0})'), 'area', null, (s) => (swFam(s) === 'em' || (swFam(s) === 'coex' && s.verb !== 'GET')) && s.act === 'custom'],
+      ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : swFam(s) === 'nsh' ? 'JSON command (screens / presets count from 0 here)' : swFam(s) === 'nsvx' ? 'Hex bytes, whole frame with checksum (55 AA …)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3|nsh|nsvx/.test(swFam(s)) && s.act === 'custom']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -1897,7 +1969,7 @@
     p('Multiviewer 1 · memory 1', { act: 'mv', num: 1, out: 1 }),
     { name: 'Memory 1 → Preview, wait 0.5 s, TAKE (screen 1)', steps: [{ type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'preset', num: 1, screen: 'S1', region: 'pvw' }, { type: 'wait', ms: 500 }, { type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'take', screen: 'S1' }] },
     p('Custom AWJ command (layer 1 source on screen 1, preset A)', { act: 'custom', path: 'DeviceObject/$screen/@items/S1/$preset/@items/A/$layer/@items/1/source/@props/inputNum', value: '"LIVE_1"' }) ]; };
-  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs'), lw = swp('lwmx2');
+  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs'), lw = swp('lwmx2'), nh = swp('nsh'), nm = swp('nsmx'), nv = swp('nsvx');
   const UNTESTED = 'From the maker’s public protocol docs. Not tried on real hardware yet.';
   const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const SWITCHER_PRESETS = [
@@ -1932,7 +2004,26 @@
       ...pjSec('Outputs', [lw('Mute output 1', { act: 'mute', out: 1 }), lw('Unmute output 1', { act: 'unmute', out: 1 }),
         lw('Lock output 1', { act: 'lock', out: 1 }), lw('Unlock output 1', { act: 'unlock', out: 1 })]),
       ...pjSec('Presets', [lw('Load preset 1', { act: 'pload', num: 1 }), lw('Load preset 2', { act: 'pload', num: 2 }), lw('Save current routing as preset 1', { act: 'psave', num: 1 })]),
-      ...pjSec('Status', [lw('Get status (input on each output)', { act: 'status' }), lw('Custom LW3 command (product name)', { act: 'custom', cmd: 'GET /.ProductName' })]) ] }
+      ...pjSec('Status', [lw('Get status (input on each output)', { act: 'status' }), lw('Custom LW3 command (product name)', { act: 'custom', cmd: 'GET /.ProductName' })]) ] },
+    { group: 'NovaStar H series (uses Devices)', note: 'From NovaStar’s own Bitfocus Companion module. Not tried on real hardware yet. JSON on UDP 6000. Screen 1 / preset 1 = the first one in the H-series web page (check this on the real unit). Change the numbers to fit your show.', items: [
+      ...pjSec('Presets', [nh('Screen 1 · load preset 1', { act: 'preset', scr: 1, num: 1 }), nh('Screen 1 · load preset 2', { act: 'preset', scr: 1, num: 2 }),
+        nh('Screen 2 · load preset 1', { act: 'preset', scr: 2, num: 1 }), nh('Load preset group 1', { act: 'pgroup', num: 1 }), nh('Screen 1 · TAKE (preview → program)', { act: 'take', scr: 1 })]),
+      ...pjSec('Screen', [nh('Screen 1 · fade to black ON', { act: 'ftb', scr: 1, toggle: '1' }), nh('Screen 1 · fade to black OFF', { act: 'ftb', scr: 1, toggle: '0' }),
+        nh('Screen 1 · freeze ON', { act: 'freeze', scr: 1, toggle: '1' }), nh('Screen 1 · freeze OFF', { act: 'freeze', scr: 1, toggle: '0' }),
+        nh('Screen 1 · brightness 100 %', { act: 'bright', scr: 1, lvl: 100 }), nh('Screen 1 · brightness 50 %', { act: 'bright', scr: 1, lvl: 50 }),
+        nh('Screen 1 · test pattern ON', { act: 'tpat', scr: 1, toggle: '1' }), nh('Screen 1 · test pattern OFF', { act: 'tpat', scr: 1, toggle: '0' })]),
+      ...pjSec('Custom', [nh('Custom command (freeze screen 1)', { act: 'custom', cmd: '[{"cmd":"W040A","screenId":0,"enable":1}]' })]) ] },
+    { group: 'NovaStar MX series · COEX (uses Devices)', note: 'From NovaStar’s own COEX library (firmware 1.5 or newer). Not tried on real hardware yet. HTTP on port 8001. Close NovaStar VMP on other computers first: while VMP is connected the processor only takes commands from that computer.', items: [
+      ...pjSec('Presets & inputs', [nm('Load preset 1', { act: 'preset', num: 1 }), nm('Load preset 2', { act: 'preset', num: 2 }), nm('Switch input to HDMI 1', { act: 'input', name: 'HDMI 1' })]),
+      ...pjSec('Display', [nm('Normal (show picture)', { act: 'mode', dmode: '0' }), nm('Blackout', { act: 'mode', dmode: '1' }), nm('Freeze', { act: 'mode', dmode: '2' }),
+        nm('Brightness 100 %', { act: 'bright', lvl: 100 }), nm('Brightness 50 %', { act: 'bright', lvl: 50 }), nm('Colour temperature 6500 K', { act: 'ctemp', kelvin: 6500 })]),
+      ...pjSec('Test patterns', [nm('Test pattern: white', { act: 'tpat', pat: '0' }), nm('Test pattern: grid', { act: 'tpat', pat: '20' }), nm('Test pattern: grey gradient', { act: 'tpat', pat: '35' }), nm('Test pattern OFF', { act: 'tpoff' })]),
+      ...pjSec('Custom', [nm('Custom API call (read screen list)', { act: 'custom', verb: 'GET', path: '/api/v1/screen' })]) ] },
+    { group: 'NovaStar NovaPro UHD Jr / VX / J6 (uses Devices)', note: 'From the Bitfocus Companion NovaStar module. Not tried on real hardware yet. NovaStar binary commands on TCP 5200. Works on NovaPro UHD Jr, VX400 / VX600 / VX1000 / VX16s / VX Pro and J6 (VX600: freeze / black may not work).', items: [
+      ...pjSec('Presets', [nv('Load preset 1', { act: 'preset', num: 1 }), nv('Load preset 2', { act: 'preset', num: 2 }), nv('Load preset 3', { act: 'preset', num: 3 })]),
+      ...pjSec('Display', [nv('Normal (show picture)', { act: 'mode', dmode: '0' }), nv('Freeze', { act: 'mode', dmode: '1' }), nv('Black', { act: 'mode', dmode: '2' }),
+        nv('Brightness 100 %', { act: 'bright', lvl: 100 }), nv('Brightness 50 %', { act: 'bright', lvl: 50 }), nv('Brightness 20 %', { act: 'bright', lvl: 20 })]),
+      ...pjSec('Test patterns', [nv('Test pattern: white', { act: 'tpat', pat: '05' }), nv('Test pattern: red', { act: 'tpat', pat: '02' }), nv('Test pattern: grey scale', { act: 'tpat', pat: '09' }), nv('Test pattern OFF', { act: 'tpat', pat: '00' })]) ] }
   ];
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT (uses Devices)', items: [
