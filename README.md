@@ -74,6 +74,7 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 | Barco Event Master | IP, port 9999 (the master unit) | JSON-RPC over HTTP: activatePreset (number or name, PVW/PGM), allTrans, cut, recallNextPreset, activateCue, freezeDestSource, changeAuxContent, any method |
 | PixelHue P10 / P20 / P80 / Q8 | IP, port 19998 | Unico API (same as Bitfocus Companion): token from the device, preset to PVW/PGM by number, TAKE, CUT, FTB, freeze per screen |
 | IDK MSD / FDX-S | IP, port 1100 | `@SSW,in,out` (+ `@SSV` / `@SSA` on MSD), `@RCM` / `@SCM` crosspoint memories, `@SSC`, any `@` command; `@ERR` replies show as failures |
+| Lightware MX2 | IP, port 6107 (LW3) | route input → output (0 = all outputs / no input), audio routing, mute / unmute and lock / unlock an output, load / save presets, status (input on each output), any LW3 command; `mE` / `pE` replies show as failures |
 | Custom | Name, IP, port, TCP / UDP / OSC / HTTP, named commands | Each command is sent as written (text with \r \n \xHH, or hex). A **Custom device command** step picks device + command |
 
 The video switcher commands come from the makers' public protocol documents and are **not yet tried on real hardware**.

@@ -84,13 +84,31 @@ function readChunk(sock, ms, until) {      // collect data until `until(text)` i
   });
 }
 
+let lw3Sig = 0;
+// Lightware LW3 reply: "{0042\r\nmO /MEDIA/XP/VIDEO:switch\r\n}". Errors start with pE / nE / mE / mF (property, node, method error, method failed).
+function lw3Result(s, port, sig, res) {
+  const txt = String(res || '');
+  const m = new RegExp(`\\{${sig}\\s*([\\s\\S]*?)\\}`).exec(txt);
+  const lines = (m ? m[1] : txt).split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^CHG\s/.test(l));
+  if (!lines.length) return { ok: true, info: `sent to ${s.host}:${port} (no reply)` };
+  const err = lines.find((l) => /^([pnm]E|mF|-E)\b/.test(l));
+  if (err) return { ok: false, info: `${s.host}:${port} refused: ${err.slice(0, 160)}` };
+  const dcl = lines.map((l) => /DestinationConnectionList=(.*)$/.exec(l)).find(Boolean);
+  if (dcl) {
+    const map = dcl[1].split(';').map((x) => x.trim()).map((x, i) => `O${i + 1}←${x === '0' || x === '' ? 'none' : x}`);
+    return { ok: true, info: `${s.host}:${port} · ${map.join(', ').slice(0, 300)}` };
+  }
+  return { ok: true, info: `${s.host}:${port} · ${lines.join(' · ').slice(0, 200)}` };
+}
 async function runTcp(s) {
   needHost(s); const port = needPort(s);
-  const data = s.raw ? Buffer.from(String(s.payload || ''), 'utf8') : buildPayload(s.payload, s.fmt, s.eol);   // raw: sent exactly as given
+  // lw3: Lightware LW3 commands get a 4-digit signature ("0042#CALL …") so the reply comes back wrapped as {0042 … }
+  const sig = s.lw3 ? String((lw3Sig = (lw3Sig % 9999) + 1)).padStart(4, '0') : '';
+  const data = s.raw ? Buffer.from(String(s.payload || ''), 'utf8') : buildPayload(s.lw3 ? `${sig}#${String(s.payload || '').trim()}` : s.payload, s.fmt, s.eol);   // raw: sent exactly as given
   const wait = Math.max(0, Number(s.readMs) || 0);
   const res = await tcpTalk(s.host, port, Math.max(500, Number(s.timeout) || 3000) + wait, async (sock) => {
     sock.write(data);
-    if (wait) return readChunk(sock, wait);
+    if (wait) return readChunk(sock, wait, s.lw3 ? (b) => new RegExp(`\\{${sig}[\\s\\S]*\\}`).test(b) : null);
     await new Promise((r) => sock.end(r));
     return '';
   });
@@ -98,6 +116,7 @@ async function runTcp(s) {
   if (s.wo6 && /(^|\n)\s*(\[[^\]]*\]\s*)?Error/i.test(res || '')) return { ok: false, info: `${s.host}:${port} replied: ${res.trim().split(/\r?\n/).find((l) => /Error/i.test(l)).slice(0, 160)}` };
   // idk: IDK switchers answer a refused command with "@ERR,n"
   if (s.idk) { const m = /@ERR,(\d)/.exec(res || ''); if (m) return { ok: false, info: `${s.host}:${port} replied @ERR,${m[1]} (${IDK_ERR[m[1]] || 'error'})` }; }
+  if (s.lw3) return lw3Result(s, port, sig, res);
   // awj: Analog Way LivePremier only answers a write when it is refused: {"error":{"code":"E12","message":…}}
   if (s.awj && /"error"\s*:/.test(res || '')) { let msg = res.trim(); try { const j = JSON.parse(msg.split('\u0004')[0]); msg = `${j.error.code} ${j.error.message || ''}`; } catch (_) { /* */ } return { ok: false, info: `${s.host}:${port} refused: ${String(msg).slice(0, 160)}` }; }
   if (s.awj) return { ok: true, info: `sent to ${s.host}:${port}` };
