@@ -3213,6 +3213,26 @@
     const shownEntries = listView(layerEntries());
     el.innerHTML = items.length || folders.length ? (shownEntries.length ? shownEntries.map((e) => (e.f ? folderRow(e.f, e.mem) : row(e.it))).join('') : '<div class="muted pad">Nothing matches the filter.</div>') : (S.fire.pages.length > 1 ? '<div class="muted pad">No elements on this page yet. Add a button, macro, fader or knob.</div>' : '<div class="muted pad">No elements yet. Add a button, macro, fader or knob.</div>');
     paintListBar();
+    syncListSel();
+  }
+  // Selecting on the Surface highlights the same element in the Elements list and scrolls to it.
+  // Inside a collapsed folder: the folder pulses softly (it is not opened).
+  let listSelKey = '';
+  function syncListSel() {
+    const list = $('#fireList'); if (!list || !S.ui.fireEdit) return;
+    const ids = multiIds().length ? multiIds() : (fireSel ? [fireSel] : []);
+    list.querySelectorAll('.frow').forEach((r) => r.classList.toggle('sel', ids.includes(r.dataset.id)));
+    const key = ids.join(',') + '|' + curPage();
+    if (key === listSelKey) return;
+    listSelKey = key;
+    let first = null;
+    for (const id of ids) {
+      const row = list.querySelector(`.frow[data-id="${id}"]`);
+      if (row) { first = first || row; continue; }
+      const it = fireItem(id), fr = it && it.folder ? list.querySelector(`.ffold[data-fid="${it.folder}"]`) : null;
+      if (fr) { fr.classList.toggle('flash', false); void fr.offsetWidth; fr.classList.toggle('flash', true); first = first || fr; }
+    }
+    if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
   }
   function setFireFlag(it, key, val) {
     it[key] = val;
@@ -4854,7 +4874,7 @@
           fireMulti = new Set([it.id]);
           fireSel = it.id;
           if (it.kind === 'deck') { renderFire(); el = fireEl(it.id) || el; }
-          else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); }
+          else { $$('.fitem', grid).forEach((n) => n.classList.toggle('sel', n === el)); renderFireInsp(); syncListSel(); }
         }
         const cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
         let moved = false;
@@ -7430,7 +7450,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
