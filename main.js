@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -205,6 +205,8 @@ function startUp() {
   else openLauncher(false);
 }
 
+ipcMain.handle('clip:read', () => clipboard.readText());        // system clipboard (Schedule copy / paste)
+ipcMain.handle('clip:write', (_e, t) => { clipboard.writeText(String(t || '').slice(0, 2000000)); return true; });
 ipcMain.handle('mode:info', () => {
   const pref = readModePref();
   const st = readSettings() || {}, th = st.theme && typeof st.theme === 'object' ? st.theme : null;     // the start screen follows the saved theme / look

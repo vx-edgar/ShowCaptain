@@ -5825,6 +5825,96 @@
     else selectOne(ids[0]);
     renderDayGrid(); renderSchedSide();
   }
+  // ---- copy / cut / paste / duplicate (Ctrl+C / X / V / D and the right-click menu). Goes through the system clipboard as text,
+  // so times can be pasted on another day or into another project; an in-app copy is kept too in case the clipboard can't be read.
+  const SCLIP = 'showcaptain-schedule';
+  const copyName = (n) => (/ copy( \d+)?$/.test(n) ? n : (n || 'New') + ' copy');
+  function schedCopy(list, cut) {
+    list = (list || []).filter(Boolean); if (!list.length) return false;
+    const data = { sc: SCLIP, v: 1, items: JSON.parse(JSON.stringify(list)) };
+    E.schedClip = data;
+    try { const t = JSON.stringify(data); (window.native && window.native.clipWrite ? window.native.clipWrite(t) : navigator.clipboard.writeText(t)).catch(() => {}); } catch (_) { /* in-app copy still works */ }
+    if (cut) {
+      E.schedUndo = JSON.parse(JSON.stringify(S.fire.schedule.items));
+      const ids = new Set(list.map((x) => x.id));
+      S.fire.schedule.items = S.fire.schedule.items.filter((x) => !ids.has(x.id));
+      selectOne(null); scheduleSave(); renderSchedBtn(); renderDayGrid(); renderSchedSide();
+    }
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${list.length === 1 ? '“' + schedName(list[0]) + '”' : list.length + ' times'}${cut ? ' · Ctrl+V to paste, Ctrl+Z to undo' : ' · Ctrl+V to paste'}`);
+    return true;
+  }
+  async function schedClipData() {
+    try {
+      const t = window.native && window.native.clipRead ? await window.native.clipRead() : '';
+      if (t && t.includes(SCLIP)) { const d = JSON.parse(t); if (d && d.sc === SCLIP && Array.isArray(d.items)) return d; }
+    } catch (_) { /* fall back to the in-app copy */ }
+    return E.schedClip || null;
+  }
+  // put copies on the day shown: the earliest at atMin (or the time it had, when atMin is null), the others keeping their distance from it
+  function schedPlace(src, atMin, rename) {
+    const d0 = svDay(), day = ymd(new Date(d0));
+    const mins = src.map((x) => { const t = SCSched.parseTime(x.time) || { h: 9, mi: 0, s: 0 }; return t.h * 60 + t.mi; });
+    const first = Math.min(...mins), shift = atMin == null ? 0 : Math.round(atMin) - first;
+    E.schedUndo = JSON.parse(JSON.stringify(S.fire.schedule.items));
+    const ids = src.map((x, i) => {
+      const m = Math.min(1439, Math.max(0, mins[i] + shift));
+      const c = SCSched.cleanEntry(Object.assign(JSON.parse(JSON.stringify(x)), { id: '', name: rename ? copyName(x.name) : x.name, time: `${p2(Math.floor(m / 60))}:${p2(m % 60)}:${atMin == null ? (x.time || '').slice(6, 8) || '00' : '00'}` }));
+      if (!c) return null;
+      if (c.date) c.date = day;                       // a one-time time lands on the day shown; repeating ones keep their days
+      c.actions = (Array.isArray(x.actions) ? x.actions : []).map((a) => cleanStep(a)).filter(Boolean);
+      S.fire.schedule.items.push(c);
+      return c.id;
+    }).filter(Boolean);
+    if (!ids.length) return [];
+    if (ids.length > 1) { SV.sels = ids; SV.sel = ids[ids.length - 1]; } else selectOne(ids[0]);
+    SV.focus = true; scheduleSave(); renderSchedBtn(); renderDayGrid(); renderSchedSide();
+    return ids;
+  }
+  async function schedPaste(atMin) {
+    const d = await schedClipData();
+    if (!d || !d.items.length) { setStatus('Nothing to paste: copy a time first (Ctrl+C)', 'warn'); return []; }
+    if (atMin == null) {                             // the empty spot clicked last on this day, else the next grid step after now (today), else the times they had
+      const now = schedNow(), d0 = svDay();
+      const clicked = E.schedClickMin != null && E.schedClickAt && Date.now() - E.schedClickAt < 600000 && E.schedClickDay === d0;
+      atMin = clicked ? E.schedClickMin : now >= d0 && now < dayEnd(d0) ? Math.ceil((minOfDay(now) + 1) / svRes()) * svRes() : null;
+    }
+    const ids = schedPlace(d.items.slice(0, 200), atMin, true);
+    if (ids.length) setStatus(`Pasted ${ids.length === 1 ? 'one time' : ids.length + ' times'} · Ctrl+Z to undo`);
+    return ids;
+  }
+  function schedDuplicate(list) {
+    list = (list || []).filter(Boolean); if (!list.length) return [];
+    const ids = schedPlace(list, null, true);
+    setStatus(`Duplicated ${ids.length === 1 ? 'one time' : ids.length + ' times'} · Ctrl+Z to undo`);
+    return ids;
+  }
+  // right-click menu on the calendar
+  function schedMenu(ev, atMin) {
+    closeSchedMenu();
+    const has = selIds().length > 0, canPaste = true;   // the system clipboard may hold times from another window
+    const m = document.createElement('div');
+    m.className = 'sctx'; m.setAttribute('role', 'menu');
+    const it = (act, label, keys, on) => `<button role="menuitem" data-ctx="${act}"${on ? '' : ' disabled'}><span>${label}</span><kbd>${keys}</kbd></button>`;
+    m.innerHTML = it('copy', 'Copy', 'Ctrl+C', has) + it('cut', 'Cut', 'Ctrl+X', has) + it('paste', atMin != null ? `Paste at ${p2(Math.floor(atMin / 60))}:${p2(atMin % 60)}` : 'Paste', 'Ctrl+V', canPaste)
+      + it('dup', 'Duplicate', 'Ctrl+D', has) + '<hr>' + it('new', atMin != null ? `New time at ${p2(Math.floor(atMin / 60))}:${p2(atMin % 60)}` : 'New time', 'double-click', true) + it('del', 'Delete', 'Del', has);
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(ev.clientX, innerWidth - r.width - 6) + 'px';
+    m.style.top = Math.min(ev.clientY, innerHeight - r.height - 6) + 'px';
+    m.addEventListener('click', (e2) => {
+      const b = e2.target.closest('[data-ctx]'); if (!b || b.disabled) return;
+      closeSchedMenu();
+      const a = b.dataset.ctx;
+      if (a === 'copy') schedCopy(selEntries());
+      else if (a === 'cut') schedCopy(selEntries(), true);
+      else if (a === 'paste') { if (atMin != null) { E.schedClickMin = atMin; E.schedClickAt = Date.now(); E.schedClickDay = svDay(); } schedPaste(atMin); }
+      else if (a === 'dup') schedDuplicate(selEntries());
+      else if (a === 'new') schedNew(atMin);
+      else if (a === 'del') schedDelete(selEntries());
+    });
+    setTimeout(() => { const first = $('button:not([disabled])', m); if (first) first.focus(); }, 0);
+  }
+  function closeSchedMenu() { $$('.sctx').forEach((x) => x.remove()); }
   function renderSchedule() {
     if (!$('#schedBody')) return;
     if (!$('#schedCal')) $('#schedBody').innerHTML = '<div class="sview"><div id="schedCal" class="scal"></div><aside id="schedSide" class="sside"></aside></div>';
@@ -5943,11 +6033,7 @@
       else if (a === 'pick') { SV.sel = t.dataset.id; const x = cur(); if (x && x.date) { const p = SCSched.parseDate(x.date); SV.day = new Date(p.y, p.mo, p.da).getTime(); } else if (x) { const nd = SCSched.nextDue(x, schedNow()); if (nd) { const d = new Date(nd); d.setHours(0, 0, 0, 0); SV.day = d.getTime(); } } SV.focus = true; renderSchedule(); }
       else if (a === 'desel') { selectOne(null); renderDayGrid(); renderSchedSide(); }
       else if (a === 'test' && list.length) list.forEach((x) => schedFire(x));
-      else if (a === 'dup' && list.length) {
-        const cps = list.map((x) => { const c = SCSched.cleanEntry(JSON.parse(JSON.stringify(Object.assign({}, x, { id: '' })))); c.actions = JSON.parse(JSON.stringify(x.actions)); S.fire.schedule.items.push(c); return c.id; });
-        if (cps.length > 1) { SV.sels = cps; SV.sel = cps[cps.length - 1]; } else selectOne(cps[0]);
-        changed(true);
-      }
+      else if (a === 'dup' && list.length) schedDuplicate(list);
       else if (a === 'del' && list.length) schedDelete(list);
     });
     // calendar: click a block = edit it; drag it = move its time (snaps to the grid step); double-click empty space = new time there
@@ -5980,6 +6066,14 @@
         return;
       }
       if (!typing0 && (ev.key === 'Delete' || ev.key === 'Backspace') && selIds().length) { ev.preventDefault(); ev.stopPropagation(); schedDelete(selEntries()); return; }
+      if (!typing0 && ev.ctrlKey && !ev.shiftKey && /^[cxvd]$/i.test(ev.key)) {
+        const k = ev.key.toLowerCase();
+        if (k !== 'v' && !selIds().length) return;
+        ev.preventDefault(); ev.stopPropagation(); closeSchedMenu();
+        if (k === 'c') schedCopy(selEntries()); else if (k === 'x') schedCopy(selEntries(), true); else if (k === 'd') schedDuplicate(selEntries()); else schedPaste();
+        return;
+      }
+      if (ev.key === 'Escape' && $('.sctx')) { ev.preventDefault(); ev.stopPropagation(); closeSchedMenu(); return; }
       if (!typing0 && ev.ctrlKey && ev.key.toLowerCase() === 'z' && E.schedUndo) { ev.preventDefault(); ev.stopPropagation(); schedUndo(); return; }
       if (!typing0 && ev.ctrlKey && ev.key.toLowerCase() === 'a') { ev.preventDefault(); ev.stopPropagation(); const ids = [...new Set(svOccurrences().map((o) => o.e.id))]; if (ids.length) { SV.sels = ids; SV.sel = ids[ids.length - 1]; if (ids.length === 1) selectOne(ids[0]); renderDayGrid(); renderSchedSide(); } return; }
       if (!typing0 && ev.key === 'Escape' && selIds().length) { ev.preventDefault(); ev.stopPropagation(); selectOne(null); renderDayGrid(); renderSchedSide(); return; }
@@ -6002,6 +6096,23 @@
       const now = Date.now(); if (E.schedWheelAt && now - E.schedWheelAt < 180) return; E.schedWheelAt = now;
       schedZoom(ev.deltaY < 0 ? 1 : -1);
     }, { passive: false });
+    sp.addEventListener('mousedown', (ev) => {                 // a click on empty calendar space marks where Paste goes
+      if (ev.button !== 0 && ev.button !== 2) return;
+      if (!ev.target.closest('#schedCal') || ev.target.closest('.sblk, .srow-names')) return;
+      const m = posMin(ev); if (m == null || m < 0 || m >= 1440) return;
+      E.schedClickMin = Math.floor(m / svRes()) * svRes(); E.schedClickAt = Date.now(); E.schedClickDay = svDay();
+    });
+    sp.addEventListener('contextmenu', (ev) => {
+      if (!ev.target.closest('#schedCal')) return;
+      ev.preventDefault();
+      const b = ev.target.closest('.sblk');
+      if (b && !selIds().includes(b.dataset.id)) schedClickSel([b.dataset.id], null);   // right-click a time that isn't selected: select it
+      let m = b ? null : posMin(ev);
+      if (m != null) m = m >= 0 && m < 1440 ? Math.floor(m / svRes()) * svRes() : null;
+      schedMenu(ev, m);
+    });
+    document.addEventListener('mousedown', (ev) => { if (!ev.target.closest('.sctx')) closeSchedMenu(); }, true);
+    window.addEventListener('blur', closeSchedMenu);
     sp.addEventListener('dblclick', (ev) => {
       if (!ev.target.closest('#schedCal') || ev.target.closest('.sblk, .srow-names')) return;
       const m = posMin(ev); if (m == null) return;
@@ -6829,7 +6940,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

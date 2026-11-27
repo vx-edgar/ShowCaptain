@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('native', {
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),
   modeInfo: () => ipcRenderer.invoke('mode:info'),
+  clipRead: () => ipcRenderer.invoke('clip:read'),
+  clipWrite: (t) => ipcRenderer.invoke('clip:write', String(t || '')),
   modePick: (o) => ipcRenderer.send('mode:pick', o),
   modeCancel: () => ipcRenderer.send('mode:cancel'),
   listNets: () => ipcRenderer.invoke('net:list'),
