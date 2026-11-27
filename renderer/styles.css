@@ -935,3 +935,8 @@ body.notc .toolbar-bar .tport { display: none !important; }
 /* guide lines while moving Surface elements */
 .fguide { position: absolute; pointer-events: none; z-index: 50; background: #ff4fa3; opacity: .9; }
 .fguide.fc { background: #35d0ff; }
+
+/* Graphic / Icon: turn and mirror */
+.fimg { container-type: size; }
+.ficon svg { transform: var(--xf, none); }
+.xfacts .btn.on { outline: 2px solid var(--accent); outline-offset: -2px; }

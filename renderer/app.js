@@ -2487,17 +2487,30 @@
   const fireOnly = (st) => st && st.type === 'watchout' && st.act === 'restart';
   // Insert preset: a pop-up list where each group folds open / closed (all closed at first, remembered while the app runs)
   const presetOpen = new Set();
+  // A button set to Toggle sends an ON value, then an OFF value. Only steps that carry a value can use that (withToggleValue below):
+  // presets without any such step (go to a cue, take, wait, page…) are hidden from the list while the button is a toggle.
+  function toggleSuited(st) {
+    switch (st && st.type) {
+      case 'osc': case 'tcp': case 'udp': return true;
+      case 'http': return String(st.url || '').includes('{value}') || String(st.body || '').includes('{value}');
+      case 'pjlink': return !/\?\s*$/.test(String(st.command || ''));
+      case 'watchout': return st.act === 'setinput';
+      case 'resolume': return RES_VALUE_ACTS.includes(st.act) || /bypass|solo/.test(st.act);
+      case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act);
+      default: return false;
+    }
+  }
   function presetPickHtml(ctx) {
-    const fire = !!(ctx && ctx.fire);
+    const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
       <details class="pgrp" data-pg="${esc(key)}"${presetOpen.has(key) ? ' open' : ''}>
         <summary><span>${esc(title)}</span><small>${items.length}</small></summary>
         ${note ? `<div class="pnote">${esc(note)}</div>` : ''}
         ${items.map(([v, name, sec], i) => `${sec && sec !== (items[i - 1] || [])[2] ? `<div class="psec">${esc(sec)}</div>` : ''}<button class="pitem" data-ma="insertpreset" data-pv="${v}" title="Insert “${esc(name)}”">${esc(name)}</button>`).join('')}
       </details>` : '';
-    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => fire || !p.steps.some(fireOnly)).map(([p, i]) => ['u' + i, p.name]);
+    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => (fire || !p.steps.some(fireOnly)) && (!tog || p.steps.some(toggleSuited))).map(([p, i]) => ['u' + i, p.name]);
     return `<div class="ppick-tools"><input type="search" data-role="pfind" placeholder="Search presets…" spellcheck="false"><button class="btn small" data-ma="pfold" data-open="1" title="Open every group">Open all</button><button class="btn small" data-ma="pfold" data-open="0" title="Close every group">Close all</button></div>
-      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => (fire || !p.fire ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
+      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => ((fire || !p.fire) && (!tog || (p.steps || [p.step]).some(toggleSuited)) ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
   }
   // The editable list of steps (shared by markers and Fire-page buttons)
   function stepsSectionHtml(steps, emptyText, ctx) {
@@ -2841,6 +2854,23 @@
   const cleanFont = (f) => String(f ?? '').replace(/[^\w \-.]/g, '').replace(/\s+/g, ' ').slice(0, 60).trim();
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
+  // Graphic and Icon: turn in 90° steps and mirror. rot is 0 / 90 / 180 / 270, flipH / flipV mirror the picture.
+  const ROTS = [0, 90, 180, 270];
+  const xfCss = (it) => `rotate(${ROTS.includes(it.rot) ? it.rot : 0}deg) scale(${it.flipH ? -1 : 1},${it.flipV ? -1 : 1})`;
+  // a picture turned a quarter turn keeps filling its box: it is laid out swapped (container units) and then turned
+  const imgXf = (it) => (it.rot === 90 || it.rot === 270 ? `inset:auto;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) ${xfCss(it)}` : `transform:${xfCss(it)}`);
+  const xfOn = (it) => !!(it.flipH || it.flipV || (it.rot && ROTS.includes(it.rot)));
+  const xfCtlHtml = (it) => `<div class="lbl">Turn and mirror</div><div class="acts xfacts">
+      <button class="btn small" data-fa="rotl" title="Rotate 90° to the left (anticlockwise)">⟲ 90°</button><button class="btn small" data-fa="rotr" title="Rotate 90° to the right (clockwise)">⟳ 90°</button>
+      <button class="btn small${it.flipH ? ' on' : ''}" data-fa="fliph" title="Mirror left ↔ right">⇋ Flip H</button><button class="btn small${it.flipV ? ' on' : ''}" data-fa="flipv" title="Mirror top ↕ bottom">⇅ Flip V</button></div>`;
+  function xfAct(it, a) {
+    if (a === 'rotl' || a === 'rotr') it.rot = (((it.rot || 0) + (a === 'rotr' ? 90 : 270)) % 360 + 360) % 360;
+    else if (a === 'fliph') it.flipH = !it.flipH;
+    else if (a === 'flipv') it.flipV = !it.flipV;
+    else return false;
+    if (!it.rot) delete it.rot; if (!it.flipH) delete it.flipH; if (!it.flipV) delete it.flipV;
+    renderFire(); scheduleSave(); return true;
+  }
   const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed (a text with "Acts as button" ticked is pressed too)
   const isBtn = (it) => !!it && (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && !!it.btn));    // anything that runs a list of actions when pressed
   const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
@@ -3024,6 +3054,7 @@
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
         base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
         base.blur = clamp(Math.round(fnum(it.blur, 0)), 0, 40);      // Gaussian blur, px at a 60 px cell
+        if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true;
         base.btn = !!it.btn;                                         // "Acts as button" (same actions / modes as a button)
         if (base.btn) {
           base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
@@ -3044,6 +3075,7 @@
         base.woSort = it.woSort === 'id' ? 'id' : 'wo';                     // list order: as in WATCHOUT, or by timeline ID                                      // every timeline, or only the ticked ones
         base.woTls = (Array.isArray(it.woTls) ? it.woTls : []).filter((k) => typeof k === 'string' || typeof k === 'number').slice(0, 500).map((k) => String(k).slice(0, 40));
       } else if (base.kind === 'button' || base.kind === 'icon') {     // an Icon element is a button drawn as just a picture
+        if (base.kind === 'icon') { if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true; }
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
         base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
@@ -3178,7 +3210,7 @@
       if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -3191,7 +3223,7 @@
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
-        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true">${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
@@ -3288,7 +3320,7 @@
         <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100% (Ctrl+0)">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="fit" title="Fit everything in the window">Fit</button></span>
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
-        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
+        <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="dup" title="Copy this page with all its elements"${P.length < 50 ? '' : ' disabled'}>Duplicate page</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
         <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
         <label class="fpg-frame" title="Outline of the screen this Surface is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
         <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Surface page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
@@ -3303,6 +3335,27 @@
       let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
       const np = { id: mkid(), name: `Page ${k}` };
       P.splice(ix + 1, 0, np); scheduleSave(); goPage(np.id); renderFire();
+      return;
+    }
+    if (a === 'dup') {                                           // a copy of this page with everything on it, right after it
+      if (P.length >= 50) { setStatus('50 pages is the most a Surface can have', 'warn'); return; }
+      let name = `${page.name} copy`, k = 2; while (P.some((p) => p.name === name)) name = `${page.name} copy ${k++}`;
+      const np = Object.assign(JSON.parse(JSON.stringify(page)), { id: mkid(), name: name.slice(0, 40) });
+      const fmap = {}, imap = {}, now = Date.now();
+      const nf = (S.fire.folders || []).filter((f) => f.page === cur).map((f) => { const c = Object.assign(JSON.parse(JSON.stringify(f)), { id: mkid(), page: np.id }); fmap[f.id] = c.id; return c; });
+      const copies = S.fire.items.filter((i) => i.page === cur).map((i, n) => {
+        const c = JSON.parse(JSON.stringify(i)); c.id = mkid(); c.page = np.id; c.added = now + n; imap[i.id] = c.id;
+        if (c.folder) c.folder = fmap[c.folder] || '';
+        if (c.kind === 'deck') c.serial = '';                       // a physical Stream Deck belongs to one element only
+        return c;
+      });
+      for (let n = 0; n < copies.length; n++) {                     // anything that points at an element of this page (macro targets, show / hide steps) now points at its copy
+        let s = JSON.stringify(copies[n]); for (const [o, nw] of Object.entries(imap)) s = s.split(`"${o}"`).join(`"${nw}"`);
+        const own = copies[n].id; copies[n] = JSON.parse(s); copies[n].id = own;
+      }
+      P.splice(ix + 1, 0, np); S.fire.items.push(...copies); S.fire.folders = (S.fire.folders || []).concat(nf);
+      scheduleSave(); goPage(np.id); renderFire();
+      setStatus(`Page “${page.name}” duplicated with ${copies.length} element${copies.length === 1 ? '' : 's'}`);
       return;
     }
     if (a === 'left' || a === 'right') {
@@ -3377,7 +3430,7 @@
       renderFire(); scheduleSave(); return;
     }
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
-    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id);   // drop it from any macro
+    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id && !String(t.id).startsWith(id + SUBSEP));   // drop it from any macro
     gcMedia();
     if (fireSel === id || (fireSel || '').startsWith(id + SUBSEP)) fireSel = null;
     renderFire(); scheduleSave();
@@ -3611,7 +3664,8 @@
     const ready = rows.filter((r) => r.cls === 'ok').length;
     const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
     const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
-    return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
+    const hw = list.filter((d) => d.kind === 'wodir').map((d) => { const L = WO.links[d.ip]; return L && L.show ? { name: d.name, ok: !!L.ok, hw: L.show.hw, info: L.info } : null; }).filter(Boolean);   // hardware of the WATCHOUT directors shown here
+    return { rows, hw, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
   }
   function monInnerHtml(it) {
     if (it.mode === 'wo') return WOTL.html(woModel(it), Date.now());
@@ -3622,7 +3676,7 @@
         <span class="mleds">${monLed(r.net, 'NET', 'On the network')}${monLed(r.cmd, 'CMD', 'Ready to accept commands')}${monLed(r.fb, 'FB', 'Sends feedback')}</span>
         ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
     return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div>
-      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+      <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}${WOTL.hwPane((m.hw || []).map((e) => ({ name: e.name, ok: e.ok, hw: Object.assign({}, e.hw, { info: e.info }) })), woUi(it.id).fold.__hw === true)}</div>`;
   }
   function paintMonitors() {
     for (const it of S.fire.items) {
@@ -3723,7 +3777,7 @@
       : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen. Select this monitor in ✎ Edit to choose which ones to show.';
     if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
     return { label: it.label, link: dir ? (L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'connecting…' }) : { ok: false, err: 'no director' },
-      hw: L && L.show ? Object.assign({}, L.show.hw, { info: L.info }) : null, tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+      tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
   // a button (or Stream Deck key) that runs / halts / kills / jumps a WATCHOUT timeline
@@ -3742,7 +3796,8 @@
   }
   const TL_COL = { run: '#3fc380', pause: '#f0a020', stop: '#f2555a' };     // playing green, paused orange, stopped red
   function woSync() {
-    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []))].sort();
+    const devDirs = S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo').flatMap((i) => monShown(i).filter((d) => d.kind === 'wodir' && ipOk(d.ip)).map((d) => d.ip));    // the Devices monitor's Hardware status needs the director's data
+    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []).concat(devDirs))].sort();
     const sig = hosts.join(',');
     if (sig === WO.sig) return;
     WO.sig = sig; window.native.woWatch(hosts);
@@ -3771,9 +3826,10 @@
   }
   function woOnShow(snap) {
     const L = WO.links[snap.host] || (WO.links[snap.host] = {});
-    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, show: snap.show || L.show || null });
+    Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, info: snap.info || L.info || null, show: snap.show || L.show || null });
     woLocal(snap, L);
     woPaint(snap.host, true);
+    paintMonitors();                                   // the Devices monitors show the director's hardware
     deckTlRefresh();
     if (S.ui.fireEdit && fireSel && isWo(fireItem(fireSel)) && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
   }
@@ -3888,7 +3944,7 @@
         <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
         <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
         <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
-        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
+        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle' })}
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
   }
@@ -3931,7 +3987,7 @@
     return `<div class="ihead">Graphic</div>
       <label>Name <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(it.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No picture yet.</p>'}
-      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>
+      <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>${xfCtlHtml(it)}
       ${pageSel}${vis}
       <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
@@ -4094,7 +4150,7 @@
     }
   }
   // ---- Align and Spacing for several selected elements. The first element picked is the reference: the others line up to it.
-  let alignUndo = null;                  // positions before the last Align / Spacing: [{ id, x, y }]
+  let alignUndo = null, alignUndoT = 0;                  // positions before the last Align / Spacing: [{ id, x, y }]
   let alignGap = '';                     // Spacing value, in grid cells ('' = none: just line up)
   const ALIGN_ICON = {
     left: '<path d="M4 3v18" /><rect x="7" y="6" width="12" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/>',
@@ -4153,7 +4209,7 @@
       }
     }
     if (!items.some((i, k) => i.x !== before[k].x || i.y !== before[k].y)) return false;
-    alignUndo = before;
+    alignUndo = before; alignUndoT = Date.now();
     renderFire(); scheduleSave();
     return true;
   }
@@ -4243,7 +4299,7 @@
     } else if (it.kind === 'tlinsp') {
       el.innerHTML = common + tliInspHtml(it) + foot;
     } else if (it.kind === 'button' || it.kind === 'icon') {
-      el.innerHTML = common + btnBodyHtml(it, deck);
+      el.innerHTML = common + (it.kind === 'icon' ? xfCtlHtml(it) : '') + btnBodyHtml(it, deck);
     } else {
       const T = it.target;
       const opt = (map, v) => Object.keys(map).map((k) => `<option value="${esc(k)}"${String(v) === String(k) ? ' selected' : ''}>${esc(map[k])}</option>`).join('');
@@ -4496,10 +4552,10 @@
       }
       dials.push(d);
     }
-    const scale = deckScale(it.scale), sz = deckSize(L, scale);
+    const scale = deckScale(it.scale), g = gridN(), sz = deckSize(L, scale, g);
     return {
       id, kind: 'deck', scale, label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
-      x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60), w: sz.w, h: sz.h,
+      x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g), w: sz.w, h: sz.h,
       model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials,
       hidden: !!it.hidden, enabled: it.enabled !== false
     };
@@ -4965,7 +5021,7 @@
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
-        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'tlinsp'
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
@@ -4975,7 +5031,7 @@
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
         : it.kind === 'icon'
-        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
+        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', trans: it.trans || 0 }
         : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
@@ -5347,7 +5403,10 @@
         if (WOTL.drag(el, e, (tl, ms, fin) => woTransport(it, tl, 'seek', ms, fin))) return;
         const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
       }
-      if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
+      if (it.kind === 'monitor') {                           // ---- run: click a monitor to check again now; the Hardware status header opens / closes its pane
+        if (e.target.closest('[data-wa="hw"]')) { const f = woUi(it.id).fold; f.__hw = f.__hw !== true; paintMonitors(); return; }
+        monCheckNow(); return;
+      }
       if (isBtn(it) || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press (a text that acts as a button too)
         el.classList.add('down');
         const up = (ev) => {
@@ -5446,7 +5505,7 @@
       if (c) { applyMulti('color', c.dataset.mmcol, false); return; }
       const ids = multiIds();
       if (a.dataset.mmact === 'one') { fireSel = ids[0]; fireMulti = new Set([fireSel]); renderFire(); }
-      else if (a.dataset.mmact === 'del') { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
+      else if (a.dataset.mmact === 'del') fireDelete(ids);
     }, true);
     attachStepsEditor(insp, {
       steps: () => { const it = cur(); return it && (isBtn(it) || it.sub === 'dial') ? it.actions : null; },
@@ -5650,6 +5709,7 @@
         renderFire(); scheduleSave(); return;
       }
       if (a === 'imgpick' && it.kind === 'image') { pickImage((id, m) => { it.media = id; if (/^Graphic \d+$/.test(it.label) || !it.label) it.label = m.name.replace(/\.[^.]+$/, ''); gcMedia(); renderFire(); scheduleSave(); }); return; }
+      if ((it.kind === 'image' || it.kind === 'icon') && xfAct(it, a)) return;
       if (a === 'imgratio' && it.kind === 'image') { const m = S.fire.media[it.media]; if (m) { it.h = clamp(Math.round(it.w * m.h / m.w), 1, maxH(it)); renderFire(); scheduleSave(); } return; }
       if (a === 'fontpick' && it.kind === 'text') { openFontPicker(fa, it); return; }
       if (a === 'front' || a === 'back') {
@@ -5657,8 +5717,8 @@
         if (i >= 0) { L.splice(i, 1); if (a === 'front') L.push(it); else L.unshift(it); renderFire(); scheduleSave(); }
         return;
       }
-      if (a === 'del') deleteFireItem(it.id);
-      else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); cp.added = Date.now(); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      if (a === 'del') fireDelete([it.id]);
+      else if (a === 'dup' && it.kind === 'deck') { fireMulti = new Set(); fireSel = it.id; firePaste(true); }
       else if (a === 'test' && it.sub) { deckKeyPress(it, 'down'); deckKeyPress(it, 'up'); }
       else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.added = Date.now(); if (cp.kind !== 'text') cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test') pressItem(it);
@@ -7218,7 +7278,60 @@
   let clipPasteN = 0;
   function fireClipItems() {
     const ids = multiIds().length > 1 ? multiIds() : (fireSel ? [fireSel] : []);
-    return ids.map(fireItem).filter((i) => i && !i.sub && i.kind !== 'deck');
+    return ids.map(fireItem).filter((i) => i && !i.sub);
+  }
+  // ---- one Ctrl+Z step back for delete / cut / paste / duplicate (keyboard, right-click menu, inspector)
+  let fireDelUndo = null;
+  function fireSnap() {
+    fireDelUndo = { t: Date.now(), items: JSON.parse(JSON.stringify(S.fire.items)), folders: JSON.parse(JSON.stringify(S.fire.folders || [])), media: Object.assign({}, S.fire.media) };
+  }
+  function fireDelete(ids, quiet) {
+    const list = (ids || []).map(fireItem).filter(Boolean);
+    if (!list.length) return false;
+    fireSnap();
+    const keySel = list.length === 1 && list[0].sub ? list[0].id : null;
+    fireMulti = new Set(); list.map((i) => i.id).forEach((id) => deleteFireItem(id));
+    fireSel = keySel; renderFire();
+    if (!quiet) setStatus(`${keySel ? 'Cleared' : 'Deleted'} ${list.length === 1 ? '“' + itemName(list[0]) + '”' : list.length + ' elements'} · Ctrl+Z to undo`);
+    return true;
+  }
+  function fireDelUndoRun() {
+    const u = fireDelUndo; if (!u) return false;
+    S.fire.items = u.items; S.fire.folders = u.folders;
+    for (const [k, m] of Object.entries(u.media)) if (!S.fire.media[k]) S.fire.media[k] = m;
+    fireDelUndo = null; fireMulti = new Set();
+    if (fireSel && !fireItem(fireSel)) fireSel = null;
+    renderFire(); scheduleSave(); setStatus('Undone');
+    return true;
+  }
+  // ---- one Stream Deck key or knob: copy / cut / paste onto another key (keys to keys, knobs to knobs)
+  function deckSubCopy(cut) {
+    const sub = fireSel && fireItem(fireSel); if (!sub || !sub.sub) return false;
+    const data = JSON.parse(JSON.stringify(sub)); delete data.id;
+    clipPut('deckkey', { sub: sub.sub, data });
+    if (cut) fireDelete([sub.id], true);
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${sub.sub === 'key' ? 'key' : 'knob'} “${itemName(sub)}”`);
+    return true;
+  }
+  async function deckSubPaste() {
+    const sub = fireSel && fireItem(fireSel); if (!sub || !sub.sub) return false;
+    const c = await clipGet('deckkey');
+    if (!c || !isObj(c.data) || c.sub !== sub.sub) { setStatus(sub.sub === 'key' ? 'Nothing to paste: copy a Stream Deck key first' : 'Nothing to paste: copy a Stream Deck knob first', 'warn'); return true; }
+    const deck = deckOf(sub); if (!deck) return true;
+    fireSnap();
+    const n = subIndex(sub), src = JSON.parse(JSON.stringify(c.data));
+    const fresh = cleanDeck(Object.assign(JSON.parse(JSON.stringify(deck)), sub.sub === 'key' ? { keys: deck.keys.map((k, i) => (i === n ? src : k)) } : { dials: deck.dials.map((d, i) => (i === n ? src : d)) }), deck.id);
+    if (sub.sub === 'key') deck.keys[n] = fresh.keys[n]; else deck.dials[n] = fresh.dials[n];
+    if ((sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link === sub.id) (sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link = '';
+    renderFire(); scheduleSave();
+    setStatus(`Pasted onto ${sub.sub === 'key' ? 'key' : 'knob'} ${n + 1} · Ctrl+Z to undo`);
+    return true;
+  }
+  async function renameItemCtx(it) {
+    if (!it) return;
+    const name = await askText(it.sub ? (it.sub === 'key' ? 'Rename key' : 'Rename knob') : 'Rename', it.label || '');
+    if (name == null) return;
+    it.label = String(name).slice(0, 60); renderFire(); scheduleSave();
   }
   function firePack(items) {
     const fol = {}, media = {};
@@ -7232,8 +7345,8 @@
     items = items || fireClipItems();
     if (!items.length) return false;
     clipPut('fire', firePack(items)); clipPasteN = 0;
-    if (cut) { fireMulti = new Set(); items.map((i) => i.id).forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
-    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}`);
+    if (cut) fireDelete(items.map((i) => i.id), true);
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}${cut ? ' · Ctrl+Z to undo' : ''}`);
     return true;
   }
   async function firePaste(dup) {
@@ -7254,13 +7367,21 @@
       it.id = mkid(); map[old] = it.id; newIds.push(it.id); it.added = Date.now() + newIds.length;
       it.page = page; it.folder = folderFor[src.folder] || '';
       it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 60 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 60 * g);
+      if (it.kind === 'deck') {                     // a Stream Deck: its keys and knobs get new ids, and it waits to be given a unit
+        const keep = { page: it.page, folder: it.folder, added: it.added, x: it.x, y: it.y };
+        const d = Object.assign(cleanDeck(Object.assign(it, { serial: '' }), it.id), keep);
+        (src.keys || []).forEach((k, i) => { if (isObj(k) && d.keys[i]) map[k.id] = d.keys[i].id; });
+        (src.dials || []).forEach((k, i) => { if (isObj(k) && d.dials[i]) map[k.id] = d.dials[i].id; });
+        return d;
+      }
       return it;
     });
     for (const it of made) if (it.kind === 'macro' && Array.isArray(it.targets)) it.targets = it.targets.map((t) => (map[t.id] ? Object.assign({}, t, { id: map[t.id] }) : t));
-    S.fire.items.push(...made);
+    for (const it of made) if (it.kind === 'deck') for (const s of [...it.keys, ...it.dials]) if (s.link && map[s.link]) s.link = map[s.link];
+    fireSnap(); S.fire.items.push(...made);
     fireMulti = new Set(newIds); fireSel = newIds[newIds.length - 1];
     renderFire(); scheduleSave();
-    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)}`);
+    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)} · Ctrl+Z to undo`);
   }
   function fireCtx(e) {
     if (S.ui.page !== 'fire' || !S.ui.fireEdit || E.schedView) return false;
@@ -7275,15 +7396,32 @@
         { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }]);
       return true;
     }
+    const subEl = row && row.matches('#fireGrid .fitem') && e.target.closest('[data-sub]');
+    if (subEl) {                                    // a key / knob on a Stream Deck picture
+      const deck = fireItem(row.dataset.id), sb = subEl.dataset.sub;
+      if (!deck || deck.kind !== 'deck') return true;
+      const sid = subId(deck.id, sb[0], Number(sb.slice(1))), sub = fireItem(sid);
+      if (!sub) return true;
+      fireMulti = new Set(); fireSel = sid; renderFire();
+      const what = sub.sub === 'key' ? 'key' : 'knob';
+      ctxMenu(e.clientX, e.clientY, [
+        { label: `Rename ${what}`, fn: () => renameItemCtx(sub) }, '-',
+        { label: `Cut ${what}`, key: 'Ctrl+X', fn: () => deckSubCopy(true) }, { label: `Copy ${what}`, key: 'Ctrl+C', fn: () => deckSubCopy(false) },
+        { label: `Paste onto this ${what}`, key: 'Ctrl+V', fn: () => deckSubPaste() }, '-',
+        { label: `Clear ${what}`, key: 'Del', fn: () => fireDelete([sid]) },
+        { label: 'Delete Stream Deck', fn: () => fireDelete([deck.id]) }]);
+      return true;
+    }
     if (row) {
       const id = row.dataset.id, it = fireItem(id);
       if (it && !inMulti(id)) { fireMulti = new Set([id]); fireSel = id; renderFire(); }
     }
-    const has = fireClipItems().length > 0;
+    const sel = fireClipItems(), has = sel.length > 0;
     ctxMenu(e.clientX, e.clientY, [
+      { label: 'Rename', fn: () => renameItemCtx(sel[0]), off: sel.length !== 1 }, '-',
       { label: 'Cut', key: 'Ctrl+X', fn: () => fireCopy(true), off: !has }, { label: 'Copy', key: 'Ctrl+C', fn: () => fireCopy(false), off: !has },
       { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => firePaste(true), off: !has }, '-',
-      { label: 'Delete', key: 'Del', fn: () => { const ids = fireClipItems().map((i) => i.id); fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }, off: !has }]);
+      { label: 'Delete', key: 'Del', fn: () => fireDelete(sel.map((i) => i.id)), off: !has }]);
     return true;
   }
   async function renameFolderCtx(fo) {
@@ -7373,6 +7511,7 @@
   }
   function clipKey(k) {
     const t = clipTarget(); if (!t) return false;
+    if (t === 'fire' && fireSel && (fireItem(fireSel) || {}).sub) { if (k === 'v') { deckSubPaste(); return true; } if (k === 'd') return false; return deckSubCopy(k === 'x'); }
     if (t === 'fire') { if (k === 'v') firePaste(false); else if (k === 'd') firePaste(true); else if (!fireCopy(k === 'x')) return false; return true; }
     if (t === 'marker') { if (k === 'v') markerPaste(false); else if (k === 'd') markerPaste(true); else markerCopy(k === 'x'); return true; }
     if (k === 'v') cuePaste(false); else if (k === 'd') cuePaste(true); else cueCopy(k === 'x');
@@ -7440,7 +7579,11 @@
       stopNow();
       return;
     }
-    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && alignUndo) { e.preventDefault(); fireAlignUndo(); return; }
+    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && (alignUndo || fireDelUndo)) {
+      e.preventDefault();
+      if (fireDelUndo && (!alignUndo || fireDelUndo.t >= alignUndoT)) fireDelUndoRun(); else fireAlignUndo();
+      return;
+    }
     if (typing) return;
     if (e.key === ' ') { e.preventDefault(); togglePause(); }
     else if (e.key === 'Enter') { e.preventDefault(); goSelected(); }
@@ -7448,7 +7591,7 @@
     else if (e.key === 'ArrowUp') { e.preventDefault(); selectCue(selected - 1); }
     else if (e.key === 'Home') { e.preventDefault(); fitTimeline(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.ui.page === 'fire') { e.preventDefault(); stepPage(e.key === 'PageDown' ? 1 : -1); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); if (ids.length > 1) { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); } else deleteFireItem(fireSel); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); fireDelete(ids.length > 1 ? ids : [fireSel]); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); const set = mkSet(); if (set.length > 1) deleteMarkers(set); else deleteMarker(selMk.i, selMk.id); }
   }
 
