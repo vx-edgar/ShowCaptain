@@ -196,8 +196,8 @@ function normTimeline(show, id, t, fi, tlNames) {
     auto: findFlag(t, FLAG_AUTO), lock: lockState(t), layers, cues
   };
 }
-// Timeline lock state. WATCHOUT 7.8 /v0/show gives each timeline `locked: false | true`. A "hands off" state has not been seen in a real
-// show file yet, so any hands-off style field or text value is read as 'hands'. null = not reported (no icon is drawn).
+// Timeline lock state. WATCHOUT 7.8 stores it as `locked`: false = open (unlocked), true = locked, 'HandsOff' = hands off
+// (confirmed from a real show file with all three). Other spellings are read leniently; null = not reported (no icon is drawn).
 function lockState(t) {
   const v = t.locked;
   if (t.handsOff === true || t.handOff === true || t.handsoff === true || t.hands_off === true) return 'hands';
