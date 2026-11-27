@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -421,6 +421,8 @@ function closePop() { if (popAlive()) pop.close(); }
 ipcMain.handle('pop:open', (e) => (fromWin(e) ? openPop() : { ok: false }));
 ipcMain.on('pop:close', (e) => { if (fromWin(e)) closePop(); });
 ipcMain.handle('pop:status', () => ({ on: popAlive() }));
+ipcMain.on('clip:write', (_e, s) => { try { clipboard.writeText(String(s).slice(0, 60 * 1024 * 1024)); } catch (_) { /* ignore */ } });   // copy / paste between Show Captain windows and projects
+ipcMain.handle('clip:read', () => { try { return clipboard.readText(); } catch (_) { return ''; } });
 ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Panel window stays above other windows
 ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
 // ---------------------------------------------------------------- Stream Deck (USB)

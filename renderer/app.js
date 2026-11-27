@@ -6318,6 +6318,198 @@
     document.addEventListener('keydown', onGlobalKey);
   }
 
+
+  // ---- copy / cut / paste: the system clipboard carries a Show Captain format { app, v, kind, data } so it works between windows and projects
+  const CLIP_APP = 'showcaptain-clip';
+  function clipPut(kind, data) {
+    const s = JSON.stringify({ app: CLIP_APP, v: 1, kind, data });
+    try { window.native.clipWrite(s); } catch (_) { try { navigator.clipboard.writeText(s); } catch (__) { /* ok */ } }
+  }
+  async function clipGet(kind) {
+    try { const o = JSON.parse(await window.native.clipRead()); return o && o.app === CLIP_APP && (!kind || o.kind === kind) ? o.data : null; } catch (_) { return null; }
+  }
+  // a small right-click menu: entries = [{ label, key, fn, off }] ('-' = separator)
+  function ctxMenu(x, y, entries) {
+    document.querySelectorAll('.ctxmenu').forEach((n) => n.remove());
+    const m = document.createElement('div');
+    m.className = 'menu ctxmenu'; m.setAttribute('role', 'menu');
+    m.innerHTML = entries.map((e, i) => (e === '-' ? '<div class="menu-sep"></div>' : `<button role="menuitem" data-i="${i}"${e.off ? ' disabled' : ''}><span>${esc(e.label)}</span>${e.key ? `<kbd>${esc(e.key)}</kbd>` : ''}</button>`)).join('');
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+    const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc2, true); };
+    const away = (ev) => { if (!m.contains(ev.target)) close(); };
+    const esc2 = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+    m.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-i]'); if (!b || b.disabled) return; close(); entries[Number(b.dataset.i)].fn(); });
+    setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc2, true); }, 0);
+  }
+
+  // ---- Panel elements (several at once, folders kept): Ctrl+C / X / V / D and the right-click menu
+  let clipPasteN = 0;
+  function fireClipItems() {
+    const ids = multiIds().length > 1 ? multiIds() : (fireSel ? [fireSel] : []);
+    return ids.map(fireItem).filter((i) => i && !i.sub && i.kind !== 'deck');
+  }
+  function firePack(items) {
+    const fol = {}, media = {};
+    for (const it of items) {
+      const f = (S.fire.folders || []).find((x) => x.id === it.folder); if (f) fol[f.id] = f.name;
+      if (it.kind === 'image' && it.media && S.fire.media[it.media]) media[it.media] = S.fire.media[it.media];
+    }
+    return { items: JSON.parse(JSON.stringify(items)), folders: fol, media };
+  }
+  function fireCopy(cut, items) {
+    items = items || fireClipItems();
+    if (!items.length) return false;
+    clipPut('fire', firePack(items)); clipPasteN = 0;
+    if (cut) { fireMulti = new Set(); items.map((i) => i.id).forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}`);
+    return true;
+  }
+  async function firePaste(dup) {
+    const data = dup ? (fireClipItems().length ? firePack(fireClipItems()) : null) : await clipGet('fire');
+    if (!data || !Array.isArray(data.items) || !data.items.length) { setStatus('Nothing to paste: copy an element first', 'warn'); return; }
+    if (S.fire.items.length + data.items.length > 300) { setStatus('A project can hold 300 Panel elements', 'warn'); return; }
+    const page = curPage(), g = gridN(), n = dup ? 1 : ++clipPasteN, map = {}, newIds = [];
+    for (const [id, m] of Object.entries(data.media || {})) if (!S.fire.media[id] && isObj(m)) S.fire.media[id] = m;
+    if (!S.fire.folders) S.fire.folders = [];
+    const folderFor = {};
+    for (const [fid, name] of Object.entries(data.folders || {})) {
+      let f = S.fire.folders.find((x) => x.page === page && x.name === name);
+      if (!f) { f = { id: mkid(), page, name: String(name).slice(0, 40), open: true }; S.fire.folders.push(f); }
+      folderFor[fid] = f.id;
+    }
+    const made = data.items.filter(isObj).map((src) => {
+      const it = JSON.parse(JSON.stringify(src)), old = it.id;
+      it.id = mkid(); map[old] = it.id; newIds.push(it.id);
+      it.page = page; it.folder = folderFor[src.folder] || '';
+      it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 60 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 60 * g);
+      return it;
+    });
+    for (const it of made) if (it.kind === 'macro' && Array.isArray(it.targets)) it.targets = it.targets.map((t) => (map[t.id] ? Object.assign({}, t, { id: map[t.id] }) : t));
+    S.fire.items.push(...made);
+    fireMulti = new Set(newIds); fireSel = newIds[newIds.length - 1];
+    renderFire(); scheduleSave();
+    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)}`);
+  }
+  function fireCtx(e) {
+    if (S.ui.page !== 'fire' || !S.ui.fireEdit || E.schedView) return false;
+    const fold = e.target.closest('#fireList .ffold'), row = e.target.closest('#fireList .frow, #fireGrid .fitem');
+    if (!fold && !row && !e.target.closest('#fireGrid, #fireList')) return false;
+    e.preventDefault();
+    if (fold) {
+      const fid = fold.dataset.fid, fo = (S.fire.folders || []).find((f) => f.id === fid), mem = S.fire.items.filter((i) => i.folder === fid && !i.sub);
+      ctxMenu(e.clientX, e.clientY, [
+        { label: 'Rename folder', fn: () => renameFolderCtx(fo) }, '-',
+        { label: 'Cut folder', fn: () => fireCopy(true, mem), off: !mem.length }, { label: 'Copy folder', fn: () => fireCopy(false, mem), off: !mem.length },
+        { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }]);
+      return true;
+    }
+    if (row) {
+      const id = row.dataset.id, it = fireItem(id);
+      if (it && !inMulti(id)) { fireMulti = new Set([id]); fireSel = id; renderFire(); }
+    }
+    const has = fireClipItems().length > 0;
+    ctxMenu(e.clientX, e.clientY, [
+      { label: 'Cut', key: 'Ctrl+X', fn: () => fireCopy(true), off: !has }, { label: 'Copy', key: 'Ctrl+C', fn: () => fireCopy(false), off: !has },
+      { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => firePaste(true), off: !has }, '-',
+      { label: 'Delete', key: 'Del', fn: () => { const ids = fireClipItems().map((i) => i.id); fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }, off: !has }]);
+    return true;
+  }
+  async function renameFolderCtx(fo) {
+    if (!fo) return;
+    const name = await askText('Rename folder', fo.name);
+    if (name && name.trim()) { fo.name = name.trim().slice(0, 40); renderFire(); scheduleSave(); }
+  }
+
+  // ---- cues (TC Cue / TC Timeline): pasted after the selected cue
+  function cueCopy(cut) {
+    const c = S.cues[selected]; if (!c) return;
+    clipPut('cues', { cues: [JSON.parse(JSON.stringify(c))] });
+    if (cut) cueAction(selected, 'del');
+    setStatus(`${cut ? 'Cut' : 'Copied'} “${c.name || 'cue'}”`);
+  }
+  async function cuePaste(dup) {
+    const data = dup ? { cues: S.cues[selected] ? [JSON.parse(JSON.stringify(S.cues[selected]))] : [] } : await clipGet('cues');
+    if (!data || !Array.isArray(data.cues) || !data.cues.length) { setStatus('Nothing to paste: copy a cue first', 'warn'); return; }
+    if (S.cues.length + data.cues.length > 500) { setStatus('A cue list can hold 500 cues', 'warn'); return; }
+    const add = data.cues.map((c) => { const cp = JSON.parse(JSON.stringify(c)); cp.id = mkid(); (cp.markers || []).forEach((m) => { m.id = mkid(); }); const n = cleanCue(cp); if (S.cues.some((x) => x.name === n.name)) n.name += ' copy'; return n; });
+    const at = S.cues.length ? selected + 1 : 0;
+    S.cues.splice(at, 0, ...add);
+    selected = at + add.length - 1; selMk = null; mkMulti = []; syncPtabs();
+    renderCues(); scheduleSave();
+    setStatus(`Pasted ${add.length} cue${add.length === 1 ? '' : 's'}`);
+  }
+  function cueCtx(e) {
+    const row = e.target.closest('.cue-item'); if (!row || S.ui.page !== 'main') return false;
+    e.preventDefault();
+    selectCue(Number(row.dataset.i));
+    ctxMenu(e.clientX, e.clientY, [
+      { label: 'Cut', key: 'Ctrl+X', fn: () => cueCopy(true) }, { label: 'Copy', key: 'Ctrl+C', fn: () => cueCopy(false) },
+      { label: 'Paste', key: 'Ctrl+V', fn: () => cuePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => cuePaste(true) }, '-',
+      { label: 'Delete', fn: () => cueAction(selected, 'del') }]);
+    return true;
+  }
+
+  // ---- timeline markers: pasted at the playhead, spacing kept
+  function markerSelection() {
+    const set = mkSet().length > 1 ? mkSet() : (selMk ? [selMk] : []);
+    return set.map((x) => ({ x, m: findMarker(x.i, x.id) })).filter((o) => o.m);
+  }
+  function markerCopy(cut) {
+    const sel = markerSelection(); if (!sel.length) return;
+    const list = sel.map(({ x, m }) => { const g = cueGeom(S.cues[x.i]); return Object.assign(JSON.parse(JSON.stringify(m)), { abs: (g ? g.s : 0) + m.offset }); });
+    clipPut('markers', { markers: list });
+    if (cut) deleteMarkers(sel.map((o) => o.x));
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${list.length === 1 ? '“' + (list[0].name || 'marker') + '”' : list.length + ' markers'}`);
+  }
+  async function markerPaste(dup) {
+    let data;
+    if (dup) { const sel = markerSelection(); data = { markers: sel.map(({ x, m }) => { const g = cueGeom(S.cues[x.i]); return Object.assign(JSON.parse(JSON.stringify(m)), { abs: (g ? g.s : 0) + m.offset }); }) }; }
+    else data = await clipGet('markers');
+    if (!data || !Array.isArray(data.markers) || !data.markers.length) { setStatus('Nothing to paste: copy a marker first', 'warn'); return; }
+    const i = selMk ? selMk.i : selected, c = S.cues[i], g = c && cueGeom(c);
+    if (!c || !g) { setStatus('Select a cue to paste the markers into', 'warn'); return; }
+    const base = Math.min(...data.markers.map((m) => Number(m.abs) || 0)), at = dup ? base + 1 : playheadSec();
+    const fresh = data.markers.map((src) => {
+      const cp = JSON.parse(JSON.stringify(src)); delete cp.abs; cp.id = mkid();
+      cp.offset = Math.max(0, at - g.s + ((Number(src.abs) || 0) - base));
+      return cp;
+    });
+    c.markers.push(...cleanMarkers(fresh));
+    const added = c.markers.slice(-fresh.length);
+    selected = i; inspFor = -1; renderList(); renderTimeline();
+    mkMulti = added.map((m) => ({ i, id: m.id })); selMk = Object.assign({}, mkMulti[mkMulti.length - 1]);
+    syncPtabs(); setPtab('marker'); highlightCues(); renderMarkerPane(); scheduleSave();
+    setStatus(`Pasted ${added.length === 1 ? '“' + (added[0].name || 'marker') + '”' : added.length + ' markers'}`);
+  }
+  function markerCtx(e) {
+    const el = e.target.closest('.lane-track .mk'); if (!el || S.ui.page !== 'main') return false;
+    e.preventDefault();
+    if (!mkSelected(el.dataset.mk)) selectMarker(Number(el.dataset.i), el.dataset.mk);
+    ctxMenu(e.clientX, e.clientY, [
+      { label: 'Cut', key: 'Ctrl+X', fn: () => markerCopy(true) }, { label: 'Copy', key: 'Ctrl+C', fn: () => markerCopy(false) },
+      { label: 'Paste at playhead', key: 'Ctrl+V', fn: () => markerPaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => markerPaste(true) }, '-',
+      { label: 'Delete', key: 'Del', fn: () => { const set = markerSelection().map((o) => o.x); if (set.length > 1) deleteMarkers(set); else if (set.length) deleteMarker(set[0].i, set[0].id); } }]);
+    return true;
+  }
+  document.addEventListener('contextmenu', (e) => { if (e.defaultPrevented) return; if (cueCtx(e) || markerCtx(e) || fireCtx(e)) e.stopPropagation(); });
+  // which thing do Ctrl+C / X / V / D act on? the Panel elements, the selected markers, or the selected cue
+  function clipTarget() {
+    if (E.schedView) return '';
+    if (S.ui.page === 'fire') return S.ui.fireEdit ? 'fire' : '';
+    if (S.ui.page === 'main') return selMk && E.ptab === 'marker' ? 'marker' : 'cue';
+    return '';
+  }
+  function clipKey(k) {
+    const t = clipTarget(); if (!t) return false;
+    if (t === 'fire') { if (k === 'v') firePaste(false); else if (k === 'd') firePaste(true); else if (!fireCopy(k === 'x')) return false; return true; }
+    if (t === 'marker') { if (k === 'v') markerPaste(false); else if (k === 'd') markerPaste(true); else markerCopy(k === 'x'); return true; }
+    if (k === 'v') cuePaste(false); else if (k === 'd') cuePaste(true); else cueCopy(k === 'x');
+    return true;
+  }
+
   // ------------------------------------------------------------------ keyboard
   function onGlobalKey(e) {
     if ($('.modal-back')) return;                                  // a dialog is open
@@ -6330,6 +6522,7 @@
       if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
       if (k === 'o') { e.preventDefault(); openProject(); return; }
       if (k === 'n') { e.preventDefault(); newProject(); return; }
+      if (!typing && !e.shiftKey && (k === 'c' || k === 'x' || k === 'v' || k === 'd') && !window.getSelection().toString() && clipKey(k)) { e.preventDefault(); return; }
       const zin = k === '+' || k === '=' || e.code === 'NumpadAdd', zout = k === '-' || k === '_' || e.code === 'NumpadSubtract';
       if ((zin || zout) && S.ui.page === 'main') {            // Ctrl + / Ctrl − zoom the timeline (not the whole window)
         e.preventDefault();
@@ -6409,7 +6602,7 @@
     const p = S.project;
     $('#projName').textContent = p.name;
     $('#projDirty').classList.toggle('hidden', !p.dirty);
-    document.title = `${p.dirty ? '● ' : ''}${p.name} — Show Captain`;
+    document.title = `${p.dirty ? "🟠 " : ""}${p.name} — Show Captain`;
     const box = $('#projRecent');
     box.innerHTML = '';
     if (!S.recent.length) { box.innerHTML = '<div class="none">No recent projects</div>'; return; }

@@ -847,3 +847,13 @@ html[data-ui="win11"] .fire-dock > .dock-head .fh-left, html[data-ui="win11"] .f
 
 /* timecode clock and frame rate only show while a timecode view is in use or timecode is running */
 body.notc #tbTc, body.notc .toolbar-bar label.inline:has(#rate) { display: none; }
+
+/* right-click menu */
+.ctxmenu { position: fixed; z-index: 3000; min-width: 12rem; }
+.ctxmenu .menu-sep { padding: 0; margin: .3rem 0; height: 0; }
+
+/* project name + unsaved dot live in the window title bar only */
+.menubar .doc-title { display: none; }
+
+/* transport (Play / Pause / Stop / GO) belongs to TC Cue and TC Timeline only: hide on Panel and Schedule */
+body[data-page="sched"] .toolbar-bar .tport { display: none !important; }

@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('native', {
   // start-up mode (Basic / Advanced)
   changeMode: () => ipcRenderer.send('mode:change'),
   winTop: (on) => ipcRenderer.send('win:top', !!on),
+  clipWrite: (s) => ipcRenderer.send('clip:write', String(s)),
+  clipRead: () => ipcRenderer.invoke('clip:read'),
   modeGo: (m) => ipcRenderer.send('mode:go', m),
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),

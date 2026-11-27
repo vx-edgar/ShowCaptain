@@ -271,3 +271,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .menu, .drawer, .modal, .remote-pop { box-shadow: none !important; }
 
 .gonum { width: 3.6rem; margin-left: .3rem; }
+
+/* right-click menu */
+.ctxmenu { position: fixed; z-index: 3000; min-width: 12rem; }
+.ctxmenu .menu-sep { padding: 0; margin: .3rem 0; height: 0; }
