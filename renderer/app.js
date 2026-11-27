@@ -2296,17 +2296,30 @@
   const fireOnly = (st) => st && st.type === 'watchout' && st.act === 'restart';
   // Insert preset: a pop-up list where each group folds open / closed (all closed at first, remembered while the app runs)
   const presetOpen = new Set();
+  // A button set to Toggle sends an ON value, then an OFF value. Only steps that carry a value can use that (withToggleValue below):
+  // presets without any such step (go to a cue, take, wait, page…) are hidden from the list while the button is a toggle.
+  function toggleSuited(st) {
+    switch (st && st.type) {
+      case 'osc': case 'tcp': case 'udp': return true;
+      case 'http': return String(st.url || '').includes('{value}') || String(st.body || '').includes('{value}');
+      case 'pjlink': return !/\?\s*$/.test(String(st.command || ''));
+      case 'watchout': return st.act === 'setinput';
+      case 'resolume': return RES_VALUE_ACTS.includes(st.act) || /bypass|solo/.test(st.act);
+      case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act);
+      default: return false;
+    }
+  }
   function presetPickHtml(ctx) {
-    const fire = !!(ctx && ctx.fire);
+    const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
       <details class="pgrp" data-pg="${esc(key)}"${presetOpen.has(key) ? ' open' : ''}>
         <summary><span>${esc(title)}</span><small>${items.length}</small></summary>
         ${note ? `<div class="pnote">${esc(note)}</div>` : ''}
         ${items.map(([v, name, sec], i) => `${sec && sec !== (items[i - 1] || [])[2] ? `<div class="psec">${esc(sec)}</div>` : ''}<button class="pitem" data-ma="insertpreset" data-pv="${v}" title="Insert “${esc(name)}”">${esc(name)}</button>`).join('')}
       </details>` : '';
-    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => fire || !p.steps.some(fireOnly)).map(([p, i]) => ['u' + i, p.name]);
+    const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => (fire || !p.steps.some(fireOnly)) && (!tog || p.steps.some(toggleSuited))).map(([p, i]) => ['u' + i, p.name]);
     return `<div class="ppick-tools"><input type="search" data-role="pfind" placeholder="Search presets…" spellcheck="false"><button class="btn small" data-ma="pfold" data-open="1" title="Open every group">Open all</button><button class="btn small" data-ma="pfold" data-open="0" title="Close every group">Close all</button></div>
-      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => (fire || !p.fire ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
+      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => ((fire || !p.fire) && (!tog || (p.steps || [p.step]).some(toggleSuited)) ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
   }
   // The editable list of steps (shared by markers and Fire-page buttons)
   function stepsSectionHtml(steps, emptyText, ctx) {
@@ -3735,7 +3748,7 @@
         <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
         <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
         <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
-        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
+        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle' })}
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
   }
