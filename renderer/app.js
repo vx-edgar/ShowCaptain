@@ -3185,7 +3185,7 @@
       renderFire(); scheduleSave(); return;
     }
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
-    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id);   // drop it from any macro
+    for (const m of S.fire.items) if (m.kind === 'macro') m.targets = m.targets.filter((t) => t.id !== id && !String(t.id).startsWith(id + SUBSEP));   // drop it from any macro
     gcMedia();
     if (fireSel === id || (fireSel || '').startsWith(id + SUBSEP)) fireSel = null;
     renderFire(); scheduleSave();
@@ -3901,7 +3901,7 @@
     }
   }
   // ---- Align and Spacing for several selected elements. The first element picked is the reference: the others line up to it.
-  let alignUndo = null;                  // positions before the last Align / Spacing: [{ id, x, y }]
+  let alignUndo = null, alignUndoT = 0;                  // positions before the last Align / Spacing: [{ id, x, y }]
   let alignGap = '';                     // Spacing value, in grid cells ('' = none: just line up)
   const ALIGN_ICON = {
     left: '<path d="M4 3v18" /><rect x="7" y="6" width="12" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/>',
@@ -3960,7 +3960,7 @@
       }
     }
     if (!items.some((i, k) => i.x !== before[k].x || i.y !== before[k].y)) return false;
-    alignUndo = before;
+    alignUndo = before; alignUndoT = Date.now();
     renderFire(); scheduleSave();
     return true;
   }
@@ -4303,10 +4303,10 @@
       }
       dials.push(d);
     }
-    const scale = deckScale(it.scale), sz = deckSize(L, scale);
+    const scale = deckScale(it.scale), g = gridN(), sz = deckSize(L, scale, g);
     return {
       id, kind: 'deck', scale, label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
-      x: clamp(Math.round(fnum(it.x, 0)), 0, 60), y: clamp(Math.round(fnum(it.y, 0)), 0, 60), w: sz.w, h: sz.h,
+      x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g), w: sz.w, h: sz.h,
       model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials,
       hidden: !!it.hidden, enabled: it.enabled !== false
     };
@@ -5253,7 +5253,7 @@
       if (c) { applyMulti('color', c.dataset.mmcol, false); return; }
       const ids = multiIds();
       if (a.dataset.mmact === 'one') { fireSel = ids[0]; fireMulti = new Set([fireSel]); renderFire(); }
-      else if (a.dataset.mmact === 'del') { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
+      else if (a.dataset.mmact === 'del') fireDelete(ids);
     }, true);
     attachStepsEditor(insp, {
       steps: () => { const it = cur(); return it && (isBtn(it) || it.sub === 'dial') ? it.actions : null; },
@@ -5464,8 +5464,8 @@
         if (i >= 0) { L.splice(i, 1); if (a === 'front') L.push(it); else L.unshift(it); renderFire(); scheduleSave(); }
         return;
       }
-      if (a === 'del') deleteFireItem(it.id);
-      else if (a === 'dup' && it.kind === 'deck') { const cp = cleanDeck(Object.assign(JSON.parse(JSON.stringify(it)), { serial: '', label: it.label + ' copy', x: Math.min(60, it.x + 1), y: Math.min(60, it.y + 1) }), mkid()); cp.added = Date.now(); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
+      if (a === 'del') fireDelete([it.id]);
+      else if (a === 'dup' && it.kind === 'deck') { fireMulti = new Set(); fireSel = it.id; firePaste(true); }
       else if (a === 'test' && it.sub) { deckKeyPress(it, 'down'); deckKeyPress(it, 'up'); }
       else if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.id = mkid(); cp.added = Date.now(); if (cp.kind !== 'text') cp.label += ' copy'; cp.x = Math.min(60, it.x + 1); cp.y = Math.min(60, it.y + 1); S.fire.items.push(cp); fireSel = cp.id; renderFire(); scheduleSave(); }
       else if (a === 'test') pressItem(it);
@@ -7025,7 +7025,60 @@
   let clipPasteN = 0;
   function fireClipItems() {
     const ids = multiIds().length > 1 ? multiIds() : (fireSel ? [fireSel] : []);
-    return ids.map(fireItem).filter((i) => i && !i.sub && i.kind !== 'deck');
+    return ids.map(fireItem).filter((i) => i && !i.sub);
+  }
+  // ---- one Ctrl+Z step back for delete / cut / paste / duplicate (keyboard, right-click menu, inspector)
+  let fireDelUndo = null;
+  function fireSnap() {
+    fireDelUndo = { t: Date.now(), items: JSON.parse(JSON.stringify(S.fire.items)), folders: JSON.parse(JSON.stringify(S.fire.folders || [])), media: Object.assign({}, S.fire.media) };
+  }
+  function fireDelete(ids, quiet) {
+    const list = (ids || []).map(fireItem).filter(Boolean);
+    if (!list.length) return false;
+    fireSnap();
+    const keySel = list.length === 1 && list[0].sub ? list[0].id : null;
+    fireMulti = new Set(); list.map((i) => i.id).forEach((id) => deleteFireItem(id));
+    fireSel = keySel; renderFire();
+    if (!quiet) setStatus(`${keySel ? 'Cleared' : 'Deleted'} ${list.length === 1 ? '“' + itemName(list[0]) + '”' : list.length + ' elements'} · Ctrl+Z to undo`);
+    return true;
+  }
+  function fireDelUndoRun() {
+    const u = fireDelUndo; if (!u) return false;
+    S.fire.items = u.items; S.fire.folders = u.folders;
+    for (const [k, m] of Object.entries(u.media)) if (!S.fire.media[k]) S.fire.media[k] = m;
+    fireDelUndo = null; fireMulti = new Set();
+    if (fireSel && !fireItem(fireSel)) fireSel = null;
+    renderFire(); scheduleSave(); setStatus('Undone');
+    return true;
+  }
+  // ---- one Stream Deck key or knob: copy / cut / paste onto another key (keys to keys, knobs to knobs)
+  function deckSubCopy(cut) {
+    const sub = fireSel && fireItem(fireSel); if (!sub || !sub.sub) return false;
+    const data = JSON.parse(JSON.stringify(sub)); delete data.id;
+    clipPut('deckkey', { sub: sub.sub, data });
+    if (cut) fireDelete([sub.id], true);
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${sub.sub === 'key' ? 'key' : 'knob'} “${itemName(sub)}”`);
+    return true;
+  }
+  async function deckSubPaste() {
+    const sub = fireSel && fireItem(fireSel); if (!sub || !sub.sub) return false;
+    const c = await clipGet('deckkey');
+    if (!c || !isObj(c.data) || c.sub !== sub.sub) { setStatus(sub.sub === 'key' ? 'Nothing to paste: copy a Stream Deck key first' : 'Nothing to paste: copy a Stream Deck knob first', 'warn'); return true; }
+    const deck = deckOf(sub); if (!deck) return true;
+    fireSnap();
+    const n = subIndex(sub), src = JSON.parse(JSON.stringify(c.data));
+    const fresh = cleanDeck(Object.assign(JSON.parse(JSON.stringify(deck)), sub.sub === 'key' ? { keys: deck.keys.map((k, i) => (i === n ? src : k)) } : { dials: deck.dials.map((d, i) => (i === n ? src : d)) }), deck.id);
+    if (sub.sub === 'key') deck.keys[n] = fresh.keys[n]; else deck.dials[n] = fresh.dials[n];
+    if ((sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link === sub.id) (sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link = '';
+    renderFire(); scheduleSave();
+    setStatus(`Pasted onto ${sub.sub === 'key' ? 'key' : 'knob'} ${n + 1} · Ctrl+Z to undo`);
+    return true;
+  }
+  async function renameItemCtx(it) {
+    if (!it) return;
+    const name = await askText(it.sub ? (it.sub === 'key' ? 'Rename key' : 'Rename knob') : 'Rename', it.label || '');
+    if (name == null) return;
+    it.label = String(name).slice(0, 60); renderFire(); scheduleSave();
   }
   function firePack(items) {
     const fol = {}, media = {};
@@ -7039,8 +7092,8 @@
     items = items || fireClipItems();
     if (!items.length) return false;
     clipPut('fire', firePack(items)); clipPasteN = 0;
-    if (cut) { fireMulti = new Set(); items.map((i) => i.id).forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
-    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}`);
+    if (cut) fireDelete(items.map((i) => i.id), true);
+    setStatus(`${cut ? 'Cut' : 'Copied'} ${items.length === 1 ? '“' + itemName(items[0]) + '”' : items.length + ' elements'}${cut ? ' · Ctrl+Z to undo' : ''}`);
     return true;
   }
   async function firePaste(dup) {
@@ -7061,13 +7114,21 @@
       it.id = mkid(); map[old] = it.id; newIds.push(it.id); it.added = Date.now() + newIds.length;
       it.page = page; it.folder = folderFor[src.folder] || '';
       it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 60 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 60 * g);
+      if (it.kind === 'deck') {                     // a Stream Deck: its keys and knobs get new ids, and it waits to be given a unit
+        const keep = { page: it.page, folder: it.folder, added: it.added, x: it.x, y: it.y };
+        const d = Object.assign(cleanDeck(Object.assign(it, { serial: '' }), it.id), keep);
+        (src.keys || []).forEach((k, i) => { if (isObj(k) && d.keys[i]) map[k.id] = d.keys[i].id; });
+        (src.dials || []).forEach((k, i) => { if (isObj(k) && d.dials[i]) map[k.id] = d.dials[i].id; });
+        return d;
+      }
       return it;
     });
     for (const it of made) if (it.kind === 'macro' && Array.isArray(it.targets)) it.targets = it.targets.map((t) => (map[t.id] ? Object.assign({}, t, { id: map[t.id] }) : t));
-    S.fire.items.push(...made);
+    for (const it of made) if (it.kind === 'deck') for (const s of [...it.keys, ...it.dials]) if (s.link && map[s.link]) s.link = map[s.link];
+    fireSnap(); S.fire.items.push(...made);
     fireMulti = new Set(newIds); fireSel = newIds[newIds.length - 1];
     renderFire(); scheduleSave();
-    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)}`);
+    setStatus(`Pasted ${made.length === 1 ? '“' + itemName(made[0]) + '”' : made.length + ' elements'} on ${pageName(page)} · Ctrl+Z to undo`);
   }
   function fireCtx(e) {
     if (S.ui.page !== 'fire' || !S.ui.fireEdit || E.schedView) return false;
@@ -7082,15 +7143,32 @@
         { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }]);
       return true;
     }
+    const subEl = row && row.matches('#fireGrid .fitem') && e.target.closest('[data-sub]');
+    if (subEl) {                                    // a key / knob on a Stream Deck picture
+      const deck = fireItem(row.dataset.id), sb = subEl.dataset.sub;
+      if (!deck || deck.kind !== 'deck') return true;
+      const sid = subId(deck.id, sb[0], Number(sb.slice(1))), sub = fireItem(sid);
+      if (!sub) return true;
+      fireMulti = new Set(); fireSel = sid; renderFire();
+      const what = sub.sub === 'key' ? 'key' : 'knob';
+      ctxMenu(e.clientX, e.clientY, [
+        { label: `Rename ${what}`, fn: () => renameItemCtx(sub) }, '-',
+        { label: `Cut ${what}`, key: 'Ctrl+X', fn: () => deckSubCopy(true) }, { label: `Copy ${what}`, key: 'Ctrl+C', fn: () => deckSubCopy(false) },
+        { label: `Paste onto this ${what}`, key: 'Ctrl+V', fn: () => deckSubPaste() }, '-',
+        { label: `Clear ${what}`, key: 'Del', fn: () => fireDelete([sid]) },
+        { label: 'Delete Stream Deck', fn: () => fireDelete([deck.id]) }]);
+      return true;
+    }
     if (row) {
       const id = row.dataset.id, it = fireItem(id);
       if (it && !inMulti(id)) { fireMulti = new Set([id]); fireSel = id; renderFire(); }
     }
-    const has = fireClipItems().length > 0;
+    const sel = fireClipItems(), has = sel.length > 0;
     ctxMenu(e.clientX, e.clientY, [
+      { label: 'Rename', fn: () => renameItemCtx(sel[0]), off: sel.length !== 1 }, '-',
       { label: 'Cut', key: 'Ctrl+X', fn: () => fireCopy(true), off: !has }, { label: 'Copy', key: 'Ctrl+C', fn: () => fireCopy(false), off: !has },
       { label: 'Paste', key: 'Ctrl+V', fn: () => firePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => firePaste(true), off: !has }, '-',
-      { label: 'Delete', key: 'Del', fn: () => { const ids = fireClipItems().map((i) => i.id); fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }, off: !has }]);
+      { label: 'Delete', key: 'Del', fn: () => fireDelete(sel.map((i) => i.id)), off: !has }]);
     return true;
   }
   async function renameFolderCtx(fo) {
@@ -7180,6 +7258,7 @@
   }
   function clipKey(k) {
     const t = clipTarget(); if (!t) return false;
+    if (t === 'fire' && fireSel && (fireItem(fireSel) || {}).sub) { if (k === 'v') { deckSubPaste(); return true; } if (k === 'd') return false; return deckSubCopy(k === 'x'); }
     if (t === 'fire') { if (k === 'v') firePaste(false); else if (k === 'd') firePaste(true); else if (!fireCopy(k === 'x')) return false; return true; }
     if (t === 'marker') { if (k === 'v') markerPaste(false); else if (k === 'd') markerPaste(true); else markerCopy(k === 'x'); return true; }
     if (k === 'v') cuePaste(false); else if (k === 'd') cuePaste(true); else cueCopy(k === 'x');
@@ -7247,7 +7326,11 @@
       stopNow();
       return;
     }
-    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && alignUndo) { e.preventDefault(); fireAlignUndo(); return; }
+    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && S.ui.page === 'fire' && S.ui.fireEdit && (alignUndo || fireDelUndo)) {
+      e.preventDefault();
+      if (fireDelUndo && (!alignUndo || fireDelUndo.t >= alignUndoT)) fireDelUndoRun(); else fireAlignUndo();
+      return;
+    }
     if (typing) return;
     if (e.key === ' ') { e.preventDefault(); togglePause(); }
     else if (e.key === 'Enter') { e.preventDefault(); goSelected(); }
@@ -7255,7 +7338,7 @@
     else if (e.key === 'ArrowUp') { e.preventDefault(); selectCue(selected - 1); }
     else if (e.key === 'Home') { e.preventDefault(); fitTimeline(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && S.ui.page === 'fire') { e.preventDefault(); stepPage(e.key === 'PageDown' ? 1 : -1); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); if (ids.length > 1) { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); } else deleteFireItem(fireSel); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.ui.page === 'fire' && S.ui.fireEdit && fireSel) { e.preventDefault(); const ids = multiIds(); fireDelete(ids.length > 1 ? ids : [fireSel]); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selMk) { e.preventDefault(); const set = mkSet(); if (set.length > 1) deleteMarkers(set); else deleteMarker(selMk.i, selMk.id); }
   }
 
