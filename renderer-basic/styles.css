@@ -266,3 +266,6 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 /* transport (Play / Pause / Stop / GO selected cue): bigger */
 .transport .btn { min-height: 2.8rem; padding: 0 1.3rem; font-size: 1.1rem; min-width: 6.4rem; }
 .transport .btn.go { min-width: 12rem; }
+
+/* no drop-shadow halo under menus, sliding panes and pop-up windows */
+.menu, .drawer, .modal, .remote-pop { box-shadow: none !important; }
