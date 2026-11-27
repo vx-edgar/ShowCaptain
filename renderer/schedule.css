@@ -83,3 +83,16 @@
 .sinfo-pop.hidden { display: none; }
 .schedbtn small { color: var(--muted); margin-left: .25rem; }
 .schedbtn.paused small { color: var(--go); }
+/* section shading (works in light and dark themes: shades are mixed from the theme's own text + panel colours) */
+.schedwin { --sh1: color-mix(in srgb, var(--text) 3%, var(--panel)); --sh2: color-mix(in srgb, var(--text) 6%, var(--panel)); --sh3: color-mix(in srgb, var(--text) 10%, var(--panel)); }
+.schedwin .devwin-head { background: var(--sh2); border-bottom: 1px solid var(--line); }
+.scal { background: var(--panel); }
+.sside { background: var(--sh1); }
+.slogwrap { background: var(--sh2); margin: auto -.9rem -.8rem; padding: .5rem .9rem .8rem; }
+.srow-names { background: var(--sh2); align-self: stretch; }
+.srow-hd, .sruler { background: var(--sh3); }
+.srow-n:nth-child(odd) { background: var(--sh3); }
+.srow-line:nth-child(even) { background: var(--sh1); }
+.sruler { position: sticky; top: 0; z-index: 4; }
+.scald.col { background: linear-gradient(to right, var(--sh2) 0 58px, transparent 58px), repeating-linear-gradient(to bottom, transparent 0 var(--hr), var(--sh1) var(--hr) calc(var(--hr) * 2)); }
+.scald.col .sgl span { color: var(--text); opacity: .7; }

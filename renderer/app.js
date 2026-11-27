@@ -5581,7 +5581,7 @@
       const nL = Math.max(1, lanes.length);
       for (let m = 0; m < 1440; m += res) h += `<div class="sgl${m % 60 ? '' : ' hr'}" style="top:${m * px}px" data-m="${m}">${m % 60 && px * res < 18 ? '' : `<span>${lab(m)}</span>`}</div>`;
       h += occ.map((o) => blockHtml(o, `top:${o.m * px}px;height:${blkH}px;left:calc(64px + (100% - 76px) * ${o.lane / nL});width:calc((100% - 76px) / ${nL} - 4px)`)).join('');
-      cal.innerHTML = `<div class="scald col" style="height:${H}px">${h}<div class="snow"></div></div>`;
+      cal.innerHTML = `<div class="scald col" style="height:${H}px;--hr:${60 * px}px">${h}<div class="snow"></div></div>`;
       if (wasCol) cal.scrollTop = keepTop;          // redrawing (select, edit, drag) keeps the view where it was
     } else {
       const W = 1440 * px, rows = [];
