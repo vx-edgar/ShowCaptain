@@ -2754,6 +2754,7 @@
         base.every = clamp(Math.round(fnum(it.every, 5)), 2, 120);            // seconds between checks
         base.detail = it.detail !== false;
         base.fsz = MON_SIZES[it.fsz] ? it.fsz : 'M';                         // text size
+        base.density = ['compact', 'cozy', 'airy'].includes(it.density) ? it.density : 'cozy';     // row height and spacing
         base.mode = it.mode === 'wo' ? 'wo' : 'dev';                         // what it watches: Devices, or WATCHOUT timelines
         base.woDir = String(it.woDir ?? '').slice(0, 24);                      // WATCHOUT director (Devices id); '' = the first one
         base.woAll = it.woAll !== false;
@@ -2903,7 +2904,7 @@
         const tg = it.mode === 'toggle';
         return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
       }
-      if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
@@ -3073,7 +3074,7 @@
       : kind === 'tlinsp'
       ? { id: mkid(), kind, label: n > 1 ? `Timeline inspector ${n}` : 'Timeline inspector', color: '#e0503c', x: px, y: py, w, h, woDir: '', tl: '', fsz: 'M' }
       : kind === 'monitor'
-      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
+      ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, density: 'cozy', detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
@@ -3348,8 +3349,9 @@
   function monInspHtml(it) {
     const modeSel = `<div class="mk-head"><h2>Monitor</h2></div>
       <label><select data-ff="mmode"><option value="dev"${it.mode === 'wo' ? '' : ' selected'}>Devices (online / ready status)</option><option value="wo"${it.mode === 'wo' ? ' selected' : ''}>WATCHOUT timelines</option></select></label>`;
-    if (it.mode === 'wo') return modeSel + woInspHtml(it);
-    return modeSel + monDevInspHtml(it);
+    const dens = `<label>Density <select data-ff="density">${[['compact', 'Compact'], ['cozy', 'Cozy'], ['airy', 'Airy']].map(([k, l]) => `<option value="${k}"${(it.density || 'cozy') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    if (it.mode === 'wo') return modeSel + dens + woInspHtml(it);
+    return modeSel + dens + monDevInspHtml(it);
   }
   function monDevInspHtml(it) {
     const all = monDevices();
@@ -3764,6 +3766,7 @@
     { k: 'hidden', l: 'Visible', t: 'bool', inv: true }, { k: 'enabled', l: 'Enabled', t: 'bool' },
     { k: 'color', l: 'Colour', t: 'color' }, { k: 'trans', l: 'Transparency % (0 25 50 75 100)', t: 'num', lo: 0, hi: 100 },
     { k: 'w', l: 'Width (cells)', t: 'num', lo: 1 }, { k: 'h', l: 'Height (cells)', t: 'num', lo: 1 },
+    { k: 'density', l: 'Density', t: 'sel', opts: () => [['compact', 'Compact'], ['cozy', 'Cozy'], ['airy', 'Airy']] },
     { k: 'fsz', l: 'Text size', t: 'sel', opts: () => Object.entries(MON_SIZES).map(([k, v]) => [k, v[0]]) },
     { k: 'size', l: 'Text size (px)', t: 'num', lo: 6, hi: 400 },
     { k: 'bold', l: 'Bold', t: 'bool' }, { k: 'italic', l: 'Italic', t: 'bool' },
@@ -4581,8 +4584,8 @@
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
         ? (it.mode === 'wo'
-          ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
-          : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
+          ? { id: it.id, kind: 'monitor', mode: 'wo', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
+          : { id: it.id, kind: 'monitor', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
         : it.kind === 'icon'
@@ -5144,6 +5147,7 @@
       else if (f === 'every') { it.every = clamp(Math.round(Number(t.value) || 5), 2, 120); clearTimeout(MON.timer); MON.timer = 0; }
       else if (f === 'detail') it.detail = t.checked;
       else if (f === 'fsz') it.fsz = MON_SIZES[t.value] ? t.value : 'M';
+      else if (f === 'density') it.density = ['compact', 'cozy', 'airy'].includes(t.value) ? t.value : 'cozy';
       else if (f === 'mmode') { it.mode = t.value === 'wo' ? 'wo' : 'dev'; woSync(); monCheckNow(); }
       else if (f === 'wodir') { it.woDir = t.value; woSync(); }
       else if (f === 'tlsel') it.tl = t.value;

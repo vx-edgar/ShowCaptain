@@ -910,3 +910,17 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .fire-scroll.panning, .fire-scroll.panning * { cursor: grabbing !important; }
 .fzoom { display: inline-flex; align-items: center; gap: 2px; margin-right: .5rem; }
 .fzoom .fzv { min-width: 3.4rem; font-variant-numeric: tabular-nums; }
+
+/* Monitor density: Compact / Cozy (the normal look) / Airy */
+.fmon.dens-compact { padding: 6px 8px; }
+.fmon.dens-compact .mhead { padding-bottom: 2px; }
+.fmon.dens-compact .mlist { gap: 1px; }
+.fmon.dens-compact .mrow { padding: 2px 6px; line-height: 1.1; }
+.fmon.dens-compact .wrow { padding-top: .08em; padding-bottom: .08em; }
+.fmon.dens-compact .wfold { padding-top: .05em; padding-bottom: .05em; }
+.fmon.dens-airy { padding: 14px 16px; }
+.fmon.dens-airy .mhead { padding-bottom: 9px; }
+.fmon.dens-airy .mlist { gap: 8px; }
+.fmon.dens-airy .mrow { padding: 9px 11px; column-gap: .8em; line-height: 1.35; }
+.fmon.dens-airy .wrow { padding-top: .6em; padding-bottom: .6em; column-gap: .7em; }
+.fmon.dens-airy .wfold { padding-top: .45em; padding-bottom: .45em; }
