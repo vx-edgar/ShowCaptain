@@ -131,6 +131,7 @@
               <div class="row">
                 <label>Start at <input class="tcin" data-tc data-bind="manual.start" spellcheck="false" title="Arrow keys or mouse wheel change the HH / MM / SS / FF part under the cursor (Shift = ×10)"></label>
                 <button id="btnTod" class="btn small" aria-pressed="false" title="Toggle. While on, the timecode is this PC’s time of day and it overrides every cue (GO does nothing until you turn it off).">◷ Time of day</button>
+                <span class="sysclock" title="This PC’s time right now (atomic-clock corrected once checked), as timecode at the project frame rate"><b id="sysClockTc" class="mono">--:--:--:--</b><small id="sysClockFps">-- fps</small></span>
                 <button id="btnNtp" class="btn small" title="Measure this PC's clock against an atomic-clock NTP server chosen from your time zone">⏱ Sync atomic clock</button>
                 <span class="spacer"></span>
                 <label>Locate to <input id="jumpTo" class="tcin" data-tc-plain value="01:00:00:00" spellcheck="false" title="Arrow keys or mouse wheel change the part under the cursor (Shift = ×10)"></label>

@@ -988,3 +988,8 @@ html .tseg button { min-width: 2.9rem; min-height: 2.6rem; padding: 0 .6rem; fon
 html .tseg button b, html .tseg button i { font-size: 1.35rem; }
 html .tseg button svg { width: 1.5rem; height: 1.5rem; display: block; }
 html .fguide.fc { background: #00e5ff; opacity: 1; z-index: 51; }
+/* system time next to the Time of day button */
+.sysclock { display: inline-flex; align-items: baseline; gap: .4rem; padding: .15rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2, transparent); }
+.sysclock b { font: 600 .95rem var(--mono); letter-spacing: .03em; color: var(--tc, var(--text)); }
+.sysclock small { font-size: .72rem; color: var(--muted); }
+body.tod .sysclock { border-color: var(--accent); }
