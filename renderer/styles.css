@@ -924,3 +924,10 @@ body.notc .toolbar-bar .tport { display: none !important; }
 .fmon.dens-airy .mrow { padding: 9px 11px; column-gap: .8em; line-height: 1.35; }
 .fmon.dens-airy .wrow { padding-top: .6em; padding-bottom: .6em; column-gap: .7em; }
 .fmon.dens-airy .wfold { padding-top: .45em; padding-bottom: .45em; }
+
+/* Align and Spacing for several selected Surface elements */
+.algrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.algrow .alg { width: 2rem; height: 2rem; padding: .3rem; display: inline-flex; align-items: center; justify-content: center; }
+.algrow .alg svg { width: 100%; height: 100%; }
+.algrow input[data-algv] { width: 4.2rem; }
+.fitem.mref::before { content: ""; position: absolute; inset: -3px; border: 2px solid var(--accent, #3b8eea); border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
