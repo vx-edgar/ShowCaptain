@@ -132,17 +132,23 @@ function startEngine() {
     show: false, width: 1280, height: 800, title: 'Show Captain — Panel engine', skipTaskbar: true, focusable: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
-  engine.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { view: 'panel', engine: '1' } });
+  engine.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: Object.assign({ view: 'panel', engine: '1' }, process.argv.includes('--sc-test') ? { test: '1' } : {}) });
   const me = engine;
   me.on('closed', () => { if (engine === me) engine = null; });
+}
+// The engine also runs the Panel's Schedule in TC Cue, so scheduled Panel buttons still fire there.
+function schedNeeded(st) {
+  const sc = st && st.fire && st.fire.schedule;
+  return !!sc && sc.on !== false && Array.isArray(sc.items) && sc.items.some((e) => e && e.on !== false && e.target);
 }
 async function syncEngine() {
   if (mode !== 'cue') { stopEngine(); return; }
   const st = readSettings() || {};
   const r = st.remote && typeof st.remote === 'object' ? st.remote : {};
-  if (!r.on) { stopEngine(); await remote.stop(); return; }
-  const res = await remote.start(Number(r.port) || 8088, r.pin);
-  if (!res.ok) { stopEngine(); return; }
+  let remoteOk = false;
+  if (r.on) remoteOk = !!(await remote.start(Number(r.port) || 8088, r.pin)).ok;
+  else await remote.stop();
+  if (!remoteOk && !schedNeeded(st)) { stopEngine(); return; }
   if (mode === 'cue' && win && !win.isDestroyed()) startEngine();
 }
 const engineAlive = () => !!(engine && !engine.isDestroyed());
@@ -201,7 +207,7 @@ function startUp() {
 ipcMain.handle('mode:info', () => {
   const pref = readModePref();
   const st = readSettings() || {}, th = st.theme && typeof st.theme === 'object' ? st.theme : null;     // the start screen follows the saved theme / look
-  return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').version,
+  return { current: win && !win.isDestroyed() ? mode : null, last: pref.last, remember: pref.remember, version: require('./package.json').scLabel || require('./package.json').version,
     theme: th, backdrop: st.ui && st.ui.backdrop === 'acrylic' ? 'acrylic' : 'mica' };
 });
 ipcMain.on('mode:change', () => { if (!ONLY) openLauncher(true); });          // "Start screen": the picker, over the current window

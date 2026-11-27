@@ -163,7 +163,7 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} },   // Panel elements, pages and screen frame (saved in the project)
+    fire: { items: [], pages: [{ id: 'p1', name: 'Page 1' }], nav: true, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {}, schedule: { on: true, items: [] } },   // Panel elements, pages, screen frame and schedule (saved in the project)
     devices: DEV_DEFAULTS(),            // WATCHOUT / Resolume / PJLink / Hive connections (saved in the project)
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
@@ -1765,8 +1765,8 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Panel page' };
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Panel page', schedule: 'Pause / resume the schedule' };
   const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
@@ -1782,9 +1782,11 @@
     wait: { ms: 1000 },
     cue: { cueId: '' },
     transport: { op: 'toggle' },
-    page: { op: 'goto', pageId: '' }
+    page: { op: 'goto', pageId: '' },
+    schedule: { op: 'toggle' }
   };
   const STEP_FIELDS = {
+    schedule: [['op', 'Schedule', 'sel', { pause: 'Pause it', resume: 'Resume it', toggle: 'Pause / resume (each press)' }]],
     page: [['op', 'Go to', 'sel', { goto: 'A page', next: 'Next page', prev: 'Previous page' }],
       ['pageId', 'Page', 'sel', () => Object.assign({ '': '— choose a page —' }, ...S.fire.pages.map((p) => ({ [p.id]: p.name }))), (s) => s.op === 'goto']],
     udp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area']],
@@ -1978,6 +1980,11 @@
         if (s.op !== 'goto') { stepPage(s.op === 'next' ? 1 : -1, 'action'); remoteEvt('page', { id: curPage() }); return { ok: true, info: 'page: ' + pageName(curPage()) }; }
         return goPage(s.pageId, 'action') ? { ok: true, info: 'page: ' + pageName(s.pageId) } : { ok: false, info: 'page not found (was it deleted?)' };
       }
+      if (s.type === 'schedule') {            // Scheduling module: pause / resume every scheduled time
+        const on = schedSetOn(s.op === 'resume' ? true : s.op === 'pause' ? false : !S.fire.schedule.on);
+        setStatus(on ? 'Schedule resumed' : 'Schedule paused: nothing is pressed until it is resumed');
+        return { ok: true, info: on ? 'schedule resumed' : 'schedule paused' };
+      }
       if (ENGINE && (s.type === 'cue' || s.type === 'transport')) return await window.native.engineCue(s);   // TC Cue plays the show
       if (s.type === 'cue') {
         const i = S.cues.findIndex((c) => c.id === s.cueId);
@@ -2006,6 +2013,7 @@
     const out = Object.assign({}, STEP_DEFAULTS[type]);
     if (type === 'transport' && !['toggle','play','pause','stop','go','next','prev'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
     if (type === 'page' && !['goto', 'next', 'prev'].includes(s.op)) s = Object.assign({}, s, { op: 'goto' });
+    if (type === 'schedule' && !['pause', 'resume', 'toggle'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
     for (const k of Object.keys(out)) if (s[k] !== undefined && typeof s[k] === typeof out[k]) out[k] = s[k];
     if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
     out.type = type;
@@ -2182,7 +2190,7 @@
           <div class="sres muted"></div>
         </div>`).join('') : `<div class="muted pad">${emptyText || 'No commands yet. Add a step below, or insert a preset.'}</div>`}</div>
       <div class="addrow">
-        <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).filter((t) => t !== 'page' || (ctx && ctx.fire)).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
+        <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).filter((t) => (t !== 'page' && t !== 'schedule') || (ctx && ctx.fire)).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
       <div class="addrow ppick-wrap">
@@ -2612,6 +2620,7 @@
       out.folders.push({ id, page: f.page, name: String(f.name ?? '').slice(0, 40).trim() || 'Folder', open: f.open !== false });
     }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
+    out.schedule = SCSched.clean(src.schedule);   // Scheduling module: times that press Panel buttons
     if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Panel is made for
       const fr = src.frame, ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
       out.frame = { ratio, x: clamp(fnum(fr.x, 0), 0, 60 * g), y: clamp(fnum(fr.y, 0), 0, 60 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
@@ -2760,6 +2769,7 @@
       if (a.type === 'cue') { const c = S.cues.find((x) => x.id === a.cueId); return 'GO ' + (c ? c.name || 'cue' : '?'); }
       if (a.type === 'transport') return a.op;
       if (a.type === 'page') return a.op === 'goto' ? '→ ' + (pageName(a.pageId) || 'page?') : a.op + ' page';
+      if (a.type === 'schedule') return a.op === 'toggle' ? 'schedule on / off' : a.op + ' schedule';
       return TYPE_LABEL[a.type];
     }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
   }
@@ -5450,6 +5460,153 @@
       default: break;
     }
   }
+  // ------------------------------------------------------------------ scheduling
+  // ---- Scheduling: presses Panel buttons / macros at set times. Runs in the Panel page (in TC Cue: the hidden Panel engine),
+  // so it works in every view, with the Panel popped out and with the window minimised.
+  const schedTargets = () => S.fire.items.filter((i) => i.kind === 'button' || i.kind === 'macro');
+  const schedName = (e) => { const it = fireItem(e.target); return e.name || (it ? it.label : 'Schedule'); };
+  const fmtWhen = (t) => { const d = new Date(t), n = new Date(Date.now() + E.ntpOffsetMs); const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: d.getSeconds() ? '2-digit' : undefined }); if (d.toDateString() === n.toDateString()) return hm; const tm = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return (d.toDateString() === tm.toDateString() ? 'tomorrow ' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ') + hm; };
+  const schedNow = () => Date.now() + E.ntpOffsetMs;
+  function schedLog(e, ok, info) {
+    E.schedLog = E.schedLog || [];
+    E.schedLog.unshift({ at: schedNow(), name: schedName(e), ok, info });
+    if (E.schedLog.length > 50) E.schedLog.length = 50;
+    if ($('#schedPanel') && $('#schedPanel').classList.contains('open')) renderSchedLog();
+  }
+  async function schedFire(e) {
+    const it = fireItem(e.target);
+    if (!it || (it.kind !== 'button' && it.kind !== 'macro')) { schedLog(e, false, 'button not found (was it deleted?)'); setStatus(`Schedule “${schedName(e)}”: its button was not found`, 'err'); return; }
+    if (it.enabled === false) { schedLog(e, false, 'button is switched off'); setStatus(`Schedule: “${it.label}” is switched off, not pressed`, 'warn'); return; }
+    setStatus(`Schedule: pressing “${it.label}”`);
+    const ok = await pressItem(it);
+    schedLog(e, ok !== false, ok !== false ? 'pressed' : 'pressed, an action failed');
+  }
+  function schedTick() {
+    const now = schedNow(), prev = E.schedPrev;
+    E.schedPrev = now;
+    const r = SCSched.check(S.fire.schedule, prev == null ? null : prev, now);
+    E.schedDone = E.schedDone || new Set();
+    for (const { e, t } of r.fire) { const k = e.id + '@' + t; if (E.schedDone.has(k)) continue; E.schedDone.add(k); schedFire(e); }
+    for (const { e, t } of r.missed) { const k = e.id + '@' + t; if (E.schedDone.has(k)) continue; E.schedDone.add(k); schedLog(e, false, `missed ${fmtWhen(t)} (PC asleep or app closed longer than the late time)`); }
+    if (E.schedDone.size > 500) E.schedDone = new Set([...E.schedDone].slice(-200));
+    if (!E.schedBtnAt || now - E.schedBtnAt > 15000) renderSchedBtn();
+  }
+  function schedSetOn(on) {
+    S.fire.schedule.on = !!on;
+    E.schedPrev = schedNow();                          // resuming never fires what was due while paused
+    scheduleSave(); renderSchedBtn();
+    if ($('#schedPanel') && $('#schedPanel').classList.contains('open')) renderSchedule();
+    return S.fire.schedule.on;
+  }
+  function renderSchedBtn() {
+    const b = $('#fireSched'); if (!b) return;
+    E.schedBtnAt = schedNow();
+    const sc = S.fire.schedule;
+    const nx = SCSched.upcoming(sc, schedNow(), 1)[0];
+    b.classList.toggle('paused', !sc.on && sc.items.length > 0);
+    b.innerHTML = `⏰ Schedule <small>${!sc.items.length ? '' : !sc.on ? 'paused' : nx ? esc(fmtWhen(nx.t)) : 'nothing due'}</small>`;
+    b.title = !sc.on ? 'Schedule paused: nothing is pressed until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Press Panel buttons at set times and days';
+  }
+  function renderSchedLog() {
+    const el = $('#schedLog'); if (!el) return;
+    const L = E.schedLog || [];
+    el.innerHTML = L.length ? L.map((l) => `<div class="slog ${l.ok ? 'ok' : 'bad'}"><span>${esc(new Date(l.at).toLocaleTimeString())}</span><b>${esc(l.name)}</b><small>${esc(l.info)}</small></div>`).join('') : '<div class="muted small">Nothing has fired since Show Captain started.</div>';
+  }
+  function renderSchedule() {
+    const body = $('#schedBody'); if (!body) return;
+    const sc = S.fire.schedule, T = schedTargets();
+    const head = $('#schedPanel [data-role=head]');
+    if (head) head.innerHTML = `<label class="check"><input type="checkbox" data-sh="on"${sc.on ? ' checked' : ''}> Schedule running</label>`;
+    const info = $('#schedPanel [data-role=info]');
+    if (info) {                                       // ⓘ next to the title: hover shows the help as a tooltip, click pops it open
+      const help = `Each line presses a Panel button or macro at a time of day: every day, weekdays, weekends, chosen days or one date, optionally only between a from and an until date. ▶ Fire now tests it straight away. It works in every view (TC Cue too), with the Panel popped out or the window minimised, as long as Show Captain is open. Times follow this PC's clock${E.ntpOffsetMs ? ' corrected by the atomic clock' : ''}. Turn Windows sleep off on a show PC.`;
+      const open = !!$('.sinfo-pop:not(.hidden)', info);
+      info.innerHTML = `<button class="sinfo" data-sa="info" title="${esc(help)}" aria-label="About the schedule" aria-expanded="${open}">i</button><div class="sinfo-pop${open ? '' : ' hidden'}">${esc(help)}</div>`;
+    }
+    const nx = SCSched.upcoming(sc, schedNow(), 3);
+    const opts = (e) => `<option value="">— choose a button —</option>` + T.map((i) => `<option value="${esc(i.id)}"${i.id === e.target ? ' selected' : ''}>${esc(i.label || '(no name)')}${i.kind === 'macro' ? ' (macro)' : ''} · ${esc(pageName(i.page))}</option>`).join('') + (e.target && !fireItem(e.target) ? '<option value="" selected>(deleted button)</option>' : '');
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    body.innerHTML = `
+      <div class="srows">${sc.items.map((e, n) => `
+        <div class="srow${e.on ? '' : ' off'}" data-n="${n}">
+          <label class="check" title="Use this line"><input type="checkbox" data-sf="on"${e.on ? ' checked' : ''}></label>
+          <input type="text" data-sf="name" value="${esc(e.name)}" placeholder="Name (optional)" spellcheck="false" class="sname">
+          <input type="time" step="1" data-sf="time" value="${esc(e.time)}" title="Time of day">
+          <select data-sf="repeat" title="How often">${Object.entries({ daily: 'Every day', weekdays: 'Weekdays (Mon–Fri)', weekends: 'Weekends (Sat, Sun)', days: 'Chosen days', once: 'One date only' }).map(([k, v]) => `<option value="${k}"${SCSched.repeatOf(e) === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+          ${e.date ? `<input type="date" data-sf="date" value="${esc(e.date)}" title="The date">` : `<span class="sdays" title="Days it is active (click to change)">${order.map((d) => `<button class="sday${e.days.includes(d) ? ' on' : ''}" data-sday="${d}">${SCSched.DAY_SHORT[d].slice(0, 2)}</button>`).join('')}</span>
+          <label class="slate" title="First day it is used (empty = from now on)">from <input type="date" data-sf="from" value="${esc(e.from)}"></label>
+          <label class="slate" title="Last day it is used (empty = no end)">until <input type="date" data-sf="until" value="${esc(e.until)}"></label>`}
+          <select data-sf="target" title="Panel button or macro to press">${opts(e)}</select>
+          <label class="slate" title="If the PC was asleep or Show Captain was closed at that time, still press it when it comes back within this many minutes (0 = only on time)">late <input type="number" data-sf="late" min="0" max="720" value="${e.late}"> min</label>
+          <button class="btn small" data-sa="test" title="Press the button now, to test it without waiting for the time">▶ Fire now</button>
+          <button class="ibtn" data-sa="del" title="Remove">✕</button>
+          <small class="muted snext">${esc(SCSched.describe(e))}${e.on && sc.on && SCSched.nextDue(e, schedNow()) ? ' · next ' + esc(fmtWhen(SCSched.nextDue(e, schedNow()))) : ''}</small>
+        </div>`).join('') || '<div class="muted pad0">No times yet.</div>'}</div>
+      <div class="sadd"><button class="btn small" data-sa="add"${T.length ? '' : ' disabled title="Make a Panel button first"'}>＋ Add time</button>
+        <span class="muted small">${!sc.on ? 'Paused: nothing will be pressed.' : nx.length ? 'Next: ' + nx.map((x) => `${esc(schedName(x.e))} ${esc(fmtWhen(x.t))}`).join(' · ') : 'Nothing due.'}</span></div>
+      <h3>What fired</h3><div id="schedLog" class="slogs"></div>`;
+    renderSchedLog();
+  }
+  function modPanel(id, title, bodyId) {
+    let el = $('#' + id);
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = id; el.className = 'devback'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `<div class="devwin modwin" role="dialog" aria-modal="true"><div class="devwin-head"><h2>${esc(title)}</h2><span class="sinfo-wrap" data-role="info"></span><span class="spacer"></span><span class="modhead" data-role="head"></span><button class="btn small" data-role="close">Close</button></div><div class="devwin-body" id="${bodyId}"></div></div>`;
+    document.body.appendChild(el);
+    const close = () => { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); };
+    $('[data-role=close]', el).addEventListener('click', close);
+    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } }, true);
+    return el;
+  }
+  function closeSchedule() { const el = $('#schedPanel'); if (el) { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); } }
+  function openSchedule() {
+    const el = modPanel('schedPanel', 'Schedule', 'schedBody');
+    renderSchedule(); closeDevices(); el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
+  }
+  function initSchedule() {
+    S.fire.schedule = SCSched.clean(S.fire.schedule);
+    const seg = $('#fireMode');
+    if (seg && !ENGINE) {
+      const b = document.createElement('button');
+      b.id = 'fireSched'; b.className = 'btn small schedbtn';
+      seg.before(b); b.addEventListener('click', openSchedule);
+    }
+    const sp = modPanel('schedPanel', 'Schedule', 'schedBody');
+    const entry = (t) => { const r = t.closest('.srow'); return r ? S.fire.schedule.items[Number(r.dataset.n)] : null; };
+    const changed = (re) => { scheduleSave(); renderSchedBtn(); if (re) renderSchedule(); };
+    sp.addEventListener('change', (ev) => {
+      const t = ev.target;
+      if (t.dataset.sh === 'on') { schedSetOn(t.checked); return; }
+      const e = entry(t), f = t.dataset.sf; if (!e || !f) return;
+      if (f === 'on') e.on = t.checked;
+      else if (f === 'name') e.name = t.value.slice(0, 60);
+      else if (f === 'target') e.target = t.value;
+      else if (f === 'time') { if (SCSched.parseTime(t.value)) e.time = SCSched.cleanEntry({ time: t.value }).time; }
+      else if (f === 'date') { if (SCSched.parseDate(t.value)) e.date = t.value; }
+      else if (f === 'from' || f === 'until') e[f] = SCSched.parseDate(t.value) ? t.value : '';
+      else if (f === 'repeat') {
+        if (t.value === 'once') { const n = new Date(schedNow()); e.date = e.date || `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; }
+        else { e.date = ''; if (SCSched.REPEAT_DAYS[t.value]) e.days = SCSched.REPEAT_DAYS[t.value].slice(); }
+      }
+      else if (f === 'late') e.late = SCSched.cleanEntry({ late: t.value }).late;
+      changed(f !== 'name');
+    });
+    sp.addEventListener('click', async (ev) => {
+      const t = ev.target.closest('button'); if (!t) return;
+      const e = entry(t);
+      if (t.dataset.sday != null && e) { const d = Number(t.dataset.sday); e.days = e.days.includes(d) ? e.days.filter((x) => x !== d) : [...e.days, d].sort(); changed(true); }
+      else if (t.dataset.sa === 'add') { const T = schedTargets(), n = new Date(schedNow() + 3600000); S.fire.schedule.items.push(SCSched.newEntry({ target: fireSel && fireItem(fireSel) && T.includes(fireItem(fireSel)) ? fireSel : (T[0] || {}).id || '', time: `${String(n.getHours()).padStart(2, '0')}:00:00` })); changed(true); }
+      else if (t.dataset.sa === 'del' && e) { S.fire.schedule.items.splice(S.fire.schedule.items.indexOf(e), 1); changed(true); }
+      else if (t.dataset.sa === 'test' && e) schedFire(e);
+      else if (t.dataset.sa === 'info') { const pop = t.nextElementSibling; if (pop) { pop.classList.toggle('hidden'); t.setAttribute('aria-expanded', String(!pop.classList.contains('hidden'))); } }
+    });
+    renderSchedBtn();
+    setInterval(schedTick, 500);
+    schedTick();
+  }
+
   // ---- views: TC Cue / TC Timeline / Panel all work on the same show (one shared session + project)
   const VIEW = new URLSearchParams(location.search).get('view') || '';
   const running = () => document.body.dataset.state !== 'stopped';
@@ -6213,7 +6370,8 @@
     initMarkerPane();
     initFire();
     initDevices();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange };   // automated tests only (--sc-test)
+    initSchedule();
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
