@@ -29,7 +29,7 @@ body[data-state=paused] .tc { animation:blink 1.2s steps(2,jump-none) infinite; 
 body[data-state=running] .pill { background:var(--ok); border-color:var(--ok); color:#06150d; }
 body[data-state=paused] .pill { background:var(--go); border-color:var(--go); color:#241600; }
 .dot { width:10px; height:10px; border-radius:50%; background:var(--danger); flex:none; }
-body.live .dot { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+body.live .dot { background:var(--ok); }
 main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; position:relative; }
 #grid { position:relative; margin:0 auto; }
 .fitem { position:absolute; padding:5px; }
@@ -39,13 +39,13 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .fbtn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; text-align:center; color:var(--on); cursor:pointer; }
 .fbtn .flabel { font-weight:700; font-size:var(--fs,1.2rem); line-height:1.12; max-width:92%; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; word-break:break-word; }
 .fbtn .fsub { font:.7rem var(--mono); opacity:.7; max-width:92%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.fbtn.down::before { transform:scale(.93); filter:brightness(1.55) saturate(1.2); box-shadow:0 0 0 4px #ffffffaa, 0 0 26px var(--fc); }
+.fbtn.down::before { transform:scale(.93); filter:brightness(1.55) saturate(1.2); box-shadow:0 0 0 4px #ffffffaa; }
 .fbtn.busy::before { background-image:repeating-linear-gradient(135deg,#ffffff38 0 12px,transparent 12px 24px); background-size:34px 34px; animation:stripes .7s linear infinite; box-shadow:0 0 0 3px #fff9; }
 @keyframes stripes { to { background-position:34px 0; } }
 .fbtn.playing::after { content:""; position:absolute; inset:2px; border-radius:14px; border:3px solid #fff; animation:pulse 1.1s ease-in-out infinite; pointer-events:none; }
 @keyframes pulse { 50% { opacity:.25; } }
-.fbtn.ok::before { box-shadow:0 0 0 4px var(--ok), 0 0 20px var(--ok); }
-.fbtn.bad::before { box-shadow:0 0 0 4px var(--danger), 0 0 20px var(--danger); }
+.fbtn.ok::before { box-shadow:0 0 0 4px var(--ok); }
+.fbtn.bad::before { box-shadow:0 0 0 4px var(--danger); }
 .fknob { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px 6px 4px; touch-action:none; }
 .fknob::before { background:var(--panel-2); border:1px solid var(--line); box-shadow:none; }
 .fknob .kn { flex:1 1 auto; min-height:0; width:100%; overflow:visible; }
@@ -83,7 +83,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .mrow .mdetail { grid-column:2 / -1; color:var(--muted); font-size:.78em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .fbtn .fmode { position:absolute; top:9px; right:11px; font:700 .58rem var(--mono); letter-spacing:.08em; opacity:.75; font-style:normal; }
 .fbtn.toggle:not(.on)::before { filter:saturate(.35) brightness(.62); }
-.fbtn.toggle.on::before { box-shadow:0 0 0 3px #fff, 0 0 22px var(--fc); }
+.fbtn.toggle.on::before { box-shadow:0 0 0 3px #fff; }
 .fslider { display:flex; flex-direction:column; justify-content:center; gap:.3rem; padding:10px 16px; touch-action:none; }
 .fslider::before { background:var(--panel-2); border:1px solid var(--line); box-shadow:none; }
 .fslider .flabel { font-weight:600; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -91,7 +91,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .ftrack { position:relative; flex:1; min-height:30px; max-height:56px; border-radius:10px; background:var(--bg); border:1px solid var(--line); touch-action:none; transition:box-shadow .12s; }
 .ffill { position:absolute; left:0; top:0; bottom:0; background:var(--fc); border-radius:9px 0 0 9px; opacity:.8; }
 .fthumb { position:absolute; top:-4px; bottom:-4px; width:12px; margin-left:-6px; border-radius:6px; background:#fff; box-shadow:0 0 8px #0009; transition:transform .1s; }
-.fslider.active::before { border-color:var(--fc); box-shadow:0 0 0 3px color-mix(in srgb,var(--fc) 55%,transparent), 0 0 24px var(--fc); }
+.fslider.active::before { border-color:var(--fc); box-shadow:0 0 0 2px color-mix(in srgb,var(--fc) 40%,transparent); }
 .fslider.active .ffill { opacity:1; filter:brightness(1.25); }
 .fslider.active .fthumb { transform:scaleX(1.6); }
 .fslider.active .fval { color:#fff; font-size:1.2rem; }
@@ -146,7 +146,7 @@ body.ontop .topsw { color:var(--text); }
 body.ontop .topsw i { background:color-mix(in srgb, var(--accent) 45%, var(--panel-2)); border-color:var(--accent); }
 body.ontop .topsw i::after { left:calc(100% - 1.35em + 4px); background:#fff; }
 #glow { position:fixed; inset:0; pointer-events:none; z-index:10000; display:none; border:2px solid var(--accent); box-shadow:inset 0 0 14px 2px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); animation:glow 2.4s ease-in-out infinite alternate; }
-body.ontop #glow { display:block; }
+body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar) */
 @keyframes glow { from { opacity:.75; } to { opacity:1; } }
 
 /* AV icons on Panel elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */

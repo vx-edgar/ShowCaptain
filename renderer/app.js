@@ -5572,10 +5572,11 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } }, true);
     return el;
   }
-  function closeSchedule() { const el = $('#schedPanel'); if (el) { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); } }
+  const markSchedTab = (on) => { const b = $('#viewSw [data-v="schedule"]'); if (b) { b.classList.toggle('open', on); b.setAttribute('aria-pressed', String(on)); } };
+  function closeSchedule() { const el = $('#schedPanel'); if (el) { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); } markSchedTab(false); }
   function openSchedule() {
     const el = modPanel('schedPanel', 'Schedule', 'schedBody');
-    renderSchedule(); closeDevices(); el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
+    renderSchedule(); closeDevices(); el.classList.add('open'); el.setAttribute('aria-hidden', 'false'); markSchedTab(true);
   }
   function initSchedule() {
     S.fire.schedule = SCSched.clean(S.fire.schedule);
@@ -5586,6 +5587,8 @@
       seg.before(b); b.addEventListener('click', openSchedule);
     }
     const sp = modPanel('schedPanel', 'Schedule', 'schedBody');
+    new MutationObserver(() => markSchedTab(sp.classList.contains('open'))).observe(sp, { attributes: true, attributeFilter: ['class'] });
+    try { if (!ENGINE && localStorage.getItem('sc-open-sched') === '1') { localStorage.removeItem('sc-open-sched'); setTimeout(openSchedule, 300); } } catch (_) { /* ok */ }   // asked for from the Schedule tab in TC Cue
     const entry = (t) => { const r = t.closest('.srow'); return r ? S.fire.schedule.items[Number(r.dataset.n)] : null; };
     const changed = (re) => { scheduleSave(); renderSchedBtn(); if (re) renderSchedule(); };
     sp.addEventListener('change', (ev) => {
@@ -5624,6 +5627,7 @@
   const running = () => document.body.dataset.state !== 'stopped';
   function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
   async function goView(v) {
+    if (v === 'schedule') { const p = $('#schedPanel'); if (p && p.classList.contains('open')) closeSchedule(); else openSchedule(); return; }
     if (ONLY && v !== ONLY) return;
     if (v === 'home') return changeMode();
     if (v === 'timeline' || v === 'panel') { setPage(v === 'panel' ? 'fire' : 'main'); window.native.modeGo(v); return; }
