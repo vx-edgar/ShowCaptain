@@ -2526,7 +2526,7 @@
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
   const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed (a text with "Acts as button" ticked is pressed too)
-  const isBtn = (it) => !!it && (it.kind === 'button' || (it.kind === 'text' && !!it.btn));    // anything that runs a list of actions when pressed
+  const isBtn = (it) => !!it && (it.kind === 'button' || it.kind === 'icon' || (it.kind === 'text' && !!it.btn));    // anything that runs a list of actions when pressed
   const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
   const maxW = (it) => (isFree(it) ? 80 : 16) * gridN(), maxH = (it) => (isFree(it) ? 80 : 12) * gridN();
   const itemName = (it) => (it.kind === 'text' ? (String(it.text || '').split('\n').find((l) => l.trim()) || '').trim().slice(0, 40) || 'Text' : it.label || KIND_NAME[it.kind]);
@@ -2603,7 +2603,7 @@
   let icoOpen = false;                 // the icon picker stays open while you try icons
   function icoHtml(it, cls) { return it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
   function iconPickHtml(it) {
-    if (typeof SCIcons !== 'object' || !['button', 'macro', 'slider', 'knob'].includes(it.kind)) return '';
+    if (typeof SCIcons !== 'object' || !['button', 'macro', 'slider', 'knob', 'icon'].includes(it.kind)) return '';
     const groups = [...new Set(SCIcons.list.map((i) => i.g))];
     return `<details class="icopick"${icoOpen ? ' open' : ''}><summary>Icon <span class="muted">${it.icon ? esc((SCIcons.list.find((i) => i.k === it.icon) || {}).n || '') : 'none'}</span></summary>
       <div class="icogrid"><button class="ico${it.icon ? '' : ' on'}" data-ico="" title="No icon">∅</button></div>
@@ -2667,7 +2667,7 @@
         out.items.push(d); continue;
       }
       const base = {
-        id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'tlinsp', 'text', 'image'].includes(it.kind) ? it.kind : 'button',
+        id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'tlinsp', 'text', 'image', 'icon'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
         x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
@@ -2676,8 +2676,8 @@
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
-      if (['button', 'macro', 'slider', 'knob'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
-      if (['button', 'macro', 'slider', 'knob'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
+      if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
+      if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
       if (base.kind === 'macro') {           // multi-task button: presses other Surface buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
@@ -2718,7 +2718,7 @@
         base.woAll = it.woAll !== false;
         base.woSort = it.woSort === 'id' ? 'id' : 'wo';                     // list order: as in WATCHOUT, or by timeline ID                                      // every timeline, or only the ticked ones
         base.woTls = (Array.isArray(it.woTls) ? it.woTls : []).filter((k) => typeof k === 'string' || typeof k === 'number').slice(0, 500).map((k) => String(k).slice(0, 40));
-      } else if (base.kind === 'button') {
+      } else if (base.kind === 'button' || base.kind === 'icon') {     // an Icon element is a button drawn as just a picture
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
         base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
@@ -2812,7 +2812,7 @@
     return (it.run === 'all' ? 'all at once · ' : '') + list.slice(0, 3).map((b) => b.label || 'Button').join(' → ') + (list.length > 3 ? ' …' : '');
   }
   const itemSummary = (it) => (it.kind === 'macro' ? macroSummary(it) : it.mode === 'toggle' ? (it.state ? 'ON · ' : 'OFF · ') + actionSummary(it) : actionSummary(it));
-  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', tlinsp: 'Timeline inspector', deck: 'Stream Deck', text: 'Text', image: 'Graphic' };
+  const KIND_NAME = { button: 'Button', macro: 'Macro', slider: 'Fader', knob: 'Knob', monitor: 'Monitor', tlinsp: 'Timeline inspector', deck: 'Stream Deck', text: 'Text', image: 'Graphic', icon: 'Icon' };
   const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
   const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>';
 
@@ -2863,6 +2863,10 @@
       }
       if (it.kind === 'monitor') return `<div class="fitem fmon${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'icon') {
+        const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
+        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true">${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
+      }
       if (it.kind === 'knob') {
         return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
           ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -3015,7 +3019,9 @@
     let px = 0, py = 0;
     outer: for (let y = 0; y < 40 * g; y += g) for (let x = 0; x <= 16 * g - w; x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const n = items.filter((i) => i.kind === kind).length + 1;
-    const it = kind === 'text'
+    const it = kind === 'icon'
+      ? { id: mkid(), kind, label: '', color: '#e8e8ee', x: px, y: py, w, h, icon: typeof SCIcons === 'object' && SCIcons.list.length ? SCIcons.list[0].k : '', actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
+      : kind === 'text'
       ? { id: mkid(), kind, label: '', text: 'Text', color: HEX.test(cssv('--text', '')) ? cssv('--text', '').toLowerCase() : '#ffffff', x: px, y: py, w, h, size: 28, align: 'center', valign: 'middle', bold: false, italic: false, font: '' }
       : kind === 'image'
       ? { id: mkid(), kind, label: (m && m.name.replace(/\.[^.]+$/, '')) || `Graphic ${n}`, color: '#8a8a96', x: px, y: py, w, h, media: mediaId, fit: 'contain', opacity: 100 }
@@ -3030,7 +3036,7 @@
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
     Object.assign(it, { hidden: false, enabled: true, page: curPage() });   // every new element starts visible and enabled, on this page
-    if (['button', 'macro', 'slider', 'knob'].includes(kind)) it.trans = 0;                // solid until the Transparency slider is moved
+    if (['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.trans = 0;                // solid until the Transparency slider is moved
     items.push(it);
     fireSel = it.id;
     if (!S.ui.fireEdit) S.ui.fireEdit = true;
@@ -3671,7 +3677,7 @@
       el.innerHTML = common + monInspHtml(it) + foot;
     } else if (it.kind === 'tlinsp') {
       el.innerHTML = common + tliInspHtml(it) + foot;
-    } else if (it.kind === 'button') {
+    } else if (it.kind === 'button' || it.kind === 'icon') {
       el.innerHTML = common + btnBodyHtml(it, deck);
     } else {
       const T = it.target;
@@ -3816,7 +3822,7 @@
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
     deckFx(it.id, { busy: true, flash: '' });
     remoteEvt('busy', { id: it.id, on: true });
-    let steps = it.actions, name = it.label || itemName(it);
+    let steps = it.actions, name = it.label || itemName(it);   // an Icon without a name is logged as “Icon”
     if (it.mode === 'toggle') {
       it.state = !it.state;
       steps = withToggleValue(it.actions, it.state ? it.tOn : it.tOff);
@@ -4403,6 +4409,8 @@
           : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
+        : it.kind === 'icon'
+        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', trans: it.trans || 0 }
         : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
@@ -4643,6 +4651,7 @@
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
     $('#fireAddTli').addEventListener('click', () => addFireItem('tlinsp'));
     $('#fireAddText').addEventListener('click', () => addFireItem('text'));
+    $('#fireAddIcon').addEventListener('click', () => addFireItem('icon'));
     $('#fireAddImage').addEventListener('click', () => addFireItem('image'));
     const pbar = $('#firePages');
     pbar.addEventListener('click', (e) => {

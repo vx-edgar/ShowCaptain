@@ -133,8 +133,6 @@ body.hasbg #pages { border-top-color:transparent; }
 .flabel.tk .tk-in { display:inline-block; white-space:nowrap; will-change:transform; }
 .ftext, .fimg { pointer-events:none; padding:0; }
 .ftext.fpress { pointer-events:auto; cursor:pointer; transition:opacity .08s; }
-.ftext.fpress.down { opacity:.55; }
-.ftext.fpress.busy { opacity:.7; }
 .ftext::before, .fimg::before { display:none; }
 .ftext { display:flex; flex-direction:column; overflow:hidden; }
 .ftext .ftx { width:100%; box-sizing:border-box; padding:2px 6px; line-height:1.15; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -168,6 +166,20 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
 .fslider.vert .flabel { justify-content: center; }
 .fknob .ficon { width: 1rem; height: 1rem; align-self: center; margin-right: .35em; color: color-mix(in srgb, var(--fc) 38%, var(--muted)); }
 .fbtn.disabled .ficon, .fitem.disabled .ficon { opacity: .6; }
+
+/* Icon element: just the picture (and a name only when one is typed); acts as a button */
+.fitem.ficonel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; padding: 6px; color: var(--fc); opacity: var(--fo, 1); }
+.fitem.ficonel::before { display: none; }
+.ficonel .ficon { flex: 1 1 0; min-height: 0; width: 100%; color: var(--fc); }
+.ficonel .flabel { flex: none; font: 600 .85rem/1.1 var(--sans); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ficonel { cursor: pointer; }
+.ficonel.toggle:not(.on) { filter: saturate(.35) brightness(.7); }
+/* press state of Text-as-button and Icon: a quick dip + scale down while held, a short flash on release; no glow or halo */
+.fpress { transition: transform .07s, filter .07s; }
+.fpress.down { opacity: 1; transform: scale(.93); filter: brightness(.6); }
+.ftext.fpress.ok, .ftext.fpress.bad, .ficonel.ok, .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
+.fpress.busy { opacity: 1; filter: brightness(.8); }
+@keyframes pflash { 0% { filter: brightness(1.7); transform: scale(1.04); } 100% { filter: none; transform: none; } }
 </style>
 </head>
 <body data-state="stopped">
@@ -352,6 +364,10 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
       }
       if (it === bgItem) return '';
       if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
+      if (it.kind === 'icon') {
+        const tg = it.mode === 'toggle';
+        return `<div class="fitem ficonel fpress${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it) || '<i class="ficon"></i>'}${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}</div>`;
+      }
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';
@@ -427,8 +443,8 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
       es.addEventListener('woshow', (e) => woData('woshow', JSON.parse(e.data)));
       es.addEventListener('wostate', (e) => woData('wostate', JSON.parse(e.data)));
       es.addEventListener('monitor', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && d.mon) { it.mon = d.mon; paintMon(it); } });
-      es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
-      es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
+      es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"], .fpress[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
+      es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"], .fpress[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
     }).catch(() => { setLive(false); setTimeout(connect, 1500); });
   }
   function askPin(err) {
@@ -468,7 +484,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     if (it.kind === 'monitor' || it.kind === 'tlinsp') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;
-    if (it.kind === 'button' || (it.kind === 'text' && it.press)) {
+    if (it.kind === 'button' || it.kind === 'icon' || (it.kind === 'text' && it.press)) {
       el.classList.add('down');
       if (navigator.vibrate) navigator.vibrate(12);
       post('/api/press', { id: it.id, phase: 'down' });
