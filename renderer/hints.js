@@ -7,6 +7,7 @@
   const name = (el) => { const n = el.querySelector('.flabel, .fname, .ftx'); return n && n.textContent.trim() ? '"' + n.textContent.trim() + '"' : ''; };
   // [selector, text or function(el)]: the first match on the element or its parents wins
   const HINTS = [
+    ['[data-p="copy"]', 'Save a copy: saves a dated copy of the project and keeps the current project open.'],
     ['#projBtn', 'File: new, open, save and recent projects.'],
     ['#viewSw [data-v="panel"]', 'Panel: your buttons, faders, knobs and monitors for running the show.'],
     ['#viewSw [data-v="cue"]', 'TC Cue: a simple list of timecode cues.'],

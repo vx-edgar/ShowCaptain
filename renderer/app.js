@@ -6223,6 +6223,13 @@
     return JSON.stringify({ app: 'timecode-station', kind: 'project', version: 1, name: S.project.name, savedAt: new Date().toISOString(), settings: projectPayload() }, null, 2);
   }
 
+  // Save a copy: a dated copy of the project; the open project stays open and is not switched to the copy
+  async function saveCopy() {
+    try {
+      const res = await window.native.projectSave({ path: S.project.path, name: S.project.name, copy: true, json: serializeProject() });
+      if (res) setStatus(`Saved a copy: “${res.name}”`);
+    } catch (err) { setStatus('Could not save a copy: ' + err.message, 'err'); }
+  }
   async function saveProject(saveAs) {
     try {
       const res = await window.native.projectSave({ path: S.project.path, name: S.project.name, saveAs: !!saveAs || !S.project.path, json: serializeProject() });
@@ -6315,7 +6322,7 @@
       const b = e.target.closest('button[data-p]');
       if (!b) return;
       closeProjMenu();
-      ({ new: newProject, open: () => openProject(), save: () => saveProject(false), saveas: () => saveProject(true) })[b.dataset.p]();
+      ({ new: newProject, open: () => openProject(), save: () => saveProject(false), saveas: () => saveProject(true), copy: saveCopy })[b.dataset.p]();
     });
     $('#projSave').addEventListener('click', () => saveProject(false));
   }
