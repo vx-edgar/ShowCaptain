@@ -250,6 +250,7 @@
 .wflags { display:inline-grid; grid-template-columns:2.1em 3em 3.9em; gap:.3em; align-items:center; justify-items:stretch; margin-left:.45em; flex:none; font:700 .62em/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; }
 .wtvname .wflags { margin-left:.6em; }
 .wslot { height:1.9em; }
+.wflag { padding-top:.14em; }
 .wflag, .wlock { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; height:1.9em; border-radius:5px; border:1px solid var(--line); background:transparent; color:var(--muted); font-style:normal; }
 .wflag.n { opacity:.5; }
 .wflag.y { color:var(--fc, var(--accent)); border-color:currentColor; background:color-mix(in srgb, currentColor 14%, transparent); }
