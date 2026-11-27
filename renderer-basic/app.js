@@ -2,7 +2,7 @@
 /* Show Captain (Basic mode) — renderer, from v1.1.0.
  * One master clock (native or following an audio file) drives every output:
  *   LTC (AudioWorklet), MIDI Timecode (Web MIDI, look-ahead scheduled), Art-Net / OSC / UDP (via main process).
- * Plus: cue list with F1–F12 hotkeys, wheel/arrow editing of timecode fields, theme editor, project files.
+ * Plus: cue list with F1–F12 hotkeys, Ctrl+wheel / arrow editing of timecode fields, theme editor, project files.
  */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -1055,6 +1055,7 @@
     document.addEventListener('wheel', (e) => {
       const el = e.target.closest ? e.target.closest('.tcin') : null;
       if (!el || el.disabled || el.readOnly) return;
+      if (!e.ctrlKey) return;                    // only Ctrl + wheel changes the value; a plain wheel just scrolls the page
       e.preventDefault();
       const now = performance.now();
       if (now - accAt > 300) acc = 0;
@@ -1068,6 +1069,28 @@
       if (document.activeElement !== el) el.focus();
       stepField(el, segAtPointer(el, e), -steps * (e.shiftKey ? 10 : 1));
     }, { passive: false });
+
+    // number boxes and drop-down lists: Chromium changes a focused one with a plain wheel. Here only Ctrl + wheel does
+    // (Shift = ×10 on numbers); a plain wheel just scrolls the page. Same rule as timecode fields and Surface knobs.
+    document.addEventListener('wheel', (e) => {
+      const el = e.target && e.target.closest ? e.target.closest('input[type="number"], select') : null;
+      if (!el || el.disabled || el.readOnly || (el.tagName === 'SELECT' && (el.multiple || el.size > 1))) return;
+      if (!e.ctrlKey) { if (document.activeElement === el) el.blur(); return; }
+      e.preventDefault();
+      const dy = (e.deltaY || e.deltaX);
+      if (!dy) return;
+      if (el.tagName === 'SELECT') {
+        let i = el.selectedIndex;
+        do { i += dy < 0 ? -1 : 1; } while (i >= 0 && i < el.options.length && el.options[i].disabled);
+        if (i < 0 || i >= el.options.length || i === el.selectedIndex) return;
+        el.selectedIndex = i;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      for (let k = 0; k < (e.shiftKey ? 10 : 1); k++) { if (dy < 0) el.stepUp(); else el.stepDown(); }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { passive: false, capture: true });
   }
 
   // ------------------------------------------------------------------ bindings

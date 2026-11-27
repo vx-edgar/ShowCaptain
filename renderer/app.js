@@ -2,7 +2,7 @@
 /* Show Captain — renderer.
  * One master clock (native or following an audio file) drives every output:
  *   LTC (AudioWorklet), MIDI Timecode (Web MIDI, look-ahead scheduled), Art-Net / OSC / UDP (via main process).
- * Plus: cue list with F1–F12 hotkeys, wheel/arrow editing of timecode fields, theme editor, project files.
+ * Plus: cue list with F1–F12 hotkeys, Ctrl+wheel / arrow editing of timecode fields, theme editor, project files.
  */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -5680,8 +5680,8 @@
       window.addEventListener('pointermove', mv);
       window.addEventListener('pointerup', up, { once: true });
     });
-    grid.addEventListener('wheel', (e) => {                // scroll a knob to turn it
-      if (S.ui.fireEdit) return;
+    grid.addEventListener('wheel', (e) => {                // Ctrl + wheel over a knob / Stream Deck dial turns it (a plain wheel never changes a value)
+      if (S.ui.fireEdit || !e.ctrlKey) return;
       const dd = e.target.closest('.fdeck [data-sub^="d"]');
       if (dd) { const dk = fireItem(dd.closest('.fdeck').dataset.id), d = dk && dk.dials[Number(dd.dataset.sub.slice(1))]; if (d) { e.preventDefault(); deckTurn(d, e.deltaY < 0 ? 1 : -1); } return; }
       const el = e.target.closest('.fknob'), it = el && fireItem(el.dataset.id);
@@ -6483,7 +6483,7 @@
     ['Cues and transport', [['F1 – F12', 'Fire cues 1–12'], ['Shift + F1 – F12', 'Select a cue without firing it'], ['Enter', 'GO the selected cue'], ['↑ / ↓', 'Select the previous / next cue'], ['Space', 'Pause / resume'], ['Esc', 'Deselect cues (stops playback when nothing is selected)']]],
     ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['Ctrl + 8 / numpad *', 'Jump the view to the playhead']]],
     ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also, Ctrl 0 = 100%)'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
-    ['Timecode fields', [['wheel or ↑ / ↓', 'Change the part under the cursor'], ['Shift', '× 10']]],
+    ['Fields and knobs', [['Ctrl + wheel', 'Change a timecode, number, list or Surface knob value (a plain wheel only scrolls)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10 (fine steps on knobs)']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
   function showKeys() {
@@ -7357,6 +7357,7 @@
     document.addEventListener('wheel', (e) => {
       const el = e.target.closest ? e.target.closest('.tcin') : null;
       if (!el || el.disabled || el.readOnly) return;
+      if (!e.ctrlKey) return;                    // only Ctrl + wheel changes the value; a plain wheel just scrolls the page
       e.preventDefault();
       const now = performance.now();
       if (now - accAt > 300) acc = 0;
@@ -7370,6 +7371,28 @@
       if (document.activeElement !== el) el.focus();
       stepField(el, segAtPointer(el, e), -steps * (e.shiftKey ? 10 : 1));
     }, { passive: false });
+
+    // number boxes and drop-down lists: Chromium changes a focused one with a plain wheel. Here only Ctrl + wheel does
+    // (Shift = ×10 on numbers); a plain wheel just scrolls the page. Same rule as timecode fields and Surface knobs.
+    document.addEventListener('wheel', (e) => {
+      const el = e.target && e.target.closest ? e.target.closest('input[type="number"], select') : null;
+      if (!el || el.disabled || el.readOnly || (el.tagName === 'SELECT' && (el.multiple || el.size > 1))) return;
+      if (!e.ctrlKey) { if (document.activeElement === el) el.blur(); return; }
+      e.preventDefault();
+      const dy = (e.deltaY || e.deltaX);
+      if (!dy) return;
+      if (el.tagName === 'SELECT') {
+        let i = el.selectedIndex;
+        do { i += dy < 0 ? -1 : 1; } while (i >= 0 && i < el.options.length && el.options[i].disabled);
+        if (i < 0 || i >= el.options.length || i === el.selectedIndex) return;
+        el.selectedIndex = i;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      for (let k = 0; k < (e.shiftKey ? 10 : 1); k++) { if (dy < 0) el.stepUp(); else el.stepDown(); }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { passive: false, capture: true });
   }
 
   // ------------------------------------------------------------------ bindings
