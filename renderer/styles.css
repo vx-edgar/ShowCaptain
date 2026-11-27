@@ -904,3 +904,9 @@ body.notc .toolbar-bar .tport { display: none !important; }
 /* a folder that holds the selected element softly pulses (no glow, no halo) */
 .ffold.flash { animation: fflash 1.1s ease-in-out 3; }
 @keyframes fflash { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* Surface Edit zoom: labels and icons follow the zoom; middle-button pan cursor */
+.fire-grid.edit .fbtn .flabel, .fire-grid.edit .fbtn .fsub, .fire-grid.edit .fbtn .ficon, .fire-grid.edit .fslider .flabel, .fire-grid.edit .fslider .fval, .fire-grid.edit .fknob .flabel, .fire-grid.edit .fknob .fval { zoom: var(--fz, 1); }
+.fire-scroll.panning, .fire-scroll.panning * { cursor: grabbing !important; }
+.fzoom { display: inline-flex; align-items: center; gap: 2px; margin-right: .5rem; }
+.fzoom .fzv { min-width: 3.4rem; font-variant-numeric: tabular-nums; }

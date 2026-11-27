@@ -2509,7 +2509,9 @@
   // Grid density: 1 normal, 2 / 3 / 4 = each normal cell split into 2×2, 3×3, 4×4 (positions and sizes are stored in grid cells)
   const GRID_NAMES = { 1: 'Normal', 2: 'Fine', 3: 'Finer', 4: 'Finest' };
   const gridN = () => (S && S.fire && GRID_NAMES[S.fire.grid] ? S.fire.grid : 1);
-  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / gridN();
+  let fireZoom = 1;                       // Surface Edit page zoom (view only: element sizes, Show mode and the remote are not affected)
+  const FZ_MIN = 0.25, FZ_MAX = 3;
+  const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / gridN() * (S.ui.fireEdit ? fireZoom : 1);
   // Orientation follows the shape you draw: taller than wide = vertical fader, otherwise horizontal (or force one).
   const isVert = (it) => it.orient === 'v' || (it.orient !== 'h' && it.h > it.w);
   // Stream Deck keys / knobs live inside their deck item, with ids like "<deck id>~k3" / "<deck id>~d0"
@@ -2874,6 +2876,7 @@
     grid.style.setProperty('--fmajor', cell * g + 'px');
     grid.classList.toggle('dense', g > 1);
     grid.style.setProperty('--fcell', cell + 'px');
+    grid.style.setProperty('--fz', edit ? fireZoom : 1);
     grid.style.width = cols * cell + 'px'; grid.style.height = rows * cell + 'px';
     grid.classList.toggle('edit', edit);
     // page background: fills the screen frame when one is set, otherwise the whole Surface area
@@ -2998,6 +3001,7 @@
     bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Surface pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
       <span class="spacer"></span>
       <div class="fpg-tools">
+        <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100% (Ctrl+0)">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="fit" title="Fit everything in the window">Fit</button></span>
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
         <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
@@ -3113,6 +3117,44 @@
     const idx = []; S.fire.items.forEach((it, k) => { if (onPage(it)) idx.push(k); });
     if (seq.length !== idx.length) return;
     idx.forEach((k, n) => { S.fire.items[k] = seq[n]; });
+  }
+  // ---- Surface Edit zoom + pan: Ctrl + wheel / Ctrl + - / numpad + - / buttons zoom around the pointer; middle mouse drag pans
+  function fireZoomTo(z, mx, my) {
+    const scr = $('#fireScroll'); if (!scr) return;
+    z = clamp(Math.round(z * 100) / 100, FZ_MIN, FZ_MAX);
+    if (z === fireZoom) return;
+    const r = scr.getBoundingClientRect(), ax = (mx == null ? r.left + r.width / 2 : mx) - r.left, ay = (my == null ? r.top + r.height / 2 : my) - r.top;
+    const oc = fireCell(), cx = (scr.scrollLeft + ax) / oc, cy = (scr.scrollTop + ay) / oc;     // the point under the pointer, in cells
+    fireZoom = z; renderFire();
+    const nc = fireCell(); scr.scrollLeft = cx * nc - ax; scr.scrollTop = cy * nc - ay;
+    paintFireZoom();
+  }
+  function fireFit() {
+    const scr = $('#fireScroll'); if (!scr) return;
+    const g = gridN(), mine = S.fire.items.filter(onPage), fr = S.fire.frame, frOn = fr.ratio !== 'off';
+    const cols = Math.max(16 * g, ...mine.map((i) => i.x + i.w + 2 * g), frOn ? fr.x + fr.w + 2 * g : 0), rows = Math.max(8 * g, ...mine.map((i) => i.y + i.h + 2 * g), frOn ? fr.y + fr.h + 2 * g : 0);
+    const base = fireCell() / fireZoom;
+    fireZoomTo(Math.min((scr.clientWidth - 12) / (cols * base), (scr.clientHeight - 12) / (rows * base)));
+    scr.scrollLeft = 0; scr.scrollTop = 0;
+  }
+  function paintFireZoom() { $$('[data-pzv]').forEach((n) => { n.textContent = Math.round(fireZoom * 100) + '%'; }); }
+  function bindFireZoom() {
+    const scr = $('#fireScroll'); if (!scr) return;
+    scr.addEventListener('wheel', (e) => {
+      if (!S.ui.fireEdit || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      fireZoomTo(fireZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY);
+    }, { passive: false });
+    scr.addEventListener('mousedown', (e) => { if (e.button === 1 && S.ui.fireEdit) e.preventDefault(); }, true);       // no auto-scroll cursor
+    scr.addEventListener('pointerdown', (e) => {
+      if (e.button !== 1 || !S.ui.fireEdit) return;
+      e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, y0 = e.clientY, sl = scr.scrollLeft, st = scr.scrollTop;
+      scr.classList.add('panning');
+      const mv = (ev) => { scr.scrollLeft = sl - (ev.clientX - x0); scr.scrollTop = st - (ev.clientY - y0); };
+      const up = () => { scr.classList.remove('panning'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    }, true);
   }
   // ---- Elements list ▸ Sort and Filter: VIEW ONLY. They change what the list shows and in which order; folders, the real layer order
   // and what is drawn on the Surface are never touched (dragging in the list still re-stacks the layers, so it is off while a view is active).
@@ -4764,6 +4806,7 @@
       commitLayers(top);
       renderFire(); scheduleSave(); setStatus(msg + ' — top of the list is in front, bottom is at the back');
     });
+    bindFireZoom();
     $('#fireSort').addEventListener('click', (e) => sortMenu(e.currentTarget));
     $('#fireFilter').addEventListener('click', (e) => filterPop(e.currentTarget));
     $('#fireListView button').addEventListener('click', () => setListView({ sort: '', text: '', kinds: new Set() }));
@@ -4821,6 +4864,11 @@
       renderFire(); scheduleSave(); setStatus(`Page “${pg.name}” moved`);
     });
     pbar.addEventListener('dragend', () => { pgClear(); pgDrag = null; pbar.querySelectorAll('.pg-drag').forEach((n) => n.classList.remove('pg-drag')); });
+    pbar.addEventListener('click', (e) => {
+      const z = e.target.closest('[data-pz]'); if (!z) return;
+      const k = z.dataset.pz;
+      if (k === 'in') fireZoomTo(fireZoom * 1.25); else if (k === 'out') fireZoomTo(fireZoom / 1.25); else if (k === 'reset') fireZoomTo(1); else if (k === 'fit') fireFit();
+    });
     pbar.addEventListener('dblclick', (e) => { if (S.ui.fireEdit && e.target.closest('[data-pg]')) firePageAct('rename'); });
     pbar.addEventListener('change', (e) => {
       const a = e.target.dataset.pa;
@@ -6944,6 +6992,14 @@
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
 
+    // Surface Edit page: Ctrl + / Ctrl − / numpad + − zoom the view, Ctrl+0 resets it (the timeline keeps its own below)
+    if (S.ui.page === 'fire' && S.ui.fireEdit && !E.schedView && !typing && !e.altKey) {
+      const ctrl = e.ctrlKey || e.metaKey, np = e.code === 'NumpadAdd' || e.code === 'NumpadSubtract';
+      const zin = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd', zout = e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract';
+      if ((ctrl && (zin || zout)) || (!ctrl && np)) { e.preventDefault(); fireZoomTo(fireZoom * (zin ? 1.15 : 1 / 1.15)); return; }
+      if (ctrl && e.key === '0') { e.preventDefault(); fireZoomTo(1); return; }
+    }
+
     // Project shortcuts work everywhere
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
@@ -7450,7 +7506,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
