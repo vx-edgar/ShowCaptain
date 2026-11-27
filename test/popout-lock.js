@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
   check('not on top at first, no glow', !p.isAlwaysOnTop() && !(await prun(`document.body.classList.contains('ontop')`)));
   await prun(`document.querySelector('#topsw').click()`);
   check('switch turns Always on top on', await until(() => p.isAlwaysOnTop()));
-  check('glow outline shows', await until(() => prun(`getComputedStyle(document.querySelector('#glow')).display === 'block'`)));
+  check('no glow outline round the window (removed by request)', await until(() => prun(`document.body.classList.contains('ontop') && getComputedStyle(document.querySelector('#glow')).display === 'none'`)));
   // press in the pop-out fires the Panel button
   await prun(`(() => { const el = document.querySelector('.fbtn[data-id="b1"]'), r = el.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + 5, clientY: r.top + 5, pointerId: 1 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); })()`);
   check('press in the pop-out fires the button', await until(() => got.includes('HIT')), JSON.stringify(got));
