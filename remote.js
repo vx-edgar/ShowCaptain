@@ -17,6 +17,7 @@ const PAGE = path.join(__dirname, 'remote', 'index.html');
 const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Surface
 const W11CSS = path.join(__dirname, 'remote', 'win11-remote.css');   // Windows 11 look of the remote page
 const ICONS = path.join(__dirname, 'renderer', 'icons.js');       // AV icon set shared with the Surface
+const TICKER = path.join(__dirname, 'renderer', 'ticker.js');   // scrolling long names, shared with the Surface
 const LOCK = path.join(__dirname, 'renderer', 'lock.js');         // lock cover with slide to unlock, shared with the Surface
 
 function lanUrls(port) {
@@ -132,8 +133,8 @@ class RemoteServer {
       });
       return;
     }
-    if (q.method === 'GET' && (url.pathname === '/wo-tl.js' || url.pathname === '/lock.js' || url.pathname === '/icons.js')) {
-      fs.readFile(url.pathname === '/lock.js' ? LOCK : url.pathname === '/icons.js' ? ICONS : WOTL, (err, buf) => {
+    if (q.method === 'GET' && (url.pathname === '/wo-tl.js' || url.pathname === '/lock.js' || url.pathname === '/icons.js' || url.pathname === '/ticker.js')) {
+      fs.readFile(url.pathname === '/lock.js' ? LOCK : url.pathname === '/icons.js' ? ICONS : url.pathname === '/ticker.js' ? TICKER : WOTL, (err, buf) => {
         if (err) { r.writeHead(404); return r.end(); }
         r.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
         r.end(buf);

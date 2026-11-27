@@ -2525,7 +2525,8 @@
   const cleanFont = (f) => String(f ?? '').replace(/[^\w \-.]/g, '').replace(/\s+/g, ' ').slice(0, 60).trim();
   const fontCss = (f) => (f ? `'${f}',var(--sans)` : 'var(--sans)');
   const PX_CELL = 60;                     // text sizes and picture sizes are in px for a 60 px cell: they scale with the grid
-  const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed
+  const isDeco = (it) => it.kind === 'text' || it.kind === 'image';    // decoration: drawn, never pressed (a text with "Acts as button" ticked is pressed too)
+  const isBtn = (it) => !!it && (it.kind === 'button' || (it.kind === 'text' && !!it.btn));    // anything that runs a list of actions when pressed
   const isFree = (it) => isDeco(it) || it.kind === 'monitor' || it.kind === 'tlinsp';   // sized freely, up to 80 cells
   const maxW = (it) => (isFree(it) ? 80 : 16) * gridN(), maxH = (it) => (isFree(it) ? 80 : 12) * gridN();
   const itemName = (it) => (it.kind === 'text' ? (String(it.text || '').split('\n').find((l) => l.trim()) || '').trim().slice(0, 40) || 'Text' : it.label || KIND_NAME[it.kind]);
@@ -2675,6 +2676,7 @@
         hidden: !!it.hidden,                 // hidden = not drawn in Show mode or on the remote (still works, e.g. from a macro)
         enabled: it.enabled !== false        // disabled = drawn greyed out and ignores presses / moves (on by default)
       };
+      if (['button', 'macro', 'slider', 'knob'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
       if (['button', 'macro', 'slider', 'knob'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
       if (base.kind === 'macro') {           // multi-task button: presses other Surface buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
@@ -2693,6 +2695,13 @@
         base.bold = !!it.bold; base.italic = !!it.italic;
         base.font = cleanFont(it.font);
         if (!HEX.test(it.color)) base.color = '#ffffff';
+        base.btn = !!it.btn;                                                  // "Acts as button": same actions / modes as a button
+        if (base.btn) {
+          base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
+          base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
+          base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
+          base.state = !!it.state;
+        }
       } else if (base.kind === 'image') {    // graphic element: a picture
         base.media = typeof it.media === 'string' && out.media[it.media] ? it.media : '';
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
@@ -2796,7 +2805,7 @@
       return TYPE_LABEL[a.type];
     }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
   }
-  const macroTargets = (it) => it.targets.filter((t) => t.on).map((t) => fireItem(t.id)).filter((b) => b && b.kind === 'button');
+  const macroTargets = (it) => it.targets.filter((t) => t.on).map((t) => fireItem(t.id)).filter((b) => isBtn(b));
   function macroSummary(it) {
     const list = macroTargets(it);
     if (!list.length) return 'no buttons';
@@ -2836,11 +2845,11 @@
     const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
       + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
-      const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}`;
+      const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
       const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
-      if (it.kind === 'text') return `<div class="fitem ftext${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
+      if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? '<i class="rz"></i>' : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
         return `<div class="fitem fimg${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? '<i class="rz"></i>' : ''}</div>`;
@@ -2868,6 +2877,7 @@
     renderFireInsp();
     renderFirePages();
     updatePlaying();
+    if (window.SCTicker) SCTicker.scan(grid);
     monKick();
   }
 
@@ -3020,6 +3030,7 @@
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
     Object.assign(it, { hidden: false, enabled: true, page: curPage() });   // every new element starts visible and enabled, on this page
+    if (['button', 'macro', 'slider', 'knob'].includes(kind)) it.trans = 0;                // solid until the Transparency slider is moved
     items.push(it);
     fireSel = it.id;
     if (!S.ui.fireEdit) S.ui.fireEdit = true;
@@ -3397,6 +3408,20 @@
       ${S.fire.pages.length > 1 ? '<div class="acts"><button class="btn small" data-pgbg="all">Use on every page</button></div>' : ''}` : ''}
       <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Surface area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
   }
+  // the Mode + actions part shared by a button and a text that acts as a button
+  function btnBodyHtml(it, deck) {
+    return `
+        <div class="mk-head"><h2>Mode</h2></div>
+        <div class="seg bmode" role="tablist">${[['momentary', 'Momentary'], ['release', 'Release'], ['toggle', 'Toggle']].map(([k, l]) => `<button data-bmode="${k}" class="${it.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <p class="hint">${it.mode === 'momentary' ? 'Fires the commands the moment the button is pressed.' : it.mode === 'release' ? 'Fires the commands when the button is released (slide off to cancel).' : 'Each press alternates between the ON and the OFF value, sent in every command’s value field: OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter (POWR 1 / 0), TCP / UDP text, or {value} in an HTTP URL or body.'}</p>
+        ${it.mode === 'toggle' ? `<div class="grid2"><label>ON value <input type="text" data-ff="tOn" value="${esc(it.tOn)}" spellcheck="false"></label><label>OFF value <input type="text" data-ff="tOff" value="${esc(it.tOff)}" spellcheck="false"></label></div>
+        <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
+        <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
+        <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
+        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
+        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
+        <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
+  }
   // ---- Text and Graphic elements
   function decoInspHtml(it, pageSel) {
     const sizes = `<div class="grid2">
@@ -3405,7 +3430,7 @@
       </div>`;
     const tail = `<div class="mk-head"><h2>Layer</h2></div>
       <div class="acts"><button class="btn small" data-fa="front" title="Draw it on top of the other elements">Bring to front</button><button class="btn small" data-fa="back" title="Draw it behind the other elements">Send to back</button></div>
-      <p class="hint">${KIND_NAME[it.kind]} elements are only drawn: in Show mode and on the remote, presses go straight through to the buttons and faders under them.</p>
+      <p class="hint">${it.kind === 'text' && it.btn ? 'This text works as a button in Show mode and on the remote.' : KIND_NAME[it.kind] + ' elements are only drawn: in Show mode and on the remote, presses go straight through to the buttons and faders under them.'}</p>
       <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
     const vis = `<label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>`;
     if (it.kind === 'text') {
@@ -3427,6 +3452,9 @@
         </div>
         <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
         <p class="hint">The font list shows every text font installed on this PC, each in its own face (symbol and icon fonts are left out). The iPad uses the same font if it has it, otherwise its own.</p>
+        <div class="mk-head"><h2>Button</h2></div>
+        <label class="check" title="In Show mode and on the remote, a tap on this text runs the actions below"><input type="checkbox" data-ff="btn"${it.btn ? ' checked' : ''}> Acts as button</label>
+        ${it.btn ? btnBodyHtml(it, null) + '<datalist id="pjCmds">' + PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('') + '</datalist>' : '<p class="hint">Tick to make this text press like a button: pick what it does (cue, WATCHOUT, Resolume, OSC…) just like a button.</p>'}
         ${sizes}${tail}`;
     }
     const m = S.fire.media[it.media];
@@ -3552,7 +3580,7 @@
   let multiKeep = false;
   const MULTI_FIELDS = [
     { k: 'hidden', l: 'Visible', t: 'bool', inv: true }, { k: 'enabled', l: 'Enabled', t: 'bool' },
-    { k: 'color', l: 'Colour', t: 'color' },
+    { k: 'color', l: 'Colour', t: 'color' }, { k: 'trans', l: 'Transparency % (0 25 50 75 100)', t: 'num', lo: 0, hi: 100 },
     { k: 'w', l: 'Width (cells)', t: 'num', lo: 1 }, { k: 'h', l: 'Height (cells)', t: 'num', lo: 1 },
     { k: 'fsz', l: 'Text size', t: 'sel', opts: () => Object.entries(MON_SIZES).map(([k, v]) => [k, v[0]]) },
     { k: 'size', l: 'Text size (px)', t: 'num', lo: 6, hi: 400 },
@@ -3606,6 +3634,7 @@
         <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
       </div>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
+      ${it.trans !== undefined ? `<label title="How see-through the element is: 0 = solid, 100 = invisible. Snaps to 0 / 25 / 50 / 75 / 100">Transparency <span class="rangev"><input type="range" min="0" max="100" step="25" list="transTicks" data-ff="trans" value="${it.trans}"><b>${it.trans}%</b></span><datalist id="transTicks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="75"></option><option value="100"></option></datalist></label>` : ''}
       ${iconPickHtml(it)}
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
@@ -3614,7 +3643,7 @@
       <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}"${it.w === SIZE_PRESETS[k][0] * gridN() && it.h === SIZE_PRESETS[k][1] * gridN() ? ' title="current size"' : ''}>${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
     const foot = (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
     if (it.kind === 'macro') {
-      const btns = S.fire.items.filter((b) => b.kind === 'button');
+      const btns = S.fire.items.filter((b) => isBtn(b));
       const rows = it.targets.map((t, n) => {
         const b = fireItem(t.id);
         return `<div class="mtrow${t.on ? '' : ' off'}${b && !b.enabled ? ' dis' : ''}" data-n="${n}">
@@ -3643,17 +3672,7 @@
     } else if (it.kind === 'tlinsp') {
       el.innerHTML = common + tliInspHtml(it) + foot;
     } else if (it.kind === 'button') {
-      el.innerHTML = common + `
-        <div class="mk-head"><h2>Mode</h2></div>
-        <div class="seg bmode" role="tablist">${[['momentary', 'Momentary'], ['release', 'Release'], ['toggle', 'Toggle']].map(([k, l]) => `<button data-bmode="${k}" class="${it.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <p class="hint">${it.mode === 'momentary' ? 'Fires the commands the moment the button is pressed.' : it.mode === 'release' ? 'Fires the commands when the button is released (slide off to cancel).' : 'Each press alternates between the ON and the OFF value, sent in every command’s value field: OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter (POWR 1 / 0), TCP / UDP text, or {value} in an HTTP URL or body.'}</p>
-        ${it.mode === 'toggle' ? `<div class="grid2"><label>ON value <input type="text" data-ff="tOn" value="${esc(it.tOn)}" spellcheck="false"></label><label>OFF value <input type="text" data-ff="tOff" value="${esc(it.tOff)}" spellcheck="false"></label></div>
-        <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
-        <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
-        <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
-        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true })}
-        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
-        <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
+      el.innerHTML = common + btnBodyHtml(it, deck);
     } else {
       const T = it.target;
       const opt = (map, v) => Object.keys(map).map((k) => `<option value="${esc(k)}"${String(v) === String(k) ? ' selected' : ''}>${esc(map[k])}</option>`).join('');
@@ -3797,11 +3816,11 @@
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
     deckFx(it.id, { busy: true, flash: '' });
     remoteEvt('busy', { id: it.id, on: true });
-    let steps = it.actions, name = it.label;
+    let steps = it.actions, name = it.label || itemName(it);
     if (it.mode === 'toggle') {
       it.state = !it.state;
       steps = withToggleValue(it.actions, it.state ? it.tOn : it.tOff);
-      name = `${it.label} (${it.state ? 'ON' : 'OFF'})`;
+      name = `${name} (${it.state ? 'ON' : 'OFF'})`;
       const el = fireEl(it.id);
       if (el) { el.classList.toggle('on', it.state); const sub = $('.fsub', el); if (sub) sub.textContent = itemSummary(it); }
       if (S.ui.fireEdit && fireSel === it.id) renderFireInsp();
@@ -4373,7 +4392,7 @@
       layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
         media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h }])),     // picture sizes; the pictures themselves come from /media/<id>
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
-        ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font }
+        ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
         ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, color: it.color }
         : it.kind === 'tlinsp'
@@ -4383,10 +4402,10 @@
           ? { id: it.id, kind: 'monitor', mode: 'wo', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
           : { id: it.id, kind: 'monitor', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '' }
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
         : it.kind === 'button'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '' }
-        : { id: it.id, kind: it.kind, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', trans: it.trans || 0 }
+        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' }
     };
   }
@@ -4472,7 +4491,7 @@
       if (it.enabled === false) { if (phase !== 'up') remoteEvt('result', { id, ok: false }); return; }
       if (it.kind === 'knob') { if (phase !== 'up') { it.wrap = !it.wrap; renderFire(); scheduleSave(); } return; }      // knob centre button
       if (it.kind === 'macro') { if (phase !== 'up') fireMacro(it); return; }
-      if (it.kind !== 'button') return;
+      if (!isBtn(it)) return;
       const up = phase === 'up';
       if (it.mode === 'release' ? up : !up) fireButton(it);
     });
@@ -4720,7 +4739,7 @@
         const b = e.target.closest('[data-wa]'); if (b) woClick(it, b); return;
       }
       if (it.kind === 'monitor') { monCheckNow(); return; }  // ---- run: click a monitor to check again now
-      if (it.kind === 'button' || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press
+      if (isBtn(it) || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press (a text that acts as a button too)
         el.classList.add('down');
         const up = (ev) => {
           el.classList.remove('down');
@@ -4802,6 +4821,7 @@
         else if (f.t === 'num') { if (raw === '' || !isFinite(Number(raw))) return; v = Number(raw); if (!f.free) v = Math.round(v); const hi = k === 'w' ? maxW(it) : k === 'h' ? maxH(it) : f.hi; v = f.free ? v : clamp(v, f.lo ?? -1e9, hi ?? 1e9); }
         else if (f.t === 'sel' && !raw) return;
         else if (f.t === 'color') { if (!HEX.test(raw)) return; v = raw.toLowerCase(); }
+        if (k === 'trans') v = Math.round(v / 25) * 25;
         it[k] = v;
       }
       multiKeep = !!live; renderFire(); multiKeep = false; scheduleSave();
@@ -4818,7 +4838,7 @@
       else if (a.dataset.mmact === 'del') { fireMulti = new Set(); ids.forEach((id) => deleteFireItem(id)); fireSel = null; renderFire(); }
     }, true);
     attachStepsEditor(insp, {
-      steps: () => { const it = cur(); return it && (it.kind === 'button' || it.sub === 'dial') ? it.actions : null; },
+      steps: () => { const it = cur(); return it && (isBtn(it) || it.sub === 'dial') ? it.actions : null; },
       rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
       owner: () => { const it = cur(); return it ? it.label : 'Actions'; }
     });
@@ -4843,6 +4863,12 @@
         it.blur = clamp(Math.round(Number(e.target.value) || 0), 0, 40);
         const l = $(`.fitem[data-id="${it.id}"] .fblur`, grid); if (l) l.style.cssText = 'inset:0;' + blurCss(it.blur * fireCell() * gridN() / PX_CELL);
         const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = it.blur;
+        queueRemoteLayout(); scheduleSave();
+      }
+      else if (f === 'trans' && it.trans !== undefined) {
+        it.trans = clamp(Math.round((Number(e.target.value) || 0) / 25) * 25, 0, 100);
+        const el = fireEl(it.id); if (el) { if (it.trans) el.style.setProperty('--fo', (100 - it.trans) / 100); else el.style.removeProperty('--fo'); }
+        const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = it.trans + '%';
         queueRemoteLayout(); scheduleSave();
       }
       else if (f === 'opacity' && it.kind === 'image') {
@@ -4909,6 +4935,7 @@
       }
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, maxW(it));
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, maxH(it));
+      else if (f === 'btn' && it.kind === 'text') { it.btn = !!t.checked; if (it.btn && !Array.isArray(it.actions)) Object.assign(it, { actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }); renderFire(); scheduleSave(); return; }
       else if (f === 'size' && it.kind === 'text') it.size = clamp(Math.round(Number(t.value) || 28), 6, 400);
       else if (f === 'font' && it.kind === 'text') it.font = cleanFont(t.value);
       else if (f === 'text' && it.kind === 'text') it.text = t.value.slice(0, 2000);
@@ -5007,7 +5034,7 @@
       if (a === 'treset') { it.state = false; renderFire(); scheduleSave(); return; }
       if (a === 'macroall' && it.kind === 'macro') {
         const have = new Set(it.targets.map((t) => t.id));
-        S.fire.items.filter((b) => b.kind === 'button' && !have.has(b.id)).forEach((b) => it.targets.push({ id: b.id, on: true }));
+        S.fire.items.filter((b) => isBtn(b) && !have.has(b.id)).forEach((b) => it.targets.push({ id: b.id, on: true }));
         renderFire(); scheduleSave(); return;
       }
       if (a === 'imgpick' && it.kind === 'image') { pickImage((id, m) => { it.media = id; if (/^Graphic \d+$/.test(it.label) || !it.label) it.label = m.name.replace(/\.[^.]+$/, ''); gcMedia(); renderFire(); scheduleSave(); }); return; }
@@ -5534,7 +5561,7 @@
   // ---- Scheduling: at set times, presses a Surface button / macro, plays a cue (TC Cue / TC Timeline) or runs its own commands.
   // Runs in the Surface page (in TC Cue: the hidden Surface engine), so it works in every view, popped out or minimised.
   // The Schedule window is a Day view: Column (time runs down, like Outlook) or Row (time runs across, one row per action, like Hive).
-  const schedTargets = () => S.fire.items.filter((i) => i.kind === 'button' || i.kind === 'macro');
+  const schedTargets = () => S.fire.items.filter((i) => isBtn(i) || i.kind === 'macro');
   const schedCue = (t) => (typeof t === 'string' && t.startsWith('cue:') ? S.cues.find((c) => c.id === t.slice(4)) || null : null);
   const schedWhat = (e) => {                         // what a line does, in words, plus a colour family
     if (e.kind === 'cmds') return { key: 'cmds:' + e.id, text: (e.name || 'Own commands'), sub: `${e.actions.filter((a) => a.on).length} command${e.actions.length === 1 ? '' : 's'}`, cls: 'k-cmds', tag: 'CMD' };
@@ -5569,7 +5596,7 @@
       return;
     }
     const it = fireItem(e.target);
-    if (!it || (it.kind !== 'button' && it.kind !== 'macro')) { schedLog(e, false, 'button not found (was it deleted?)'); setStatus(`Schedule “${schedName(e)}”: its button was not found`, 'err'); return; }
+    if (!it || (!isBtn(it) && it.kind !== 'macro')) { schedLog(e, false, 'button not found (was it deleted?)'); setStatus(`Schedule “${schedName(e)}”: its button was not found`, 'err'); return; }
     if (it.enabled === false) { schedLog(e, false, 'button is switched off'); setStatus(`Schedule: “${it.label}” is switched off, not pressed`, 'warn'); return; }
     setStatus(`Schedule: pressing “${it.label}”`);
     const ok = await pressItem(it);
