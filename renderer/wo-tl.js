@@ -31,8 +31,8 @@
   const I_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.4-2.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const I_HANDS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0v6.5c0 3.6-2.4 6-5.5 6-2.4 0-3.7-1-5-3l-2-3.2a1.4 1.4 0 0 1 2.3-1.5L8 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const LOCK_TXT = { locked: ['Locked: the timeline cannot be edited', I_LOCK], open: ['Open (unlocked): the timeline can be edited', I_OPEN], hands: ['Hands off', I_HANDS] };
-  const lockIcon = (t) => (LOCK_TXT[t.lock] ? `<i class="wlock ${t.lock}" title="${esc(LOCK_TXT[t.lock][0])}">${LOCK_TXT[t.lock][1]}</i>` : '');
-  const flag = (v, txt, tip) => `<i class="wflag ${v === true ? 'y' : v === false ? 'n' : 'q'}" title="${esc(tip)}: ${v === true ? 'yes' : v === false ? 'no' : 'WATCHOUT did not report it'}">${txt}</i>`;
+  const lockIcon = (t) => (LOCK_TXT[t.lock] ? `<i class="wlock ${t.lock}" title="${esc(LOCK_TXT[t.lock][0])}">${LOCK_TXT[t.lock][1]}</i>` : '<i class="wslot"></i>');
+  const flag = (v, txt, tip) => v !== true && v !== false ? '<i class="wslot"></i>' : `<i class="wflag ${v === true ? 'y' : v === false ? 'n' : 'q'}" title="${esc(tip)}: ${v === true ? 'yes' : v === false ? 'no' : 'WATCHOUT did not report it'}">${txt}</i>`;
   // play/pause in one button (shows pause while playing), stop next to it
   const transport = (id) => `<button class="wbtn wpp" data-wa="pp" data-tl="${esc(id)}" title="Play / pause">${I_PLAY}${I_PAUSE}</button><button class="wbtn wstop" data-wa="stop" data-tl="${esc(id)}" title="Stop (back to the start)">${I_STOP}</button>`;
 
@@ -72,7 +72,8 @@
     return `<div class="wrow" data-st="${s.st}" data-tl="${esc(t.id)}" style="--wd:${depth}">
         <button class="wbtn weye" data-wa="eye" data-tl="${esc(t.id)}" title="Open the timeline view">${EYE}</button>
         <i class="wdot" title="${ST_TEXT[s.st]}"></i>
-        <span class="wname">${showId ? `<small class="wid">${esc(t.id)}</small>` : ''}${esc(t.name)}<span class="wflags">${lockIcon(t)}${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span></span>
+        <span class="wname">${showId ? `<small class="wid">${esc(t.id)}</small>` : ''}${esc(t.name)}</span>
+        <span class="wflags">${lockIcon(t)}${flag(t.onTop, 'TOP', 'Always on top')}${flag(t.auto, 'AUTO', 'Autorun')}</span>
         <span class="wtime"><small>CURRENT</small><b data-wcur="${esc(t.id)}">${fmt(cur(s, now))}</b></span>
         <span class="wtime"><small>LENGTH</small><b>${fmt(t.dur)}</b></span>
         ${transport(t.id)}</div>`;
@@ -241,18 +242,21 @@
 .whw .whn { font-weight:600; } .whw small, .whkv small { color:var(--muted); font:.85em var(--mono); }
 .whw .wdot.hwok { background:var(--ok, #35c46a); } .whw .wdot.hwbad { background:var(--danger, #f2555a); } .whw .wdot.hwoff { opacity:.3; }
 .whkv { display:flex; justify-content:space-between; gap:1em; padding:.1em .5em .1em 1.6em; font-size:.8em; }
-.wrow { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto; align-items:center; column-gap:.45em; padding:.25em .4em .25em calc(.4em + var(--wd,0) * 1.1em); border-radius:6px; background:var(--inset, color-mix(in srgb, var(--bg) 55%, var(--panel))); }
+.wrow { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto auto auto auto auto; align-items:center; column-gap:.45em; padding:.25em .4em .25em calc(.4em + var(--wd,0) * 1.1em); border-radius:6px; background:var(--inset, color-mix(in srgb, var(--bg) 55%, var(--panel))); }
 .wdot { width:.6em; height:.6em; border-radius:50%; background:var(--muted); opacity:.55; display:inline-block; flex:none; }
 [data-st="run"] .wdot { background:var(--ok); opacity:1; box-shadow:0 0 6px var(--ok); }
 [data-st="pause"] .wdot { background:var(--go); opacity:1; }
 .wname { font-weight:600; font-size:.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-.wflags { display:inline-flex; gap:3px; margin-left:.45em; vertical-align:middle; }
-.wflag { font:600 .55em var(--mono); font-style:normal; letter-spacing:.05em; padding:.1em .35em; border-radius:4px; border:1px solid var(--line); color:var(--muted); opacity:.45; }
-.wflag.y { opacity:1; color:var(--fc, var(--accent)); border-color:currentColor; }
-.wflag.q { border-style:dashed; opacity:.3; }
-.wlock { display:inline-flex; width:1.15em; height:1.15em; align-items:center; color:var(--muted); }
-.wlock svg { width:100%; height:100%; display:block; }
-.wlock.locked { color:var(--danger, #f2555a); } .wlock.hands { color:var(--go, #f0a020); } .wlock.open { opacity:.7; }
+.wflags { display:inline-grid; grid-template-columns:2.1em 3em 3.9em; gap:.3em; align-items:center; justify-items:stretch; margin-left:.45em; flex:none; font:700 .62em/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; }
+.wtvname .wflags { margin-left:.6em; }
+.wslot { height:1.9em; }
+.wflag, .wlock { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; height:1.9em; border-radius:5px; border:1px solid var(--line); background:transparent; color:var(--muted); font-style:normal; }
+.wflag.n { opacity:.5; }
+.wflag.y { color:var(--fc, var(--accent)); border-color:currentColor; background:color-mix(in srgb, currentColor 14%, transparent); }
+.wlock svg { width:1.5em; height:1.5em; display:block; }
+.wlock.open { opacity:.5; }
+.wlock.locked { color:var(--danger, #f2555a); border-color:currentColor; background:color-mix(in srgb, currentColor 14%, transparent); }
+.wlock.hands { color:var(--go, #f0a020); border-color:currentColor; background:color-mix(in srgb, currentColor 14%, transparent); }
 .wid { font:500 .75em var(--mono); color:var(--muted); margin-right:.5em; }
 .wtime { display:flex; flex-direction:column; align-items:flex-end; line-height:1.05; }
 .wtime small { font:600 .5em var(--sans); letter-spacing:.08em; color:var(--muted); opacity:.8; }

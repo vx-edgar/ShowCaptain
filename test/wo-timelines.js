@@ -138,7 +138,7 @@ app.whenReady().then(async () => {
   const t2 = await run(`document.querySelector('.fmon[data-id="m1"] [data-wcur="0"]').textContent`);
   check('current time runs while playing', t1 !== t2 && /^0?4:0\d$/.test(t2), { t1, t2 });
   check('always on top flag lit for Venetian', await q('.fmon[data-id="m1"] .wrow[data-tl="0"] .wflag.y') === 1);
-  check('autorun flag lit for ProjectionShow', await run(`document.querySelector('.fmon[data-id="m1"] .wrow[data-tl="2"] .wflag:nth-child(2)').classList.contains('y')`));
+  check('autorun flag lit for ProjectionShow', await run(`document.querySelector('.fmon[data-id="m1"] .wrow[data-tl="2"] .wflag[title^="Autorun"]').classList.contains('y')`));
   check('eye icon before each name', await q('.fmon[data-id="m1"] .wrow > .weye:first-child') === 4);
   check('picked monitor shows only Patterns', await q('.fmon[data-id="m2"] .wrow') === 1 && await run(`document.querySelector('.fmon[data-id="m2"] .wrow').dataset.tl`) === '3');
   // transport
