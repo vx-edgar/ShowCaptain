@@ -3352,10 +3352,15 @@
   // Selecting on the Surface highlights the same element in the Elements list and scrolls to it.
   // Inside a collapsed folder: the folder pulses softly (it is not opened).
   let listSelKey = '';
+  const listFlash = new Map();            // folder id -> time the pulse ends
   function syncListSel() {
     const list = $('#fireList'); if (!list || !S.ui.fireEdit) return;
     const ids = multiIds().length ? multiIds() : (fireSel ? [fireSel] : []);
     list.querySelectorAll('.frow').forEach((r) => r.classList.toggle('sel', ids.includes(r.dataset.id)));
+    for (const [fid, until] of listFlash) {            // the list was drawn again while a folder was pulsing: that wiped the class, so put it back
+      if (until < Date.now()) { listFlash.delete(fid); continue; }
+      const fe = list.querySelector(`.ffold[data-fid="${fid}"]`); if (fe && !fe.classList.contains('flash')) fe.classList.add('flash');
+    }
     const key = ids.join(',') + '|' + curPage();
     if (key === listSelKey) return;
     listSelKey = key;
@@ -3364,7 +3369,7 @@
       const row = list.querySelector(`.frow[data-id="${id}"]`);
       if (row) { first = first || row; continue; }
       const it = fireItem(id), fr = it && it.folder ? list.querySelector(`.ffold[data-fid="${it.folder}"]`) : null;
-      if (fr) { fr.classList.toggle('flash', false); void fr.offsetWidth; fr.classList.toggle('flash', true); first = first || fr; }
+      if (fr) { fr.classList.toggle('flash', false); void fr.offsetWidth; fr.classList.toggle('flash', true); listFlash.set(it.folder, Date.now() + 3300); first = first || fr; }
     }
     if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
   }
