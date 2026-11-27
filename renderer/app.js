@@ -6353,7 +6353,29 @@
   }
 
   // ---- menus
-  const KEYS_TEXT = 'F1–F12 fire cues 1–12 (Shift+F-key = select only) · Enter GO selected · ↑/↓ select cue · Space pause/resume · Esc stop · Home fit timeline · Delete removes the selected marker · Ctrl+S / O / N project · Ctrl+Z undo, Ctrl+Y (or Ctrl+Shift+Z) redo, in every view · Timeline: drag clip = move, drag clip edge = trim, double-click a lane = add marker, drag a marker = retime it, click ruler = scrub / locate, Ctrl+wheel = zoom, Shift+wheel = pan, Alt while dragging = no snap · Timecode fields: wheel or ↑/↓ (Shift = ×10).';
+  // Keyboard shortcuts & mouse: grouped list shown by Help > Keyboard shortcuts
+  const KEYS_GROUPS = [
+    ['Cues and transport', [['F1 – F12', 'Fire cues 1–12'], ['Shift + F1 – F12', 'Select a cue without firing it'], ['Enter', 'GO the selected cue'], ['↑ / ↓', 'Select the previous / next cue'], ['Space', 'Pause / resume'], ['Esc', 'Stop']]],
+    ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping']]],
+    ['Surface', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements']]],
+    ['Timecode fields', [['wheel or ↑ / ↓', 'Change the part under the cursor'], ['Shift', '× 10']]],
+    ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project']]]
+  ];
+  function showKeys() {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-back';
+    const isKey = (t) => /^(F\d+|[↑↓←→]|[A-Z][A-Za-z]*( [A-Z][a-z]*)?|[A-Z] – F\d+)$/.test(t) && !/^(Drag|Double-click|Click)/.test(t);
+    const kb = (k) => k.split(/( \+ | \/ | – | or )/).map((t) => (/^ (\+|\/|–|or) $/.test(t) ? `<span class="kplus">${esc(t.trim())}</span>` : isKey(t) ? `<kbd>${esc(t)}</kbd>` : `<span class="kmouse">${esc(t)}</span>`)).join('');
+    wrap.innerHTML = `<div class="modal keys-modal" role="dialog" aria-modal="true"><h3>Keyboard shortcuts &amp; mouse</h3><div class="keys-grid">${
+      KEYS_GROUPS.map(([g, rows]) => `<section><h4>${esc(g)}</h4><table>${rows.map(([k, d]) => `<tr><td class="kk">${kb(k)}</td><td>${esc(d)}</td></tr>`).join('')}</table></section>`).join('')
+    }</div><div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
+    const done = () => wrap.remove();
+    wrap.querySelector('.modal-actions button').addEventListener('click', done);
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
+    document.body.appendChild(wrap);
+    wrap.querySelector('.modal-actions button').focus();
+  }
   function doCmd(cmd) {
     switch (cmd) {
       case 'add': addCue(); break;
@@ -6370,7 +6392,7 @@
       case 'zin': zoomAt(1.6); break;
       case 'zout': zoomAt(1 / 1.6); break;
       case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
-      case 'keys': askChoice('Keyboard shortcuts & mouse', KEYS_TEXT, [{ label: 'Close', value: 'ok', primary: true }]); break;
+      case 'keys': showKeys(); break;
       default: break;
     }
   }

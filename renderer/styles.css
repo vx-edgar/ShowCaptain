@@ -186,6 +186,17 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .modal h3 { margin: 0 0 .5rem; }
 .modal p { margin: 0 0 1.2rem; color: var(--muted); }
 .modal-actions { display: flex; justify-content: flex-end; gap: .6rem; }
+.modal.keys-modal { width: 46rem; max-height: 86vh; overflow: auto; }
+.keys-grid { columns: 2 19rem; column-gap: 1.6rem; margin: .4rem 0 1rem; }
+.keys-grid section { break-inside: avoid; margin: 0 0 1rem; }
+.keys-grid h4 { margin: 0 0 .35rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent, var(--muted)); }
+.keys-grid table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.keys-grid td { padding: .28rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.keys-grid tr:last-child td { border-bottom: 0; }
+.keys-grid td.kk { white-space: nowrap; padding-right: 1rem; width: 1%; }
+.keys-grid kbd { display: inline-block; font: 600 .76rem/1.5 inherit; padding: 0 .4rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg, transparent); }
+.keys-grid .kmouse { font-size: .85rem; }
+.keys-grid .kplus { margin: 0 .25rem; color: var(--muted); font-size: .8rem; }
 
 #miniBtn.on { border-color: var(--accent); color: var(--accent); }
 
