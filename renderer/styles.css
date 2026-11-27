@@ -841,3 +841,6 @@ body[data-page="fire"] .toolbar-bar .tport { display: none !important; }
 .fire-dock > .dock-head #fireMode { margin-left: 0; }
 html[data-ui="win11"] .fire-dock > .dock-head { justify-content: space-between; align-items: flex-start; }
 html[data-ui="win11"] .fire-dock > .dock-head .fh-left, html[data-ui="win11"] .fire-dock > .dock-head .fh-right { gap: 6px; }
+
+/* Stream Deck picture: timeline status stripe across the top 15% of a key (red stopped, green playing, orange paused) */
+.dkey.tl::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 15%; background: var(--tl); border-radius: 8px 8px 0 0; pointer-events: none; }

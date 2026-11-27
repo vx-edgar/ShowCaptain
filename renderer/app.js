@@ -1796,7 +1796,7 @@
     pjlink: [['dev', 'Send to', 'sel', () => Object.assign({ '': 'This IP (type it below)', '*': `All PJLink devices (${liveHosts(S.devices.pj).length})` }, Object.fromEntries(S.devices.pj.map((p) => [p.id, p.name || p.ip || 'Projector'])))],
       ['host', 'Projector IP', 'text', null, (s) => !s.dev], ['port', 'Port', 'number', null, (s) => !s.dev], ['cls', 'Class', 'sel', { 1: 'Class 1', 2: 'Class 2' }], ['password', 'Password (if set)', 'text', null, (s) => !s.dev], ['command', 'Command', 'text']],
     watchout: [['act', 'Action', 'sel', (s, ctx) => (ctx && ctx.fire ? WO_ACTS : Object.fromEntries(Object.entries(WO_ACTS).filter(([k]) => k !== 'restart')))],
-      ['tl', 'Timeline (empty = “Main Timeline”; ID number for HTTP API)', 'text', null, (s) => WO_TL_ACTS.includes(s.act)],
+      ['tl', 'Timeline: pick one from WATCHOUT or type its name (empty = Main Timeline; ID number for HTTP API)', 'text', null, (s) => WO_TL_ACTS.includes(s.act)],
       ['time', 'Time (ms or HH:MM:SS.mmm)', 'text', null, (s) => s.act === 'gototime'],
       ['cue', 'Control cue name (cue ID for HTTP API)', 'text', null, (s) => s.act === 'gotocue'],
       ['state', 'Then', 'sel', { pause: 'Stay halted', play: 'Run' }, (s) => s.act === 'gototime' || s.act === 'gotocue'],
@@ -1890,7 +1890,7 @@
   const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT 7 (uses Devices)', items: [
-      wo('Run Main Timeline', { act: 'run' }), wo('Halt Main Timeline', { act: 'halt' }), wo('Kill Main Timeline (stop + reset)', { act: 'kill', tl: 'Main Timeline' }),
+      wo('Run Timeline', { act: 'run' }), wo('Halt Timeline', { act: 'halt' }), wo('Kill Timeline (stop + reset)', { act: 'kill' }),
       wo('Go to start, halted', { act: 'gototime', time: '0', state: 'pause' }), wo('Go to start and run', { act: 'gototime', time: '0', state: 'play' }),
       wo('Go to control cue', { act: 'gotocue', cue: 'Cue 1' }), wo('Set variable · fade over 2 s', { act: 'setinput', key: 'Variable1', value: 1, fade: 2000 }),
       wo('Set variable · instant', { act: 'setinput', key: 'Variable1', value: 0, fade: 0 }), wo('Set cue set variant', { act: 'cueset', group: 'Language', variant: 'English' }),
@@ -2136,6 +2136,11 @@
   }
 
   // ---- marker properties pane
+  // names of the timelines WATCHOUT reports (offered when typing a timeline in a WATCHOUT step)
+  function woTlDatalist() {
+    const dir = woDirOf({}), L = dir && WO.links[dir.ip], tls = L && L.show ? L.show.tls : [];
+    return `<datalist id="woTls">${tls.map((x) => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>`;
+  }
   function stepFieldsHtml(s, ctx) {
     return STEP_FIELDS[s.type].filter((f) => !f[4] || f[4](s)).map(([k, labelDef, kind, optsDef]) => {
       const v = s[k], label = typeof labelDef === 'function' ? labelDef(s) : labelDef;
@@ -2146,7 +2151,7 @@
       else if (kind === 'area') ctl = `<textarea data-sf="${k}" rows="${k === 'payload' ? 2 : 3}" spellcheck="false">${esc(v)}</textarea>`;
       else if (kind === 'number') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" min="0">`;
       else if (kind === 'float') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" step="any">`;
-      else ctl = `<input type="text" data-sf="${k}" value="${esc(v)}" spellcheck="false"${k === 'command' ? ' list="pjCmds"' : ''}>`;
+      else ctl = `<input type="text" data-sf="${k}" value="${esc(v)}" spellcheck="false"${k === 'command' ? ' list="pjCmds"' : k === 'tl' && s.type === 'watchout' ? ' list="woTls"' : ''}>${k === 'tl' && s.type === 'watchout' ? woTlDatalist() : ''}`;
       const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param', 'model', 'screens', 'value'].includes(k) || (s.type === 'custom' && k === 'cmd') || (k === 'mode' && s.type === 'hive') || (k === 'blend' && s.type === 'hive');
       return `<label class="sf${wide ? ' wide' : ''}">${esc(label)}${ctl}</label>`;
     }).join('');
@@ -3225,8 +3230,23 @@
       tls, folders: L && L.show ? L.show.folders : [], sort: it.woSort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
   }
   // watch the directors that WATCHOUT-mode monitors point at (or none)
+  // a button (or Stream Deck key) that runs / halts / kills / jumps a WATCHOUT timeline
+  const isTlStep = (a) => !!a && a.type === 'watchout' && WO_TL_ACTS.includes(a.act);
+  function woNeededForDeck() {       // watch the director when a Stream Deck shows the status of a timeline
+    const its = S.fire.items;
+    return its.some((i) => i.kind === 'deck') && its.some((i) => (i.kind === 'button' && i.actions.some(isTlStep)) || (i.kind === 'deck' && (i.keys || []).some((k) => k && !k.link && (k.actions || []).some(isTlStep))));
+  }
+  function tlStatus(actions) {       // 'run' | 'pause' | 'stop' for the timeline this button controls, '' when unknown
+    const a = (actions || []).find(isTlStep); if (!a) return '';
+    const dir = woDirOf({}), L = dir && WO.links[dir.ip], tls = L && L.show ? L.show.tls : [];
+    const q = String(a.tl || '').trim().toLowerCase();
+    const tl = q ? tls.find((x) => String(x.id).toLowerCase() === q || String(x.name || '').toLowerCase() === q) : (tls.find((x) => /^main timeline$/i.test(x.name || '')) || tls[0]);
+    if (!tl || !L.state) return '';
+    return (L.state[tl.id] || { st: 'stop' }).st;
+  }
+  const TL_COL = { run: '#3fc380', pause: '#f0a020', stop: '#f2555a' };     // playing green, paused orange, stopped red
   function woSync() {
-    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip))].sort();
+    const hosts = [...new Set(S.fire.items.filter(isWo).map(woDirOf).filter(Boolean).map((h) => h.ip).concat(woNeededForDeck() ? [(woDirOf({}) || {}).ip].filter(Boolean) : []))].sort();
     const sig = hosts.join(',');
     if (sig === WO.sig) return;
     WO.sig = sig; window.native.woWatch(hosts);
@@ -3258,13 +3278,27 @@
     Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via, show: snap.show || L.show || null });
     woLocal(snap, L);
     woPaint(snap.host, true);
+    deckTlRefresh();
     if (S.ui.fireEdit && fireSel && isWo(fireItem(fireSel)) && !$('#fireInsp').contains(document.activeElement)) renderFireInsp();
+  }
+  function deckTlRefresh() {          // timeline status stripes: the picture on the Panel and the keys on the device
+    for (const it of S.fire.items) {
+      if (it.kind !== 'deck') continue;
+      const el = fireEl(it.id); if (!el) continue;
+      (it.keys || []).forEach((_, i) => {
+        const kel = $(`.dkey[data-sub="k${i}"]`, el), v = keyView(it, i); if (!kel || !v) return;
+        kel.classList.toggle('tl', !!v.tl);
+        if (v.tl) kel.style.setProperty('--tl', TL_COL[v.tl]); else kel.style.removeProperty('--tl');
+      });
+    }
+    deckPaintSoon();
   }
   function woOnState(snap) {
     const L = WO.links[snap.host] || (WO.links[snap.host] = {});
     Object.assign(L, { ok: snap.ok, err: snap.err, via: snap.via });
     woLocal(snap, L);
     woPaint(snap.host, false);
+    deckTlRefresh();
   }
   async function woTransport(it, tl, act, time, final = true) {
     const dir = woDirOf(it); if (!dir) { setStatus('No WATCHOUT director set (Devices)', 'err'); return; }
@@ -3876,7 +3910,8 @@
     const t = k.link ? fireItem(k.link) : k;
     if (k.link && (!t || t.kind !== 'button')) return { k, t: null, label: k.label || 'missing', color: '#3a3a3a', empty: false, missing: true, toggle: false, on: false };
     const empty = !k.link && !k.actions.length;
-    return { k, t, label: (k.label || (k.link ? t.label : '')) || (empty ? '' : `Key ${i + 1}`), color: k.link ? t.color : k.color, empty, missing: false, toggle: t.mode === 'toggle', on: t.mode === 'toggle' && !!t.state };
+    const tl = t && t.actions ? tlStatus(t.actions) : '';
+    return { k, t, tl, label: (k.label || (k.link ? t.label : '')) || (empty ? '' : `Key ${i + 1}`), color: k.link ? t.color : k.color, empty, missing: false, toggle: t.mode === 'toggle', on: t.mode === 'toggle' && !!t.state };
   }
   function dialView(deck, i) {
     const d = deck.dials[i];
@@ -3904,7 +3939,7 @@
     const pos = `grid-row:${k.row + 1};grid-column:${k.col + 1}`;
     if (v.empty) return `<div class="dkey empty${sel}" data-sub="k${i}" style="${pos}" title="Key ${i + 1}${edit ? ' · click to programme' : ''}"></div>`;
     const badge = v.missing ? 'LINK?' : v.toggle ? (v.on ? 'ON' : 'OFF') : v.k.link ? '⇢' : '';
-    return `<div class="dkey${v.toggle ? ' toggle' : ''}${v.on ? ' on' : ''}${v.missing ? ' missing' : ''}${sel}" data-sub="k${i}" style="${pos};--fc:${v.color};--on:${contrastOn(v.color)}" title="Key ${i + 1}${v.k.link && v.t ? ' · same as “' + esc(v.t.label) + '”' : ''}"><span>${esc(v.label)}</span>${badge ? `<i>${badge}</i>` : ''}</div>`;
+    return `<div class="dkey${v.toggle ? ' toggle' : ''}${v.on ? ' on' : ''}${v.missing ? ' missing' : ''}${v.tl ? ' tl' : ''}${sel}" data-sub="k${i}" style="${pos};--fc:${v.color};--on:${contrastOn(v.color)}${v.tl ? ';--tl:' + TL_COL[v.tl] : ''}" title="Key ${i + 1}${v.k.link && v.t ? ' · same as “' + esc(v.t.label) + '”' : ''}"><span>${esc(v.label)}</span>${badge ? `<i>${badge}</i>` : ''}</div>`;
   }
   function deckDialHtml(it, i, edit) {
     const L = deckLayout(it.model), e = L.encoders[i], v = dialView(it, i), sel = edit && fireSel === subId(it.id, 'd', i) ? ' sel' : '';
@@ -4076,6 +4111,10 @@
     const bg = v.toggle && !v.on ? mixHex(v.color, '#000000', 0.7) : v.color;
     const r = Math.round(w * 0.12);
     g.fillStyle = bg; g.beginPath(); g.roundRect(1, 1, w - 2, h - 2, r); g.fill();
+    if (v.tl) {                                     // timeline status: a stripe across the top 15% of the key
+      g.save(); g.beginPath(); g.roundRect(1, 1, w - 2, h - 2, r); g.clip();
+      g.fillStyle = TL_COL[v.tl] || '#f2555a'; g.fillRect(0, 0, w, Math.round(h * 0.15)); g.restore();
+    }
     if (v.toggle) {
       const bh = Math.round(h * 0.2);
       g.fillStyle = v.on ? '#ffffff' : '#00000080'; g.beginPath(); g.roundRect(w * 0.25, h - bh - h * 0.06, w * 0.5, bh, bh / 2); g.fill();
@@ -4138,7 +4177,7 @@
         const fx = (v && v.t && DECKFX.get(v.t.id)) || {};
         const down = E.deckDown.has(dev.serial + ':' + i);
         const playing = !!(v && v.t && cid && v.t.actions.some((a) => a.type === 'cue' && a.cueId === cid));
-        const sig = v ? JSON.stringify([v.label, v.color, v.empty, v.on, v.toggle, v.missing, !!fx.busy, fx.flash || '', down, playing]) : '-';
+        const sig = v ? JSON.stringify([v.label, v.color, v.empty, v.on, v.toggle, v.missing, !!fx.busy, fx.flash || '', down, playing, v.tl]) : '-';
         put('k' + i, sig, () => {
           if (k.fb === 'rgb') { const c = v && !v.empty ? hexRgb(v.toggle && !v.on ? mixHex(v.color, '#000000', 0.75) : v.color) : [0, 0, 0]; return { t: 'color', i: k.i, r: c[0], g: c[1], b: c[2] }; }
           return v && !v.empty ? { t: 'key', i: k.i, rgb: drawKey(k.w, k.h, v, fx, down, playing) } : { t: 'clearkey', i: k.i };
@@ -6633,7 +6672,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { get S() { return S; }, execStep, expandDeviceStep, sliderSend, runMarker, addMarker, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
