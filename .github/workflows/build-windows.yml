@@ -2,7 +2,7 @@
 # Edgar's build words: "build panel" / "build tc cue" / "build tc timeline" = a test build with only that view in it;
 # "build all" = the full app. Start one by hand: Actions tab > "Build Windows .exe" > Run workflow > pick panel, cue,
 # timeline or full. Builds only run when started by hand (saving changes never starts or cancels one).
-# The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
+# The finished .exe and manual go on the Releases page as "build-<version>-<type>-<run number>".
 name: Build Windows .exe
 
 on:
@@ -17,6 +17,9 @@ on:
 concurrency:
   group: build-windows-${{ github.ref }}
   cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -58,12 +61,17 @@ jobs:
         shell: bash
         run: cp docs/manual.html "dist/Show Captain Manual.html"
 
-      - name: Upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: Show-Captain-windows
-          path: |
-            dist/*.exe
-            dist/Show Captain Manual.html
-          if-no-files-found: error
-          retention-days: 30
+      # Each build is published as a (pre-)release in the repo's Releases page, so Edgar downloads the .exe directly
+      # (no zip). Release files don't count against the Actions storage quota, which build zips had filled up.
+      - name: Publish on the Releases page
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').scLabel || require('./package.json').version")
+          TAG="build-$V-$BUILD_TYPE-${{ github.run_number }}"
+          gh release create "$TAG" dist/*.exe "dist/Show Captain Manual.html" \
+            --target "${{ github.sha }}" --prerelease \
+            --title "Show Captain $V ($BUILD_TYPE build ${{ github.run_number }})" \
+            --notes "Built from ${{ github.ref_name }}. Download the .exe and Show Captain Manual.html below."
+          echo "Download page: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
