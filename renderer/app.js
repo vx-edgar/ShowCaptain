@@ -3829,7 +3829,8 @@
     const cell = fireCell();
     const items = S.fire.items, mine = items.filter(onPage), fr = S.fire.frame, frOn = edit && fr.ratio !== 'off';
     const isBgImg = (i) => i.kind === 'image' && i.bg;
-    const shown = (edit ? mine : mine.filter((i) => !i.hidden)).slice().sort((a, b) => (isBgImg(b) ? 1 : 0) - (isBgImg(a) ? 1 : 0));         // hidden elements: ghosted while editing, gone in Show mode; Background graphics are drawn first (behind)
+    const inFr = (i) => fr.ratio === 'off' || (i.x < fr.x + fr.w && i.x + i.w > fr.x && i.y < fr.y + fr.h && i.y + i.h > fr.y);      // Show mode with a frame: elements fully outside it are not drawn (like the iPad / web remote)
+    const shown = (edit ? mine : mine.filter((i) => !i.hidden && inFr(i))).slice().sort((a, b) => (isBgImg(b) ? 1 : 0) - (isBgImg(a) ? 1 : 0));         // hidden elements: ghosted while editing, gone in Show mode; Background graphics are drawn first (behind)
     const g = gridN();
     // Edit mode shows the whole board (0,0 in the middle). Show mode drops the empty board left of / above the elements.
     const vx = !edit && shown.length ? Math.max(0, Math.min(...shown.map((i) => i.x)) - g) : 0, vy = !edit && shown.length ? Math.max(0, Math.min(...shown.map((i) => i.y)) - g) : 0;
