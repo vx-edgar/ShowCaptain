@@ -6957,14 +6957,15 @@
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + K', 'Devices (open / close)'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
   function openDefaults() {
-    if (document.querySelector('.modal-back')) return;
+    if (document.querySelector('.modal-back, .dflback')) return;
+    closeTheme();
     const D = cleanDefaults(S.defaults), wrap = document.createElement('div');
-    wrap.className = 'modal-back';
+    wrap.className = 'devback open dflback'; wrap.setAttribute('aria-hidden', 'false');
     const num = (k, l, lo, hi, tip) => `<label title="${tip}">${l} <input type="number" min="${lo}" max="${hi}" data-d="${k}" value="${D[k]}"></label>`;
     const lpSel = (k) => `<select data-d="${k}"><option value=""${D[k] ? '' : ' selected'}>Inside</option><option value="top"${D[k] === 'top' ? ' selected' : ''}>Above</option><option value="bottom"${D[k] === 'bottom' ? ' selected' : ''}>Below</option></select>`;
     const chk = (k, l) => `<label class="check"><input type="checkbox" data-d="${k}"${D[k] ? ' checked' : ''}> ${l}</label>`;
     const sz = (a, b, l) => `<label>${l} (cells) <span class="grid2" style="gap:4px"><input type="number" min="1" max="40" data-d="${a}" value="${D[a]}" aria-label="${l} width"><input type="number" min="1" max="40" data-d="${b}" value="${D[b]}" aria-label="${l} height"></span></label>`;
-    wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Defaults" style="width:34rem;max-height:86vh;overflow:auto"><h3>Defaults for new elements</h3>
+    wrap.innerHTML = `<div class="devwin" role="dialog" aria-modal="true" aria-labelledby="dflTitle" style="width:min(720px,100%)"><div class="devwin-head"><h2 id="dflTitle">Defaults for new elements</h2><div><button class="btn small" data-x="reset">Reset</button> <button class="btn small primary" data-x="ok">Close</button></div></div><div class="devwin-body">
       <p class="muted">New elements start with these values. Elements you already made are not changed, and every value can still be changed per element in Properties.</p>
       <h4>Buttons and macros</h4>
       <div class="grid2"><label>Label position ${lpSel('lpos')}</label>${num('lsz', 'Label size %', 5, 40, 'Label text size as % of the button height')}${num('isz', 'Icon size %', 20, 100, 'Icon size as % of the button height')}${num('lpd', 'Label gap %', 0, 15, 'Space between element and an outside label, % of its height')}
@@ -6979,7 +6980,7 @@
       <h4>Look (buttons, macros, faders, knobs, icons)</h4>
       <div class="grid2"><label class="check"><input type="checkbox" data-dcol-auto${D.col ? '' : ' checked'}> Cycle through the colour palette</label><label>Colour <input type="color" data-d="col" value="${D.col || '#3b8eea'}"></label>
       <label title="0 = solid, 100 = invisible">Transparency <select data-d="trans">${[0, 25, 50, 75, 100].map((v) => `<option value="${v}"${D.trans === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label></div>
-      <div class="modal-actions"><button class="btn small" data-x="reset">Reset</button><button class="btn small primary" data-x="ok">Done</button></div></div>`;
+      </div></div>`;
     const save = () => { const o = {}; wrap.querySelectorAll('[data-d]').forEach((e) => { o[e.dataset.d] = e.type === 'checkbox' ? e.checked : e.value; }); if (wrap.querySelector('[data-dcol-auto]').checked) o.col = ''; S.defaults = cleanDefaults(o); saveUiSoon(); };
     wrap.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.d === 'col') wrap.querySelector('[data-dcol-auto]').checked = false; });
     wrap.addEventListener('change', save);
@@ -6988,7 +6989,7 @@
       else if ((b && b.dataset.x === 'ok') || e.target === wrap) { save(); wrap.remove(); } });
     wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); save(); wrap.remove(); } });
     document.body.appendChild(wrap);
-    wrap.querySelector('input').focus();
+    wrap.querySelector('[data-x="ok"]').focus();
   }
   async function showAbout() {
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));

@@ -21,9 +21,11 @@ app.whenReady().then(async () => {
   const gap = await run(`(() => { const f = document.querySelector('.fslider.lbl-bot'), k = document.querySelector('.fknob.lbl-bot'); if (!f || !k) return null; const r = (e) => { const b = e.getBoundingClientRect(), l = e.querySelector('.flabel').getBoundingClientRect(); return l.top - b.bottom; }; return { f: r(f), k: r(k) }; })()`);
   check('fader and knob labels sit below their box', !!gap && gap.f >= 0 && gap.k >= 0, gap);
   await run(`document.querySelector('#editMenu [data-cmd="defaults"]').click()`); await sleep(300);
-  check('Defaults window opens', await run(`!!document.querySelector('.modal [data-d="lsz"]')`));
-  await run(`(() => { const e = document.querySelector('.modal [data-d="lsz"]'); e.value = 12; e.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('.modal [data-x="ok"]').click(); })()`); await sleep(200);
+  check('Defaults window opens', await run(`!!document.querySelector('.dflback [data-d="lsz"]')`));
+  await run(`(() => { const e = document.querySelector('.dflback [data-d="lsz"]'); e.value = 12; e.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('.dflback [data-x="ok"]').click(); })()`); await sleep(200);
   check('the first button keeps its own size, the setting changed', (await run(`__sc.S.fire.items[0].lsz`)) === 20 && (await run(`__sc.S.defaults.lsz`)) === 12);
+  await run(`document.querySelector('#editMenu [data-cmd="defaults"]').click()`); await sleep(400);
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG());
   console.log(failed ? '\nFAILED' : '\nall defaults checks passed');
   app.exit(failed ? 1 : 0);
 });
