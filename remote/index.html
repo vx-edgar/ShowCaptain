@@ -393,7 +393,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     Object.assign(bgOn.style, bm && !full
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
-    g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.map((it) => {
+    g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.slice().sort((a, b) => (b.kind === 'image' && b.bg ? 1 : 0) - (a.kind === 'image' && a.bg ? 1 : 0)).map((it) => {
       const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
       if (it.kind === 'text') {
         const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';

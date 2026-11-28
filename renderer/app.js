@@ -3450,6 +3450,7 @@
       } else if (base.kind === 'image') {    // graphic element: a picture
         base.media = typeof it.media === 'string' && out.media[it.media] ? it.media : '';
         base.fit = IMG_FITS[it.fit] ? it.fit : 'contain';
+        base.bg = it.bg === true;               // Background: drawn behind everything, clicks go through it in Edit mode (still selectable from the Elements list)
         base.opacity = clamp(Math.round(fnum(it.opacity, 100)), 0, 100);
         base.blur = clamp(Math.round(fnum(it.blur, 0)), 0, 40);      // Gaussian blur, px at a 60 px cell
         if (ROTS.includes(Number(it.rot)) && Number(it.rot)) base.rot = Number(it.rot); if (it.flipH === true) base.flipH = true; if (it.flipV === true) base.flipV = true;
@@ -3599,7 +3600,7 @@
     const hit = (ev) => {
       const cross = ev.clientX < x0;      // drag right-to-left (like SketchUp): anything the box touches; left-to-right: only what is fully inside
       const q = rect(ev), L = (q.l - g0.left) / cell, T = (q.t - g0.top) / cell, R = (q.r - g0.left) / cell, B = (q.b - g0.top) / cell;
-      return S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.locked && !i.sub && i.kind !== 'deck' && (cross ? i.x < R && i.x + i.w > L && i.y < B && i.y + i.h > T : i.x >= L && i.x + i.w <= R && i.y >= T && i.y + i.h <= B)).map((i) => i.id);
+      return S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.locked && !i.sub && i.kind !== 'deck' && !(i.kind === 'image' && i.bg) && (cross ? i.x < R && i.x + i.w > L && i.y < B && i.y + i.h > T : i.x >= L && i.x + i.w <= R && i.y >= T && i.y + i.h <= B)).map((i) => i.id);
     };
     const mv = (ev) => {
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
@@ -3638,7 +3639,8 @@
     $$('#fireMode button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'edit') === edit));
     const cell = fireCell();
     const items = S.fire.items, mine = items.filter(onPage), fr = S.fire.frame, frOn = edit && fr.ratio !== 'off';
-    const shown = edit ? mine : mine.filter((i) => !i.hidden);         // hidden elements: ghosted while editing, gone in Show mode
+    const isBgImg = (i) => i.kind === 'image' && i.bg;
+    const shown = (edit ? mine : mine.filter((i) => !i.hidden)).slice().sort((a, b) => (isBgImg(b) ? 1 : 0) - (isBgImg(a) ? 1 : 0));         // hidden elements: ghosted while editing, gone in Show mode; Background graphics are drawn first (behind)
     const g = gridN();
     // Edit mode shows the whole board (0,0 in the middle). Show mode drops the empty board left of / above the elements.
     const vx = !edit && shown.length ? Math.max(0, Math.min(...shown.map((i) => i.x)) - g) : 0, vy = !edit && shown.length ? Math.max(0, Math.min(...shown.map((i) => i.y)) - g) : 0;
@@ -3665,7 +3667,7 @@
       if (it.kind === 'text') return `<div class="fitem ftext${it.btn ? ' fpress' : ''}${it.btn && it.mode === 'toggle' && it.state ? ' on' : ''}${sel}" data-id="${it.id}" style="${st};${textStyle(it, cell)}"><div class="ftx">${esc(it.text) || (edit ? '<span class="fph">Text</span>' : '')}</div>${edit ? rzHtml(it) : ''}</div>`;
       if (it.kind === 'image') {
         const u = mediaUrl(it.media);
-        return `<div class="fitem fimg${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? rzHtml(it) : ''}</div>`;
+        return `<div class="fitem fimg${it.bg ? ' fbgel' : ''}${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'macro') {
         return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? rzHtml(it) : ''}</div>`;
@@ -4457,6 +4459,7 @@
       <label>Fit <select data-ff="fit">${Object.keys(IMG_FITS).map((k) => `<option value="${k}"${it.fit === k ? ' selected' : ''}>${IMG_FITS[k]}</option>`).join('')}</select></label>
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
       <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-ff="blur" value="${it.blur || 0}"><b>${it.blur || 0}</b></span></label>
+      <label class="check" title="Behind everything. In Edit mode clicks and the drag-box go through it, so you can select the elements on top. Select it from the Elements list to change it."><input type="checkbox" data-ff="bg"${it.bg ? ' checked' : ''}> Background</label>
       <div class="mk-head"><h2>Button</h2></div>
       <label class="check" title="In Show mode and on the remote, a tap on this graphic runs the actions below"><input type="checkbox" data-ff="btn"${it.btn ? ' checked' : ''}> Acts as button</label>
       ${it.btn ? btnBodyHtml(it, null) + '<datalist id="pjCmds">' + PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('') + '</datalist>' : '<p class="hint">Tick to make this graphic press like a button: pick what it does just like a button.</p>'}
@@ -5482,7 +5485,7 @@
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
-        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
+        ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, bg: !!it.bg, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'tlinsp'
         ? { id: it.id, kind: 'tlinsp', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', tl: it.tl } }
         : it.kind === 'monitor'
@@ -6074,6 +6077,7 @@
         it.woAll = t.value === 'all';
         if (!it.woAll && !it.woTls.length) { const d = woDirOf(it), L = d && WO.links[d.ip]; it.woTls = L && L.show ? L.show.tls.map((x) => x.id) : []; }
       }
+      else if (f === 'bg' && it.kind === 'image') { it.bg = !!t.checked; renderFire(); scheduleSave(); return; }
       else if (f === 'px' || f === 'py') { const v = Math.round(Number(t.value) || 0) + ORGC(); if (f === 'px') it.x = clamp(v, 0, 120 * gridN()); else it.y = clamp(v, 0, 120 * gridN()); }
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, maxW(it));
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, maxH(it));

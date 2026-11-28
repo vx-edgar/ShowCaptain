@@ -1006,3 +1006,6 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 .chase-lamp.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
 .chase-lamp.hold { background: #ffb000; }
 #chaseStatus.bad { color: var(--danger, #e55); }
+
+/* Background graphic: behind everything; in Edit mode clicks and the drag-box go through it */
+.fire-grid.edit .fimg.fbgel { pointer-events: none; }
