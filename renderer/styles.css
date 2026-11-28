@@ -999,3 +999,10 @@ body.tod .sysclock { border-color: var(--accent); }
 .forg.v { top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); }
 .forg.h { left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); }
 .forg.t { font: 600 .7rem var(--sans); color: var(--muted); }
+/* paused: the timecode turns amber (and keeps blinking), in every theme */
+body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px var(--glow-paused, transparent); }
+/* External TC input: status lamp */
+.chase-lamp { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--line); margin-right: .5rem; vertical-align: middle; }
+.chase-lamp.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.chase-lamp.hold { background: #ffb000; }
+#chaseStatus.bad { color: var(--danger, #e55); }

@@ -108,7 +108,8 @@
       '--mono': stack(t.fonts.mono, 'Consolas, monospace'),
       '--tcfont': stack(t.fonts.tc, 'Consolas, monospace'),
       '--tc-size': t.sizes.tc + 'px',
-      '--glow': `color-mix(in srgb, ${c.tc} ${t.sizes.glow}%, transparent)`
+      '--glow': `color-mix(in srgb, ${c.tc} ${t.sizes.glow}%, transparent)`,
+      '--glow-paused': `color-mix(in srgb, #ffb000 ${t.sizes.glow}%, transparent)`   // paused = amber glow
     };
   }
   const schemeOf = (t) => (contrastOn(t.colors.bg) === '#ffffff' ? 'dark' : 'light');
@@ -640,6 +641,13 @@
 
   function stopNow() {
     if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
+    if (E.active && !E.active.tod) {             // the playhead stays where it stopped (cue end, or where Stop was pressed) instead of jumping back
+      const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
+      const key = S.manual.mode === 'file' ? 'fileStart' : 'start';
+      S.manual[key] = TC.framesToString(Math.round(p * E.rate.fps), E.rate);
+      const inp = $(`[data-bind="manual.${key}"]`); if (inp) inp.value = S.manual[key];
+      scheduleSave();
+    }
     teardownAudio();
     ltcStop();
     E.mtcNext = null;
@@ -1210,7 +1218,13 @@
     $('#btnStop').addEventListener('click', stopNow);
     $('#btnGo').addEventListener('click', goSelected);
 
-    $('#btnTod').addEventListener('click', () => setTod(!E.tod));   // a toggle: Time of day overrides every cue while it is on
+    $('#btnTod').addEventListener('click', () => setTod(!E.tod));
+    $('#btnOffReset').addEventListener('click', () => {      // Send offset back to zero
+      S.out.offset = { sign: '+', tc: TC.framesToString(0, E.rate) };
+      writeEl($('[data-bind="out.offset.sign"]'), '+'); writeEl($('[data-bind="out.offset.tc"]'), S.out.offset.tc);
+      $('[data-bind="out.offset.tc"]').classList.remove('bad');
+      onBound('out.offset.tc'); scheduleSave(); setStatus('Send offset reset to 00:00:00:00');
+    });   // a toggle: Time of day overrides every cue while it is on
     showTod();
     $('#btnJump').addEventListener('click', () => {
       const fr = TC.parseToFrames($('#jumpTo').value, E.rate);

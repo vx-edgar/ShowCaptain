@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('native', {
   udpSend: (msg) => ipcRenderer.send('udp:send', msg),
   udpReset: () => ipcRenderer.send('udp:reset'),
   onUdpError: (cb) => ipcRenderer.on('udp:error', (_e, m) => cb(m)),
+  chaseArtnet: (on) => ipcRenderer.send('chase:artnet', !!on),            // external timecode in (Art-Net)
+  onChaseTc: (cb) => ipcRenderer.on('chase:tc', (_e, t) => cb(t)),
+  onChaseError: (cb) => ipcRenderer.on('chase:error', (_e, m) => cb(m)),
   openAudio: () => ipcRenderer.invoke('file:openAudio'),
   remoteStart: (o) => ipcRenderer.invoke('remote:start', o),
   remoteStop: () => ipcRenderer.invoke('remote:stop'),

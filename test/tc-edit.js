@@ -195,6 +195,42 @@ app.whenReady().then(async () => {
     const s2 = await wheel('[data-bind="out.ltc.channel"]', { deltaY: 100, ctrlKey: true });
     check('Ctrl + wheel picks the next entry', s2 !== s0, [s0, s2]);
   }
+  // the playhead stays where a cue stopped / ended
+  {
+    await run(`document.querySelector('#btnStop').click()`);
+    await run(`document.querySelector('#btnPlay').click()`);
+    await sleep(1200);
+    await run(`document.querySelector('#btnStop').click()`);
+    await sleep(200);
+    const shown = await run(`document.querySelector('#tcDisplay').textContent`), start = await run(`document.querySelector('[data-bind="manual.start"]').value`);
+    check('Stop: the clock stays where it stopped, not back at the start', shown === start && shown !== '01:00:00:00' && shown !== '01:00:20:00', { shown, start });
+  }
+  // paused = amber timecode
+  {
+    await run(`document.querySelector('#btnPlay').click()`);
+    await sleep(500);
+    await run(`document.querySelector('#btnPause').click()`);
+    await sleep(200);
+    const col = await run(`getComputedStyle(document.querySelector('#tcDisplay')).color`);
+    check('paused: the timecode turns amber', col === 'rgb(255, 176, 0)', col);
+    await run(`document.querySelector('#btnStop').click()`);
+    await sleep(200);
+    check('stopped: back to normal', (await run(`getComputedStyle(document.querySelector('#tcDisplay')).color`)) !== 'rgb(255, 176, 0)');
+  }
+  {
+    await run(`(() => { const a = document.querySelector('[data-bind="out.offset.tc"]'); a.value = '00:00:07:00'; a.dispatchEvent(new Event('change', { bubbles: true })); const b = document.querySelector('[data-bind="out.offset.sign"]'); b.value = '-'; b.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await run(`document.querySelector('#btnOffReset').click()`);
+    check('Send offset Reset goes back to + 00:00:00:00', (await run(`document.querySelector('[data-bind="out.offset.tc"]').value + document.querySelector('[data-bind="out.offset.sign"]').value`)) === '00:00:00:00+');
+  }
+  {
+    const was = await run(`document.documentElement.dataset.ui || ''`);
+    await run(`document.documentElement.dataset.ui = 'win11'; document.documentElement.style.setProperty('--glow', 'rgba(255,0,0,.5)'); document.querySelector('#btnPlay').click()`);
+    await sleep(400);
+    const ts = await run(`getComputedStyle(document.querySelector('#tcDisplay')).textShadow`);
+    check('Windows 11 look: the timecode glow shows', ts && ts !== 'none', ts);
+    await run(`document.querySelector('#btnStop').click(); document.documentElement.style.removeProperty('--glow'); document.documentElement.dataset.ui = ${JSON.stringify('')} || ''`);
+    if (was) await run(`document.documentElement.dataset.ui = ${JSON.stringify(was)}`);
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);

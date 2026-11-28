@@ -1,15 +1,15 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.7",
-  "scLabel": "1.7.7sch",
+  "version": "1.7.8",
+  "scLabel": "1.7.8",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
   "author": "Show Captain",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js",
+    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js",
     "dist": "electron-builder --win portable --x64",
     "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
     "dist:cue": "electron-builder --config build-cue.js --win portable --x64",
@@ -60,7 +60,7 @@
       "artifactName": "Show-Captain-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "Show-Captain-1.7.7sch-portable.${ext}"
+      "artifactName": "Show-Captain-${version}-portable.${ext}"
     },
     "mac": {
       "target": [
