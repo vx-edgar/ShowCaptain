@@ -31,6 +31,7 @@ const miniCfg = { auto: true };
 // Surface (renderer, Fire page). They share one session file and the same project files, so cues, markers, devices and
 // Fire buttons made in one view are there in the others. TC Timeline <-> Surface switch inside the same window
 // (timecode keeps running); TC Cue <-> the others reload the window.
+const TBO = process.platform === 'win32' || process.env.SC_TBO === '1';      // title bar overlay on the main window
 const MODES = {
   cue: { dir: 'renderer-basic', view: '', title: 'Show Captain — TC Cue' },
   timeline: { dir: 'renderer', view: 'timeline', title: 'Show Captain — TC Timeline' },
@@ -90,6 +91,7 @@ function createWindow(m) {
     show: false,                           // shown once the page has applied its look (look:set below), so the old UI never flashes
     title: MODES[mode].title,
     autoHideMenuBar: true,
+    ...(TBO ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#e6e9ee', height: 40 } } : {}),     // our top bar is the title bar; Windows draws min / max / close on it (AOT sits left of them)
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -517,6 +519,12 @@ ipcMain.on('pop:close', (e) => { if (fromWin(e)) closePop(); });
 ipcMain.handle('pop:status', () => ({ on: popAlive() }));
 ipcMain.on('clip:write', (_e, s) => { try { clipboard.writeText(String(s).slice(0, 60 * 1024 * 1024)); } catch (_) { /* ignore */ } });   // copy / paste between Show Captain windows and projects
 ipcMain.handle('clip:read', () => { try { return clipboard.readText(); } catch (_) { return ''; } });
+ipcMain.on('win:tbo?', (e) => { e.returnValue = !!(TBO && win && !win.isDestroyed() && e.sender === win.webContents); });
+ipcMain.on('win:tbo', (e, p) => {      // the page tells us its top bar's height and colours, so min / max / close match it
+  if (!TBO || !win || win.isDestroyed() || e.sender !== win.webContents || !p) return;
+  const hex = (v, d) => (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(v)) ? v : d);
+  try { win.setTitleBarOverlay({ color: hex(p.color, '#00000000'), symbolColor: hex(p.sym, '#e6e9ee'), height: Math.max(28, Math.min(64, Math.round(Number(p.h) || 40))) }); } catch (_) { /* older Windows */ }
+});
 ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Surface window stays above other windows
 ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
 ipcMain.on('pop:kiosk', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetKiosk(on); });

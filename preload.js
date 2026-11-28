@@ -1,6 +1,27 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Main window on Windows: no native title bar. Our top bar is the title bar (drag to move), and the min / max / close buttons
+// Windows draws on it follow its height and colours.
+try {
+  if (ipcRenderer.sendSync('win:tbo?')) {
+    window.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.classList.add('tbo');
+      const toHex = (c) => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return ''; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); const h = (n) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0'); return '#' + h(p[0]) + h(p[1]) + h(p[2]) + (p.length > 3 ? h(p[3] * 255) : ''); };
+      let t = 0, last = '';
+      const send = () => { clearTimeout(t); t = setTimeout(() => {
+        const b = document.querySelector('header.menubar, header.topbar'); if (!b) return;
+        const cs = getComputedStyle(b), bg = toHex(cs.backgroundColor) || '#00000000';
+        const p = { h: Math.min(b.getBoundingClientRect().height, 48), color: /^#[0-9a-f]{6}00$/i.test(bg) ? '#00000000' : bg, sym: toHex(cs.color).slice(0, 7) || '#e6e9ee' };
+        const k = JSON.stringify(p); if (k !== last) { last = k; ipcRenderer.send('win:tbo', p); }
+      }, 60); };
+      send();
+      try { new ResizeObserver(send).observe(document.documentElement); } catch (_) { /* */ }
+      try { new MutationObserver(send).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-ui', 'data-theme'] }); new MutationObserver(send).observe(document.head, { childList: true, subtree: true, characterData: true }); } catch (_) { /* */ }
+    });
+  }
+} catch (_) { /* not the main window */ }
+
 contextBridge.exposeInMainWorld('native', {
   // start-up mode (Basic / Advanced)
   changeMode: () => ipcRenderer.send('mode:change'),

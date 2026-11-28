@@ -4019,7 +4019,7 @@
   function applyTop() {
     const on = !!S.ui.panelTop && S.ui.page === 'fire';
     try { if (window.native && window.native.winTop) window.native.winTop(on); } catch (_) { /* ok */ }
-    const b = $('#fireTop'); if (b) { b.classList.toggle('on', !!S.ui.panelTop); b.setAttribute('aria-pressed', String(!!S.ui.panelTop)); }
+    for (const b of [$('#fireTop'), $('#aotBtn')]) if (b) { b.classList.toggle('on', !!S.ui.panelTop); b.setAttribute('aria-pressed', String(!!S.ui.panelTop)); }
   }
   function setPage(name) {
     S.ui.page = ONLY === 'panel' ? 'fire' : ONLY === 'timeline' ? 'main' : name === 'fire' ? 'fire' : 'main';
@@ -6306,6 +6306,7 @@
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
     $('#fireTop').addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Surface stays on top of other windows' : 'Surface no longer stays on top'); });
+    { const ab = $('#aotBtn'); if (ab) ab.addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Surface stays on top of other windows' : 'Surface no longer stays on top'); }); }
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
     $('#fireAddTli').addEventListener('click', () => addFireItem('tlinsp'));
     $('#fireAddText').addEventListener('click', () => addFireItem('text'));

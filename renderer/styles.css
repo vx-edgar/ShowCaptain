@@ -1219,3 +1219,15 @@ html[data-ui="win11"] .fire-grid.edit { background-image: linear-gradient(to rig
 .ppick-wrap > .ppick { display: none; }
 .pwback .devwin-head { cursor: move; user-select: none; }
 .pwback .pitem.last { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Windows: no native title bar. The top bar is the title bar (drag to move); Windows draws min / max / close at its right */
+html.tbo body .menubar, html.tbo[data-ui] body .menubar { -webkit-app-region: drag; padding-right: max(140px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); }
+html.tbo .menubar button, html.tbo .menubar input, html.tbo .menubar select, html.tbo .menubar a, html.tbo .menubar label, html.tbo .menubar .menu, html.tbo .menubar .menu-wrap, html.tbo .menubar .viewsw, html.tbo .menubar [role="menu"], html.tbo .menubar .pill { -webkit-app-region: no-drag; }
+/* AOT (always on top): a caption-style button just left of Minimize, Surface only */
+.menubar .aot { align-self: stretch; height: auto; min-width: 46px; padding: 0 .7rem; margin: 0 0 0 .2rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 600 .74rem var(--sans); letter-spacing: .06em; cursor: pointer; position: relative; }
+.menubar .aot:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.menubar .aot.on { color: var(--accent); }
+.menubar .aot.on::after { content: ""; position: absolute; left: 25%; right: 25%; bottom: 4px; height: 2px; border-radius: 1px; background: var(--accent); }
+html.tbo .menubar .menubar-right { align-self: stretch; }
+body:not([data-page="fire"]) .menubar .aot { display: none; }
+#fireTop { display: none !important; }      /* moved to the title bar (AOT) */

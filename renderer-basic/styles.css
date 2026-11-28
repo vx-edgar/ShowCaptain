@@ -334,3 +334,7 @@ html[data-ui="win11"] .out-head h3 small { color: var(--muted); font-weight: 400
 html[data-ui="win11"] .panel > .out-head + .out-body { border-top: 0; }
 @media (min-width: 1701px) { .topbar .viewsw + * { margin-left: auto; } }   /* with the tabs centred, the buttons after them sit on the right */
 .col-out > .panel { flex: none; }
+
+/* Windows: no native title bar. The top bar is the title bar (drag to move); Windows draws min / max / close at its right */
+html.tbo .topbar { -webkit-app-region: drag; padding-right: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1.4rem)); }
+html.tbo .topbar button, html.tbo .topbar input, html.tbo .topbar select, html.tbo .topbar a, html.tbo .topbar label, html.tbo .topbar [role], html.tbo .topbar .menu, html.tbo .topbar .pill { -webkit-app-region: no-drag; }
