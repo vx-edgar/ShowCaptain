@@ -8841,6 +8841,7 @@
       scheduleSave();
       setStatus(`Saved theme “${name}”`);
     });
+    $('#themeName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('#themeSave').click(); } });     // Enter in the name box saves too
     $('#themeDelete').addEventListener('click', async () => {
       const name = S.theme.base;
       if (!S.themes.some((th) => th.name === name)) return;
