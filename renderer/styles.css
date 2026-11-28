@@ -1207,3 +1207,15 @@ html .fire-tab { font-size: 1.2rem; padding: .75rem .52rem; }
 .fire-grid.edit { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px); }
 .fire-grid.edit.dense { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 50%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 50%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--line) 17.5%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 17.5%, transparent) 1px, transparent 1px); }
 html[data-ui="win11"] .fire-grid.edit { background-image: linear-gradient(to right, color-mix(in srgb, var(--w-divider) 50%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--w-divider) 50%, transparent) 1px, transparent 1px); }
+
+/* Insert preset window (middle of the screen, like Devices) */
+.pwback .pwin { width: min(1000px, 100%); height: min(88vh, 900px); }
+.pwback .devwin-body { gap: .6rem; }
+.pwback .ppick { flex: 1; min-height: 0; border: 0; background: none; padding: 0; }
+.pwback .ppick-tools input { font-size: 1rem; padding: .45rem .7rem; }
+.pwback .ppick-list { max-height: none; flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: .4rem; }
+.pwback .ppick-list > .hidden { display: none; }
+.pwback .pitem { font-size: .92rem; padding: .38rem .8rem .38rem 1.9rem; }
+.ppick-wrap > .ppick { display: none; }
+.pwback .devwin-head { cursor: move; user-select: none; }
+.pwback .pitem.last { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }

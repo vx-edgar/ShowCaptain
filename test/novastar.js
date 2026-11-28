@@ -63,15 +63,15 @@ app.whenReady().then(async () => {
   // ---- Insert preset groups
   await run(`(() => { __sc.addFireItem('button'); __sc.renderFire(); })()`);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
-  const groups = await run(`[...document.querySelectorAll('#fireInsp .pgrp summary span')].map((x) => x.textContent)`);
+  const groups = await run(`[...document.querySelectorAll('.pwback .pgrp summary span')].map((x) => x.textContent)`);
   for (const g of ['NovaStar H series', 'NovaStar MX series', 'NovaStar NovaPro UHD Jr / VX / J6'])
     check(`preset group “${g}” is there`, groups.some((x) => x.startsWith(g)), groups);
-  const secs = (g) => run(`[...[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => d.querySelector('summary span').textContent.startsWith(${JSON.stringify(g)})).querySelectorAll('.psec')].map((x) => x.textContent).join()`);
+  const secs = (g) => run(`[...[...document.querySelectorAll('.pwback .pgrp')].find((d) => d.querySelector('summary span').textContent.startsWith(${JSON.stringify(g)})).querySelectorAll('.psec')].map((x) => x.textContent).join()`);
   check('H series group has Presets / Screen / Custom', (await secs('NovaStar H series')) === 'Presets,Screen,Custom');
   check('MX group has Presets & inputs / Display / Test patterns / Custom', (await secs('NovaStar MX series')) === 'Presets & inputs,Display,Test patterns,Custom');
-  check('NovaStar groups say they are untested', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => /NovaStar/.test(d.textContent)).every((d) => /Not tried on real hardware/.test(d.querySelector('.pnote').textContent))`));
-  await run(`[...document.querySelectorAll('#fireInsp .pgrp summary')].find((s) => /NovaStar H series/.test(s.textContent)).click()`);
-  await run(`[...document.querySelectorAll('#fireInsp .pitem')].find((b) => b.textContent === 'Screen 1 · brightness 50 %').click()`);
+  check('NovaStar groups say they are untested', await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => /NovaStar/.test(d.textContent)).every((d) => /Not tried on real hardware/.test(d.querySelector('.pnote').textContent))`));
+  await run(`[...document.querySelectorAll('.pwback .pgrp summary')].find((s) => /NovaStar H series/.test(s.textContent)).click()`);
+  await run(`[...document.querySelectorAll('.pwback .pitem')].find((b) => b.textContent === 'Screen 1 · brightness 50 %').click()`);
   await sleep(150);
   check('inserting “Screen 1 · brightness 50 %” adds an H-series step', (await run(`(() => { const s = __sc.S.fire.items[0].actions.slice(-1)[0]; return [s.type, s.model, s.act, s.scr, s.lvl].join(); })()`)) === 'switcher,nsh,bright,1,50');
   const labels = await run(`[...[...document.querySelectorAll('#fireInsp .step')].pop().querySelectorAll('label.sf')].map((l) => l.firstChild.textContent.trim())`);

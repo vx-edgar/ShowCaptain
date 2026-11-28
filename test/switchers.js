@@ -149,44 +149,44 @@ app.whenReady().then(async () => {
   // ---- Insert preset list: groups fold, all closed at first
   await run(`(() => { __sc.addFireItem('button'); __sc.renderFire(); })()`);
   check('button inspector has the Insert preset button', await run(`!!document.querySelector('#fireInsp [data-ma=presetmenu]')`));
-  check('preset list starts hidden', await run(`document.querySelector('#fireInsp [data-role=ppick]').classList.contains('hidden')`));
+  check('preset window is not open at first', await run(`!document.querySelector('.pwback')`));
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
-  check('clicking opens the preset list', await run(`!document.querySelector('#fireInsp [data-role=ppick]').classList.contains('hidden')`));
-  const groups = await run(`[...document.querySelectorAll('#fireInsp .pgrp summary span')].map((x) => x.textContent)`);
+  check('clicking opens the preset window in the middle of the screen', await run(`(() => { const w = document.querySelector('.pwback .pwin'); if (!w) return false; const r = w.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 4 && r.width > 600; })()`));
+  const groups = await run(`[...document.querySelectorAll('.pwback .pgrp summary span')].map((x) => x.textContent)`);
   for (const g of ['Analog Way LivePremier', 'Analog Way Zenith', 'Barco Event Master', 'PixelHue', 'IDK digital switchers', 'IDK FDX-S series', 'Lightware MX2', 'WATCHOUT', 'PJLink projectors'])
     check(`group “${g}” is there`, groups.some((x) => x.startsWith(g)), groups);
-  check('every group starts closed', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].every((d) => !d.open)`));
-  check('switcher groups say they are untested', await run(`/Not tried on real hardware/.test([...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /Event Master/.test(d.textContent)).querySelector('.pnote').textContent)`));
-  await run(`[...document.querySelectorAll('#fireInsp .pgrp summary')].find((s) => /Barco Event Master/.test(s.textContent)).click()`);
+  check('every group starts closed', await run(`[...document.querySelectorAll('.pwback .pgrp')].every((d) => !d.open)`));
+  check('switcher groups say they are untested', await run(`/Not tried on real hardware/.test([...document.querySelectorAll('.pwback .pgrp')].find((d) => /Event Master/.test(d.textContent)).querySelector('.pnote').textContent)`));
+  await run(`[...document.querySelectorAll('.pwback .pgrp summary')].find((s) => /Barco Event Master/.test(s.textContent)).click()`);
   await sleep(100);
-  check('clicking a group opens just that group', (await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => d.open).length`)) === 1);
+  check('clicking a group opens just that group', (await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => d.open).length`)) === 1);
   await shot('preset-groups.png');
-  await run(`(() => { const f = document.querySelector('#fireInsp [data-role=pfind]'); f.value = 'pixelhue take all'; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await run(`(() => { const f = document.querySelector('.pwback [data-role=pfind]'); f.value = 'pixelhue take all'; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(50);
-  const vis = await run(`[...document.querySelectorAll('#fireInsp .pitem')].filter((b) => !b.classList.contains('hidden') && !b.closest('.pgrp.hidden')).map((b) => b.textContent)`);
+  const vis = await run(`[...document.querySelectorAll('.pwback .pitem')].filter((b) => !b.classList.contains('hidden') && !b.closest('.pgrp.hidden')).map((b) => b.textContent)`);
   check('search finds “PixelHue · TAKE all screens” only', vis.length === 1 && vis[0] === 'TAKE all screens', vis);
-  check('search opens the group with the match', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /PixelHue/.test(d.textContent)).open`));
-  await run(`(() => { const f = document.querySelector('#fireInsp [data-role=pfind]'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  check('search opens the group with the match', await run(`[...document.querySelectorAll('.pwback .pgrp')].find((d) => /PixelHue/.test(d.textContent)).open`));
+  await run(`(() => { const f = document.querySelector('.pwback [data-role=pfind]'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(50);
-  check('clearing search goes back to the remembered open groups', (await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => d.open).map((d) => d.querySelector('summary span').textContent)`)).join() === 'Barco Event Master (uses Devices)');
-  await run(`[...document.querySelectorAll('#fireInsp .pitem')].find((b) => b.textContent === 'Preset 1 → Preview, wait 0.5 s, TAKE all').click()`);
+  check('clearing search goes back to the remembered open groups', (await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => d.open).map((d) => d.querySelector('summary span').textContent)`)).join() === 'Barco Event Master (uses Devices)');
+  await run(`[...document.querySelectorAll('.pwback .pitem')].find((b) => b.textContent === 'Preset 1 → Preview, wait 0.5 s, TAKE all').click()`);
   await sleep(100);
   const st = await run(`__sc.S.fire.items[0].actions.map((s) => s.type + ':' + (s.model || '') + ':' + (s.act || ''))`);
   check('inserting an Event Master sequence adds 3 steps', st.join() === 'switcher:em:preset,wait::,switcher:em:take', st);
   check('steps say where they go (no switcher yet)', await run(`/No Event Master switcher set/.test(document.querySelector('#fireInsp .sdev').textContent)`));
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
-  check('reopened list remembers the open group', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /Barco Event Master/.test(d.textContent)).open`));
+  check('reopened list remembers the open group', await run(`[...document.querySelectorAll('.pwback .pgrp')].find((d) => /Barco Event Master/.test(d.textContent)).open`));
 
-  const pjn = await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => /^PJLink/.test(d.querySelector('summary span').textContent)).reduce((n, d) => n + d.querySelectorAll('.pitem').length, 0)`);
+  const pjn = await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => /^PJLink/.test(d.querySelector('summary span').textContent)).reduce((n, d) => n + d.querySelectorAll('.pitem').length, 0)`);
   check('PJLink presets cover the full command set (50+) in one PJLink group', pjn >= 50, pjn);
-  check('PJLink group has its sections', (await run(`[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /^PJLink/.test(d.textContent.trim())).querySelectorAll('.psec').length`)) === 5);
+  check('PJLink group has its sections', (await run(`[...document.querySelectorAll('.pwback .pgrp')].find((d) => /^PJLink/.test(d.textContent.trim())).querySelectorAll('.psec').length`)) === 5);
   // Lightware MX2 group: sections, and an output preset shows only the Output box
-  check('Lightware MX2 group has Switching / Outputs / Presets / Status', (await run(`[...[...document.querySelectorAll('#fireInsp .pgrp')].find((d) => /^Lightware MX2/.test(d.textContent.trim())).querySelectorAll('.psec')].map((x) => x.textContent).join()`)) === 'Switching,Outputs,Presets,Status');
-  await run(`[...document.querySelectorAll('#fireInsp .pitem')].find((b) => b.textContent === 'Mute output 1' && /Lightware/.test(b.closest('.pgrp').textContent)).click()`);
+  check('Lightware MX2 group has Switching / Outputs / Presets / Status', (await run(`[...[...document.querySelectorAll('.pwback .pgrp')].find((d) => /^Lightware MX2/.test(d.textContent.trim())).querySelectorAll('.psec')].map((x) => x.textContent).join()`)) === 'Switching,Outputs,Presets,Status');
+  await run(`[...document.querySelectorAll('.pwback .pitem')].find((b) => b.textContent === 'Mute output 1' && /Lightware/.test(b.closest('.pgrp').textContent)).click()`);
   await sleep(100);
   check('inserting “Mute output 1” adds an MX2 mute step', (await run(`(() => { const s = __sc.S.fire.items[0].actions.slice(-1)[0]; return s.type + ':' + s.model + ':' + s.act + ':' + s.out; })()`)) === 'switcher:lwmx2:mute:1');
   await shot('lightware-step.png');
-  await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
+  check('choosing a preset closes the window', await run(`!document.querySelector('.pwback')`));
   // ---- Devices drawer: four sections
   await run(`__sc.openDevices()`);
   const secs = await run(`[...document.querySelectorAll('#devBody .devgrp > summary span')].map((x) => x.textContent)`);

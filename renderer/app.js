@@ -3297,6 +3297,57 @@
     setTimeout(() => { E.presetFiltering = false; }, 0);
   }
   // ctx: { steps(): array|null, rerender(), touch(), owner(): string }
+  // Insert preset: opens in its own window in the middle of the screen (like Devices), with search and folding groups
+  function insertPresetInto(steps, v) {
+    if (!v) return false;
+    let list;
+    if (v[0] === 'u') { const p = S.cmdPresets[Number(v.slice(1))]; if (!p) return false; list = p.steps; }
+    else { const [gi, pi] = v.slice(1).split('.').map(Number); const pr = BUILTIN_PRESETS[gi] && BUILTIN_PRESETS[gi].items[pi]; if (!pr) return false; list = pr.steps || [pr.step]; }
+    for (const st of list) { const cs = cleanStep(st); if (cs) steps.push(cs); }
+    return true;
+  }
+  function openPresetWin(src, steps, ctx) {
+    if (!src || document.querySelector('.pwback')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'devback open pwback'; wrap.setAttribute('aria-hidden', 'false');
+    wrap.innerHTML = `<div class="devwin pwin" role="dialog" aria-modal="true" aria-labelledby="pwTitle"><div class="devwin-head"><h2 id="pwTitle">Insert preset</h2><button class="btn small" data-pw="close">Close</button></div>
+      <div class="devwin-body"><p class="muted">Click a preset to add its commands at the end of the list${ctx && ctx.owner ? ` for “${esc(ctx.owner())}”` : ''}. Search finds words in the name and the group.</p><div class="ppick">${src.innerHTML}</div></div></div>`;
+    const pp = $('.ppick', wrap), back = document.activeElement, win = $('.pwin', wrap), list = $('.ppick-list', wrap);
+    const P = E.pw || (E.pw = { x: null, y: null, scroll: 0, last: '' });      // remembered while the app runs: window place, list scroll, last preset
+    $$('.pgrp', pp).forEach((d) => { d.open = presetOpen.has(d.dataset.pg); });      // groups as they were left (search starts empty)
+    const close = () => { if (list) P.scroll = list.scrollTop; wrap.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    // drag the window by its title bar; it opens where it was left last time
+    const place = () => { if (P.x === null) return; const r = win.getBoundingClientRect(); win.style.position = 'fixed'; win.style.margin = '0'; win.style.left = clamp(P.x, 0, Math.max(0, innerWidth - r.width)) + 'px'; win.style.top = clamp(P.y, 0, Math.max(0, innerHeight - 60)) + 'px'; };
+    $('.devwin-head', win).addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      const r = win.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      const mv = (ev) => { P.x = ev.clientX - dx; P.y = ev.clientY - dy; place(); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
+    wrap.addEventListener('toggle', (e) => { const d = e.target; if (!d.classList || !d.classList.contains('pgrp') || E.presetFiltering) return; if (d.open) presetOpen.add(d.dataset.pg); else presetOpen.delete(d.dataset.pg); }, true);
+    wrap.addEventListener('input', (e) => { if (e.target.dataset.role === 'pfind') filterPresets(pp, e.target.value); });
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      const f = $('[data-role=pfind]', wrap);      // just start typing: every key goes to the search
+      if (f && e.target !== f && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Backspace')) f.focus({ preventScroll: true });
+    });
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap || e.target.closest('[data-pw="close"]')) { close(); return; }
+      const ma = e.target.closest('[data-ma]'); if (!ma) return;
+      if (ma.dataset.ma === 'pfold') { const open = ma.dataset.open === '1'; $$('.pgrp', pp).forEach((d) => { d.open = open; }); return; }
+      if (ma.dataset.ma === 'insertpreset' && insertPresetInto(steps, ma.dataset.pv)) {
+        P.last = ma.dataset.pv; const g = ma.closest('.pgrp'); if (g) presetOpen.add(g.dataset.pg);      // reopen at this preset next time
+        close(); ctx.rerender(); ctx.touch(); setStatus(`Preset “${ma.textContent.trim()}” added`);
+      }
+    });
+    document.body.appendChild(wrap);
+    place();
+    const last = P.last && $(`.pitem[data-pv="${CSS.escape(P.last)}"]`, pp);
+    if (last) { const g = last.closest('.pgrp'); if (g) g.open = true; last.classList.add('last'); }
+    if (list) { list.scrollTop = P.scroll; if (last) { const lr = last.getBoundingClientRect(), r = list.getBoundingClientRect(); if (lr.top < r.top || lr.bottom > r.bottom) last.scrollIntoView({ block: 'center' }); } }
+    const f = $('[data-role=pfind]', wrap); if (f) f.focus({ preventScroll: true });
+  }
   function attachStepsEditor(root, ctx) {
     root.addEventListener('toggle', (e) => {          // remember which preset groups are open (toggle does not bubble)
       const d = e.target;
@@ -3362,9 +3413,7 @@
         ctx.rerender(); ctx.touch();
         const all = $$('.step', sec); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });
       } else if (act === 'presetmenu') {
-        const pp = $('[data-role=ppick]', sec), show = pp.classList.contains('hidden');
-        pp.classList.toggle('hidden', !show); ma.setAttribute('aria-expanded', String(show));
-        if (show) { pp.scrollIntoView({ block: 'nearest' }); const f = $('[data-role=pfind]', pp); if (f) f.focus({ preventScroll: true }); }
+        openPresetWin($('[data-role=ppick]', sec), steps, ctx);      // a big window in the middle, like Devices (there are many presets now)
       } else if (act === 'pfold') {
         const open = ma.dataset.open === '1';
         $$('.pgrp', sec).forEach((d) => { d.open = open; });

@@ -126,17 +126,17 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('#devClose').click()`);
   await run(`(() => { __sc.addFireItem('button'); __sc.renderFire(); })()`);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
-  const groups = await run(`[...document.querySelectorAll('#fireInsp .pgrp summary span')].map((x) => x.textContent)`);
+  const groups = await run(`[...document.querySelectorAll('.pwback .pgrp summary span')].map((x) => x.textContent)`);
   for (const g of ['grandMA2', 'grandMA3', 'ChamSys MagicQ', 'Avolites Titan']) check(`preset group “${g}”`, groups.some((x) => x.startsWith(g)), groups);
   check('lighting groups come after the video switchers', groups.findIndex((x) => /^grandMA2/.test(x)) > groups.findIndex((x) => /^NovaStar/.test(x)) && groups.findIndex((x) => /^Avolites/.test(x)) < groups.findIndex((x) => /^PJLink/.test(x)), groups);
-  check('lighting groups say they are untested', await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => /grandMA|ChamSys|Avolites/.test(d.querySelector('summary').textContent)).every((d) => /Not tried on a real console/.test(d.querySelector('.pnote').textContent))`));
+  check('lighting groups say they are untested', await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => /grandMA|ChamSys|Avolites/.test(d.querySelector('summary').textContent)).every((d) => /Not tried on a real console/.test(d.querySelector('.pnote').textContent))`));
   // every lighting preset turns into a step that expands without error
-  const bad = await run(`(() => { const out = []; for (const b of [...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => /grandMA|ChamSys|Avolites/.test(d.querySelector('summary').textContent))) for (const it of b.querySelectorAll('.pitem')) out.push(it.textContent); return out.length; })()`);
+  const bad = await run(`(() => { const out = []; for (const b of [...document.querySelectorAll('.pwback .pgrp')].filter((d) => /grandMA|ChamSys|Avolites/.test(d.querySelector('summary').textContent))) for (const it of b.querySelectorAll('.pitem')) out.push(it.textContent); return out.length; })()`);
   check('lighting presets listed (50+)', bad >= 50, bad);
   const pfails = await run(`__sc.lightingPresetErrors()`);
   check('every lighting preset makes a valid command', pfails.length === 0, pfails);
-  await run(`[...document.querySelectorAll('#fireInsp .pgrp summary')].find((s) => /^grandMA3/.test(s.textContent)).click()`);
-  await run(`[...document.querySelectorAll('#fireInsp .pitem')].find((b) => b.textContent === 'GO · sequence 1').click()`);
+  await run(`[...document.querySelectorAll('.pwback .pgrp summary')].find((s) => /^grandMA3/.test(s.textContent)).click()`);
+  await run(`[...document.querySelectorAll('.pwback .pitem')].find((b) => b.textContent === 'GO · sequence 1').click()`);
   await sleep(150);
   const st = await run(`__sc.S.fire.items[0].actions.map((s) => s.type + ':' + s.model + ':' + s.act + ':' + s.num).join()`);
   check('inserting “grandMA3 · GO sequence 1” adds the step', st === 'console:ma3:go:1', st);

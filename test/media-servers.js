@@ -115,13 +115,13 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('#devClose').click()`);
   await run(`(() => { __sc.addFireItem('button'); __sc.renderFire(); })()`);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
-  const groups = await run(`[...document.querySelectorAll('#fireInsp .pgrp summary span')].map((x) => x.textContent)`);
+  const groups = await run(`[...document.querySelectorAll('.pwback .pgrp summary span')].map((x) => x.textContent)`);
   check('preset groups for vMix and Millumin', groups.some((x) => /^vMix/.test(x)) && groups.some((x) => /^Millumin/.test(x)), groups);
   check('they sit with the media servers, after Hive', groups.findIndex((x) => /^vMix/.test(x)) > groups.findIndex((x) => /^Hive/.test(x)) && groups.findIndex((x) => /^Millumin/.test(x)) < groups.findIndex((x) => /^Analog Way/.test(x)), groups);
-  const cnt = await run(`[...document.querySelectorAll('#fireInsp .pgrp')].filter((d) => /^(vMix|Millumin)/.test(d.querySelector('summary').textContent)).map((d) => d.querySelectorAll('.pitem').length)`);
+  const cnt = await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => /^(vMix|Millumin)/.test(d.querySelector('summary').textContent)).map((d) => d.querySelectorAll('.pitem').length)`);
   check('lots of presets (vMix 50+, Millumin 35+)', cnt[0] >= 50 && cnt[1] >= 35, cnt);
-  await run(`[...document.querySelectorAll('#fireInsp .pgrp summary')].find((s) => /^vMix/.test(s.textContent)).click()`);
-  await run(`[...document.querySelectorAll('#fireInsp .pitem')].find((b) => b.textContent === 'Fade 1 s (Preview → Output)').click()`);
+  await run(`[...document.querySelectorAll('.pwback .pgrp summary')].find((s) => /^vMix/.test(s.textContent)).click()`);
+  await run(`[...document.querySelectorAll('.pwback .pitem')].find((b) => b.textContent === 'Fade 1 s (Preview → Output)').click()`);
   await sleep(150);
   check('the step says where it goes', await run(`/vMix A.*TCP \\d+ · FUNCTION Fade Duration=1000/.test(document.querySelector('#fireInsp .sdev').textContent)`), await run(`document.querySelector('#fireInsp .sdev').textContent`));
   await shot('media-step.png');
