@@ -1046,3 +1046,32 @@ html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
 html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
 html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
 @keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
+
+/* Stream Deck element at a very small size: labels stay inside the box and are cut with … */
+.fdeck { overflow: hidden; }
+.fdeck .dk-grid > *, .fdeck .dk-head > * { min-width: 0; }
+.fdeck .ddial { overflow: hidden; }
+.fdeck .ddial span, .fdeck .dzone b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.fdeck .dzone { overflow: hidden; }
+.fdeck .dzone span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdeck .dkey { overflow: hidden; min-width: 0; min-height: 0; }
+.fdeck .dkey span, .fdeck .dkey b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Zoomed out in Surface Edit: text on elements shrinks with the elements, so labels stay inside their boxes */
+.fire-grid { --fzs: min(1, var(--fz, 1)); }
+html .fire-grid .fbtn .flabel { font-size: calc(1.15rem * var(--fzs)); }
+html .fire-grid .fbtn .fsub { font-size: calc(.72rem * var(--fzs)); }
+html .fire-grid .fbtn .fmode, html .fire-grid .fitem .fdis { font-size: calc(.58rem * var(--fzs)); top: calc(9px * var(--fzs)); }
+html .fire-grid .fslider .flabel, html .fire-grid .fslider .fval { font-size: calc(.95rem * var(--fzs)); }
+html .fire-grid .fknob .flabel { font-size: calc(.78rem * var(--fzs)); }
+html .fire-grid .fknob .fval { font-size: calc(.8rem * var(--fzs)); }
+html .fire-grid .ficonel .flabel { font-size: calc(.85rem * var(--fzs)); }
+html .fire-grid .fitem .fph { font-size: calc(.8rem * var(--fzs)); padding: calc(6px * var(--fzs)); }
+html .fire-grid .fmon { font-size: calc(var(--mscale, 1) * 1rem * var(--fzs)); padding: calc(10px * var(--fzs)) calc(12px * var(--fzs)); }
+html .fire-grid .dk-head { font-size: calc(.78rem * min(var(--dks, 1), 1.4) * var(--fzs)); height: calc(1.1rem * min(var(--dks, 1), 1.4) * var(--fzs)); }
+html .fire-grid .dkey { font-size: calc(.72rem * var(--dks, 1) * var(--fzs)); padding: calc(.2rem * var(--fzs)); }
+html .fire-grid .dkey i { font-size: calc(.58rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .ddial { font-size: calc(.66rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .dzone { font-size: calc(.64rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .dzone span { font-size: calc(.8rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .fitem .rz { transform-origin: bottom right; }

@@ -306,6 +306,22 @@
 .wruler { cursor:ew-resize; touch-action:none; pointer-events:auto; }
 .wph::before { content:""; position:absolute; top:0; left:-4px; width:10px; height:.55em; border-radius:2px; background:var(--danger); }
 .wtvempty { position:absolute; left:50%; top:60%; transform:translate(-50%,-50%); color:var(--muted); font-size:.8em; pointer-events:none; }
+/* very small Monitor / Timeline inspector: keep everything inside the box, drop the least important parts as it shrinks */
+.fmon { overflow:hidden; container-type:size; container-name:mon; }
+.fmon > .mhead, .fmon > .wtv > .wtvhead { flex:none; min-width:0; }
+.fmon .mhead { overflow:hidden; }
+.fmon .msum { min-width:0; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; }
+.fmon .mlist { min-height:0; overflow-x:hidden; }
+.wtv { overflow:hidden; min-width:0; }
+.wtvhead { overflow:hidden; max-height:4.2em; }
+.wtvname { flex:0 1 auto; max-width:100%; }
+.wtvbody { min-width:0; }
+.wrow .wname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+@container mon (max-width: 480px) { .wtvname .wflags, .wrow .wflags, .wrow .wtime small { display:none; } .wzoom .wfit { display:none; } }
+@container mon (max-width: 340px) { .wtvtime, .wzoom, .fmon .msum { display:none; } .wrow .wtime:last-of-type { display:none; } }
+@container mon (max-height: 170px) { .wtvbody, .wtvempty { display:none; } }
+@container mon (max-height: 100px) { .fmon > .mhead { display:none; } .wtvhead { max-height:none; } .mempty { display:none; } }
+
 `;
   function injectCss(doc) {
     doc = doc || document;
