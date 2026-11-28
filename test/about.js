@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
   const ver = require('../package.json').scLabel || require('../package.json').version;
   check('About shows the version from the app', txt.includes('Version ' + ver), txt.slice(0, 60));
   check('About says created by Edgar Pulido and shows the GitHub link', txt.includes('Edgar Pulido') && txt.includes('github.com/vx-edgar'));
-  check('About has the use-at-your-own-risk disclaimer', /own risk/i.test(txt) && /warranty/i.test(txt));
+  check('About has the use-at-your-own-risk disclaimer', /own risk/i.test(txt) && /warranty or guarantee/i.test(txt));
   check('About says it is a hobby project, free for now', /hobby/i.test(txt) && /free/i.test(txt));
   await run(`document.querySelector('.about-modal .modal-actions button').click()`); await sleep(150);
   check('Close works', await run(`!document.querySelector('.about-modal')`));
