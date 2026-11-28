@@ -7034,6 +7034,15 @@
     document.body.appendChild(wrap);
     wrap.querySelector('[data-x="ok"]').focus();
   }
+  // Help ▸ About ▸ Thanks to (keep in step with the "Thanks to" list in tools/make-licenses.js)
+  const ABOUT_THANKS = [
+    ['Electron, Chromium and Node.js', 'the open-source base Show Captain runs on'],
+    ['Julian Waller and the Stream Deck library contributors', '@elgato-stream-deck, used for Stream Deck support (MIT)'],
+    ['Bitfocus Companion and its module authors', 'their free, open-source (MIT) modules showed how to talk to NovaStar, PixelHue, WATCHOUT 7, grandMA2, grandMA3, ChamSys MagicQ and Avolites Titan'],
+    ['The novastar-coex library authors', 'details of the NovaStar COEX (MX series) API (MIT)'],
+    ['Logitech', 'the free Haptic Web Plugin, used for MX Master 4 haptics (not included)'],
+    ['Device makers who publish their control protocols', 'Dataton, Resolume, Hive, Analog Way, Barco, PixelHue, IDK, Lightware, NovaStar, MA Lighting, ChamSys, Avolites, and JBMIA for PJLink']
+  ];
   async function showAbout() {
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
     const wrap = document.createElement('div');
@@ -7043,12 +7052,30 @@
       <p>Created by <b>Edgar Pulido</b></p>
       <p>A hobby project, and free to use for now.</p>
       <p class="about-disc">Provided as is, without warranty or guarantee. Use at your own risk. The author is not responsible for any malfunction, loss or damage that comes from using it.</p>
+      <p class="about-disc">Shared under the MIT License. Includes open-source software (Electron and others) under their own licences: <a href="#" class="about-lic">Licences</a></p>
+      <div class="about-thanks" aria-label="Thanks to"><div class="about-roll">${[0, 1].map((k) => `<div class="about-roll-set"${k ? ' aria-hidden="true"' : ''}><h3>Thanks to</h3>${ABOUT_THANKS.map(([w, why]) => `<p><b>${w}</b><br>${why}</p>`).join('')}</div>`).join('')}</div></div>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
       <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a></p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
-    const done = () => wrap.remove();
+    // the Thanks to list rolls slowly upward like film credits (flat), in a fixed-size box: it pauses while the mouse is on it,
+    // the wheel scrolls it by hand, and it loops (the list is there twice). Stays still if Windows asks for less motion.
+    const box = wrap.querySelector('.about-thanks'), set = wrap.querySelector('.about-roll-set');
+    let pos = 0, hover = false, last = 0, raf = 0;
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const loop = () => set.offsetHeight || 1;
+    const tick = (t) => {
+      const dt = last ? Math.min(100, t - last) : 0; last = t;
+      if (!hover && !still) { pos = (pos + dt * 0.02) % loop(); box.scrollTop = pos; }
+      raf = requestAnimationFrame(tick);
+    };
+    box.addEventListener('mouseenter', () => { hover = true; });
+    box.addEventListener('mouseleave', () => { hover = false; pos = box.scrollTop; });
+    box.addEventListener('wheel', (e) => { e.preventDefault(); const h = loop(); pos = ((box.scrollTop + e.deltaY) % h + h) % h; box.scrollTop = pos; }, { passive: false });
+    raf = requestAnimationFrame(tick);
+    const done = () => { cancelAnimationFrame(raf); wrap.remove(); };
     wrap.querySelector('.modal-actions button').addEventListener('click', done);
     wrap.querySelector('.about-link').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openGithub) window.native.openGithub(); });
+    wrap.querySelector('.about-lic').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openLicenses) window.native.openLicenses(); });
     wrap.querySelector('.about-mail').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openMail) window.native.openMail(); });
     wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
     wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
@@ -7121,6 +7148,7 @@
       case 'keys': showKeys(); break;
       case 'about': showAbout(); break;
       case 'manual': if (window.native.openManual) window.native.openManual(); break;
+      case 'licenses': if (window.native.openLicenses) window.native.openLicenses(); break;
       case 'haptics': showHaptics(); break;
       default: break;
     }

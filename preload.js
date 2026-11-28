@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('native', {
   openGithub: () => ipcRenderer.send('app:github'),
   openMail: () => ipcRenderer.send('app:mail'),
   openManual: () => ipcRenderer.send('app:manual'),
+  openLicenses: () => ipcRenderer.send('app:licenses'),
   popOpen: (kiosk) => ipcRenderer.invoke('pop:open', !!kiosk),
   popClose: () => ipcRenderer.send('pop:close'),
   popStatus: () => ipcRenderer.invoke('pop:status'),

@@ -1191,6 +1191,12 @@ html .fire-tab { font-size: 1.2rem; padding: .75rem .52rem; }
 /* Floating panels end where the Surface editing area ends (page bar and zoom / page buttons stay clear) */
 .firepage.editing > .fire-list, .firepage.editing > .fire-insp, .firepage.editing > #fsplitL, .firepage.editing > #fsplitR { bottom: calc(var(--fhb, 0px) + 6px); }
 
+.about-thanks { margin: .8rem 0 .4rem; height: 8.5rem; overflow: hidden; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+.about-roll-set { padding: 1.5rem 0 2.5rem; }
+.about-thanks h3 { margin: 0 0 .5rem; font-size: .9rem; text-transform: none; letter-spacing: 0; }
+.about-modal .about-thanks p { margin: 0 0 .7rem; font-size: .82rem; line-height: 1.35; color: var(--muted); }
+.about-thanks p b { font-weight: 600; color: var(--text); }
 .about-modal .about-disc { font-size: .82rem; color: var(--muted); line-height: 1.4; margin-top: .2rem; }
 
 /* Screen frame: the bottom 4.8% is the page bar (kept free for it; same place in Show mode and on the remote) */
