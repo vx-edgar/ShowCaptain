@@ -107,7 +107,7 @@ app.whenReady().then(async () => {
   check('saved file: timelines + open one', Array.isArray(saved.timelines) && saved.timelines.length === 3 && saved.tlActive === openId && !saved.timelines.find((t) => t.id === openId).cues && saved.cues.length === 1);
   check('saved file: closed timelines keep their cues', saved.timelines[0].cues.length === 3);
   await shot('timelines.png');
-  await run(`__sc.S.timelines.forEach((t) => 0); document.querySelectorAll('#cueList .tl-folder:not(.cur) .tw').forEach((b) => b.click())`);
+  await run(`__sc.S.timelines.forEach((t) => 0); (() => { for (let k = 0; k < 3; k++) { const b = [...document.querySelectorAll('#cueList .tl-folder:not(.cur):not(.open) .tw')][0]; if (b) b.click(); } })()`);
   await shot('timelines-open.png');
 
   check('no errors in the console', errs.length === 0, errs.slice(0, 3));
