@@ -77,3 +77,6 @@ html[data-ui="win11"] .b { width: clamp(38px, min(8.6vw, 31vh), 90px); height: c
 
 /* no timecode in use (Surface, idle): keep the buttons, hide the clock and its label */
 body.notc .readout { visibility: hidden; }
+
+/* paused: the timecode turns amber (and keeps blinking), in every theme */
+body[data-state="paused"] .tc { color: #ffb000 !important; }

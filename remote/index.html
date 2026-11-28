@@ -22,7 +22,7 @@ header { display:flex; align-items:center; gap:.9rem; padding:.55rem .9rem; back
 .brand { font-weight:600; letter-spacing:.02em; white-space:nowrap; }
 .tc { font:600 1.5rem/1 var(--tcfont); color:var(--tc); letter-spacing:.02em; font-variant-numeric:tabular-nums; }
 body[data-state=stopped] .tc { opacity:.45; }
-body[data-state=paused] .tc { animation:blink 1.2s steps(2,jump-none) infinite; }
+body[data-state=paused] .tc { animation:blink 1.2s steps(2,jump-none) infinite; color:#ffb000 !important; }
 @keyframes blink { 50% { opacity:.5; } }
 .lbl { color:var(--muted); font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
 .pill { font:700 .7rem var(--mono); letter-spacing:.12em; padding:.2rem .6rem; border-radius:4px; background:var(--panel-2); border:1px solid var(--line); color:var(--muted); }

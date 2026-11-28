@@ -205,6 +205,18 @@ app.whenReady().then(async () => {
     const shown = await run(`document.querySelector('#tcDisplay').textContent`), start = await run(`document.querySelector('[data-bind="manual.start"]').value`);
     check('Stop: the clock stays where it stopped, not back at the start', shown === start && shown !== '01:00:00:00' && shown !== '01:00:20:00', { shown, start });
   }
+  // paused = amber timecode
+  {
+    await run(`document.querySelector('#btnPlay').click()`);
+    await sleep(500);
+    await run(`document.querySelector('#btnPause').click()`);
+    await sleep(200);
+    const col = await run(`getComputedStyle(document.querySelector('#tcDisplay')).color`);
+    check('paused: the timecode turns amber', col === 'rgb(255, 176, 0)', col);
+    await run(`document.querySelector('#btnStop').click()`);
+    await sleep(200);
+    check('stopped: back to normal', (await run(`getComputedStyle(document.querySelector('#tcDisplay')).color`)) !== 'rgb(255, 176, 0)');
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);
