@@ -6447,6 +6447,11 @@
       else if (a === 'test') pressItem(it);
     });
     new ResizeObserver(() => { if (S.ui.page === 'fire') renderFire(); }).observe($('#fireScroll'));
+    {   // the floating Elements / Properties panels start below the add-element row (never over it)
+      const fp = document.querySelector('.firepage'), hd = document.querySelector('.fire-dock > .dock-head');
+      const sync = () => { if (!fp || !hd) return; const h = hd.getBoundingClientRect().bottom - fp.getBoundingClientRect().top; if (h > 0) fp.style.setProperty('--fhh', Math.round(h) + 'px'); };
+      if (hd && fp) { new ResizeObserver(sync).observe(hd); new ResizeObserver(sync).observe(fp); window.addEventListener('resize', sync); setTimeout(sync, 300); }
+    }
   }
 
   // ================================================================== timeline
