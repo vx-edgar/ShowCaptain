@@ -242,6 +242,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
 .dk-grid { flex: 1; display: grid; gap: calc(.3rem * min(var(--dks, 1), 1.5)); min-height: 0; }
 .dk-miss { flex: 1; display: grid; place-items: center; color: #8a93a3; font-size: .8rem; }
 .dkey { position: relative; border-radius: 8px; background: var(--fc); color: var(--on); display: flex; align-items: center; justify-content: center; text-align: center; padding: .2rem; font-size: calc(.72rem * var(--dks, 1)); font-weight: 700; line-height: 1.1; overflow: hidden; cursor: pointer; box-shadow: inset 0 -2px 0 #0005; word-break: break-word; }
+.dkey.down { filter: brightness(1.5); transform: scale(.96); }
 .dkey.empty { background: #1d2027; box-shadow: inset 0 0 0 1px #2c313b; }
 .dkey.toggle:not(.on) { background: color-mix(in srgb, var(--fc) 30%, #000); color: #fff; }
 .dkey.missing { background: #3a3a3a; color: #ff9a9a; }
@@ -503,7 +504,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       }
       if (it === bgItem) return '';
       if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg${it.press ? ' fpress' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}${xfOn(it) ? ';' + imgXf(it) : ''}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
-      if (it.kind === 'deck') return String(it.html || '').replace('style="', `style="${st};`);      // Stream Deck picture (not pressable here)
+      if (it.kind === 'deck') return String(it.html || '').replace('style="', `style="${st};`);      // Stream Deck picture (keys and knobs press, see the touch handler)
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle';
         return `<div class="fitem ficonel fpress${LPC(it)}${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it) || '<i class="ficon"></i>'}${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}</div>`;
@@ -639,6 +640,23 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
     if ((it.kind === 'text' || it.kind === 'image') && !it.press) return;
+    if (it.kind === 'deck') {                       // virtual Stream Deck: keys press, knobs tap or drag up / down
+      const sb = e.target.closest('[data-sub]'); if (!sb) return;
+      e.preventDefault();
+      const sid = it.id + '~' + sb.dataset.sub;
+      if (sb.dataset.sub[0] === 'k') {
+        if (sb.classList.contains('empty')) return;
+        sb.classList.add('down'); buzz(12); post('/api/press', { id: sid, phase: 'down' });
+        const up = (ev) => { sb.classList.remove('down'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); post('/api/press', { id: sid, phase: 'up' }); };
+        window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+        return;
+      }
+      let ly = e.clientY, acc = 0, moved = 0;
+      const mv = (ev) => { const dy = ly - ev.clientY; ly = ev.clientY; acc += dy; moved += Math.abs(dy); const k = Math.trunc(acc / 6); if (k) { acc -= k * 6; post('/api/press', { id: sid, phase: 'down', turn: k }); } };
+      const up2 = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up2); window.removeEventListener('pointercancel', up2); if (moved < 4) { buzz(12); post('/api/press', { id: sid, phase: 'down' }); } };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up2); window.addEventListener('pointercancel', up2);
+      return;
+    }
     if (isWo(it) && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
       if (WOTL.drag(el, e, (tl, ms, fin) => post('/api/press', { id: it.id, phase: 'down', wo: { act: 'seek', tl, time: ms } }))) { e.preventDefault(); return; }
     }

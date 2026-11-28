@@ -21,6 +21,10 @@ app.whenReady().then(async () => {
   const rrun = (js) => rw.webContents.executeJavaScript(js);
   check('the deck is drawn in the remote with its keys', (await rrun(`document.querySelectorAll('.fdeck .dkey').length`)) > 0, await rrun(`document.querySelectorAll('.fdeck .dkey').length`));
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, (await rw.webContents.capturePage()).toPNG());
+  // virtual deck: a key pressed in the remote fires its linked button although no hardware is connected
+  await mrun(`(() => { __sc.addFireItem('button',''); const b = __sc.S.fire.items.filter((i) => i.kind === 'button').pop(); b.mode = 'toggle'; b.state = false; b.actions = [{ type: 'udp', on: true, host: '127.0.0.1', port: 9, payload: 'X', fmt: 'text', eol: 'none' }]; window.__tb = b; const d = __sc.S.fire.items.find((i) => i.kind === 'deck'); d.keys[0].link = b.id; __sc.renderFire(); })()`); await sleep(1500);
+  const pr = await rrun(`(() => { const k = document.querySelector('.fdeck .dkey[data-sub="k0"]'); if (!k) return 'nokey'; const o = { bubbles: true, pointerId: 1, pointerType: 'touch' }; k.dispatchEvent(new PointerEvent('pointerdown', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); return 'ok'; })()`); await sleep(1200);
+  check('virtual key press in the remote toggles the linked button', pr === 'ok' && (await mrun(`window.__tb.state`)) === true, pr);
   await mrun(`__sc.S.fire.items.find((i) => i.kind === 'deck').hidden = true; __sc.renderFire()`); await sleep(1200);
   check('On Surface off: the deck is not drawn in the remote', (await rrun(`document.querySelectorAll('.fdeck').length`)) === 0);
   console.log(failed ? '\nFAILED' : '\nall remote-deck checks passed');

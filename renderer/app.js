@@ -5285,7 +5285,7 @@
   const zoneHtml = (v) => `<b>${esc(v.label)}</b><span>${esc(v.text)}</span><i style="width:${(v.frac * 100).toFixed(1)}%"></i>`;
   function deckHtml(it, st, edit, sel) {
     const L = deckLayout(it.model), dev = deckDevFor(it);
-    const status = !E.deckSt || !E.deckSt.available ? 'USB driver missing' : !S.streamdeck.on ? 'USB off' : dev ? 'connected' : 'not connected';
+    const status = !E.deckSt || !E.deckSt.available ? 'USB driver missing' : !S.streamdeck.on ? 'USB off' : dev ? 'connected' : 'virtual';
     let body;
     if (!L) body = '<div class="dk-miss">Unknown Stream Deck model</div>';
     else {
@@ -5597,6 +5597,7 @@
       if (el) el.classList.toggle('down', p.type === 'down');
       deckPaintSoon();
       deckKeyPress(key, p.type === 'up' ? 'up' : 'down');
+      queueRemoteLayout();          // keep the iPad / Show window picture in step with the real deck
     } else if (p.ctl === 'encoder') {
       const ei = L.encoders.findIndex((e) => e.i === p.index), d = it.dials[ei];
       if (!d) return;
@@ -5795,7 +5796,7 @@
       const n = String(id || '').trim().toLowerCase();
       return n ? S.fire.items.find((i) => i.kind !== 'deck' && String(i.label).trim().toLowerCase() === n) : undefined;
     };
-    window.native.onRemotePress(({ id, phase, wo }) => {
+    window.native.onRemotePress(({ id, phase, wo, turn }) => {
       const it = remoteTarget(id); if (!it || it.hidden) return;
       if (isWo(it)) {                                    // iPad: play / pause / stop / seek a WATCHOUT timeline, or an eye click for the Timeline inspector
         if (!wo || it.enabled === false) return;
@@ -5803,8 +5804,8 @@
         woTransport(it, wo.tl, wo.act, wo.time); return;
       }   // iPad: play / pause / stop a WATCHOUT timeline
       if (it.kind === 'monitor') { if (phase !== 'up') monCheckNow(); return; }      // tap a monitor on the iPad: check again now
-      if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); return; }
-      if (it.sub === 'dial') { if (phase !== 'up') deckPush(it); return; }
+      if (it.sub === 'key') { deckKeyPress(it, phase === 'up' ? 'up' : 'down'); queueRemoteLayout(); return; }      // a virtual Stream Deck key pressed on the iPad / Show window
+      if (it.sub === 'dial') { if (turn) deckTurn(it, turn); else if (phase !== 'up') deckPush(it); queueRemoteLayout(); return; }
       if (it.enabled === false) { if (phase !== 'up') remoteEvt('result', { id, ok: false }); return; }
       if (it.kind === 'knob') { if (phase !== 'up') { it.wrap = !it.wrap; renderFire(); scheduleSave(); } return; }      // knob centre button
       if (it.kind === 'macro') { if (phase !== 'up') fireMacro(it); return; }

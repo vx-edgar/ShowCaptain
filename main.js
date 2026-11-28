@@ -393,7 +393,7 @@ const toRenderer = (ch, payload) => {
   if (to && !to.isDestroyed()) to.webContents.send(ch, payload);
 };
 const remote = new RemoteServer({
-  press: (id, phase, wo) => toRenderer('remote:press', Object.assign({ id, phase: phase === 'up' ? 'up' : 'down' }, wo ? { wo } : {})),
+  press: (id, phase, wo, turn) => toRenderer('remote:press', Object.assign({ id, phase: phase === 'up' ? 'up' : 'down' }, wo ? { wo } : {}, turn ? { turn } : {})),
   slider: (id, value, final) => toRenderer('remote:slider', { id, value, final })
 });
 ipcMain.handle('remote:start', async (_e, o) => {
