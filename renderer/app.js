@@ -3325,6 +3325,29 @@
     return [...fireMulti].filter((id) => { const i = fireItem(id); return i && !i.sub && i.kind !== 'deck'; });
   };
   const inMulti = (id) => multiIds().includes(id);
+  // Several selected elements move together: keep their current front-to-back order among themselves
+  const groupOf = (id) => {
+    const ids = inMulti(id) ? multiIds() : [id], top = layerEntries(), flat = [];
+    top.forEach((e) => { if (e.it) flat.push(e.it); else if (e.mem) e.mem.forEach((m) => flat.push(m)); });
+    return ids.map(fireItem).filter(Boolean).sort((a, b) => flat.indexOf(a) - flat.indexOf(b));
+  };
+  const liftOut = (top, its) => {
+    for (const it of its) for (let k = 0; k < top.length; k++) {
+      if (top[k].it === it) { top.splice(k, 1); break; }
+      if (top[k].mem) { const m = top[k].mem.indexOf(it); if (m >= 0) { top[k].mem.splice(m, 1); break; } }
+    }
+    its.forEach((it) => { it.folder = ''; });
+  };
+  function moveToFolder(ids, fid) {                    // Properties > Folder for a multi-selection (or from + Folder)
+    const its = groupOf(ids[0]).filter((i) => ids.includes(i.id)); if (!its.length) return;
+    const top = layerEntries();
+    liftOut(top, its);
+    const ent = fid ? top.find((x) => x.f && x.f.id === fid) : null;
+    if (ent) { its.forEach((i) => { i.folder = ent.f.id; }); ent.f.open = true; ent.mem.unshift(...its); }
+    else its.forEach((i) => top.push({ it: i }));
+    commitLayers(top); renderFire(); scheduleSave();
+    setStatus(`${its.length} elements moved ${ent ? 'into “' + ent.f.name + '”' : 'out of their folder'} — their layering order is kept`);
+  }
   // Grid density: 1 normal, 2 / 3 / 4 = each normal cell split into 2×2, 3×3, 4×4 (positions and sizes are stored in grid cells)
   const GRID_NAMES = { 1: 'Normal', 2: 'Fine', 3: 'Finer', 4: 'Finest' };
   const gridN = () => (S && S.fire && GRID_NAMES[S.fire.grid] ? S.fire.grid : 1);
@@ -4878,6 +4901,7 @@
     }).join('');
     return `<div class="ihead">${items.length} elements selected</div>
       <p class="hint">${esc(kinds)}. Ctrl / Shift + click adds or removes an element. Only properties that every selected element has are shown; changes apply to all of them. Drag one to move them together.</p>
+      ${(S.fire.folders || []).some((f) => f.page === curPage()) ? `<label>Folder <select data-mmfolder><option value="" selected>— move all to… —</option><option value="none">— none (out of folders) —</option>${(S.fire.folders || []).filter((f) => f.page === curPage()).map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>` : ''}
       <div class="multigrid">${alignHtml()}${rows}</div>
       <div class="acts"><button class="btn" data-mmact="one">Select only the first</button><button class="btn" data-mmact="del">✕ Remove ${items.length}</button></div>`;
   }
@@ -5893,25 +5917,22 @@
         top.splice(at, 0, ent);
         msg = `Folder “${ent.f.name}” moved`;
       } else {
-        const it = fireItem(dg.id); if (!it) return;
-        for (let k = 0; k < top.length; k++) {                  // lift it out of where it is now
-          if (top[k].it === it) { top.splice(k, 1); break; }
-          if (top[k].mem) { const m = top[k].mem.indexOf(it); if (m >= 0) { top[k].mem.splice(m, 1); break; } }
-        }
-        it.folder = '';
-        if (!d.el) top.push({ it });
+        const its = groupOf(dg.id), it = its[0]; if (!it) return;     // all selected elements travel together, in their current order
+        const pieces = () => its.map((x) => ({ it: x }));
+        liftOut(top, its);                                      // lift them out of where they are now
+        if (!d.el) top.push(...pieces());
         else {
           const k = entryOf(d.el), ent = top[k];
-          if (k < 0) top.push({ it });
+          if (k < 0) top.push(...pieces());
           else if (d.el.classList.contains('ffold')) {
-            if (d.mode === 'into') { it.folder = ent.f.id; ent.f.open = true; ent.mem.unshift(it); }
-            else top.splice(d.mode === 'above' ? k : k + 1, 0, { it });
+            if (d.mode === 'into') { its.forEach((x) => { x.folder = ent.f.id; }); ent.f.open = true; ent.mem.unshift(...its); }
+            else top.splice(d.mode === 'above' ? k : k + 1, 0, ...pieces());
           } else if (ent.mem) {                                 // dropped next to an element inside a folder
             const m = ent.mem.findIndex((x) => x.id === d.el.dataset.id);
-            it.folder = ent.f.id; ent.mem.splice(d.mode === 'above' ? m : m + 1, 0, it);
-          } else top.splice(d.mode === 'above' ? k : k + 1, 0, { it });
+            its.forEach((x) => { x.folder = ent.f.id; }); ent.mem.splice(d.mode === 'above' ? m : m + 1, 0, ...its);
+          } else top.splice(d.mode === 'above' ? k : k + 1, 0, ...pieces());
         }
-        msg = `“${itemName(it)}” moved`;
+        msg = its.length > 1 ? `${its.length} elements moved` : `“${itemName(it)}” moved`;
       }
       commitLayers(top);
       renderFire(); scheduleSave(); setStatus(msg + ' — top of the list is in front, bottom is at the back');
@@ -5929,7 +5950,8 @@
       const f = { id: mkid(), page: curPage(), name: name.trim().slice(0, 40), open: true };
       if (!S.fire.folders) S.fire.folders = [];
       S.fire.folders.push(f);
-      const sel = fireSel && fireItem(fireSel);       // a selected element goes straight into the new folder
+      const sel = fireSel && fireItem(fireSel);       // selected elements go straight into the new folder
+      if (multiIds().length > 1) { renderFire(); moveToFolder(multiIds().filter((id) => { const i = fireItem(id); return i && i.page === f.page; }), f.id); return; }
       if (sel && sel.page === f.page && !sel.sub && sel.kind !== 'deck') sel.folder = f.id;
       renderFire(); scheduleSave(); setStatus(`Folder “${f.name}” added: drag elements onto it`);
     });
@@ -6174,7 +6196,7 @@
       multiKeep = !!live; renderFire(); multiKeep = false; scheduleSave();
     };
     insp.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.mm; if (!k) return; e.stopImmediatePropagation(); if (e.target.type === 'color') applyMulti(k, e.target.value, true); }, true);
-    insp.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.mm; if (!k) return; e.stopImmediatePropagation(); applyMulti(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value, e.target.type === 'number'); }, true);
+    insp.addEventListener('change', (e) => { if (e.target.dataset && 'mmfolder' in e.target.dataset) { e.stopImmediatePropagation(); if (e.target.value) moveToFolder(multiIds(), e.target.value === 'none' ? '' : e.target.value); return; } const k = e.target.dataset && e.target.dataset.mm; if (!k) return; e.stopImmediatePropagation(); applyMulti(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value, e.target.type === 'number'); }, true);
     insp.addEventListener('click', (e) => {
       const al = e.target.closest('[data-alg]');
       if (al) { e.stopImmediatePropagation(); const k = al.dataset.alg; if (k === 'undo') fireAlignUndo(); else { const v = $('[data-algv]', insp); if (v) alignGap = v.value !== '' ? Math.max(0, Number(v.value) || 0) : ''; const to = $('[data-algto]', insp); if (to) alignTo = to.value; fireAlign(k, alignGap === '' ? 1 : alignGap); } return; }
