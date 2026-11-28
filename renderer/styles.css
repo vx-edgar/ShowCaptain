@@ -1126,3 +1126,9 @@ html .fire-grid .fbtn .fsub, .fire-grid.edit .fbtn .fsub { font-size: 9cqh; zoom
 .fbtn.lbl-top .flabel, .fbtn.lbl-bot .flabel { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 150%; text-align: center; color: var(--text, #e8e8ee); -webkit-line-clamp: 2; }
 .fbtn.lbl-bot .flabel { top: calc(100% + 3cqh); }
 .fbtn.lbl-top .flabel { bottom: calc(100% + 3cqh); }
+
+/* Per-element sizes (Edit > Defaults sets them for new buttons): label text, icon and outside-label gap as % of the button height */
+html .fire-grid .fbtn .flabel, .fire-grid.edit .fbtn .flabel { font-size: calc(var(--lsz, 15) * 1cqh); }
+.fbtn .ficon, .fbtn .ficon.alone { height: calc(var(--isz, 60) * 1%); }
+.fbtn.lbl-bot .flabel { top: calc(100% + var(--lpd, 3) * 1cqh); }
+.fbtn.lbl-top .flabel { bottom: calc(100% + var(--lpd, 3) * 1cqh); }

@@ -174,6 +174,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
+    defaults: { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2 },   // Edit > Defaults: starting values for NEW buttons/macros (app-wide)
     ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
@@ -300,7 +301,7 @@
     return { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, timelines, tlActive, theme, fire, devices, selected, layouts: S.layouts };
   }
   function sessionPayload() {
-    return Object.assign(projectPayload(), { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, layoutV: 2 });
+    return Object.assign(projectPayload(), { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, defaults: S.defaults, layoutV: 2 });
   }
 
   let saveTimer = null;
@@ -441,6 +442,7 @@
         .map((p) => ({ name: p.name.slice(0, 80), steps: p.steps.map(cleanStep).filter(Boolean) })).filter((p) => p.steps.length);
     }
     if (Array.isArray(obj.recent)) fresh.recent = obj.recent.filter((x) => x && typeof x.path === 'string').slice(0, 10).map((x) => ({ path: x.path, name: String(x.name || x.path) }));
+    fresh.defaults = cleanDefaults(obj.defaults);
     fresh.streamdeck = { on: fresh.streamdeck.on !== false, brightness: clamp(Math.round(fnum(fresh.streamdeck.brightness, 70)), 0, 100) };
     if (typeof obj.selected === 'number') selected = clamp(obj.selected | 0, 0, Math.max(0, fresh.cues.length - 1));
     return fresh;
@@ -3469,6 +3471,11 @@
 
   // AV icon on a Surface element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
   let icoOpen = false;                 // the icon picker stays open while you try icons
+  const DEF0 = { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2 };
+  const cleanDefaults = (d) => { d = d && typeof d === 'object' ? d : {}; const n = (v, lo, hi, f) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : f; };
+    return { lpos: d.lpos === 'top' || d.lpos === 'bottom' ? d.lpos : '', lsz: n(d.lsz, 5, 40, 15), isz: n(d.isz, 20, 100, 60), lpd: n(d.lpd, 0, 15, 3), bw: n(d.bw, 1, 20, 2), bh: n(d.bh, 1, 20, 2) }; };
+  const lvars = (it) => (it.kind === 'button' || it.kind === 'macro' ? `${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined ? ';--lpd:' + it.lpd : ''}` : '');
+  const bdef = (D) => ({ ...(D.lpos ? { lpos: D.lpos } : {}), lsz: D.lsz, isz: D.isz, lpd: D.lpd });
   const lposCls = (it) => (it.lpos === 'top' ? ' lbl-top' : it.lpos === 'bottom' ? ' lbl-bot' : '');
   function icoHtml(it, cls) { return it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
   function iconPickHtml(it) {
@@ -3573,6 +3580,8 @@
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
       if ((base.kind === 'button' || base.kind === 'macro') && (it.lpos === 'top' || it.lpos === 'bottom')) base.lpos = it.lpos;     // label outside the button, above or below
+      if ((base.kind === 'button' || base.kind === 'macro')) { const q = (v, lo, hi) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : undefined; };
+        const a = q(it.lsz, 5, 40), b = q(it.isz, 20, 100), c = q(it.lpd, 0, 15); if (a !== undefined) base.lsz = a; if (b !== undefined) base.isz = b; if (c !== undefined) base.lpd = c; }
       if (base.kind === 'macro') {           // multi-task button: presses other Surface buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
@@ -3810,7 +3819,7 @@
     const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
       + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
-      const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
+      const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${lvars(it)}`;
       const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
@@ -4005,8 +4014,9 @@
     const items = S.fire.items, mine = items.filter(onPage);
     // first free spot on this page, scanning left-to-right, top-to-bottom
     const g = gridN(), m = kind === 'image' ? S.fire.media[mediaId] : null;
-    const w = (kind === 'tlinsp' ? 10 : kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
-    const h = kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' || kind === 'tlinsp' ? 3 : 2) * g;
+    const D = cleanDefaults(S.defaults), isB = kind === 'button' || kind === 'macro';
+    const w = isB ? D.bw * g : (kind === 'tlinsp' ? 10 : kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
+    const h = isB ? D.bh * g : kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' || kind === 'tlinsp' ? 3 : 2) * g;
     const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     const O = ORGC(g);                    // new elements start around 0,0 (the middle of the board)
     let px = O - 8 * g, py = O - 6 * g;
@@ -4019,13 +4029,13 @@
       : kind === 'image'
       ? { id: mkid(), kind, label: (m && m.name.replace(/\.[^.]+$/, '')) || `Graphic ${n}`, color: '#8a8a96', x: px, y: py, w, h, media: mediaId, fit: 'contain', opacity: 100 }
       : kind === 'macro'
-      ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0 }
+      ? { id: mkid(), kind, label: `Macro ${n}`, color: '#a874ff', x: px, y: py, w, h, targets: [], run: 'seq', gap: 0, ...bdef(D) }
       : kind === 'tlinsp'
       ? { id: mkid(), kind, label: n > 1 ? `Timeline inspector ${n}` : 'Timeline inspector', color: '#e0503c', x: px, y: py, w, h, woDir: '', tl: '', fsz: 'M' }
       : kind === 'monitor'
       ? { id: mkid(), kind, label: n > 1 ? `Monitor ${n}` : 'Monitor', color: '#8a8a96', x: px, y: py, w, h, all: true, devs: [], every: 5, density: 'cozy', detail: true, fsz: 'M', mode: 'dev', woDir: '', woAll: true, woTls: [], woSort: 'wo' }
       : kind === 'button'
-      ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
+      ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false, ...bdef(D) }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
     Object.assign(it, { hidden: false, enabled: true, page: curPage(), added: Date.now() });   // every new element starts visible and enabled, on this page ('added' = for Sort ▸ Time added)
@@ -4888,7 +4898,7 @@
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       ${it.trans !== undefined ? `<label title="How see-through the element is: 0 = solid, 100 = invisible. Snaps to 0 / 25 / 50 / 75 / 100">Transparency <span class="rangev"><input type="range" min="0" max="100" step="25" list="transTicks" data-ff="trans" value="${it.trans}"><b>${it.trans}%</b></span><datalist id="transTicks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="75"></option><option value="100"></option></datalist></label>` : ''}
       ${iconPickHtml(it)}
-      ${it.kind === 'button' || it.kind === 'macro' ? `<label title="Where the label is drawn: on the button, or outside it above / below">Label position <select data-ff="lpos"><option value=""${it.lpos ? '' : ' selected'}>Inside</option><option value="top"${it.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${it.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label>` : ''}
+      ${it.kind === 'button' || it.kind === 'macro' ? `<label title="Where the label is drawn: on the button, or outside it above / below">Label position <select data-ff="lpos"><option value=""${it.lpos ? '' : ' selected'}>Inside</option><option value="top"${it.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${it.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label><div class="grid2"><label title="Label text size, % of the button height (this element only)">Label size % <input type="number" min="5" max="40" data-ff="lsz" value="${it.lsz || 15}"></label><label title="Icon size, % of the button height (this element only)">Icon size % <input type="number" min="20" max="100" data-ff="isz" value="${it.isz || 60}"></label><label title="Gap between button and an outside label, % of the button height">Label gap % <input type="number" min="0" max="15" data-ff="lpd" value="${it.lpd !== undefined ? it.lpd : 3}"></label></div>` : ''}
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
         <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
@@ -5657,11 +5667,11 @@
           ? { id: it.id, kind: 'monitor', mode: 'wo', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
           : { id: it.id, kind: 'monitor', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', lpos: it.lpos || '', trans: it.trans || 0 }
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', lpos: it.lpos || '', lsz: it.lsz || 0, isz: it.isz || 0, lpd: it.lpd, trans: it.trans || 0 }
         : it.kind === 'icon'
         ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', lpos: it.lpos || '', trans: it.trans || 0 }
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', lpos: it.lpos || '', lsz: it.lsz || 0, isz: it.isz || 0, lpd: it.lpd, trans: it.trans || 0 }
         : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' }
     };
@@ -6249,6 +6259,7 @@
       const t = e.target;
       if (f === 'folder') { it.folder = (S.fire.folders || []).some((x) => x.id === t.value && x.page === it.page) ? t.value : ''; const fo = (S.fire.folders || []).find((x) => x.id === it.folder); if (fo) fo.open = true; renderFire(); scheduleSave(); return; }
       if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.folder = ''; it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
+      if (f === 'lsz' || f === 'isz' || f === 'lpd') { const v = Math.round(Number(t.value)); if (Number.isFinite(v)) { it[f] = f === 'lsz' ? clamp(v, 5, 40) : f === 'isz' ? clamp(v, 20, 100) : clamp(v, 0, 15); renderFire(); scheduleSave(); } return; }
       if (f === 'lpos') { if (t.value === 'top' || t.value === 'bottom') it.lpos = t.value; else delete it.lpos; renderFire(); scheduleSave(); return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
@@ -6932,6 +6943,26 @@
     ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + K', 'Devices (open / close)'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
+  function openDefaults() {
+    if (document.querySelector('.modal-back')) return;
+    const D = cleanDefaults(S.defaults), wrap = document.createElement('div');
+    wrap.className = 'modal-back';
+    const num = (k, l, lo, hi, tip) => `<label title="${tip}">${l} <input type="number" min="${lo}" max="${hi}" data-d="${k}" value="${D[k]}"></label>`;
+    wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Defaults" style="width:30rem"><h3>Defaults for new elements</h3>
+      <p class="muted">New buttons and macros start with these values. Elements you already made are not changed.</p>
+      <div class="grid2"><label>Label position <select data-d="lpos"><option value=""${D.lpos ? '' : ' selected'}>Inside</option><option value="top"${D.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${D.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label>
+      ${num('lsz', 'Label size %', 5, 40, 'Label text size as % of the button height')}${num('isz', 'Icon size %', 20, 100, 'Icon size as % of the button height')}${num('lpd', 'Label gap %', 0, 15, 'Space between button and an outside label, % of the button height')}
+      ${num('bw', 'Width (cells)', 1, 20, 'Starting width of a new button or macro')}${num('bh', 'Height (cells)', 1, 20, 'Starting height of a new button or macro')}</div>
+      <div class="modal-actions"><button class="btn small" data-x="reset">Reset</button><button class="btn small primary" data-x="ok">Done</button></div></div>`;
+    const save = () => { const o = {}; wrap.querySelectorAll('[data-d]').forEach((e) => { o[e.dataset.d] = e.value; }); S.defaults = cleanDefaults(o); saveUiSoon(); };
+    wrap.addEventListener('change', save);
+    wrap.addEventListener('click', (e) => { const b = e.target.closest('[data-x]');
+      if (b && b.dataset.x === 'reset') { S.defaults = cleanDefaults(DEF0); saveUiSoon(); wrap.remove(); openDefaults(); }
+      else if ((b && b.dataset.x === 'ok') || e.target === wrap) { save(); wrap.remove(); } });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); save(); wrap.remove(); } });
+    document.body.appendChild(wrap);
+    wrap.querySelector('input').focus();
+  }
   async function showAbout() {
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
     const wrap = document.createElement('div');
@@ -7005,6 +7036,7 @@
       case 'import': $('#cueImport').click(); break;
       case 'export': $('#cueExport').click(); break;
       case 'theme': openTheme(); break;
+      case 'defaults': openDefaults(); break;
       case 'mini': $('#miniBtn').click(); break;
       case 'mode': changeMode(); break;
       case 'fit': fitTimeline(); break;
@@ -8551,10 +8583,10 @@
   }
 
   function applyProjectState(obj, opts) {
-    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, layouts: S.layouts };
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, defaults: S.defaults, layouts: S.layouts };
     const fresh = buildState(obj);
     fresh.layouts = SCLayouts.merge(keep.layouts, fresh.layouts);          // layouts saved in the project replace the same slots on this PC
-    fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project; fresh.cmdPresets = keep.cmdPresets; fresh.remote = keep.remote; fresh.streamdeck = keep.streamdeck;
+    fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project; fresh.cmdPresets = keep.cmdPresets; fresh.remote = keep.remote; fresh.streamdeck = keep.streamdeck; fresh.defaults = keep.defaults;
     if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
     S = fresh;
   }
@@ -8594,10 +8626,10 @@
     if (!(await confirmDiscard())) return;
     stopNow();
     E.loading = true;
-    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, layouts: S.layouts };
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, defaults: S.defaults, layouts: S.layouts };
     S = DEFAULTS();
     S.layouts = keep.layouts;
-    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme; S.cmdPresets = keep.cmdPresets; S.remote = keep.remote; S.streamdeck = keep.streamdeck;
+    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme; S.cmdPresets = keep.cmdPresets; S.remote = keep.remote; S.streamdeck = keep.streamdeck; S.defaults = keep.defaults;
     selected = 0;
     syncUiFromState();
     E.loading = false;

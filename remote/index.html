@@ -163,12 +163,12 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
 .ficon svg { width: 100%; height: 100%; display: block; }
 .fbtn .ficon { width: 1.9rem; height: 1.9rem; color: color-mix(in srgb, var(--on) 70%, var(--fc)); }
 .fbtn .ficon.alone { width: 3.1rem; height: 3.1rem; }
-.fbtn .ficon, .fbtn .ficon.alone { height: 60%; width: auto; aspect-ratio: 1 / 1; min-height: 0; flex: none; }
+.fbtn .ficon, .fbtn .ficon.alone { height: calc(var(--isz,60) * 1%); width: auto; aspect-ratio: 1 / 1; min-height: 0; flex: none; }
 .fbtn { container-type: size; }
 .fbtn.lbl-top .flabel, .fbtn.lbl-bot .flabel { position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:150%; text-align:center; color:var(--text, #e8e8ee); -webkit-line-clamp:2; }
-.fbtn.lbl-bot .flabel { top:calc(100% + 3cqh); }
-.fbtn.lbl-top .flabel { bottom:calc(100% + 3cqh); }
-html .fbtn .flabel { font-size: 15cqh; }
+.fbtn.lbl-bot .flabel { top:calc(100% + var(--lpd,3) * 1cqh); }
+.fbtn.lbl-top .flabel { bottom:calc(100% + var(--lpd,3) * 1cqh); }
+html .fbtn .flabel { font-size: calc(var(--lsz,15) * 1cqh); }
 html .fbtn .fsub { font-size: 9cqh; }
 .fmon .mhead .flabel { font-size:.9rem; }
 .fmon .mhead .msum { font-size:.72rem; }
@@ -440,7 +440,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
     g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.slice().sort((a, b) => (b.kind === 'image' && b.bg ? 1 : 0) - (a.kind === 'image' && a.bg ? 1 : 0)).map((it) => {
-      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
+      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined && it.lpd !== '' ? ';--lpd:' + it.lpd : ''}`;
       if (it.kind === 'text') {
         const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';
         return `<div class="fitem ftext${it.press ? ' fpress' : ''}${it.press && !it.disabled ? '' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
