@@ -68,7 +68,8 @@ jobs:
           cp docs/manual.html "dist/Show Captain Manual.html"
           cp docs/licenses.html "dist/Show Captain Licenses.html"
           cp LICENSE "dist/LICENSE.txt"
-          cp node_modules/electron/dist/LICENSES.chromium.html "dist/LICENSES.chromium.html"
+          # Chromium licences: electron-builder puts them in win-unpacked (node_modules/electron/dist can be empty)
+          cp dist/win-unpacked/LICENSES.chromium.html "dist/LICENSES.chromium.html" 2>/dev/null || cp node_modules/electron/dist/LICENSES.chromium.html "dist/LICENSES.chromium.html"
 
       # Each build is published as a (pre-)release in the repo's Releases page, so Edgar downloads the .exe directly
       # (no zip). Release files don't count against the Actions storage quota, which build zips had filled up.
