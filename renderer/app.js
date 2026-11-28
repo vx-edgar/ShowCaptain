@@ -156,6 +156,7 @@
       artnet: { on: false, local: '', host: '255.255.255.255', port: 6454 },
       osc: { on: false, host: '127.0.0.1', port: 8000, address: '/timecode', fmt: 'string' },
       udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' },
+      chase: { src: 'ltc', ltcIn: '', ltcLabel: '', midiIn: '', midiLabel: '', offSign: '+', offTc: '00:00:00:00' },   // External TC input (Manual source ▸ External TC)
       offset: { sign: '+', tc: '00:00:00:00' }   // send offset: shifts the time sent on every output (00:00:00:00 = as it is)
     },
     cues: [
@@ -451,7 +452,7 @@
       // Device labels are hidden until media permission has been used once.
       try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); } catch (_) { /* no microphone: labels may stay generic */ }
     }
-    try { E.audioDevs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput'); } catch (_) { E.audioDevs = []; }
+    try { const all = await navigator.mediaDevices.enumerateDevices(); E.audioDevs = all.filter((d) => d.kind === 'audiooutput'); E.audioIns = all.filter((d) => d.kind === 'audioinput'); } catch (_) { E.audioDevs = []; E.audioIns = []; }
   }
 
   function rebuildDeviceSelects() {
@@ -466,6 +467,19 @@
     fillSelect($('#ltcDevice'), aopts, S.out.ltc.deviceId);
     fillSelect($('#fileDevice'), aopts, S.fileDeviceId);
     if (E.audioDevs.length) { S.out.ltc.deviceLabel = labelOf($('#ltcDevice')); S.fileDeviceLabel = labelOf($('#fileDevice')); }
+
+    // External TC inputs: audio inputs (LTC) and MIDI inputs (MTC)
+    {
+      const ch = S.out.chase, ins = (E.audioIns || []).filter((d) => d.deviceId !== 'default');
+      const iopts = [{ value: '', label: 'System default input' }].concat(ins.map((d, i) => ({ value: d.deviceId, label: d.label || `Audio input ${i + 1}` })));
+      if (ins.length) ch.ltcIn = resolveId(iopts, ch.ltcIn, ch.ltcLabel);
+      fillSelect($('#chaseLtcIn'), iopts, ch.ltcIn);
+      const mins = E.midi ? Array.from(E.midi.inputs.values()) : [];
+      const mopts = mins.length ? mins.map((o) => ({ value: o.id, label: o.name })) : [{ value: '', label: E.midi ? 'No MIDI inputs found' : 'MIDI not available' }];
+      if (mins.length) ch.midiIn = resolveId(mopts, ch.midiIn, ch.midiLabel) || mopts[0].value;
+      fillSelect($('#chaseMidiIn'), mopts, ch.midiIn);
+      chaseLabels();
+    }
 
     // network adapters
     const nopts = [{ value: '', label: 'Automatic' }].concat(E.nets.map((n) => ({ value: n.address, label: `${n.address} — ${n.name}${n.internal ? ' (loopback)' : ''}` })));
@@ -592,7 +606,7 @@
   function sendFrameOutputs(t, frame) {
     const r = E.rate;
     const o = S.out;
-    if (o.artnet.on) window.native.udpSend({ kind: 'artnet', local: o.artnet.local, host: o.artnet.host, port: o.artnet.port, data: TC.artTimeCode(t, r) });
+    if (o.artnet.on && !(S.manual.mode === 'ext' && o.chase.src === 'artnet')) window.native.udpSend({ kind: 'artnet', local: o.artnet.local, host: o.artnet.host, port: o.artnet.port, data: TC.artTimeCode(t, r) });
     if (o.osc.on) {
       let args;
       switch (o.osc.fmt) {
@@ -660,7 +674,7 @@
     if (m.mode === 'native') {
       const sf = TC.parseToFrames(m.start, r);
       if (sf == null) throw new Error('Start timecode is not valid for ' + r.label);
-      return { kind: 'manual', mode: 'native', startFrame: sf, endFrame: null, label: 'Manual · Native generator' };
+      return { kind: 'manual', mode: 'native', startFrame: sf, endFrame: null, label: 'Manual · Generator' };
     }
     if (!m.file) throw new Error('Choose an audio file first');
     const sf = TC.parseToFrames(m.fileStart, r);
@@ -747,7 +761,7 @@
 
   function pauseNow() {
     if (!E.active || !E.clock.running) return;
-    if (E.active.tod) { todBlock(); return; }
+    if (E.active.tod || E.active.chase) { todBlock(); return; }
     clockSet(clockPos(), false);
     if (E.audio) E.audio.pause();
     ltcStop();
@@ -768,9 +782,151 @@
     finally { E.busy = false; refreshState(); }
   }
 
+  // ---- External TC (Manual source ▸ External TC): the timeline chases timecode coming in on LTC, MTC or Art-Net.
+  // The cue under the incoming time becomes the playing cue and its markers fire as the time passes them.
+  const chaseSrcName = () => ({ ltc: 'LTC', mtc: 'MTC', artnet: 'Art-Net' })[S.out.chase.src] || 'LTC';
+  function chaseLabels() {
+    const ch = S.out.chase;
+    $('#chaseLtcRow').classList.toggle('hidden', ch.src !== 'ltc');
+    $('#chaseMidiRow').classList.toggle('hidden', ch.src !== 'mtc');
+    $('#chaseArtRow').classList.toggle('hidden', ch.src !== 'artnet');
+    if ($('#chaseLtcIn').options.length) ch.ltcLabel = labelOf($('#chaseLtcIn'));
+    if ($('#chaseMidiIn').options.length && E.midi && E.midi.inputs.size) ch.midiLabel = labelOf($('#chaseMidiIn'));
+  }
+  // start / stop listening to the chosen input (only while External TC is the source)
+  async function chaseListen(restart) {
+    if (ENGINE) return;
+    const want = S.manual.mode === 'ext' ? S.out.chase.src + '|' + (S.out.chase.src === 'ltc' ? S.out.chase.ltcIn : S.out.chase.src === 'mtc' ? S.out.chase.midiIn : '') : '';
+    if (want === E.chaseKey && !restart) return;
+    E.chaseKey = want;
+    // stop what runs now
+    if (E.chaseMidi) { E.chaseMidi.onmidimessage = null; E.chaseMidi = null; }
+    window.native.chaseArtnet(false);
+    if (E.chaseStream) { E.chaseStream.getTracks().forEach((t) => t.stop()); E.chaseStream = null; }
+    if (E.chaseCtx) { E.chaseCtx.close().catch(() => {}); E.chaseCtx = null; }
+    E.chaseT = null; E.chaseAt = 0; E.chaseFps = 0; E.mtcIn = { q: [], mask: 0 };
+    chaseShow();
+    if (!want) return;
+    const src = S.out.chase.src;
+    if (src === 'artnet') window.native.chaseArtnet(true);
+    else if (src === 'mtc') {
+      const inp = E.midi && (E.midi.inputs.get(S.out.chase.midiIn) || Array.from(E.midi.inputs.values())[0]);
+      if (!inp) { chaseShow('No MIDI input found'); return; }
+      E.chaseMidi = inp; inp.onmidimessage = onMtcIn;
+    } else {
+      try {
+        const dev = S.out.chase.ltcIn;
+        const st = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev ? { exact: dev } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+        if (E.chaseKey !== want) { st.getTracks().forEach((t) => t.stop()); return; }
+        const ctx = new AudioContext({ latencyHint: 'interactive' });
+        const code = (await window.native.readSource('tc.js')) + '\n' + (await window.native.readSource('renderer/ltc-in-worklet.js'));
+        const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        await ctx.audioWorklet.addModule(url);
+        const node = new AudioWorkletNode(ctx, 'ltc-in', { numberOfInputs: 1, numberOfOutputs: 0 });
+        ctx.createMediaStreamSource(st).connect(node);
+        node.port.onmessage = (e) => { const d = e.data; if (d.type === 'tc') chaseIn(d, 1 / E.rate.fps + d.ago + (ctx.baseLatency || 0), d.fps); };
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
+        E.chaseStream = st; E.chaseCtx = ctx;
+      } catch (err) { chaseShow('Audio input could not be opened: ' + err.message); }
+    }
+  }
+  // MTC in: quarter frames (8 pieces = one time, 2 frames old when complete) and full-frame messages (a locate)
+  const MTC_FPS = [24, 25, 29.97, 30];
+  function onMtcIn(e) {
+    const d = e.data, q = E.mtcIn;
+    if (d[0] === 0xF1 && d.length >= 2) {
+      const piece = d[1] >> 4, v = d[1] & 15;
+      if (piece === 0) q.mask = 0;
+      q.q[piece] = v; q.mask |= 1 << piece;
+      if (piece === 7 && q.mask === 255) {
+        const fps = MTC_FPS[(v >> 1) & 3];
+        chaseIn({ f: q.q[0] | (q.q[1] << 4), s: q.q[2] | (q.q[3] << 4), m: q.q[4] | (q.q[5] << 4), h: q.q[6] | ((v & 1) << 4) }, 2 / E.rate.fps, fps);
+      }
+    } else if (d[0] === 0xF0 && d.length >= 10 && d[1] === 0x7F && d[3] === 0x01 && d[4] === 0x01) {
+      chaseIn({ h: d[5] & 31, m: d[6], s: d[7], f: d[8] }, 0, MTC_FPS[(d[5] >> 5) & 3], true);
+    }
+  }
+  const ART_FPS = [24, 25, 29.97, 30];
+  // one incoming time: tc fields, how old it is (s), the sender's frame rate
+  function chaseIn(tc, ageSec, fps, still) {
+    if (S.manual.mode !== 'ext') return;
+    const r = E.rate;
+    if ([tc.h, tc.m, tc.s, tc.f].some((v) => !Number.isFinite(v)) || tc.f >= Math.ceil(r.fps + 1)) return;
+    const off = (TC.parseToFrames(S.out.chase.offTc || '', r) || 0) / r.fps * (S.out.chase.offSign === '-' ? -1 : 1);   // input offset
+    const t = Math.max(0, TC.tcToFrames({ h: tc.h, m: tc.m, s: tc.s, f: Math.min(tc.f, r.nominal - 1) }, r) / r.fps + (ageSec || 0) + off);
+    E.chaseT = t; E.chaseAt = performance.now(); E.chaseFps = fps || 0; E.chaseStill = !!still;
+    if (E.busy) return;
+    if (!E.active || !E.active.chase) chaseEnter(t);
+    else if (!E.clock.running) { if (!still) { clockSet(t, true); E.mkPrev = t - 1e-6; anchorOutputs(); refreshState(); } else { clockSet(t, false); E.mkPrev = t; } }
+    else {
+      const err = t - clockPos();
+      if (Math.abs(err) > 0.12) { clockSet(t, true); E.mkPrev = t - 1e-6; anchorOutputs(); }   // a jump: markers in between don't fire
+      else E.clock.p0 += err * 0.25;                                                              // follow smoothly
+    }
+  }
+  // which cue holds time t (the latest-starting one); an open cue lasts until the next one starts
+  function chaseSpecAt(t) {
+    let best = -1, bs = -Infinity;
+    S.cues.forEach((c, i) => {
+      const g = cueGeom(c); if (!g) return;
+      let e = g.e;
+      if (g.open) { e = Infinity; for (const o of S.cues) { const h = o !== c && cueGeom(o); if (h && h.s > g.s) e = Math.min(e, h.s); } }
+      if (t >= g.s - 1e-6 && t < e && g.s > bs) { best = i; bs = g.s; }
+    });
+    if (best >= 0) {
+      try {
+        const sp = cueSpec(best), r = E.rate;
+        sp.startPos = sp.startFrame / r.fps; sp.endPos = sp.endFrame != null ? sp.endFrame / r.fps : Infinity;
+        if (sp.mode === 'file' && S.cues[best].dur) sp.endPos = Math.min(sp.endPos, sp.startPos + S.cues[best].dur);
+        sp.chase = true; sp.label = 'External TC · ' + sp.label;
+        return sp;
+      } catch (_) { /* invalid cue: just follow the time */ }
+    }
+    return { kind: 'manual', mode: 'native', chase: true, startPos: t, endPos: Infinity, label: 'External TC · ' + chaseSrcName() };
+  }
+  function chaseEnter(t) {
+    if (E.tod) { E.tod = false; showTod(); }
+    teardownAudio();
+    E.active = chaseSpecAt(t); E.paused = false;
+    clockSet(t, !E.chaseStill); E.mkPrev = t - 1e-6;
+    if (!E.chaseStill) anchorOutputs();
+    refreshState(); highlightCues();
+  }
+  // every tick while chasing: hold on dropout, move to the cue under the playhead. Returns false to skip the rest of the tick.
+  function chaseTick(now, pos) {
+    if (now - E.chaseAt > 300) {                                     // the timecode stopped: hold here
+      clockSet(clockPos(now), false); ltcStop(); E.mtcNext = null; refreshState();
+      return false;
+    }
+    if (now - (E.chaseCueAt || 0) > 40) {
+      E.chaseCueAt = now;
+      const a = E.active;
+      if (pos < a.startPos - 1e-6 || pos >= a.endPos || a.kind !== 'cue') {
+        const ns = chaseSpecAt(pos);
+        if (ns.kind !== a.kind || ns.index !== a.index) { ns.startPos = ns.kind === 'cue' ? ns.startPos : a.kind === 'cue' ? pos : a.startPos; E.active = ns; highlightCues(); }
+      }
+    }
+    return true;
+  }
+  // status line under the input choice
+  function chaseShow(msg) {
+    const st = $('#chaseStatus'), lamp = $('#chaseLamp'); if (!st) return;
+    const live = E.chaseT != null && performance.now() - E.chaseAt < 400 && !E.chaseStill;
+    let txt = msg || 'Waiting for timecode…', cls = '';
+    if (!msg && E.chaseT != null) {
+      txt = `${live ? 'Receiving' : 'Stopped at'} ${TC.framesToString(Math.round(E.chaseT * E.rate.fps), E.rate)} via ${chaseSrcName()}`;
+      if (E.chaseFps && Math.abs(E.chaseFps - E.rate.fps) > 0.6) { txt += ` · it runs at ${+E.chaseFps.toFixed(2)} fps, the project is ${+E.rate.fps.toFixed(2)} fps`; cls = 'warn'; }
+      else if (E.chaseFps) txt += ` · ${+E.chaseFps.toFixed(2)} fps`;
+    }
+    if (st.textContent !== txt) st.textContent = txt;
+    st.classList.toggle('bad', !!msg || cls === 'warn');
+    lamp.className = 'chase-lamp' + (live ? ' on' : E.chaseT != null ? ' hold' : '');
+  }
+
   // ---- Time of day: a toggle. While on, the clock follows this PC's clock (atomic-clock corrected) and overrides every cue.
   const todSec = () => { const d = new Date(Date.now() + (E.ntpOffsetMs || 0)); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; };
   function todBlock() {
+    if (S.manual.mode === 'ext' && !ENGINE) { setStatus('The source is External TC: the incoming timecode plays the cues. Choose Generator or Audio file to play them yourself.', 'warn'); return true; }
     if (!E.tod) return false;
     setStatus('Time of day is running and overrides the cues. Click “Time of day” again (or Stop) to turn it off.', 'warn');
     return true;
@@ -783,6 +939,7 @@
   async function setTod(on) {
     if (E.busy) return;
     if (on) {
+      if (S.manual.mode === 'ext') { todBlock(); return; }
       E.tod = true;
       try { await begin({ kind: 'manual', mode: 'native', tod: true, startFrame: Math.floor(todSec() * E.rate.fps), endFrame: null, label: 'Time of day' }); } catch (err) { setStatus(err.message, 'err'); }
       if (E.active && E.active.tod) { clockSet(todSec(), true); anchorOutputs(); setStatus('Time of day is running: it overrides all cues until you turn it off'); }
@@ -849,7 +1006,7 @@
 
   function seekTo(pos) {
     const spec = E.active;
-    if (!spec || spec.tod) return;
+    if (!spec || spec.tod || spec.chase) return;
     const max = isFinite(spec.endPos) ? spec.endPos - 0.01 : Infinity;
     pos = Math.max(spec.startPos, Math.min(pos, max));
     if (E.audio) { try { E.audio.currentTime = Math.max(0, pos - spec.startPos - S.fileTrimMs / 1000); } catch (_) { /* ignore */ } }
@@ -866,7 +1023,8 @@
       if (E.audio) syncToAudio(now);
       if (E.active && E.active.tod) syncToTod(now);
       const pos = clockPos(now);
-      if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
+      if (E.active && E.active.chase) { if (!chaseTick(now, pos)) return; }
+      else if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
       if (E.active && E.active.kind === 'cue') { fireMarkers(E.mkPrev, pos); }
       E.mkPrev = pos;
       const frame = Math.floor(outPos(pos) * E.rate.fps + 1e-9);   // what is sent (send offset included)
@@ -880,7 +1038,7 @@
         if (Math.abs(est - ltcX(pos)) > 1.0) ltcStart(pos);   // drifted by more than a frame: re-align
       }
     }
-    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); showSysClock(); updatePlayhead(now); pushRemoteRun(false); if (E.miniOpen) pushMini(false); }
+    if (now - E.lastUi > 40) { E.lastUi = now; updateUi(now); showSysClock(); if (S.manual.mode === 'ext') chaseShow(); updatePlayhead(now); pushRemoteRun(false); if (E.miniOpen) pushMini(false); }
   }
 
   // ------------------------------------------------------------------ UI updates
@@ -888,7 +1046,7 @@
   function showIdle() {
     const r = E.rate;
     const m = S.manual;
-    const fr = TC.parseToFrames(m.mode === 'native' ? m.start : m.fileStart, r) || 0;
+    const fr = TC.parseToFrames(m.mode === 'file' ? m.fileStart : m.start, r) || 0;
     E.shownFrame = -2;
     $('#tcDisplay').textContent = TC.framesToString(fr, r);
     $('#seek').disabled = true;
@@ -897,7 +1055,7 @@
     $('#seekEnd').textContent = '—';
     $('#metaRemain').textContent = '';
     showOffset();
-    $('#metaSource').textContent = m.mode === 'native' ? 'Manual · Native generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
+    $('#metaSource').textContent = m.mode === 'ext' ? 'External TC · ' + chaseSrcName() + (E.chaseT != null ? '' : ' · waiting') : m.mode === 'native' ? 'Manual · Generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
     highlightCues();
     updatePlayhead();
   }
@@ -940,7 +1098,7 @@
   function refreshState() {
     const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
     document.body.dataset.state = state;
-    $('#statePill').textContent = E.tod && E.active && E.active.tod ? 'TIME OF DAY' : state.toUpperCase();
+    $('#statePill').textContent = E.tod && E.active && E.active.tod ? 'TIME OF DAY' : E.active && E.active.chase ? (state === 'running' ? 'EXT TC' : 'EXT · HOLD') : state.toUpperCase();
     applyTcVis();
     $('#rate').disabled = state !== 'stopped';
     $('#btnPlay').textContent = state === 'paused' ? '▶ Resume' : '▶ Play';
@@ -1042,7 +1200,7 @@
       <div class="ihead">Cue ${selected + 1}${selected < 12 ? ` <kbd>F${selected + 1}</kbd>` : ''}</div>
       <label>Name <input type="text" data-f="name" value="${esc(c.name)}" spellcheck="false"></label>
       <label>Source <select data-f="mode">
-        <option value="native"${c.mode === 'native' ? ' selected' : ''}>Native generator</option>
+        <option value="native"${c.mode === 'native' ? ' selected' : ''}>Generator</option>
         <option value="file"${c.mode === 'file' ? ' selected' : ''}>Audio file</option></select></label>
       <div class="grid2">
         <label>Start TC <input class="tcin" data-f="start" value="${esc(c.start)}" spellcheck="false"></label>
@@ -6010,7 +6168,7 @@
   function playheadSec(now) {
     if (E.active) return clockPos(now);
     const m = S.manual;
-    const fr = TC.parseToFrames(m.mode === 'native' ? m.start : m.fileStart, E.rate);
+    const fr = TC.parseToFrames(m.mode === 'file' ? m.fileStart : m.start, E.rate);
     return (fr || 0) / E.rate.fps;
   }
 
@@ -6377,7 +6535,7 @@
         const fr = Math.round(t * E.rate.fps);
         if (E.active) seekTo(fr / E.rate.fps);
         else {
-          const key = S.manual.mode === 'native' ? 'start' : 'fileStart';
+          const key = S.manual.mode === 'file' ? 'fileStart' : 'start';
           S.manual[key] = TC.framesToString(fr, E.rate);
           const inp = $(`[data-bind="manual.${key}"]`); if (inp) inp.value = S.manual[key];
           showIdle(); scheduleSave();
@@ -7440,6 +7598,7 @@
       case 'out.ltc.deviceId': S.out.ltc.deviceLabel = labelOf($('#ltcDevice')); applyLtcDevice(); break;
       case 'out.ltc.channel': case 'out.ltc.level': applyLtcParams(); break;
       case 'out.ltc.offsetFrames': if (E.clock.running) ltcStart(clockPos()); break;
+      case 'out.chase.src': case 'out.chase.midiIn': case 'out.chase.ltcIn': chaseLabels(); chaseListen(true); break;
       case 'out.offset.sign': case 'out.offset.tc': showOffset(); if (E.clock.running) anchorOutputs(); break;
       case 'out.mtc.portId': S.out.mtc.portLabel = labelOf($('#mtcPort')); rebuildDeviceSelects(); if (E.clock.running) anchorOutputs(); break;
       case 'out.mtc.on': if (S.out.mtc.on && E.clock.running) anchorOutputs(); break;
@@ -7461,6 +7620,7 @@
     S.manual.start = softFormat(S.manual.start, r);
     S.manual.fileStart = softFormat(S.manual.fileStart, r);
     S.out.offset.tc = softFormat(S.out.offset.tc, r);
+    S.out.chase.offTc = softFormat(S.out.chase.offTc, r);
     for (const c of S.cues) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
     for (const el of $$('[data-tc]')) writeEl(el, getPath(S, el.dataset.bind));
     $('#jumpTo').value = softFormat($('#jumpTo').value, r);
@@ -7470,8 +7630,11 @@
   }
 
   function setMode(mode) {
+    if (mode !== 'ext' && S.manual.mode === 'ext' && E.active && E.active.chase) stopNow();
     S.manual.mode = mode;
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode));
+    $('#paneExt').classList.toggle('hidden', mode !== 'ext');
+    chaseListen();
     $('#paneNative').classList.toggle('hidden', mode !== 'native');
     $('#paneFile').classList.toggle('hidden', mode !== 'file');
     if (!E.active) showIdle();
@@ -7494,7 +7657,7 @@
     $('#rate').value = S.rateKey;
     rebuildDeviceSelects();
     for (const el of $$('[data-bind]')) writeEl(el, getPath(S, el.dataset.bind));
-    setMode(S.manual.mode === 'file' ? 'file' : 'native');
+    setMode(['file', 'ext'].includes(S.manual.mode) ? S.manual.mode : 'native');
     showManualFile();
     selected = clamp(selected, 0, Math.max(0, S.cues.length - 1));
     selMk = null; syncPtabs(); fireSel = null;
@@ -7526,6 +7689,11 @@
     $('#btnGo').addEventListener('click', goSelected);
 
     $('#btnTod').addEventListener('click', () => setTod(!E.tod));
+    $('#btnChaseOffReset').addEventListener('click', () => {   // External TC input offset back to zero
+      S.out.chase.offSign = '+'; S.out.chase.offTc = TC.framesToString(0, E.rate);
+      writeEl($('[data-bind="out.chase.offSign"]'), '+'); writeEl($('[data-bind="out.chase.offTc"]'), S.out.chase.offTc);
+      scheduleSave(); setStatus('Input offset reset to 00:00:00:00');
+    });
     $('#btnOffReset').addEventListener('click', () => {      // Send offset back to zero
       S.out.offset = { sign: '+', tc: TC.framesToString(0, E.rate) };
       writeEl($('[data-bind="out.offset.sign"]'), '+'); writeEl($('[data-bind="out.offset.tc"]'), S.out.offset.tc);
@@ -8384,6 +8552,8 @@
       window.native.onAccent(useAccent);
     }
     window.native.onUdpError((m) => setStatus(m, 'err'));
+    window.native.onChaseTc((t) => chaseIn(t, 0, ART_FPS[t.type & 3]));
+    window.native.onChaseError((m) => { setStatus(m, 'err'); chaseShow(m); });
 
     initControls();
     initTcInputs();
@@ -8395,7 +8565,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

@@ -996,3 +996,8 @@ body.tod .sysclock { border-color: var(--accent); }
 
 /* paused: the timecode turns amber (and keeps blinking), in every theme */
 body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px var(--glow-paused, transparent); }
+/* External TC input: status lamp */
+.chase-lamp { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--line); margin-right: .5rem; vertical-align: middle; }
+.chase-lamp.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.chase-lamp.hold { background: #ffb000; }
+#chaseStatus.bad { color: var(--danger, #e55); }

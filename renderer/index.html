@@ -120,11 +120,39 @@
 
           <div class="source">
             <div class="subhead">
-              <h2>Manual source</h2>
+              <h2>Source</h2>
               <div class="tabs" role="tablist">
-                <button class="tab active" data-mode="native" role="tab">Native generator</button>
+                <button class="tab" data-mode="ext" role="tab" title="Follow timecode coming in from outside (LTC, MTC or Art-Net)">External TC</button>
+                <button class="tab active" data-mode="native" role="tab">Generator</button>
                 <button class="tab" data-mode="file" role="tab">Audio file</button>
               </div>
+            </div>
+
+            <div id="paneExt" class="tabpane hidden">
+              <div class="row">
+                <label>Input
+                  <select data-bind="out.chase.src" id="chaseSrc">
+                    <option value="ltc">LTC (audio input)</option>
+                    <option value="mtc">MTC (MIDI input)</option>
+                    <option value="artnet">Art-Net timecode (network)</option>
+                  </select>
+                </label>
+                <label id="chaseLtcRow">Audio input <select id="chaseLtcIn" data-bind="out.chase.ltcIn"></select></label>
+                <label id="chaseMidiRow" class="hidden">MIDI input <select id="chaseMidiIn" data-bind="out.chase.midiIn"></select></label>
+                <span id="chaseArtRow" class="muted hidden">Listens on UDP port 6454, any network card</span>
+              </div>
+              <div class="row">
+                <label>Offset
+                  <select data-bind="out.chase.offSign">
+                    <option value="+">+ later</option>
+                    <option value="-">− earlier</option>
+                  </select>
+                </label>
+                <input class="tcin" data-tc data-bind="out.chase.offTc" spellcheck="false" aria-label="Input offset" title="Added to (or taken off) the incoming time before the timeline follows it. Arrow keys or Ctrl + mouse wheel change the part under the cursor (Shift = ×10)">
+                <button id="btnChaseOffReset" class="btn small" title="Back to no offset (+ 00:00:00:00)">Reset</button>
+              </div>
+              <div class="row"><span class="chase-lamp" id="chaseLamp"></span><span id="chaseStatus" class="muted">Waiting for timecode…</span></div>
+              <p class="hint">The timeline follows the incoming time: the cue under that time plays and its markers fire as the time passes them. A jump in the incoming time moves the playhead without firing the markers in between. When the timecode stops, the playhead holds where it is. GO, Play and the F-keys are off while this source is chosen. Audio-file cues only fire their markers here, their audio does not play.</p>
             </div>
 
             <div id="paneNative" class="tabpane">

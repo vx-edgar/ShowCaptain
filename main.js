@@ -509,6 +509,23 @@ ipcMain.on('udp:reset', () => {
   sockets.clear();
 });
 
+// ---------------------------------------------------------------- external timecode in: Art-Net ArtTimeCode (UDP 6454)
+let chaseSock = null;
+ipcMain.on('chase:artnet', (e, on) => {
+  if (chaseSock) { try { chaseSock.close(); } catch (_) { /* ignore */ } chaseSock = null; }
+  if (!on) return;
+  const wc = e.sender;
+  const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  chaseSock = sock;
+  sock.on('error', (err) => { if (!wc.isDestroyed()) wc.send('chase:error', 'Art-Net timecode input: ' + err.message); });
+  sock.on('message', (b) => {
+    // "Art-Net\0", OpCode 0x9700 (little endian), version, filler, frames, seconds, minutes, hours, type
+    if (b.length < 19 || b.toString('latin1', 0, 8) !== 'Art-Net\0' || b[8] !== 0x00 || b[9] !== 0x97) return;
+    if (!wc.isDestroyed()) wc.send('chase:tc', { src: 'artnet', f: b[14], s: b[15], m: b[16], h: b[17] & 31, type: b[18] });
+  });
+  try { sock.bind(6454); } catch (err) { if (!wc.isDestroyed()) wc.send('chase:error', 'Art-Net timecode input: ' + err.message); }
+});
+
 // ---------------------------------------------------------------- files, dialogs, settings
 const AUDIO_EXT = ['mp3', 'wav', 'flac', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'aif', 'aiff', 'wma', 'webm'];
 
@@ -531,7 +548,7 @@ ipcMain.handle('file:info', (_e, p) => {
 });
 
 ipcMain.handle('src:read', (_e, rel) => {
-  const allowed = ['tc.js', 'renderer/ltc-worklet.js'];
+  const allowed = ['tc.js', 'renderer/ltc-worklet.js', 'renderer/ltc-in-worklet.js'];
   if (!allowed.includes(rel)) throw new Error('not allowed');
   return fs.readFileSync(path.join(__dirname, rel), 'utf8');
 });

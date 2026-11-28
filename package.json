@@ -9,7 +9,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js",
+    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js",
     "dist": "electron-builder --win portable --x64",
     "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
     "dist:cue": "electron-builder --config build-cue.js --win portable --x64",
