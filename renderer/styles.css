@@ -1162,3 +1162,7 @@ body:not(:has(.firepage.editing)) .menubar-right .edit-only { display: none; }
 .toolbar-bar .fh-right { display: none; flex-wrap: nowrap; align-items: center; gap: .45rem; white-space: nowrap; }
 body[data-page="fire"] .toolbar-bar .fh-right { display: flex; }
 body:has(.firepage.editing) .toolbar-bar .fh-right .show-only { display: none; }
+
+/* Elements list header on two lines: the title, and the page info underneath */
+.fl-title { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; line-height: 1.2; }
+.fl-title #fireListCount { white-space: nowrap; }
