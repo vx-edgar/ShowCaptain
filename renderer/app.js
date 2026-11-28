@@ -7192,13 +7192,13 @@
     return S.fire.schedule.on;
   }
   function renderSchedBtn() {
-    const b = $('#fireSched'); if (!b) return;
+    const b = $('#viewSw [data-v="schedule"]'); if (!b) return;      // the Schedule tab carries the status dot: green = running, grey = paused
     E.schedBtnAt = schedNow();
     const sc = S.fire.schedule;
     const nx = SCSched.upcoming(sc, schedNow(), 1)[0];
-    b.classList.toggle('paused', !sc.on && sc.items.length > 0);
-    b.innerHTML = `⏰ Schedule <small>${!sc.items.length ? '' : !sc.on ? 'paused' : nx ? esc(fmtWhen(nx.t)) : 'nothing due'}</small>`;
-    b.title = !sc.on ? 'Schedule paused: nothing runs until you resume it' : nx ? `Next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Run Surface buttons, cues or commands at set times and days';
+    let dot = b.querySelector('.sdot'); if (!dot) { dot = document.createElement('i'); dot.className = 'rdot sdot'; dot.setAttribute('aria-hidden', 'true'); b.appendChild(dot); }
+    dot.classList.toggle('on', !!sc.on);
+    b.title = !sc.on ? 'Schedule paused: nothing runs until you resume it (open Schedule and tick “Schedule running”)' : nx ? `Schedule running · next: ${schedName(nx.e)} · ${fmtWhen(nx.t)}` : 'Schedule running: run Surface buttons, cues or commands at set times and days';
   }
   const schedOpen = () => !!E.schedView;
   function renderSchedLog() {
@@ -7650,12 +7650,6 @@
   }
   function initSchedule() {
     S.fire.schedule = SCSched.clean(S.fire.schedule);
-    const seg = $('#fireMode');
-    if (seg && !ENGINE) {
-      const b = document.createElement('button');
-      b.id = 'fireSched'; b.className = 'btn small schedbtn';
-      seg.before(b); b.addEventListener('click', openSchedule);
-    }
     const sp = schedPageEl();
     try { if (!ENGINE && localStorage.getItem('sc-open-sched') === '1') { localStorage.removeItem('sc-open-sched'); setTimeout(openSchedule, 300); } } catch (_) { /* ok */ }   // asked for from the Schedule tab in TC Cue
     const cur = () => S.fire.schedule.items.find((x) => x.id === SV.sel) || null;

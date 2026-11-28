@@ -53,7 +53,8 @@ app.whenReady().then(async () => {
   const sel = (q) => `document.querySelector('#schedPanel ${q}')`;
   const setv = (q, v) => run(`(() => { const el = ${sel(q)}; el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const click = (q) => run(`${sel(q)}.click()`);
-  check('Schedule button on the Surface', await run(`!!document.getElementById('fireSched')`));
+  check('Schedule tab has a status dot (green = running)', await run(`!!document.querySelector('#viewSw [data-v="schedule"] .sdot.on')`));
+  check('the old Schedule button is gone', await run(`!document.getElementById('fireSched')`));
   check('project starts with an empty, running schedule', await run(`__sc.S.fire.schedule.on === true && __sc.S.fire.schedule.items.length === 0`));
   await run(`(() => { __sc.addFireItem('button'); const it = __sc.S.fire.items[0]; it.label = 'Doors'; it.actions = [{ type: 'wait', on: true, ms: 10 }]; __sc.renderFire(); })()`);
   await run(`__sc.openSchedule()`);

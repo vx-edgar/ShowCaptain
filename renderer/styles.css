@@ -1172,3 +1172,7 @@ html .firepage.editing > .fire-list, html .firepage.editing > .fire-insp { backg
 html[data-ui="win11"] .firepage.editing > .fire-list, html[data-ui="win11"] .firepage.editing > .fire-insp { background: color-mix(in srgb, var(--w-solid) 90%, transparent); }
 .firepage.editing > .fire-list, .firepage.editing > .fire-insp { top: calc(var(--fhh, 0px) + 6px); }
 .firepage.editing > #fsplitL, .firepage.editing > #fsplitR { top: calc(var(--fhh, 0px) + 6px); }
+
+/* Schedule state on the Schedule tab: green dot = running, grey = paused (like the Remote dot) */
+.viewsw .sdot { margin: 0 0 1px .45rem; vertical-align: middle; }
+.viewsw .sdot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
