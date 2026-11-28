@@ -314,13 +314,16 @@ body.dragging-tl, body.dragging-tl * { cursor: ew-resize !important; }
 body.scrubbing, body.scrubbing * { cursor: col-resize !important; }
 
 /* markers + marker pane */
-:root { --mk: color-mix(in srgb, var(--go) 35%, #ffffff); }
+:root { --mk: color-mix(in srgb, var(--go) 35%, #ffffff); --mk-def: color-mix(in srgb, var(--go) 35%, #ffffff); }
 .lane-track .mk { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; cursor: ew-resize; border-left: 2px solid var(--mk); }
-.mk .tri { position: absolute; top: 0; left: -11px; width: 22px; height: 100%; background: var(--mk); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.mk span { position: absolute; left: 14px; top: 2px; font: 600 .82rem var(--sans); white-space: nowrap; color: #111; background: var(--mk); padding: 0 .4rem; border-radius: 3px; pointer-events: none; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
-.mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; width: 24px; }   /* wide hit area */
+/* marker = a flag: the line runs the full height of the cue layer, the ribbon with the name sits in the middle, pointed end to the right */
+.mk .tri { display: none; }
+.mk span { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); height: 1.25rem; line-height: 1.25rem; font: 600 .78rem/1.25rem var(--sans); white-space: nowrap; color: #111; background: var(--mk);
+  padding: 0 .9rem 0 .4rem; text-align: left; cursor: ew-resize; max-width: 12rem; overflow: hidden; text-overflow: ellipsis;
+  clip-path: polygon(0 0, calc(100% - .55rem) 0, 100% 50%, calc(100% - .55rem) 100%, 0 100%); }
+.mk span:empty { width: .9rem; padding: 0; }
+.mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 16px; }   /* wide hit area along the line */
 .mk.sel { border-left-color: #fff; }
-.mk.sel .tri { background: #fff; }
 .mk.sel span { background: #fff; }
 .mk.off { opacity: .4; border-left-style: dashed; }
 .mk-head { display: flex; align-items: center; justify-content: space-between; margin-top: .3rem; }
@@ -957,7 +960,7 @@ body.tod #tcDisplay { color: var(--accent); }
 .offtag { color: var(--go, #fa0); font-weight: 600; }
 /* a marker outside its cue's time: switched off until it is dragged back inside */
 .mk.outside { opacity: .45; filter: grayscale(1); }
-.mk.outside .tri { outline: 1px dashed var(--danger, #e55); outline-offset: 1px; }
+.mk.outside { border-left: 2px dashed var(--danger, #e55); }
 .mk-row.outside .nm::after { content: ' · outside cue'; color: var(--danger, #e55); font-size: .85em; }
 .mk-outside { color: var(--danger, #e55); }
 /* Graphic / Icon: turn and mirror */
@@ -1009,3 +1012,15 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 
 /* Background graphic: behind everything; in Edit mode clicks and the drag-box go through it */
 .fire-grid.edit .fimg.fbgel { pointer-events: none; }
+/* several markers on the same frame: one line + a "+n" badge; pointing at it (or clicking) fans the flags out */
+.lane-track .mkgrp { position: absolute; top: 0; bottom: 0; width: 0; z-index: 3; border-left: 2px solid var(--mk); }
+.mkgrp .mkplus { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); height: 1.25rem; min-width: 1.7rem; padding: 0 .45rem 0 .35rem; box-sizing: border-box;
+  border-radius: 0 .65rem .65rem 0; background: var(--mk); color: #111; font: 700 .76rem/1.25rem var(--sans); font-style: normal; text-align: center; cursor: pointer; transition: opacity .15s; }
+.mkgrp .mkfan { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); display: flex; gap: 3px; max-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
+  transition: max-width .3s ease, opacity .2s ease; }
+.mkgrp:hover, .mkgrp.open { z-index: 6; }
+.mkgrp:hover .mkfan, .mkgrp.open .mkfan { max-width: 80rem; opacity: 1; pointer-events: auto; }
+.mkgrp:hover .mkplus, .mkgrp.open .mkplus { opacity: 0; }
+.lane-track .mkfan .mk { position: relative; left: auto; top: auto; bottom: auto; width: auto; height: 1.25rem; border-left: 0; flex: none; }
+.lane-track .mkfan .mk span { position: static; display: block; transform: none; }
+.lane-track .mkfan .mk::before { display: none; }
