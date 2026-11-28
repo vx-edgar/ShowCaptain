@@ -656,15 +656,23 @@ ipcMain.handle('src:read', (_e, rel) => {
   return fs.readFileSync(path.join(__dirname, rel), 'utf8');
 });
 
-ipcMain.handle('cues:export', async (_e, json) => {
-  const r = await dialog.showSaveDialog(win, {
-    title: 'Export cue list',
-    defaultPath: 'cuelist.json',
-    filters: [{ name: 'Cue list (JSON)', extensions: ['json'] }]
-  });
+// Export: Excel (.xlsx) or CSV to share with other departments, or JSON to import back into Show Captain.
+// arg = { json, table: { header, rows, widths, sheet }, name }  (older callers pass the JSON string only)
+ipcMain.handle('cues:export', async (_e, arg) => {
+  const p = typeof arg === 'string' ? { json: arg } : (arg || {});
+  const base = String(p.name || 'cuelist').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'cuelist';
+  const filters = p.table
+    ? [{ name: 'Excel workbook (.xlsx)', extensions: ['xlsx'] }, { name: 'CSV, for any spreadsheet (.csv)', extensions: ['csv'] }, { name: 'Show Captain cue list, to import again (.json)', extensions: ['json'] }]
+    : [{ name: 'Cue list (JSON)', extensions: ['json'] }];
+  const r = await dialog.showSaveDialog(win, { title: 'Export cue list', defaultPath: base + (p.table ? '.xlsx' : '.json'), filters });
   if (r.canceled || !r.filePath) return false;
-  fs.writeFileSync(r.filePath, json, 'utf8');
-  return true;
+  const ext = path.extname(r.filePath).toLowerCase();
+  try {
+    if (p.table && ext === '.xlsx') fs.writeFileSync(r.filePath, require('./sheet.js').toXlsx(p.table));
+    else if (p.table && ext === '.csv') fs.writeFileSync(r.filePath, require('./sheet.js').toCsv(p.table), 'utf8');
+    else fs.writeFileSync(r.filePath, p.json || '', 'utf8');
+  } catch (err) { return { error: err.message }; }
+  return { path: r.filePath, kind: p.table && (ext === '.xlsx' || ext === '.csv') ? ext.slice(1) : 'json' };
 });
 
 ipcMain.handle('cues:import', async () => {

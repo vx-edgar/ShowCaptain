@@ -103,7 +103,7 @@ contextBridge.exposeInMainWorld('native', {
   fileRead: (p) => ipcRenderer.invoke('file:read', p),
   fileInfo: (p) => ipcRenderer.invoke('file:info', p),
   readSource: (rel) => ipcRenderer.invoke('src:read', rel),
-  exportCues: (json) => ipcRenderer.invoke('cues:export', json),
+  exportCues: (arg) => ipcRenderer.invoke('cues:export', arg),
   importCues: () => ipcRenderer.invoke('cues:import'),
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (json) => ipcRenderer.send('settings:save', json),

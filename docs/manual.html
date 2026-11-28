@@ -243,7 +243,7 @@ ol li,ul li{margin:3px 0}
 <li><b>At end</b> sets what happens when a cue finishes (stop, hold, go on to the next).</li>
 <li>Press <kbd>F1</kbd>–<kbd>F12</kbd> to fire cues 1–12, or select a cue and press <kbd>Enter</kbd> (GO).</li>
 <li><kbd>Space</kbd> pauses and resumes, <kbd>Esc</kbd> stops.</li>
-<li><b>Import / Export</b> saves or loads a cue list on its own (JSON or plain text).</li>
+<li><b>Export</b> saves the cue list as an <b>Excel</b> workbook (.xlsx) or a <b>CSV</b> file to share with other departments: one row per cue and one per marker, with the timeline, start / end / length, what happens at the end, the source, whether a marker is on, its commands in plain words, and an empty <b>Notes</b> column. TC Timeline exports every timeline (a Timeline column); TC Cue exports its cues. Pick <b>Show Captain cue list (.json)</b> in the same dialog to save a file you can <b>Import</b> again.</li>
 <li>The <b>Mini window</b> is a small always-on-top window with the timecode and Play / Pause / Stop. It also appears when you minimise TC Cue or TC Timeline. Drag it by its body; <b>double-click</b> it to go back to the main window.</li>
 </ul>
 <p>Timecode outputs are set up in <b>Outputs</b>; see <a href="#outputs">Timecode outputs</a>.</p>
@@ -263,7 +263,7 @@ ol li,ul li{margin:3px 0}
 </ul>
 <h3>Working on the timeline</h3>
 <ul>
-<li>Drag a clip to move it, drag its edge to trim it.</li>
+<li>Drag a clip to move it, drag its edge to trim it. While you drag, a dashed <b>snap line</b> shows where it lines up with another cue's start or end, a marker or the playhead, with a label saying what it snapped to. Hold <kbd>Alt</kbd> to drag without snapping.</li>
 <li>Double-click a lane (or press <b>Add marker</b>) to add a marker at the playhead. Drag a marker to change its time. Hold <kbd>Alt</kbd> while dragging to turn snapping off.</li>
 <li>Click the ruler to jump to that time. <kbd>Ctrl</kbd>+wheel zooms, <kbd>Shift</kbd>+wheel scrolls sideways, <kbd>Home</kbd> fits all cues, and the <b>− / +</b> buttons zoom too.</li>
 <li>Select several markers with <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+click to edit what they share at once.</li>

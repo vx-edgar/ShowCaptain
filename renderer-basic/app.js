@@ -1009,8 +1009,13 @@
       $('.table-wrap').scrollTop = 1e6;
     });
     $('#cueExport').addEventListener('click', async () => {
-      const ok = await window.native.exportCues(JSON.stringify({ app: 'timecode-station', version: 1, rateKey: S.rateKey, cues: S.cues }, null, 2));
-      if (ok) setStatus('Cue list exported');
+      // Excel / CSV for other departments (cues + markers), or JSON to import again
+      const cur = Array.isArray(S.timelines) ? S.timelines.find((t) => t && t.id === S.tlActive) : null;
+      const table = Object.assign(SCCueTable.build([{ name: cur && cur.name ? cur.name : 'Cue list', cues: S.cues }], E.rate), { sheet: 'Cue list' });
+      const res = await window.native.exportCues({ json: JSON.stringify({ app: 'timecode-station', version: 1, rateKey: S.rateKey, cues: S.cues }, null, 2), table, name: (S.project.name && S.project.name !== 'Untitled' ? S.project.name + ' ' : '') + 'cue list' });
+      if (!res) return;
+      if (res.error) { setStatus('Could not export: ' + res.error, 'err'); return; }
+      setStatus(res.kind === 'json' ? 'Cue list exported (Show Captain format, can be imported again)' : `Cue list exported as ${res.kind === 'xlsx' ? 'Excel' : 'CSV'}: ${res.path}`);
     });
     $('#cueImport').addEventListener('click', async () => {
       const txt = await window.native.importCues();

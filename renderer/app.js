@@ -1476,8 +1476,13 @@
     $('#cueAdd').addEventListener('click', addCue);
     $('#tlNew').addEventListener('click', tlAdd);
     $('#cueExport').addEventListener('click', async () => {
-      const ok = await window.native.exportCues(JSON.stringify({ app: 'timecode-station', version: 2, rateKey: S.rateKey, cues: S.cues }, null, 2));
-      if (ok) setStatus('Cue list exported');
+      // Excel / CSV: every timeline (a "Timeline" column), cues and their markers; JSON: the open timeline, to import again
+      const tls = S.timelines.map((t) => ({ name: t.name, cues: tlCuesOf(t) }));
+      const table = Object.assign(SCCueTable.build(tls, E.rate), { sheet: 'Cue list' });
+      const res = await window.native.exportCues({ json: JSON.stringify({ app: 'timecode-station', version: 2, rateKey: S.rateKey, cues: S.cues }, null, 2), table, name: (S.project.name && S.project.name !== 'Untitled' ? S.project.name + ' ' : '') + 'cue list' });
+      if (!res) return;
+      if (res.error) { setStatus('Could not export: ' + res.error, 'err'); return; }
+      setStatus(res.kind === 'json' ? 'Cue list exported (Show Captain format, can be imported again)' : `Cue list exported as ${res.kind === 'xlsx' ? 'Excel' : 'CSV'}: ${res.path}`);
     });
     $('#cueImport').addEventListener('click', async () => {
       const txt = await window.native.importCues();
@@ -7043,6 +7048,7 @@
     }
     ph.style.transform = `translateX(${xOf(pos)}px)`;
     ph.style.display = xOf(pos) < -2 || xOf(pos) > W + 2 ? 'none' : '';
+    if (TL.guide) { const g = $('#tlGuide'); if (g) g.style.transform = `translateX(${xOf(TL.guide)}px)`; }   // the snap line follows a zoom / scroll
     $('#tlPos').textContent = TC.framesToString(Math.max(0, Math.round(pos * E.rate.fps)), E.rate);
   }
 
@@ -7125,21 +7131,35 @@
   }
 
   // ---- snapping
-  function snapFrames(frames, skip) {
-    if (!S.ui.snap) return frames;
+  // Snaps to the playhead, the ruler grid, other cues' start / end and markers. snapInfo also says what it snapped to,
+  // so a snap line can be drawn there (not for the grid). skip = the cue being dragged (its own edges and markers
+  // don't count) or { mk: id } for a marker being dragged.
+  function snapInfo(frames, skip) {
+    if (!S.ui.snap) return { f: frames, hit: null };
     const fps = E.rate.fps, thr = 8 / TL.pps * fps;
-    const cand = [Math.round(playheadSec() * fps)];
+    const cand = [[Math.round(playheadSec() * fps), 'Playhead']];
     const stepF = Math.max(1, Math.round(rulerStep() * fps));
-    cand.push(Math.round(frames / stepF) * stepF);
+    cand.push([Math.round(frames / stepF) * stepF, null]);
     S.cues.forEach((c, i) => {
       const g = cueGeom(c);
-      if (!g) return;
-      if (i !== skip) { cand.push(g.s * fps, g.e * fps); }
-      c.markers.forEach((m) => { if (!(skip && skip.mk === m.id)) cand.push(Math.round((g.s + m.offset) * fps)); });
+      if (!g || i === skip) return;
+      const nm = c.name || `Cue ${i + 1}`;
+      cand.push([g.s * fps, `${nm} · start`], [g.e * fps, `${nm} · end`]);
+      c.markers.forEach((m) => { if (!(skip && skip.mk === m.id)) cand.push([Math.round((g.s + m.offset) * fps), `◆ ${m.name || 'Marker'}`]); });
     });
-    let best = frames, bd = thr;
-    for (const k of cand) { const d = Math.abs(k - frames); if (d <= bd) { bd = d; best = Math.round(k); } }
-    return best;
+    let best = frames, bd = thr, hit = null;
+    for (const [k, what] of cand) { const d = Math.abs(k - frames); if (d <= bd) { bd = d; best = Math.round(k); hit = what; } }
+    return { f: best, hit };
+  }
+  function snapFrames(frames, skip) { const r = snapInfo(frames, skip); snapGuide(r.hit ? r : null); return r.f; }
+  // the snap line: a thin line across all lanes where the drag snapped, with what it snapped to
+  function snapGuide(r) {
+    const el = $('#tlGuide'); if (!el) return;
+    TL.guide = r ? r.f / E.rate.fps : null;
+    if (!r) { el.hidden = true; return; }
+    el.hidden = false;
+    el.style.transform = `translateX(${xOf(r.f / E.rate.fps)}px)`;
+    el.firstChild.textContent = `${r.hit} · ${TC.framesToString(r.f, E.rate)}`;
   }
 
   // ---- pointer interaction
@@ -7206,7 +7226,7 @@
       const g = cueGeom(S.cues[i]);
       if (!g) return;
       const t = tOf(e.clientX - trackLeft());
-      addMarker(i, clamp(snapFrames(Math.round(t * E.rate.fps), { mk: null }) / E.rate.fps, g.s, 1e9));
+      addMarker(i, clamp(snapInfo(Math.round(t * E.rate.fps), { mk: null }).f / E.rate.fps, g.s, 1e9));
     });
 
     function startDrag(e) {
@@ -7227,7 +7247,7 @@
         if (!m || !g) return;
         const t = tOf(e.clientX - trackLeft());
         let fr = Math.round(t * fps);
-        if (!e.altKey) fr = snapFrames(fr, { mk: m.id });
+        if (!e.altKey) fr = snapFrames(fr, { mk: m.id }); else snapGuide(null);
         m.offset = clamp(fr / fps - g.s, 0, mkSpan(g));            // markers can't leave their cue; dragging one back inside switches it on again
         renderTimeline(); renderList();
         const tcf = $('#pMarker [data-mf="tc"]'); if (tcf && document.activeElement !== tcf) tcf.value = TC.framesToString(Math.round((g.s + m.offset) * fps), r);
@@ -7237,13 +7257,16 @@
       }
       const c = S.cues[d.i];
       const df = Math.round(dx / TL.pps * fps);
-      const snap = (v) => (e.altKey ? v : snapFrames(v, d.i));
+      const snap = (v) => (e.altKey ? (snapGuide(null), v) : snapFrames(v, d.i));
       let ns = d.sf, ne = d.ef;
       if (d.mode === 'move') {
         const len = (d.ef != null ? d.ef : d.ve) - d.sf;
         let a = Math.max(0, d.sf + df);
-        const s1 = snap(a), s2 = snap(a + len) - len;           // snap either edge, keep whichever is closer
-        ns = Math.abs(s1 - a) <= Math.abs(s2 - a) ? s1 : s2;
+        const i1 = e.altKey ? { f: a, hit: null } : snapInfo(a, d.i), i2 = e.altKey ? { f: a + len, hit: null } : snapInfo(a + len, d.i);
+        const s1 = i1.f, s2 = i2.f - len;                       // snap either edge, keep whichever is closer
+        const first = Math.abs(s1 - a) <= Math.abs(s2 - a);
+        ns = first ? s1 : s2;
+        const g1 = first ? i1 : i2; snapGuide(g1.hit ? g1 : null);
         ns = Math.max(0, ns);
         ne = d.ef != null ? ns + (d.ef - d.sf) : null;
       } else if (d.mode === 'l') {
@@ -7262,6 +7285,7 @@
       window.removeEventListener('pointermove', onMove);
       document.body.classList.remove('dragging-tl');
       const d = TL.drag; TL.drag = null;
+      snapGuide(null);
       if (d && d.moved && d.kind === 'mk') { inspFor = -1; highlightCues(); renderMarkerPane(); }
       if (d && d.moved && d.kind === 'clip') { inspFor = -1; highlightCues(); if (selMk) renderMarkerPane(); }
     }

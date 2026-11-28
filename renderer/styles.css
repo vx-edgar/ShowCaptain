@@ -1235,3 +1235,7 @@ body:not([data-page="fire"]) .menubar .aot { display: none; }
 .step-head .sauto { font: 600 .68rem var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .35rem; margin-left: .3rem; }
 .step-head .sauto.own { color: var(--warn, #e0a640); border-color: color-mix(in srgb, var(--warn, #e0a640) 50%, transparent); }
 .step-head .sauto + .linkbtn { margin-left: .35rem; font-size: .75rem; }
+/* snap line while dragging a cue, its edge or a marker: shows what it lined up with */
+.tl-guide { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--accent); pointer-events: none; z-index: 5; }
+.tl-guide[hidden] { display: none; }
+.tl-guide span { position: absolute; top: 2px; left: 4px; white-space: nowrap; font: 600 .72rem/1.3 var(--sans); padding: .05rem .35rem; border-radius: 3px; background: var(--accent); color: var(--on-accent, #fff); }

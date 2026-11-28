@@ -104,7 +104,7 @@
           <button id="tlNew" class="ibtn wide" title="New timeline (an empty folder for cues; it becomes the open one)">＋ Timeline</button>
           <button id="cueAdd" class="ibtn" title="Add a cue to the open timeline">＋</button>
           <button id="cueImport" class="ibtn" title="Import cue list">⤓</button>
-          <button id="cueExport" class="ibtn" title="Export cue list">⤒</button>
+          <button id="cueExport" class="ibtn" title="Export the cue list: Excel or CSV to share with other departments, or a Show Captain file to import again">⤒</button>
         </div>
         <div id="cueList" class="cue-list" role="listbox" aria-label="Cue list"></div>
         <p class="hint small"><kbd>F1</kbd>–<kbd>F12</kbd> fire cues 1–12 (<kbd>Shift</kbd> only selects). Double-click a cue to GO.</p>
@@ -364,7 +364,7 @@
           <div id="tlLanes"></div>
         </div>
         <div class="tl-headgrip" id="tlHeadGrip" title="Drag to widen the cue names · double-click: fit the longest name (again: back to normal)"></div>
-        <div class="tl-overlay" id="tlOverlay"><div class="playhead" id="playhead"><i></i></div></div>
+        <div class="tl-overlay" id="tlOverlay"><div class="playhead" id="playhead"><i></i></div><div class="tl-guide" id="tlGuide" hidden><span></span></div></div>
       </div>
     </section>
   </main>
@@ -518,6 +518,7 @@
   <script src="icons.js"></script>
   <script src="ticker.js"></script>
   <script src="combo.js"></script>
+  <script src="cue-export.js"></script>
   <script src="win11.js"></script>
   <script src="hints.js"></script>
   <script src="schedule.js"></script>
