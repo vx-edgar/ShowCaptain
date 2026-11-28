@@ -464,9 +464,10 @@ html body.fbar #pages.show { position:fixed; left:0; right:0; bottom:0; top:auto
     const cw = m.clientWidth, ch = m.clientHeight - (parseFloat(getComputedStyle(m).paddingBottom) || 0);
     const g = S.grid || 1;
     if (f || !its.length) cell = f ? Math.max(20 / g, Math.min(cw / cols, ch / rows, 150 / g)) : Math.max(2 / g, Math.min(cw / cols, ch / rows));
-    else {   // no frame: fit the elements with a margin of 4.5 % of the shorter screen side on every side (never touching the edges or the bars)
-      const P = Math.round(Math.min(cw, ch) * 0.045);
-      cell = Math.max(2 / g, Math.min((cw - 2 * P) / cols, (ch - 2 * P) / rows));
+    else {   // no frame: fit the elements with a margin of 3 % of the screen width left / right and 2 % of the screen height
+             // above / below, measured from the top bar and the page bar (main is the space between them), so nothing goes under them
+      const PX = Math.round(innerWidth * 0.03), PY = Math.round(innerHeight * 0.02);
+      cell = Math.max(2 / g, Math.min((cw - 2 * PX) / cols, (ch - 2 * PY) / rows));
       const W = (cw - 1) / cell, H = (ch - 1) / cell;          // the view fills the screen; the elements sit in its middle
       ox -= (W - cols) / 2; oy -= (H - rows) / 2; cols = W; rows = H;
     }
