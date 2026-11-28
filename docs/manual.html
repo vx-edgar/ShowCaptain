@@ -64,10 +64,23 @@ ol li,ul li{margin:3px 0}
 </nav>
 <main>
 <h1>Show Captain Manual</h1>
-<p class="ver">For version <b>1.7.8</b> (Windows, portable .exe). This manual is updated with every build.</p>
+<p class="ver">For version <b>1.7.9</b> (Windows, portable .exe). This manual is updated with every build.</p>
 
 <section id="new">
-<h2>What's new in 1.7.8</h2>
+<h2>What's new in 1.7.9</h2>
+<ul>
+<li><b>Several timelines</b> in one project (TC Timeline). The Timelines list shows each one as a folder of its cues, and only the open one runs. Copy and paste cues and markers between them. See <a href="#timeline">TC Timeline</a>.</li>
+<li><b>Marker flags</b> sit in the middle of the cue layer. Markers on the same frame share a <b>+n</b> badge: click it to fan them out.</li>
+<li>The <b>Audio file</b> output and Volume only show when Audio file is the source.</li>
+<li><b>Background</b> tick on Graphics (Surface): the graphic sits behind everything, and in Edit mode clicks and the drag box go through it.</li>
+<li><b>Select</b>: <kbd>Ctrl</kbd>+<kbd>A</kbd> selects all elements. In the Elements list, <kbd>Shift</kbd>+click selects a range and <kbd>Ctrl</kbd>+click adds or removes one.</li>
+<li><b>Fit frame</b> <kbd>Ctrl</kbd>+<kbd>0</kbd>, <b>Show all</b> <kbd>Ctrl</kbd>+<kbd>1</kbd>. <kbd>Ctrl</kbd>+<kbd>F</kbd> opens Show full screen while the main window stays in Edit.</li>
+<li><b>Show window</b> is a full-screen kiosk over the taskbar. The window buttons appear in the top-right corner when you hover, tap or swipe there. <kbd>Ctrl</kbd>+<kbd>F</kbd> toggles full screen and <kbd>Ctrl</kbd>+<kbd>W</kbd> closes it (F11 no longer used).</li>
+<li>Buttons have a very subtle press animation.</li>
+<li>Text shrinks with the zoom, and small Stream Deck, Monitor and Timeline inspector elements clip cleanly.</li>
+<li><b>Haptics</b> on the phone or tablet remote (Android): a buzz on buttons and ticks on sliders and knobs. Switch it off with <b>Haptics</b> on the remote.</li>
+</ul>
+<h2>Earlier: 1.7.8</h2>
 <ul>
 <li><b>External TC</b> (TC Timeline): pick <b>External TC</b> as the source and the timeline follows incoming LTC, MIDI Timecode or Art-Net timecode. It plays the cue under the incoming time and fires its markers. Set an <b>input offset</b> (with Reset), and a <b>follow mode</b> for weak or dropped signals: <b>Lock</b> (follow exactly, hold on dropout), <b>Smooth</b> (ride out small jumps) or <b>Continue</b> (keep running on its own if the signal drops).</li>
 <li><b>Paused timecode is amber</b> in TC Cue, TC Timeline, the mini window and on the iPad, so you can see at a glance it's paused.</li>
