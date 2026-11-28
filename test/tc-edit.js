@@ -195,6 +195,16 @@ app.whenReady().then(async () => {
     const s2 = await wheel('[data-bind="out.ltc.channel"]', { deltaY: 100, ctrlKey: true });
     check('Ctrl + wheel picks the next entry', s2 !== s0, [s0, s2]);
   }
+  // the playhead stays where a cue stopped / ended
+  {
+    await run(`document.querySelector('#btnStop').click()`);
+    await run(`document.querySelector('#btnPlay').click()`);
+    await sleep(1200);
+    await run(`document.querySelector('#btnStop').click()`);
+    await sleep(200);
+    const shown = await run(`document.querySelector('#tcDisplay').textContent`), start = await run(`document.querySelector('[data-bind="manual.start"]').value`);
+    check('Stop: the clock stays where it stopped, not back at the start', shown === start && shown !== '01:00:00:00' && shown !== '01:00:20:00', { shown, start });
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);

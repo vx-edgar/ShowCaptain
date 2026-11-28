@@ -726,6 +726,13 @@
 
   function stopNow() {
     if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
+    if (E.active && !E.active.tod) {             // the playhead stays where it stopped (cue end, or where Stop was pressed) instead of jumping back
+      const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
+      const key = S.manual.mode === 'file' ? 'fileStart' : 'start';
+      S.manual[key] = TC.framesToString(Math.round(p * E.rate.fps), E.rate);
+      const inp = $(`[data-bind="manual.${key}"]`); if (inp) inp.value = S.manual[key];
+      scheduleSave();
+    }
     teardownAudio();
     ltcStop();
     E.mtcNext = null;
