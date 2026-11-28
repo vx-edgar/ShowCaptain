@@ -1859,6 +1859,11 @@
     wson: 'Workspace · enable', wsoff: 'Workspace · disable', open: 'Project · open', save: 'Project · save', custom: 'Custom OSC address'
   };
   const MIL_VALUE_ACTS = ['opacity', 'mspeed', 'mvideo', 'maudio', 'mdmx'];
+  const VMIX_FADER = { mastervol: 'Master volume (0–100)', volume: 'Input volume (0–100)', tbar: 'T-bar (0 = A, 255 = B)' };
+  const MIL_FADER = { opacity: 'Layer opacity (0–1)', mvideo: 'Master video (0–1)', maudio: 'Master audio (0–1)', mdmx: 'Master DMX (0–1)', mspeed: 'Layer media speed (1 = 100 %)' };
+  const faderRange = (it) => (it.target === 'hive' && it.hiveAct === 'volume' ? [0, 100] : it.target === 'vmix' ? (it.vmixAct === 'tbar' ? [0, 255] : [0, 100]) : it.target === 'mil' && it.milAct === 'mspeed' ? [0, 2] : it.target === 'osc' ? null : [0, 1]);
+  const faderAutoLabel = (it) => (it.target === 'wo' ? 'WATCHOUT variable' : it.target === 'res' ? RES_FADER[it.resAct].replace(/^.* · /, 'Resolume ') : it.target === 'hive' ? 'Hive ' + HIVE_FADER[it.hiveAct].replace(/ \(.*$/, '').toLowerCase()
+    : it.target === 'vmix' ? 'vMix ' + VMIX_FADER[it.vmixAct].replace(/ \(.*$/, '').toLowerCase().replace('t-bar', 'T-bar') : it.target === 'mil' ? 'Millumin ' + MIL_FADER[it.milAct].replace(/ \(.*$/, '').toLowerCase() : '');      // the name a fader gets from what it drives
   const MIL_LAYER_ACTS = ['mstart', 'mpause', 'mstartpause', 'mstop', 'mtime', 'mspeed', 'opacity', 'laysel'];
   const MIL_SIMPLE = { colstop: '/action/stopColumn', colnext: '/action/launchNextColumn', colprev: '/action/launchPreviousColumn', play: '/action/play', pause: '/action/pause', playpause: '/action/playOrPause',
     fson: '/action/enterFullscreen', fsoff: '/action/exitFullscreen', tcon: '/action/displayTestCard', tcoff: '/action/hideTestCard', wson: '/action/enableWorkspace', wsoff: '/action/disableWorkspace', save: '/action/saveProject' };
@@ -3949,7 +3954,9 @@
           address: String(it.address ?? '/fader/1').slice(0, 200), min: Math.min(mn, mx), max: Math.max(mn, mx),
           type: it.type === 'i' ? 'i' : 'f', orient: ['h', 'v'].includes(it.orient) ? it.orient : (it.vertical === true ? 'v' : 'auto'), onRelease: !!it.onRelease, showValue: it.showValue !== false,
           // what the fader drives: custom OSC, a WATCHOUT variable, a Resolume parameter or a Hive parameter (connections come from Devices)
-          target: ['osc', 'wo', 'res', 'hive'].includes(it.target) ? it.target : 'osc',
+          target: ['osc', 'wo', 'res', 'hive', 'vmix', 'mil'].includes(it.target) ? it.target : 'osc',
+          vmixAct: VMIX_FADER[it.vmixAct] ? it.vmixAct : 'mastervol', vmixInput: String(it.vmixInput ?? '').slice(0, 80),
+          milAct: MIL_FADER[it.milAct] ? it.milAct : 'opacity', milLayer: String(it.milLayer ?? '').slice(0, 80),
           woKey: String(it.woKey ?? '').slice(0, 80), woFade: clamp(Math.round(fnum(it.woFade, 0)), 0, 600000),
           resAct: RES_FADER[it.resAct] ? it.resAct : 'layopacity', resLayer: clamp(Math.round(fnum(it.resLayer, 1)), 1, 999), resClip: clamp(Math.round(fnum(it.resClip, 1)), 1, 9999), resGroup: clamp(Math.round(fnum(it.resGroup, 1)), 1, 99),
           hiveAct: HIVE_FADER[it.hiveAct] ? it.hiveAct : 'intensity', hiveLayer: it.hiveLayer === 2 || it.hiveLayer === '2' ? 2 : 1
@@ -4343,7 +4350,7 @@
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false, ...bdef(D) }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
-        target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
+        target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
     Object.assign(it, { hidden: false, enabled: true, page: curPage(), added: Date.now() });   // every new element starts visible and enabled, on this page ('added' = for Sort ▸ Time added)
     if (['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.trans = D.trans;           // solid until the Transparency slider is moved (or the Defaults say otherwise)
     if (D.col && ['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.color = D.col;
@@ -5264,6 +5271,8 @@
           if (T === 'wo') { const d = liveHosts(S.devices.wo.directors); if (!d.length) throw new Error('No WATCHOUT director set'); return { ok: true, text: `→ ${d.map(hostName).join(', ')} · ${S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · UDP 3040'}` }; }
           if (T === 'res') return { ok: true, text: `→ ${resHosts().map(hostName).join(', ')} · OSC ${S.devices.res.port}` };
           if (T === 'hive') return { ok: true, text: `→ ${hostName(hiveHost()[0])} · OSC ${S.devices.hive.port}` };
+          if (T === 'vmix') return { ok: true, text: `→ ${vmixHosts().map(hostName).join(', ')} · TCP ${S.devices.vmix.port}` };
+          if (T === 'mil') return { ok: true, text: `→ ${milHosts().map(hostName).join(', ')} · OSC ${S.devices.mil.port}` };
         } catch (err) { return { ok: false, text: err.message }; }
         return null;
       })();
@@ -5282,13 +5291,21 @@
           ${/^grp/.test(it.resAct) ? `<label>Group <input type="number" min="1" data-ff="resGroup" value="${it.resGroup}"></label>` : ''}
         </div>
         <p class="hint">Resolume takes 0–1 for the full range of the parameter.</p>`
+        : T === 'vmix' ? `
+        <label>Parameter <select data-ff="vmixAct">${opt(VMIX_FADER, it.vmixAct)}</select></label>
+        ${it.vmixAct === 'volume' ? `<label>Input (number, name or key) <input type="text" data-ff="vmixInput" value="${esc(it.vmixInput)}" spellcheck="false" placeholder="e.g. 1"></label>` : ''}
+        <p class="hint">${it.vmixAct === 'tbar' ? 'Moves the vMix T-bar: 0 = A, 255 = B. Reaching the end completes the transition, like the real T-bar.' : 'Volume in vMix’s 0–100 scale. While you move it, Show Captain sends up to 20 updates a second, and always the final value.'}</p>`
+        : T === 'mil' ? `
+        <label>Parameter <select data-ff="milAct">${opt(MIL_FADER, it.milAct)}</select></label>
+        ${['opacity', 'mspeed'].includes(it.milAct) ? `<label>Layer name <input type="text" data-ff="milLayer" value="${esc(it.milLayer)}" spellcheck="false" placeholder="empty = the layer selected in Millumin"></label>` : ''}
+        <p class="hint">${it.milAct === 'mspeed' ? 'Media speed: 1 = normal, 0.5 = half, 2 = double.' : 'Millumin takes 0–1 (0 = off, 1 = full).'}</p>`
         : `
         <label>Parameter <select data-ff="hiveAct">${opt(HIVE_FADER, it.hiveAct)}</select></label>
         ${['mix', 'master'].includes(it.hiveAct) ? '' : `<label>Layer <select data-ff="hiveLayer"><option value="1"${it.hiveLayer === 1 ? ' selected' : ''}>Layer 1</option><option value="2"${it.hiveLayer === 2 ? ' selected' : ''}>Layer 2</option></select></label>`}
         <p class="hint">${it.hiveAct === 'mix' ? 'Crossfades layer 1 → layer 2 (0 = all layer 1, 1 = all layer 2).' : it.hiveAct === 'volume' ? 'Volume in % (0–100).' : 'Hive takes 0–1; many parameters sit at 0.5 when unchanged.'}</p>`;
       el.innerHTML = common + `
         <div class="mk-head"><h2>Sends to</h2></div>
-        <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter' }, T)}</select></label>
+        <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter', vmix: 'vMix (volume / T-bar)', mil: 'Millumin parameter' }, T)}</select></label>
         ${dest ? `<div class="sdev${dest.ok ? '' : ' bad'}"><span>${esc(dest.text)}</span><button class="linkbtn" data-fa="devices">Devices…</button></div>` : ''}
         ${targetHtml}
         <div class="grid2">
@@ -5347,11 +5364,26 @@
     const line = `setInput ${woQ(it.woKey.trim())} ${v}${fade ? ' ' + fade : ''}\r\n`;      // WO6 protocol over UDP (fire-and-forget)
     for (const h of dirs) window.native.udpSend({ kind: 'wo6', local: '', host: h.ip, port: 3040, data: Array.from(enc.encode(line)) });
   }
+  // vMix: one TCP command per update, at most ~20 a second while moving, always the final value (confirmed on release)
+  function vmixFaderSend(it, v, final) {
+    const hosts = vmixHosts();
+    if (it.vmixAct === 'volume' && !String(it.vmixInput || '').trim()) return sliderErr(it, 'enter the vMix input');
+    const go = () => { it._vxAt = performance.now(); it._vxPend = null;
+      const line = vmixLine({ act: it.vmixAct, input: it.vmixInput, value: String(it._vxVal) }) + '\r\n';
+      for (const h of hosts) window.native.cmdRun({ type: 'tcp', raw: true, vmix: true, host: h.ip, port: S.devices.vmix.port, payload: line, readMs: it._vxFinal ? 1500 : 0, timeout: 2000 })
+        .then((r) => { if (!r.ok) setStatus(`Fader “${it.label}” → ${h.ip}: ${r.info}`, 'err'); }); };
+    it._vxVal = it.vmixAct === 'tbar' ? Math.round(v) : Math.round(v * 10) / 10; it._vxFinal = !!final;
+    clearTimeout(it._vxPend);
+    const since = performance.now() - (it._vxAt || 0);
+    if (final || since >= 50) go(); else it._vxPend = setTimeout(go, 50 - since);
+  }
   function sliderSend(it, final) {
     const v = it.target === 'osc' && it.type === 'i' ? Math.round(it.value) : Math.round(it.value * 1e6) / 1e6;
     try {
       if (it.target === 'wo') return woFaderSend(it, v, final);
       if (it.target === 'res') return oscOut(it, resHosts(), S.devices.res.port, resMsgs({ act: it.resAct, layer: it.resLayer, clip: it.resClip, group: it.resGroup, value: v }), final);
+      if (it.target === 'vmix') return vmixFaderSend(it, v, final);
+      if (it.target === 'mil') return oscOut(it, milHosts(), S.devices.mil.port, milMsgs({ act: it.milAct, layer: it.milLayer, value: v }), final);
       if (it.target === 'hive') { const p = HIVE_PARAMS[it.hiveAct]; return oscOut(it, hiveHost(), S.devices.hive.port, hiveMsgs(p ? { act: 'param', param: it.hiveAct, layer: it.hiveLayer, value: v } : { act: it.hiveAct, layer: it.hiveLayer, value: v }), final); }
     } catch (err) { return sliderErr(it, err.message + ' — open Devices'); }
     if (!it.address || it.address[0] !== '/') return sliderErr(it, 'OSC address must start with “/”');
@@ -5498,7 +5530,7 @@
   function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
   function blankDial(deckId, i) {
     return { id: subId(deckId, 'd', i), sub: 'dial', kind: 'knob', link: '', label: `Knob ${i + 1}`, color: '#3fc380', host: '127.0.0.1', port: 8000, address: `/knob/${i + 1}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
-      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, wrap: false, centerBtn: false, ticks: 100, accel: 1, actions: [] };
+      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', wrap: false, centerBtn: false, ticks: 100, accel: 1, actions: [] };
   }
   function cleanDeck(it, id) {
     const model = typeof it.model === 'string' && it.model ? it.model.slice(0, 40) : 'original-mk2';
@@ -6542,7 +6574,7 @@
           if (l && !it.label) { l.remove(); l = null; }
         }
         if (l) l.textContent = it.label || KIND_NAME[it.kind]; const n = $(`#fireList .frow[data-id="${it.id}"] .fname`); if (n) n.textContent = it.label || KIND_NAME[it.kind]; refreshDeckEls(); scheduleSave(); }
-      else if (f === 'host' || f === 'address' || f === 'woKey') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
+      else if (f === 'host' || f === 'address' || f === 'woKey' || f === 'vmixInput' || f === 'milLayer') { it[f] = e.target.value; sliderWarned = false; scheduleSave(); }
       else if (f === 'text' && it.kind === 'text') {
         it.text = e.target.value.slice(0, 2000);
         const t = $(`.fitem[data-id="${it.id}"] .ftx`, grid); if (t) t.textContent = it.text;
@@ -6651,11 +6683,12 @@
       else if (f === 'showValue') it.showValue = t.checked;
       else if (f === 'wrap') { it.wrap = t.value === '1'; it.value = knobStep(it, it.value); }
       else if (f === 'centerBtn') it.centerBtn = t.checked;
-      else if (f === 'target' || f === 'resAct' || f === 'hiveAct') {
+      else if (f === 'target' || f === 'resAct' || f === 'hiveAct' || f === 'vmixAct' || f === 'milAct') {
+        const autoWas = faderAutoLabel(it);
         it[f] = t.value; sliderWarned = false;
-        const want = it.target === 'hive' && it.hiveAct === 'volume' ? [0, 100] : it.target === 'osc' ? null : [0, 1];      // sensible range for the new target
+        const want = faderRange(it);      // sensible range for the new target
         if (want) { it.min = want[0]; it.max = want[1]; it.type = 'f'; it.def = clamp(it.def, it.min, it.max); it.value = clamp(it.value, it.min, it.max); }
-        if (/^(Slider|Fader|Knob) \d+$/.test(it.label) || it.label === '') it.label = it.target === 'wo' ? 'WATCHOUT variable' : it.target === 'res' ? RES_FADER[it.resAct].replace(/^.* · /, 'Resolume ') : it.target === 'hive' ? 'Hive ' + HIVE_FADER[it.hiveAct].replace(/ \(.*$/, '').toLowerCase() : it.label;
+        if (/^(Slider|Fader|Knob) \d+$/.test(it.label) || it.label === '' || it.label === autoWas) it.label = faderAutoLabel(it) || it.label;
       }
       else if (f === 'woFade') it.woFade = clamp(Math.round(Number(t.value) || 0), 0, 600000);
       else if (f === 'resLayer' || f === 'resClip' || f === 'resGroup') it[f] = Math.max(1, Math.round(Number(t.value) || 1));
