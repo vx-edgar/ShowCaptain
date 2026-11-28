@@ -6906,7 +6906,7 @@
     ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['Ctrl + 8 / numpad *', 'Jump the view to the playhead']]],
     ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also)'], ['Ctrl + 0', 'Fit frame: zoom to the page\'s frame'], ['Ctrl + 1', 'Show all: zoom to every element on the page'], ['Ctrl + F', 'Go to Show mode, full screen (the Show window covers the taskbar)'], ['Ctrl + W', 'In the Show window: leave full screen; press again to close the window'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
     ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
-    ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
+    ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + K', 'Devices (open / close)'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
   async function showAbout() {
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
@@ -6942,6 +6942,7 @@
   }
   function doCmd(cmd) {
     switch (cmd) {
+      case 'devices': if ($('#devPanel').classList.contains('open')) closeDevices(); else openDevices(); break;
       case 'add': addCue(); break;
       case 'dup': if (S.cues.length) cueAction(selected, 'dup'); break;
       case 'del': if (S.cues.length) cueAction(selected, 'del'); break;
@@ -8353,6 +8354,7 @@
       if (k === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
       if (k === 'o') { e.preventDefault(); openProject(); return; }
       if (k === 'n') { e.preventDefault(); newProject(); return; }
+      if (k === 'k' && !e.shiftKey) { e.preventDefault(); doCmd('devices'); return; }
       if (!typing && !e.shiftKey && (k === 'c' || k === 'x' || k === 'v' || k === 'd') && !window.getSelection().toString() && clipKey(k)) { e.preventDefault(); return; }
       const zin = k === '+' || k === '=' || e.code === 'NumpadAdd', zout = k === '-' || k === '_' || e.code === 'NumpadSubtract';
       if ((zin || zout) && S.ui.page === 'main') {            // Ctrl + / Ctrl − zoom the timeline (not the whole window)
@@ -8695,7 +8697,6 @@
 
   function initThemePanel() {
     buildThemePanel();
-    $('#themeBtn').addEventListener('click', () => ($('#themePanel').classList.contains('open') ? closeTheme() : openTheme()));
     $('#themeClose').addEventListener('click', closeTheme);
 
     $('#themePreset').addEventListener('change', (e) => {

@@ -38,9 +38,15 @@
       </div>
     </div>
     <div class="menu-wrap">
+      <button class="mbtn" data-menu="editMenu" aria-haspopup="true">Edit</button>
+      <div id="editMenu" class="menu hidden" role="menu">
+        <button data-cmd="theme"><span>Theme &amp; fonts…</span></button>
+        <button data-cmd="devices"><span>Devices…</span><kbd>Ctrl+K</kbd></button>
+      </div>
+    </div>
+    <div class="menu-wrap">
       <button class="mbtn" data-menu="viewMenu" aria-haspopup="true">View</button>
       <div id="viewMenu" class="menu hidden" role="menu">
-        <button data-cmd="theme"><span>Theme &amp; fonts…</span></button>
         <button data-cmd="mini"><span>Mini window</span></button>
         <button data-cmd="mode"><span>Start screen (choose view)…</span></button>
         <div class="menu-sep">Timeline</div>
@@ -75,7 +81,6 @@
     <i class="tsep tport"></i>
     <button id="projSave" class="tbtn" title="Ctrl+S">Save</button>
     <button id="miniBtn" class="tbtn" title="Floating always-on-top window with the timecode and Play / Pause / Stop">Mini window</button>
-    <button id="themeBtn" class="tbtn">Theme &amp; fonts</button>
     <button id="devBtn" class="tbtn" title="WATCHOUT directors, Resolume PCs, PJLink projectors and the Hive queen: set them once, use them in every command">Devices</button>
     <span class="spacer"></span>
     <span id="tbTc" class="tb-tc" title="Timecode">00:00:00:00</span>
