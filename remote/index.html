@@ -249,12 +249,18 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
   'use strict';
   const $ = (s) => document.querySelector(s);
   // Haptics: a short buzz on a button press and small ticks while a slider / knob moves. Android tablets only (iPad Safari has no vibrate API, so it is skipped quietly).
-  const CAN_BUZZ = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  // In the Show window on the PC (window.scPop) the same moments tap the Logitech MX Master 4 instead, through the app
+  // (its on/off switch is in the app: Edit ▸ Mouse haptics). kind: 'tap' press / release, 'tick' a slider or knob step.
+  const MOUSE = typeof window.scPop === 'object' && window.scPop && typeof window.scPop.haptic === 'function';
+  const CAN_BUZZ = !MOUSE && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   let hapOn = true; try { hapOn = localStorage.getItem('sc-haptic') !== '0'; } catch (_) { /* */ }
-  const buzz = (ms) => { if (!CAN_BUZZ || !hapOn) return; try { navigator.vibrate(ms); } catch (_) { /* */ } };
+  const buzz = (ms, kind) => {
+    if (MOUSE) { try { window.scPop.haptic(kind || 'tap'); } catch (_) { /* */ } return; }
+    if (!CAN_BUZZ || !hapOn) return; try { navigator.vibrate(ms); } catch (_) { /* */ }
+  };
   const tickAt = (it, lastRef) => {      // a pulse as strong as a button press each time the value moves a tenth of its range (at most about every 60 ms, so each one is felt)
     const span = (it.max - it.min) || 1, k = Math.round((it.value - it.min) / span * 10), n = performance.now();
-    if (k !== lastRef.k) { lastRef.k = k; if (n - (lastRef.t || 0) >= 60) { lastRef.t = n; buzz(12); } }
+    if (k !== lastRef.k) { lastRef.k = k; if (n - (lastRef.t || 0) >= 60) { lastRef.t = n; buzz(12, 'tick'); } }
   };
   const QS = new URLSearchParams(location.search), POP = QS.get('pop') === '1';      // POP: the pop-out Show window on the PC (key in the address, not the PIN)
   let pin = ''; if (POP) pin = QS.get('k') || ''; else try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
@@ -371,6 +377,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
   function goPage(id) { if (!S.pages.some((p) => p.id === id) || id === S.page) return; S.page = id; pickItems(); render(); paintRun(); }
   $('#pages').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    buzz(12, 'mode');                                                          // switching Surface pages
     if (b.dataset.pg !== undefined) goPage(b.dataset.pg);
     else { const i = S.pages.findIndex((p) => p.id === S.page), n = S.pages.length; goPage(S.pages[(i + Number(b.dataset.step) + n) % n].id); }
   });

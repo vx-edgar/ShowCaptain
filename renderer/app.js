@@ -4750,7 +4750,11 @@
   // ---- guide lines while moving: a line appears when an edge or the centre of what you drag lines up with another element on the
   // page, and a different coloured one when it lines up with the centre of the frame (horizontally or vertically)
   function clearGuides() { $$('#fireGrid .fguide').forEach((n) => n.parentNode && n.parentNode.removeChild(n)); }
+  let guideKey = '';                     // the guides showing now: the MX Master taps once each time a new line-up appears
   function paintGuides(movers, cell) {
+    try { return paintGuides0(movers, cell); } finally { const k = $$('#fireGrid .fguide').map((n) => n.className + n.style.cssText).sort().join('|'); if (k && k !== guideKey && window.SCHaptic) SCHaptic.tap('snap'); guideKey = k; }
+  }
+  function paintGuides0(movers, cell) {
     clearGuides();
     const grid = $('#fireGrid'); if (!grid || !movers.length) return;
     const ids = new Set(movers.map((m) => m.id)), eps = 0.01;
@@ -6045,7 +6049,7 @@
         monCheckNow(); return;
       }
       if (isBtn(it) || it.kind === 'macro') {     // ---- run: press (momentary / toggle) or release; a macro fires on press (a text that acts as a button too)
-        el.classList.add('down');
+        el.classList.add('down'); if (window.SCHaptic) SCHaptic.tap('tap');      // MX Master 4: same moments as the Android tablet buzz
         const up = (ev) => {
           el.classList.remove('down');
           if (it.mode === 'release' && ev.type === 'pointerup') {
@@ -6061,20 +6065,21 @@
       }
       if (it.kind === 'knob') {                              // ---- run: knob (centre button, or drag to turn)
         const svg = $('svg.kn', el);
-        if (it.centerBtn && svg && inKnobCentre(svg, e)) { it.wrap = !it.wrap; renderFire(); scheduleSave(); setStatus(`“${it.label}”: ${it.wrap ? 'circular' : 'min–max'}`); return; }
+        if (it.centerBtn && svg && inKnobCentre(svg, e)) { if (window.SCHaptic) SCHaptic.tap('tap'); it.wrap = !it.wrap; renderFire(); scheduleSave(); setStatus(`“${it.label}”: ${it.wrap ? 'circular' : 'min–max'}`); return; }
         el.classList.add('active');
+        const tk = window.SCHaptic ? SCHaptic.ticker(it) : null; if (tk) SCHaptic.tap('tap');
         let lastY = e.clientY, lastX = e.clientX, last = 0, lastV = 0;
         const mv = (ev) => {
           const d = (lastY - ev.clientY) + (ev.clientX - lastX) * 0.5;
           lastY = ev.clientY; lastX = ev.clientX;
           if (!d) return;
           it.value = knobStep(it, it.value + d / (ev.shiftKey ? 1600 : 160) * ((it.max - it.min) || 1));
-          paintSliderEl(it);
+          paintSliderEl(it); if (tk) tk.move(it.value);
           const now = performance.now();
           if (now - lastV >= 60) { lastV = now; remoteEvt('value', { id: it.id, value: it.value }); }
           if (!it.onRelease && now - last >= 30) { last = now; sliderSend(it, false); }
         };
-        const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('active'); el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave(); };
+        const up = () => { if (tk) SCHaptic.tap('tap'); window.removeEventListener('pointermove', mv); el.classList.remove('active'); el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave(); };
         window.addEventListener('pointermove', mv);
         window.addEventListener('pointerup', up, { once: true });
         return;
@@ -6082,16 +6087,17 @@
       // ---- run: slider drag
       let last = 0, lastV = 0;
       el.classList.add('active');
+      const tk = window.SCHaptic ? SCHaptic.ticker(it) : null; if (tk) SCHaptic.tap('tap');
       sliderValue(it, el, e);
       remoteEvt('value', { id: it.id, value: it.value }); lastV = performance.now();
       if (!it.onRelease) { sliderSend(it, false); last = performance.now(); }
       const mv = (ev) => {
-        sliderValue(it, el, ev);
+        sliderValue(it, el, ev); if (tk) tk.move(it.value);
         const now = performance.now();
         if (now - lastV >= 60) { lastV = now; remoteEvt('value', { id: it.id, value: it.value }); }
         if (!it.onRelease && now - last >= 30) { last = now; sliderSend(it, false); }
       };
-      const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('active'); el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave(); };
+      const up = () => { if (tk) SCHaptic.tap('tap'); window.removeEventListener('pointermove', mv); el.classList.remove('active'); el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave(); };
       window.addEventListener('pointermove', mv);
       window.addEventListener('pointerup', up, { once: true });
     });
@@ -6103,6 +6109,7 @@
       if (!it || !it.enabled) return;
       e.preventDefault();
       it.value = knobStep(it, it.value + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.001 : 0.01) * ((it.max - it.min) || 1));
+      if (window.SCHaptic) SCHaptic.tap('tick');                     // a light tick per wheel notch (limited, so a fast spin never buzzes)
       paintSliderEl(it); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave();
     }, { passive: false });
     grid.addEventListener('dblclick', (e) => {
@@ -6929,6 +6936,36 @@
     document.body.appendChild(wrap);
     wrap.querySelector('.modal-actions button').focus();
   }
+  // Edit ▸ Mouse haptics: the Logitech MX Master 4 taps in Show mode, on GO / Fire now / Test, view switches and alignment snaps
+  async function showHaptics() {
+    const n = window.native;
+    if (!n.hapticStatus) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-back';
+    wrap.innerHTML = `<div class="modal hap-modal" role="dialog" aria-modal="true" aria-label="Mouse haptics"><h3>Mouse haptics (MX Master 4)</h3>
+      <label class="hap-on"><input type="checkbox" data-h="on"> Tap the mouse when I use Show Captain</label>
+      <div class="hap-st" data-h="st"></div>
+      <p class="hint">It taps on: every Surface button press in ▶ Show, a light tick as a slider or knob moves, GO, ▶ Fire now and ▶ Test buttons, switching views or Edit / Show, and when a Surface element lines up with a guide while you drag it.</p>
+      <p class="hint"><b>One-time setup:</b> open <b>Logi Options+</b> ▸ <b>Marketplace</b>, search <b>Haptic Web Plugin</b> and install it (free). Keep Logi Options+ running. How strong the taps are is set in Logi Options+ (Haptic feedback).</p>
+      <div class="modal-actions"><button class="btn small" data-h="mkt">Open the plugin page</button><button class="btn small" data-h="test">Test tap</button><button class="btn small primary" data-h="close">Close</button></div></div>`;
+    const ST = { off: 'Off.', connecting: 'Looking for the Haptic Web Plugin…', ok: '● Connected to Logi Options+. Try “Test tap”.', missing: 'Haptic Web Plugin not found. Install it in Logi Options+ (see below) and keep Logi Options+ running. Show Captain keeps looking.' };
+    const paint = (st) => { if (!st) return; $('[data-h="on"]', wrap).checked = !!st.on; const el = $('[data-h="st"]', wrap); el.textContent = ST[st.status] || ''; el.classList.toggle('ok', st.status === 'ok'); $('[data-h="test"]', wrap).disabled = !st.on; };
+    const done = () => { wrap.remove(); document.removeEventListener('sc-mxh', onSt); };
+    const onSt = (e) => paint(e.detail);
+    document.addEventListener('sc-mxh', onSt);
+    wrap.addEventListener('change', async (e) => { if (e.target.dataset.h === 'on') paint(await n.hapticSet(e.target.checked)); });
+    wrap.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-h]'); if (e.target === wrap) { done(); return; } if (!b) return;
+      if (b.dataset.h === 'close') done();
+      else if (b.dataset.h === 'test') n.haptic('test');
+      else if (b.dataset.h === 'mkt' && n.hapticHelp) n.hapticHelp();
+    });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
+    document.body.appendChild(wrap);
+    paint(await n.hapticStatus().catch(() => null));
+    $('[data-h="close"]', wrap).focus();
+  }
+  if (window.native && window.native.onHapticStatus) window.native.onHapticStatus((st) => document.dispatchEvent(new CustomEvent('sc-mxh', { detail: st })));
   function showKeys() {
     const wrap = document.createElement('div');
     wrap.className = 'modal-back';
@@ -6963,6 +7000,7 @@
       case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = S.ui.fireLOff = S.ui.fireROff = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
       case 'keys': showKeys(); break;
       case 'about': showAbout(); break;
+      case 'haptics': showHaptics(); break;
       default: break;
     }
   }

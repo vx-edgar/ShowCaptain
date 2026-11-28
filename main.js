@@ -660,6 +660,27 @@ ipcMain.on('settings:save', (e, json) => {
   } catch (_) { /* ignore */ }
 });
 
+// ---------------------------------------------------------------- MX Master 4 haptics (through the Haptic Web Plugin in Logi Options+)
+// The on/off switch is one app-wide setting kept in settings.json as "mxHaptic" (on unless turned off), so TC Cue, TC Timeline,
+// the Surface and the Show window all follow it. Taps come from every Show Captain window on this PC (not from the web remote:
+// whoever holds the iPad isn't holding the mouse).
+const mxh = require('./mxhaptic');
+function mxhSaved() { try { const j = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); return !(j && j.mxHaptic === false); } catch (_) { return true; } }
+function mxhSave(on) {
+  try {
+    let j = {}; try { j = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')) || {}; } catch (_) { /* first save */ }
+    j.mxHaptic = !!on;
+    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+    fs.writeFileSync(settingsPath(), JSON.stringify(j), 'utf8');
+  } catch (_) { /* ignore */ }
+}
+mxh.onStatus(() => { const st = mxh.status(); for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('mxh:status', st); });
+ipcMain.on('mxh:tap', (_e, kind) => { mxh.tap(String(kind || 'tap').slice(0, 12)); });
+ipcMain.handle('mxh:status', () => mxh.status());
+ipcMain.on('mxh:help', () => { shell.openExternal('https://marketplace.logi.com/plugin/HapticWeb/en').catch(() => {}); });   // only this one address
+ipcMain.handle('mxh:set', (_e, on) => { mxhSave(!!on); mxh.setEnabled(!!on); if (on) setTimeout(() => mxh.tap('test'), 400); return mxh.status(); });
+app.whenReady().then(() => mxh.setEnabled(mxhSaved()));
+
 // ---------------------------------------------------------------- projects (.edg; older .tcproj still open) and generic JSON files
 const projectsDir = () => path.join(app.getPath('documents'), 'Show Captain');
 const stripExt = (p) => path.basename(p).replace(/\.(edg|tcproj|json)$/i, '');

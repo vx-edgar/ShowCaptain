@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('scPop', {
   onTop: (cb) => ipcRenderer.on('pop:top', (_e, on) => cb(!!on)),
   setKiosk: (on) => ipcRenderer.send('pop:kiosk', !!on),                       // full screen over everything, taskbar included
   onKiosk: (cb) => ipcRenderer.on('pop:kiosk', (_e, on) => cb(!!on)),
+  haptic: (kind) => ipcRenderer.send('mxh:tap', String(kind)),                // MX Master 4 tap (same switch as the app)
   win: (act) => ipcRenderer.send('pop:winctl', String(act))                     // 'min' | 'close' (the kiosk corner buttons)
 });

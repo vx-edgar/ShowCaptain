@@ -1083,6 +1083,11 @@ html .fire-grid .fitem .rz { transform-origin: bottom right; }
 .keys-grid td { padding: .38rem 0; }
 .keys-grid kbd { font-size: .86rem; }
 .modal.about-modal { width: min(30rem, 92vw); text-align: center; }
+.modal.hap-modal { width: min(32rem, 92vw); }
+.hap-modal .hap-on { display: flex; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-weight: 600; }
+.hap-modal .hap-st { color: var(--muted); margin: 0 0 .6rem; min-height: 1.2em; }
+.hap-modal .hap-st.ok { color: var(--ok); }
+.hap-modal .hint { line-height: 1.45; }
 .about-modal h2 { margin: .2rem 0 0; font-size: 1.6rem; text-transform: none; letter-spacing: 0; }
 .about-ver { color: var(--muted); margin: .2rem 0 .8rem; font-family: var(--mono); }
 .about-modal p { line-height: 1.5; margin: .6rem 0; }

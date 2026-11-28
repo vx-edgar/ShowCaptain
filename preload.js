@@ -59,6 +59,12 @@ contextBridge.exposeInMainWorld('native', {
   deckBrightness: (p) => ipcRenderer.send('deck:brightness', p),
   onDeckDevices: (cb) => ipcRenderer.on('deck:devices', (_e, s) => cb(s)),
   onDeckInput: (cb) => ipcRenderer.on('deck:input', (_e, p) => cb(p)),
+  // MX Master 4 haptics (Logi Options+ ▸ Haptic Web Plugin): kind = 'tap' | 'tick' | 'go' | 'mode' | 'snap' | 'test'
+  haptic: (kind) => ipcRenderer.send('mxh:tap', kind),
+  hapticStatus: () => ipcRenderer.invoke('mxh:status'),
+  hapticSet: (on) => ipcRenderer.invoke('mxh:set', !!on),
+  hapticHelp: () => ipcRenderer.send('mxh:help'),
+  onHapticStatus: (cb) => ipcRenderer.on('mxh:status', (_e, s) => cb(s)),
   ntpSync: (srv) => ipcRenderer.invoke('ntp:sync', srv),
   ntpSetSystem: (srv) => ipcRenderer.invoke('ntp:setsystem', srv),
   cmdRun: (step) => ipcRenderer.invoke('cmd:run', step),

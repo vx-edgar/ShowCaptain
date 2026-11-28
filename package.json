@@ -35,6 +35,7 @@
       "wo7.js",
       "pjscan.js",
       "streamdeck.js",
+      "mxhaptic.js",
       "ntp.js",
       "remote.js",
       "remote/**/*",

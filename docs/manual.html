@@ -54,6 +54,7 @@ ol li,ul li{margin:3px 0}
 <a href="#commands">Commands</a>
 <a href="#remote">iPad / browser remote</a>
 <a href="#deck">Stream Deck</a>
+<a href="#mouse">Mouse haptics (MX Master 4)</a>
 <a href="#companion">Bitfocus Companion</a>
 <a href="#outputs">Timecode outputs</a>
 <a href="#projects">Projects and files</a>
@@ -73,6 +74,7 @@ ol li,ul li{margin:3px 0}
 <li><b>Help ▸ About</b> shows the version, who made it and the GitHub link.</li>
 <li>New <b>Edit</b> menu with <b>Theme &amp; fonts</b> and <b>Devices</b> (<kbd>Ctrl</kbd>+<kbd>K</kbd>). The Theme &amp; fonts button is no longer on the toolbar.</li>
 <li>The <b>Keyboard shortcuts</b> window is bigger and easier to read.</li>
+<li><b>Mouse haptics</b> for the <b>Logitech MX Master 4</b>: the mouse taps when you press Surface buttons in Show, ticks as sliders and knobs move, and taps on GO, ▶ Fire now and ▶ Test, when you switch views or Edit / Show, and when an element snaps to a guide. Needs a free plugin in Logi Options+. See <a href="#mouse">Mouse haptics</a>.</li>
 </ul>
 <h2>Earlier: 1.7.9</h2>
 <ul>
@@ -335,6 +337,26 @@ ol li,ul li{margin:3px 0}
 <li>Show Captain draws the keys itself: label, colour, ON / OFF, a green or red flash for the result.</li>
 </ul>
 <div class="warn">Close the Elgato Stream Deck app while Show Captain drives a deck. A deck held by another app shows as <i>in use</i> with <b>Retry</b>.</div>
+</section>
+
+<section id="mouse">
+<h2>Mouse haptics (Logitech MX Master 4)</h2>
+<p>The MX Master 4 has a small motor under your thumb. Show Captain can make it tap, so you feel a press without looking.</p>
+<h3>Set it up once</h3>
+<ol>
+<li>Open <b>Logi Options+</b> and go to <b>Marketplace</b>.</li>
+<li>Search for <b>Haptic Web Plugin</b> and install it. It's free.</li>
+<li>Keep Logi Options+ running. The strength of the taps is set in Logi Options+ under Haptic feedback.</li>
+<li>In Show Captain, open <b>Edit ▸ Mouse haptics (MX Master 4)</b>. It should say <b>Connected</b>. Press <b>Test tap</b> to feel one.</li>
+</ol>
+<h3>When it taps</h3>
+<ul>
+<li><b>Surface in ▶ Show</b> (main window and the Show window): a tap on every button press, on touching and letting go of a slider or knob, and a light tick as a slider or knob moves (about every tenth of its range, and on each wheel notch on a knob).</li>
+<li><b>GO</b>, <b>▶ Fire now</b> and the <b>▶ Test</b> buttons (Devices, cue steps, Schedule): a firmer knock.</li>
+<li><b>Switching</b> views (Surface, TC Cue, TC Timeline, Schedule), Edit / ▶ Show, and Surface pages: a soft click.</li>
+<li><b>Surface Edit</b>: a light click when the element you drag lines up with a guide.</li>
+</ul>
+<p>Turn it off with the tick box in the same window. If the plugin isn't installed or Logi Options+ is closed, nothing happens and Show Captain keeps looking for it in the background. The iPad and Android remotes don't tap the mouse (the Android tablet buzzes on its own).</p>
 </section>
 
 <section id="companion">
