@@ -211,6 +211,13 @@ body.kiosk #kbar { display:flex; }
 #kbar button { width:46px; height:40px; border:0; border-radius:8px; background:transparent; color:var(--text); font:600 1.1rem var(--sans); cursor:pointer; }
 #kbar button:hover { background:var(--panel-2); }
 #kbar #kClose:hover { background:#c42b1c; color:#fff; }
+
+/* Button press: a very subtle shrink and expand (like Text and Graphic elements), instead of the bright ring */
+html .fbtn { transition: transform .09s ease-out, filter .09s; }
+html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
+html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
+html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
+@keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
 </style>
 </head>
 <body data-state="stopped">

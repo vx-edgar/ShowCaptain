@@ -1024,3 +1024,10 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 .lane-track .mkfan .mk { position: relative; left: auto; top: auto; bottom: auto; width: auto; height: 1.25rem; border-left: 0; flex: none; }
 .lane-track .mkfan .mk span { position: static; display: block; transform: none; }
 .lane-track .mkfan .mk::before { display: none; }
+
+/* Button press: a very subtle shrink and expand (like Text and Graphic elements), instead of the bright ring */
+html .fbtn { transition: transform .09s ease-out, filter .09s; }
+html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
+html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
+html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
+@keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
