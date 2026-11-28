@@ -6015,18 +6015,27 @@
         const mv = (ev) => {
           const dx = Math.round((ev.clientX - x0) / cell), dy = Math.round((ev.clientY - y0) / cell);
           const v0 = it.kind === 'slider' && isVert(it);
+          // while resizing: Shift keeps the shape (aspect ratio), Alt resizes from the centre, Shift + Alt (or Shift + Ctrl) does both
+          const keepAR = ev.shiftKey, centre = ev.altKey || (ev.ctrlKey && ev.shiftKey);
+          const rbox = (b, g) => {
+            const k = centre ? 2 : 1;
+            let w = b.w + k * dx, h = b.h + k * dy;
+            if (keepAR) { const s = Math.max(w / b.w, h / b.h); w = Math.round(b.w * s); h = Math.round(b.h * s); }
+            w = clamp(w, 1, maxW(g)); h = clamp(h, 1, maxH(g));
+            return centre ? { x: clamp(b.x - Math.floor((w - b.w) / 2), 0, 120 * gridN()), y: clamp(b.y - Math.floor((h - b.h) / 2), 0, 120 * gridN()), w, h } : { x: b.x, y: b.y, w, h };
+          };
           if (resize && it.kind === 'deck') {              // Stream Deck: scale the whole picture, keys stay square
             const L = deckLayout(it.model), b = deckSize(L, 1);
             it.scale = deckScale(Math.max((o.w + dx) / b.w, (o.h + dy) / b.h));
             Object.assign(it, deckSize(L, it.scale));
           }
-          else if (resize) { it.w = clamp(o.w + dx, 1, maxW(it)); it.h = clamp(o.h + dy, 1, maxH(it)); }
+          else if (resize) Object.assign(it, rbox(o, it));
           else { it.x = clamp(o.x + dx, 0, 120 * gridN()); it.y = clamp(o.y + dy, 0, 120 * gridN()); }
           if (dx || dy) moved = true;
           if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
           if (group) for (const { g, o: go } of group) {          // the rest of the selection moves / resizes with it
             if (g === it) continue;
-            if (resize) { g.w = clamp(go.w + dx, 1, maxW(g)); g.h = clamp(go.h + dy, 1, maxH(g)); }
+            if (resize) Object.assign(g, rbox(go, g));
             else { g.x = clamp(go.x + dx, 0, 120 * gridN()); g.y = clamp(go.y + dy, 0, 120 * gridN()); }
             const ge = fireEl(g.id); if (ge) Object.assign(ge.style, { left: g.x * cell + 'px', top: g.y * cell + 'px', width: g.w * cell + 'px', height: g.h * cell + 'px' });
           }
@@ -6915,7 +6924,7 @@
   const KEYS_GROUPS = [
     ['Cues and transport', [['F1 – F12', 'Fire cues 1–12'], ['Shift + F1 – F12', 'Select a cue without firing it'], ['Enter', 'GO the selected cue'], ['↑ / ↓', 'Select the previous / next cue'], ['Space', 'Pause / resume'], ['Esc', 'Deselect cues (stops playback when nothing is selected)']]],
     ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['Ctrl + 8 / numpad *', 'Jump the view to the playhead']]],
-    ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also)'], ['Alt + 1 – 5', 'View ▸ Layouts: save the pane layout in that slot'], ['Ctrl + 1 – 5', 'Bring that layout back'], ['Ctrl + 0', 'Fit frame: zoom to the page\'s frame'], ['Shift + Z', 'Show all: zoom to every element on the page (zoom extents)'], ['Ctrl + F', 'Go to Show mode, full screen (the Show window covers the taskbar)'], ['Ctrl + W', 'In the Show window: leave full screen; press again to close the window'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
+    ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also)'], ['Shift + drag the corner', 'Resize and keep the shape (aspect ratio)'], ['Alt + drag the corner', 'Resize from the centre'], ['Shift + Alt + drag the corner', 'Both together (Shift + Ctrl works too)'], ['Alt + 1 – 5', 'View ▸ Layouts: save the pane layout in that slot'], ['Ctrl + 1 – 5', 'Bring that layout back'], ['Ctrl + 0', 'Fit frame: zoom to the page\'s frame'], ['Shift + Z', 'Show all: zoom to every element on the page (zoom extents)'], ['Ctrl + F', 'Go to Show mode, full screen (the Show window covers the taskbar)'], ['Ctrl + W', 'In the Show window: leave full screen; press again to close the window'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
     ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + K', 'Devices (open / close)'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
