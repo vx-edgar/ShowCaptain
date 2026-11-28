@@ -1,5 +1,5 @@
 'use strict';
-// Screen frame keeps the bottom 8% for the page bar: drawn in the editor, and in the remote the page bar sits inside the frame
+// Screen frame keeps the bottom 4.8% for the page bar: drawn in the editor, and in the remote the page bar sits inside the frame
 //   xvfb-run -a npx electron --no-sandbox test/frame-bar.js --panel --sc-test
 const { app, BrowserWindow } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
   const r = await rw.webContents.executeJavaScript(`(() => { const g = document.querySelector('#grid').getBoundingClientRect(), p = document.querySelector('#pages').getBoundingClientRect(); return { gw: Math.round(g.width), gh: Math.round(g.height), gl: Math.round(g.left), gb: Math.round(g.bottom), pl: Math.round(p.left), pw: Math.round(p.width), pb: Math.round(p.bottom), ph: Math.round(p.height), fbar: document.body.classList.contains('fbar') }; })()`);
   check('remote: the frame is 16:9', Math.abs(r.gw / r.gh - 16 / 9) < 0.03, r);
   check('remote: the page bar sits inside the frame, on its bottom edge', r.fbar && Math.abs(r.pb - r.gb) <= 2 && Math.abs(r.pl - r.gl) <= 2 && Math.abs(r.pw - r.gw) <= 2, r);
-  check('remote: the bar is about 8% of the frame height', Math.abs(r.ph / r.gh - 0.08) < 0.02, r.ph / r.gh);
+  check('remote: the bar is about 4.8% of the frame height', Math.abs(r.ph / r.gh - 0.048) < 0.015, r.ph / r.gh);
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, (await rw.webContents.capturePage()).toPNG());
   console.log(failed ? '\nFAILED' : '\nall frame-bar checks passed');
   app.exit(failed ? 1 : 0);

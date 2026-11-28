@@ -1193,6 +1193,6 @@ html .fire-tab { font-size: 1.2rem; padding: .75rem .52rem; }
 
 .about-modal .about-disc { font-size: .82rem; color: var(--muted); line-height: 1.4; margin-top: .2rem; }
 
-/* Screen frame: the bottom 8% is the page bar (kept free for it; same place in Show mode and on the remote) */
-.fframe .ffr-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 8%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-style: normal; border-top: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent) 0 8px, transparent 8px 16px); pointer-events: none; overflow: hidden; }
+/* Screen frame: the bottom 4.8% is the page bar (kept free for it; same place in Show mode and on the remote) */
+.fframe .ffr-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4.8%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-style: normal; border-top: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent) 0 8px, transparent 8px 16px); pointer-events: none; overflow: hidden; }
 .fframe .ffr-bar span { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); opacity: .85; }

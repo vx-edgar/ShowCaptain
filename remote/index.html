@@ -453,13 +453,13 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     const nav = $('#pages');
     if (!on) { for (const k of ['left', 'width', 'top', 'height']) nav.style[k] = ''; nav.style.removeProperty('--pbh'); return; }
     requestAnimationFrame(() => {
-      const gr = $('#grid').getBoundingClientRect(), h = Math.max(24, rows * cell * 0.08);
+      const gr = $('#grid').getBoundingClientRect(), h = Math.max(16, rows * cell * 0.048);
       nav.style.left = gr.left + 'px'; nav.style.width = gr.width + 'px'; nav.style.top = (gr.bottom - h) + 'px'; nav.style.height = h + 'px'; nav.style.setProperty('--pbh', h + 'px');
     });
   }
   function render() {
     renderPages();
-    const fbar = !!(S.frame && S.nav && S.pages.length > 1);                 // frame + page bar: the bar is the bottom 8% of the screen frame
+    const fbar = !!(S.frame && S.nav && S.pages.length > 1);                 // frame + page bar: the bar is the bottom 4.8% of the screen frame
     document.body.classList.toggle('fbar', fbar);
     const g = $('#grid');
     const { cols, rows } = layoutSize();
