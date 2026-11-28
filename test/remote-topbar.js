@@ -1,5 +1,5 @@
 'use strict';
-// The remote's top bar (and the page bar without a frame) are 4.8 % of the screen height at any size
+// The remote's page bar is 4.8 % of the screen height at any size; the top bar keeps its own size
 //   xvfb-run -a npx electron --no-sandbox test/remote-topbar.js --panel --sc-test
 const { app, BrowserWindow } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -20,12 +20,12 @@ app.whenReady().then(async () => {
   const rrun = (js) => rw.webContents.executeJavaScript(js);
   const m = async () => rrun(`(() => ({ vh: innerHeight, h: document.querySelector('header').getBoundingClientRect().height, p: document.querySelector('#pages').getBoundingClientRect().height, tc: parseFloat(getComputedStyle(document.querySelector('#tc')).fontSize) }))()`);
   const a = await m();
-  check('top bar is about 4.8 % of the screen (768 px)', Math.abs(a.h / a.vh - 0.048) < 0.006, a);
+  check('top bar has its own size (not scaled with the screen)', a.h > 30 && a.h < 70, a);
   check('page bar is about 4.8 % of the screen too', Math.abs(a.p / a.vh - 0.048) < 0.006, a);
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, (await rw.webContents.capturePage()).toPNG());
   rw.setContentSize(1600, 1200); await sleep(800);
   const b = await m();
-  check('it keeps that share on a bigger screen (1200 px)', Math.abs(b.h / b.vh - 0.048) < 0.006 && b.tc > a.tc, b);
+  check('bigger screen: the top bar stays the same, the page bar keeps its 4.8 %', Math.abs(b.h - a.h) < 2 && b.tc === a.tc && Math.abs(b.p / b.vh - 0.048) < 0.006, b);
   console.log(failed ? '\nFAILED' : '\nall remote-topbar checks passed');
   app.exit(failed ? 1 : 0);
 });

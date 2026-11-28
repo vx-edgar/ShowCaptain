@@ -270,20 +270,17 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
 .fdeck .dkey span, .fdeck .dkey b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .fdeck .dk-head { cursor: default; }
 .fdeck::before { display: none; }
-/* top bar: a fixed share of the screen height (4.8 %, like the page bar), below the iPad / Android status area; everything in it scales with it */
+/* page bar height: 4.8 % of the screen (the top bar keeps its own size, Edgar 2026-11-28) */
 :root { --hh: max(26px, 4.8vh); }
-html body header, html[data-ui] body header { box-sizing:border-box; height:var(--hh); min-height:0; padding:0 calc(var(--hh) * .3); gap:calc(var(--hh) * .3); }
-html body header .brand { font-size:calc(var(--hh) * .34); }
-html body header .tc { font-size:calc(var(--hh) * .5); }
-html body header .pill { font-size:calc(var(--hh) * .22); padding:calc(var(--hh) * .06) calc(var(--hh) * .2); }
-html body header .lbl, html body header .topsw { font-size:calc(var(--hh) * .3); }
-html body header .hbtn { font-size:calc(var(--hh) * .3); height:calc(var(--hh) * .72); padding:0 calc(var(--hh) * .25); box-sizing:border-box; }
-html body header .dot { width:calc(var(--hh) * .24); height:calc(var(--hh) * .24); }
 /* page bar without a screen frame: the same 4.8 % share (plus the home-indicator area) */
 html body:not(.fbar) #pages.show { box-sizing:content-box; height:var(--hh); padding-top:0; padding-bottom:env(safe-area-inset-bottom); align-items:center; gap:calc(var(--hh) * .2); }
 html body #pages button, html body.fbar #pages button { font-size:calc(var(--hh) * .32); height:calc(var(--hh) * .76); padding:0 calc(var(--hh) * .45); min-width:0; }
 /* frame + page bar: same full-width bar at the bottom of the window as without a frame */
 html body.fbar #pages.show { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; margin:0; box-sizing:content-box; height:var(--hh); padding:0 .7rem env(safe-area-inset-bottom); align-items:center; gap:calc(var(--hh) * .2); }
+/* page bar: ONE bar for every page (with or without a frame): full width, flush with the bottom of the screen
+   (the iPad home-indicator area is part of the bar), always the same height (4.8 % of the screen) */
+html body #pages.show, html body.fbar #pages.show { display:flex; position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; height:var(--hh); margin:0; box-sizing:content-box; padding:0 .7rem env(safe-area-inset-bottom); align-items:center; justify-content:center; gap:calc(var(--hh) * .2); z-index:6; }
+html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-inset-bottom)); }
 </style>
 </head>
 <body data-state="stopped">
