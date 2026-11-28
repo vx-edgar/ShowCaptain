@@ -175,3 +175,7 @@ html body .schedframe, html[data-ui] body .schedframe { border-radius: 4px; }
 html[data-ui="win11"] body .schedframe { border-radius: 8px; }
 html body .schedwin .devwin-body, html[data-ui] body .schedwin .devwin-body { padding: 0; }
 html body .schedframe .devwin-head, html[data-ui] body .schedframe .devwin-head { padding: 6px 14px; min-height: 0; }
+
+/* date navigation (◀ Today ▶ date) sits on its own row, centred across the window width */
+.schedwin .modhead .snav, .schedframe .modhead .snav { flex: 1 1 100%; display: flex; align-items: center; justify-content: center; gap: .45rem; }
+.schedframe .modhead .spacer { display: none; }

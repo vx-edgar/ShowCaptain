@@ -7044,7 +7044,7 @@
       <p>A hobby project, and free to use for now.</p>
       <p class="about-disc">Provided as is, without warranty or guarantee. Use at your own risk. The author is not responsible for any malfunction, loss or damage that comes from using it.</p>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
-      <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a> and tell me which version you are running (it is shown at the top of this window: “Version ${esc(String(info.version || ''))}”). The link fills it in for you.</p>
+      <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a></p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
     const done = () => wrap.remove();
     wrap.querySelector('.modal-actions button').addEventListener('click', done);
@@ -7378,8 +7378,8 @@
     const inRange = today.getTime() >= r0 && today.getTime() < r1;
     const title = sp === 'week' ? (() => { const a = new Date(r0), b = new Date(r1 - 1); return `${a.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${b.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`; })()
       : sp === 'month' ? d.toLocaleDateString([], { month: 'long', year: 'numeric' }) : sp === 'year' ? String(d.getFullYear()) : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    head.innerHTML = `<button class="btn small" data-sx="prev" title="Previous ${unit}">◀</button><button class="btn small${inRange ? ' on' : ''}" data-sx="today">Today</button><button class="btn small" data-sx="next" title="Next ${unit}">▶</button>
-      <input type="date" class="sdate" data-sx="day" value="${ymd(d)}" title="Go to a date"><b class="sdaytxt">${esc(title)}</b>
+    head.innerHTML = `<span class="snav"><button class="btn small" data-sx="prev" title="Previous ${unit}">◀</button><button class="btn small${inRange ? ' on' : ''}" data-sx="today">Today</button><button class="btn small" data-sx="next" title="Next ${unit}">▶</button>
+      <input type="date" class="sdate" data-sx="day" value="${ymd(d)}" title="Go to a date"><b class="sdaytxt">${esc(title)}</b></span>
       <span class="spacer"></span>
       <span class="seg sseg sspan">${SPANS.map((k) => `<button class="btn small${sp === k ? ' on' : ''}" data-sx="span" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span>
       ${sp === 'day' ? `<span class="seg sseg"><button class="btn small${svLayout() === 'col' ? ' on' : ''}" data-sx="col" title="Time runs down the page (like Outlook)">▥ Column</button><button class="btn small${svLayout() === 'row' ? ' on' : ''}" data-sx="row" title="Time runs across, one row per button, cue or command (like Hive)">☰ Row</button></span>` : ''}
