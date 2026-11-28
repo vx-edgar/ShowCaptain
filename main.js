@@ -241,25 +241,44 @@ ipcMain.handle('launch:changelog', () => {     // the Version history table of t
   } catch (_) { return []; }
 });
 ipcMain.handle('launch:takeOpen', () => { const p = pendingOpen; pendingOpen = null; return p; });
-let manualWin = null;
-function openManual() {                       // the user guide (docs/manual.html) in a window of its own
-  if (manualWin && !manualWin.isDestroyed()) { if (manualWin.isMinimized()) manualWin.restore(); manualWin.focus(); return; }
-  const f = path.join(__dirname, 'docs', 'manual.html');
-  if (!fs.existsSync(f)) { dialog.showErrorBox('User guide', 'The user guide file was not found next to the app.'); return; }
+const docWins = {};
+// The user guide (docs/manual.html) and the licences page (docs/licenses.html), each in a window of its own
+const DOCS = { manual: { file: 'manual.html', title: 'User guide' }, licenses: { file: 'licenses.html', title: 'Licences' } };
+// Chromium / Node.js licences: Electron puts LICENSES.chromium.html next to the app's .exe (inside the portable .exe too)
+function chromiumLicenses() {
+  const c = [path.join(path.dirname(process.execPath), 'LICENSES.chromium.html'), path.join(__dirname, 'node_modules', 'electron', 'dist', 'LICENSES.chromium.html')];
+  return c.find((f) => fs.existsSync(f)) || null;
+}
+function openDoc(kind) {
+  const d = DOCS[kind] || DOCS.manual;
+  const cur = docWins[kind];
+  if (cur && !cur.isDestroyed()) { if (cur.isMinimized()) cur.restore(); cur.focus(); return; }
+  const f = path.join(__dirname, 'docs', d.file);
+  if (!fs.existsSync(f)) { dialog.showErrorBox(d.title, 'The ' + d.title.toLowerCase() + ' file was not found next to the app.'); return; }
   const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  manualWin = new BrowserWindow({
+  const me = new BrowserWindow({
     width: Math.min(1100, Math.round(wa.width * 0.7)), height: Math.round(wa.height * 0.85), minWidth: 560, minHeight: 400,
-    backgroundColor: '#ffffff', title: 'Show Captain — User guide', autoHideMenuBar: true,
+    backgroundColor: '#ffffff', title: 'Show Captain — ' + d.title, autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  const me = manualWin;
+  docWins[kind] = me;
   me.setMenuBarVisibility(false);
   me.loadFile(f);
   me.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
-  me.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); } });
-  me.on('closed', () => { if (manualWin === me) manualWin = null; });
+  me.webContents.on('will-navigate', (e, url) => {
+    if (/\/chromium-licenses\.html$/i.test(url)) {      // the link on the licences page
+      e.preventDefault();
+      const c = chromiumLicenses();
+      if (c) me.loadFile(c); else dialog.showErrorBox('Licences', 'LICENSES.chromium.html was not found next to the app.');
+      return;
+    }
+    if (!url.startsWith('file:')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); }
+  });
+  me.on('closed', () => { if (docWins[kind] === me) delete docWins[kind]; });
 }
+const openManual = () => openDoc('manual');
 ipcMain.on('app:manual', () => openManual());
+ipcMain.on('app:licenses', () => openDoc('licenses'));
 ipcMain.handle('app:about', () => ({ version: require('./package.json').scLabel || require('./package.json').version }));
 ipcMain.on('app:github', () => { shell.openExternal('https://github.com/vx-edgar').catch(() => {}); });      // only this one address
 ipcMain.on('app:mail', () => { const pk = require('./package.json'), v = String(pk.scLabel || pk.version).replace(/[^\w .\-]/g, '').slice(0, 40); shell.openExternal('mailto:ednalla.92988@gmail.com?subject=' + encodeURIComponent('Show Captain bug (version ' + v + ')') + '&body=' + encodeURIComponent('Show Captain version: ' + v + '\n\nWhat happened:\n')).catch(() => {}); });      // bug reports: only this one address

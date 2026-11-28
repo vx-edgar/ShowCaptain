@@ -49,6 +49,11 @@ jobs:
       - name: Test
         run: npm test
 
+      # Licences page (docs/licenses.html) made fresh from exactly what this build ships. Stops the build if a
+      # package has no licence text or a licence that hasn't been checked (see tools/make-licenses.js).
+      - name: Third-party licences
+        run: node tools/make-licenses.js
+
       - name: Build portable .exe (one view only, test)
         if: env.BUILD_TYPE != 'full'
         run: npx electron-builder --config build-${{ env.BUILD_TYPE }}.js --win portable --x64 --publish never
@@ -57,9 +62,13 @@ jobs:
         if: env.BUILD_TYPE == 'full'
         run: npx electron-builder --win portable --x64 --publish never
 
-      - name: Put the manual next to the .exe
+      - name: Put the manual and licences next to the .exe
         shell: bash
-        run: cp docs/manual.html "dist/Show Captain Manual.html"
+        run: |
+          cp docs/manual.html "dist/Show Captain Manual.html"
+          cp docs/licenses.html "dist/Show Captain Licenses.html"
+          cp LICENSE "dist/LICENSE.txt"
+          cp node_modules/electron/dist/LICENSES.chromium.html "dist/LICENSES.chromium.html"
 
       # Each build is published as a (pre-)release in the repo's Releases page, so Edgar downloads the .exe directly
       # (no zip). Release files don't count against the Actions storage quota, which build zips had filled up.
@@ -71,7 +80,8 @@ jobs:
           V=$(node -p "require('./package.json').scLabel || require('./package.json').version")
           TAG="build-$V-$BUILD_TYPE-${{ github.run_number }}"
           gh release create "$TAG" dist/*.exe "dist/Show Captain Manual.html" \
+            "dist/Show Captain Licenses.html" dist/LICENSE.txt dist/LICENSES.chromium.html \
             --target "${{ github.sha }}" --prerelease \
             --title "Show Captain $V ($BUILD_TYPE build ${{ github.run_number }})" \
-            --notes "Built from ${{ github.ref_name }}. Download the .exe and Show Captain Manual.html below."
+            --notes "Built from ${{ github.ref_name }}. Download the .exe and Show Captain Manual.html below. The licence files are there too: they go along with the .exe whenever it is shared."
           echo "Download page: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"

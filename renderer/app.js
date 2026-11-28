@@ -7043,12 +7043,14 @@
       <p>Created by <b>Edgar Pulido</b></p>
       <p>A hobby project, and free to use for now.</p>
       <p class="about-disc">Provided as is, without warranty or guarantee. Use at your own risk. The author is not responsible for any malfunction, loss or damage that comes from using it.</p>
+      <p class="about-disc">Shared under the MIT License. Includes open-source software (Electron and others) under their own licences: <a href="#" class="about-lic">Licences</a></p>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
       <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a></p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
     const done = () => wrap.remove();
     wrap.querySelector('.modal-actions button').addEventListener('click', done);
     wrap.querySelector('.about-link').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openGithub) window.native.openGithub(); });
+    wrap.querySelector('.about-lic').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openLicenses) window.native.openLicenses(); });
     wrap.querySelector('.about-mail').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openMail) window.native.openMail(); });
     wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
     wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
@@ -7121,6 +7123,7 @@
       case 'keys': showKeys(); break;
       case 'about': showAbout(); break;
       case 'manual': if (window.native.openManual) window.native.openManual(); break;
+      case 'licenses': if (window.native.openLicenses) window.native.openLicenses(); break;
       case 'haptics': showHaptics(); break;
       default: break;
     }
