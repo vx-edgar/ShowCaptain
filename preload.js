@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld('native', {
   onMiniStatus: (cb) => ipcRenderer.on('mini:status', (_e, s) => cb(s)),
   // floating mini window — mini window side
   miniSend: (a) => ipcRenderer.send('mini:action', a),
+  miniDrag: (dx, dy, start) => ipcRenderer.send('mini:drag', { dx, dy, start: !!start }),
   onMiniState: (cb) => ipcRenderer.on('mini:state', (_e, s) => cb(s)),
   onMiniTheme: (cb) => ipcRenderer.on('mini:theme', (_e, t) => cb(t))
 });

@@ -19,7 +19,7 @@ body { padding: 6px; }
   height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 16px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: 0 6px 22px #0008, 0 0 0 1px #0004;
-  -webkit-app-region: drag;               /* drag the window by its body */
+  cursor: default;                        /* dragged by mini.js (not a drag region), so a double-click can reach the page */
 }
 button { -webkit-app-region: no-drag; font: inherit; color: inherit; cursor: pointer; }
 
@@ -30,7 +30,7 @@ button { -webkit-app-region: no-drag; font: inherit; color: inherit; cursor: poi
 }
 body[data-state="stopped"] .tc { color: var(--tc-dim); text-shadow: none; }
 body[data-state="paused"] .tc { animation: blink 1.2s steps(2, jump-none) infinite; }
-@keyframes blink { 50% { opacity: .55; } }
+@keyframes blink { 50% { opacity: .22; } }   /* paused: the dim half of the blink (bright half = full) */
 .sub { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .sub span { overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
