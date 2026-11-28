@@ -1132,3 +1132,10 @@ html .fire-grid .fbtn .flabel, .fire-grid.edit .fbtn .flabel { font-size: calc(v
 .fbtn .ficon, .fbtn .ficon.alone { height: calc(var(--isz, 60) * 1%); }
 .fbtn.lbl-bot .flabel { top: calc(100% + var(--lpd, 3) * 1cqh); }
 .fbtn.lbl-top .flabel { bottom: calc(100% + var(--lpd, 3) * 1cqh); }
+
+/* Label outside the element (Label position) also for faders, knobs and Icon elements */
+.fslider, .fknob, .ficonel { container-type: size; }
+.fknob.lbl-top .kfoot, .fknob.lbl-bot .kfoot { position: static; }
+.fslider.lbl-top .flabel, .fslider.lbl-bot .flabel, .fknob.lbl-top .flabel, .fknob.lbl-bot .flabel, .ficonel.lbl-top .flabel, .ficonel.lbl-bot .flabel { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 150%; text-align: center; color: var(--text, #e8e8ee); }
+.fslider.lbl-bot .flabel, .fknob.lbl-bot .flabel, .ficonel.lbl-bot .flabel { top: calc(100% + var(--lpd, 3) * 1cqh); bottom: auto; }
+.fslider.lbl-top .flabel, .fknob.lbl-top .flabel, .ficonel.lbl-top .flabel { bottom: calc(100% + var(--lpd, 3) * 1cqh); top: auto; }

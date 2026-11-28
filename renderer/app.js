@@ -3471,11 +3471,18 @@
 
   // AV icon on a Surface element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
   let icoOpen = false;                 // the icon picker stays open while you try icons
-  const DEF0 = { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2 };
+  const DEF0 = { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2, lposO: '', col: '', trans: 0, bmode: 'momentary', fw: 5, fh: 1, kw: 2, kh: 2, iw: 2, ih: 2, tw: 4, th: 1, tsz: 28, tbold: false, talign: 'center', sv: true };
   const cleanDefaults = (d) => { d = d && typeof d === 'object' ? d : {}; const n = (v, lo, hi, f) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : f; };
-    return { lpos: d.lpos === 'top' || d.lpos === 'bottom' ? d.lpos : '', lsz: n(d.lsz, 5, 40, 15), isz: n(d.isz, 20, 100, 60), lpd: n(d.lpd, 0, 15, 3), bw: n(d.bw, 1, 20, 2), bh: n(d.bh, 1, 20, 2) }; };
-  const lvars = (it) => (it.kind === 'button' || it.kind === 'macro' ? `${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined ? ';--lpd:' + it.lpd : ''}` : '');
+    const lp = (v) => (v === 'top' || v === 'bottom' ? v : '');
+    return { lpos: lp(d.lpos), lsz: n(d.lsz, 5, 40, 15), isz: n(d.isz, 20, 100, 60), lpd: n(d.lpd, 0, 15, 3), bw: n(d.bw, 1, 20, 2), bh: n(d.bh, 1, 20, 2),
+      lposO: lp(d.lposO), col: HEX.test(d.col) ? String(d.col).toLowerCase() : '', trans: clamp(Math.round(n(d.trans, 0, 100, 0) / 25) * 25, 0, 100),
+      bmode: ['momentary', 'release', 'toggle'].includes(d.bmode) ? d.bmode : 'momentary',
+      fw: n(d.fw, 1, 40, 5), fh: n(d.fh, 1, 40, 1), kw: n(d.kw, 1, 20, 2), kh: n(d.kh, 1, 20, 2), iw: n(d.iw, 1, 20, 2), ih: n(d.ih, 1, 20, 2), tw: n(d.tw, 1, 40, 4), th: n(d.th, 1, 40, 1),
+      tsz: n(d.tsz, 6, 400, 28), tbold: d.tbold === true || d.tbold === 'true', talign: ['left', 'center', 'right'].includes(d.talign) ? d.talign : 'center', sv: !(d.sv === false || d.sv === 'false') }; };
+  const LV5 = ['button', 'macro', 'slider', 'knob', 'icon'];
+  const lvars = (it) => (LV5.includes(it.kind) ? `${(it.kind === 'button' || it.kind === 'macro') && it.lsz ? ';--lsz:' + it.lsz : ''}${(it.kind === 'button' || it.kind === 'macro') && it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined ? ';--lpd:' + it.lpd : ''}` : '');
   const bdef = (D) => ({ ...(D.lpos ? { lpos: D.lpos } : {}), lsz: D.lsz, isz: D.isz, lpd: D.lpd });
+  const odef = (D) => ({ ...(D.lposO ? { lpos: D.lposO } : {}), lpd: D.lpd });
   const lposCls = (it) => (it.lpos === 'top' ? ' lbl-top' : it.lpos === 'bottom' ? ' lbl-bot' : '');
   function icoHtml(it, cls) { return it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
   function iconPickHtml(it) {
@@ -3579,9 +3586,9 @@
       };
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
-      if ((base.kind === 'button' || base.kind === 'macro') && (it.lpos === 'top' || it.lpos === 'bottom')) base.lpos = it.lpos;     // label outside the button, above or below
-      if ((base.kind === 'button' || base.kind === 'macro')) { const q = (v, lo, hi) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : undefined; };
-        const a = q(it.lsz, 5, 40), b = q(it.isz, 20, 100), c = q(it.lpd, 0, 15); if (a !== undefined) base.lsz = a; if (b !== undefined) base.isz = b; if (c !== undefined) base.lpd = c; }
+      if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind) && (it.lpos === 'top' || it.lpos === 'bottom')) base.lpos = it.lpos;     // label outside the button, above or below
+      if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind)) { const q = (v, lo, hi) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : undefined; };
+        const a = q(it.lsz, 5, 40), b = q(it.isz, 20, 100), c = q(it.lpd, 0, 15); if (base.kind === 'button' || base.kind === 'macro') { if (a !== undefined) base.lsz = a; if (b !== undefined) base.isz = b; } if (c !== undefined) base.lpd = c; }
       if (base.kind === 'macro') {           // multi-task button: presses other Surface buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
@@ -3839,14 +3846,14 @@
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? rzHtml(it) : ''}</div>`;
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle', ic = it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? SCIcons.svg(it.icon) : '';
-        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
+        return `<div class="fitem ficonel fpress${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${sel}${lposCls(it)}" data-id="${it.id}" data-mode="${it.mode}" style="${st}"><i class="ficon" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${ic || (edit ? '<span class="fph">Icon</span>' : '')}</i>${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'knob') {
-        return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
+        return `<div class="fitem fknob${it.wrap ? ' wrap' : ''}${sel}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" style="${st}" title="${it.wrap ? 'Circular' : 'Min–max'} knob">
           ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">
+      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" style="${st}">
         <span class="flabel">${it.icon ? icoHtml(it) : ''}${esc(it.label)}</span>
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
@@ -4015,8 +4022,9 @@
     // first free spot on this page, scanning left-to-right, top-to-bottom
     const g = gridN(), m = kind === 'image' ? S.fire.media[mediaId] : null;
     const D = cleanDefaults(S.defaults), isB = kind === 'button' || kind === 'macro';
-    const w = isB ? D.bw * g : (kind === 'tlinsp' ? 10 : kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
-    const h = isB ? D.bh * g : kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' || kind === 'tlinsp' ? 3 : 2) * g;
+    const SZK = { slider: ['fw', 'fh'], knob: ['kw', 'kh'], icon: ['iw', 'ih'], text: ['tw', 'th'] }[kind];
+    const w = SZK ? D[SZK[0]] * g : isB ? D.bw * g : (kind === 'tlinsp' ? 10 : kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
+    const h = SZK ? D[SZK[1]] * g : isB ? D.bh * g : kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' || kind === 'tlinsp' ? 3 : 2) * g;
     const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
     const O = ORGC(g);                    // new elements start around 0,0 (the middle of the board)
     let px = O - 8 * g, py = O - 6 * g;
@@ -4039,7 +4047,12 @@
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
         target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
     Object.assign(it, { hidden: false, enabled: true, page: curPage(), added: Date.now() });   // every new element starts visible and enabled, on this page ('added' = for Sort ▸ Time added)
-    if (['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.trans = 0;                // solid until the Transparency slider is moved
+    if (['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.trans = D.trans;           // solid until the Transparency slider is moved (or the Defaults say otherwise)
+    if (D.col && ['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.color = D.col;
+    if (kind === 'button') it.mode = D.bmode;
+    if (kind === 'slider' || kind === 'knob') it.showValue = D.sv;
+    if (kind === 'slider' || kind === 'knob' || kind === 'icon') Object.assign(it, odef(D));
+    if (kind === 'text') Object.assign(it, { size: D.tsz, bold: D.tbold, align: D.talign });
     items.push(it);
     fireSel = it.id;
     if (!S.ui.fireEdit) S.ui.fireEdit = true;
@@ -4898,7 +4911,7 @@
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       ${it.trans !== undefined ? `<label title="How see-through the element is: 0 = solid, 100 = invisible. Snaps to 0 / 25 / 50 / 75 / 100">Transparency <span class="rangev"><input type="range" min="0" max="100" step="25" list="transTicks" data-ff="trans" value="${it.trans}"><b>${it.trans}%</b></span><datalist id="transTicks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="75"></option><option value="100"></option></datalist></label>` : ''}
       ${iconPickHtml(it)}
-      ${it.kind === 'button' || it.kind === 'macro' ? `<label title="Where the label is drawn: on the button, or outside it above / below">Label position <select data-ff="lpos"><option value=""${it.lpos ? '' : ' selected'}>Inside</option><option value="top"${it.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${it.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label><div class="grid2"><label title="Label text size, % of the button height (this element only)">Label size % <input type="number" min="5" max="40" data-ff="lsz" value="${it.lsz || 15}"></label><label title="Icon size, % of the button height (this element only)">Icon size % <input type="number" min="20" max="100" data-ff="isz" value="${it.isz || 60}"></label><label title="Gap between button and an outside label, % of the button height">Label gap % <input type="number" min="0" max="15" data-ff="lpd" value="${it.lpd !== undefined ? it.lpd : 3}"></label></div>` : ''}
+      ${['button', 'macro', 'slider', 'knob', 'icon'].includes(it.kind) ? `<label title="Where the label is drawn: on the button, or outside it above / below">Label position <select data-ff="lpos"><option value=""${it.lpos ? '' : ' selected'}>Inside</option><option value="top"${it.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${it.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label><div class="grid2">${it.kind === 'button' || it.kind === 'macro' ? `<label title="Label text size, % of the button height (this element only)">Label size % <input type="number" min="5" max="40" data-ff="lsz" value="${it.lsz || 15}"></label><label title="Icon size, % of the button height (this element only)">Icon size % <input type="number" min="20" max="100" data-ff="isz" value="${it.isz || 60}"></label>` : ''}<label title="Gap between button and an outside label, % of the button height">Label gap % <input type="number" min="0" max="15" data-ff="lpd" value="${it.lpd !== undefined ? it.lpd : 3}"></label></div>` : ''}
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
         <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
@@ -5669,10 +5682,10 @@
         : it.kind === 'macro'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', lpos: it.lpos || '', lsz: it.lsz || 0, isz: it.isz || 0, lpd: it.lpd, trans: it.trans || 0 }
         : it.kind === 'icon'
-        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
+        ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', lpos: it.lpos || '', lsz: it.lsz || 0, isz: it.isz || 0, lpd: it.lpd, trans: it.trans || 0 }
-        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
+        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' }
     };
   }
@@ -6948,13 +6961,27 @@
     const D = cleanDefaults(S.defaults), wrap = document.createElement('div');
     wrap.className = 'modal-back';
     const num = (k, l, lo, hi, tip) => `<label title="${tip}">${l} <input type="number" min="${lo}" max="${hi}" data-d="${k}" value="${D[k]}"></label>`;
-    wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Defaults" style="width:30rem"><h3>Defaults for new elements</h3>
-      <p class="muted">New buttons and macros start with these values. Elements you already made are not changed.</p>
-      <div class="grid2"><label>Label position <select data-d="lpos"><option value=""${D.lpos ? '' : ' selected'}>Inside</option><option value="top"${D.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${D.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label>
-      ${num('lsz', 'Label size %', 5, 40, 'Label text size as % of the button height')}${num('isz', 'Icon size %', 20, 100, 'Icon size as % of the button height')}${num('lpd', 'Label gap %', 0, 15, 'Space between button and an outside label, % of the button height')}
-      ${num('bw', 'Width (cells)', 1, 20, 'Starting width of a new button or macro')}${num('bh', 'Height (cells)', 1, 20, 'Starting height of a new button or macro')}</div>
+    const lpSel = (k) => `<select data-d="${k}"><option value=""${D[k] ? '' : ' selected'}>Inside</option><option value="top"${D[k] === 'top' ? ' selected' : ''}>Above</option><option value="bottom"${D[k] === 'bottom' ? ' selected' : ''}>Below</option></select>`;
+    const chk = (k, l) => `<label class="check"><input type="checkbox" data-d="${k}"${D[k] ? ' checked' : ''}> ${l}</label>`;
+    const sz = (a, b, l) => `<label>${l} (cells) <span class="grid2" style="gap:4px"><input type="number" min="1" max="40" data-d="${a}" value="${D[a]}" aria-label="${l} width"><input type="number" min="1" max="40" data-d="${b}" value="${D[b]}" aria-label="${l} height"></span></label>`;
+    wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Defaults" style="width:34rem;max-height:86vh;overflow:auto"><h3>Defaults for new elements</h3>
+      <p class="muted">New elements start with these values. Elements you already made are not changed, and every value can still be changed per element in Properties.</p>
+      <h4>Buttons and macros</h4>
+      <div class="grid2"><label>Label position ${lpSel('lpos')}</label>${num('lsz', 'Label size %', 5, 40, 'Label text size as % of the button height')}${num('isz', 'Icon size %', 20, 100, 'Icon size as % of the button height')}${num('lpd', 'Label gap %', 0, 15, 'Space between element and an outside label, % of its height')}
+      ${num('bw', 'Width (cells)', 1, 20, 'Starting width')}${num('bh', 'Height (cells)', 1, 20, 'Starting height')}
+      <label>Button mode <select data-d="bmode">${[['momentary', 'Momentary'], ['release', 'Release'], ['toggle', 'Toggle']].map(([k, l]) => `<option value="${k}"${D.bmode === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <h4>Faders, knobs and Icon elements</h4>
+      <div class="grid2"><label>Label position ${lpSel('lposO')}</label>${chk('sv', 'Show the value (faders, knobs)')}
+      ${sz('fw', 'fh', 'Fader size')}${sz('kw', 'kh', 'Knob size')}${sz('iw', 'ih', 'Icon size')}</div>
+      <h4>Text elements</h4>
+      <div class="grid2">${num('tsz', 'Text size', 6, 400, 'Starting text size')}${chk('tbold', 'Bold')}
+      <label>Align <select data-d="talign">${['left', 'center', 'right'].map((k) => `<option value="${k}"${D.talign === k ? ' selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select></label>${sz('tw', 'th', 'Size')}</div>
+      <h4>Look (buttons, macros, faders, knobs, icons)</h4>
+      <div class="grid2"><label class="check"><input type="checkbox" data-dcol-auto${D.col ? '' : ' checked'}> Cycle through the colour palette</label><label>Colour <input type="color" data-d="col" value="${D.col || '#3b8eea'}"></label>
+      <label title="0 = solid, 100 = invisible">Transparency <select data-d="trans">${[0, 25, 50, 75, 100].map((v) => `<option value="${v}"${D.trans === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label></div>
       <div class="modal-actions"><button class="btn small" data-x="reset">Reset</button><button class="btn small primary" data-x="ok">Done</button></div></div>`;
-    const save = () => { const o = {}; wrap.querySelectorAll('[data-d]').forEach((e) => { o[e.dataset.d] = e.value; }); S.defaults = cleanDefaults(o); saveUiSoon(); };
+    const save = () => { const o = {}; wrap.querySelectorAll('[data-d]').forEach((e) => { o[e.dataset.d] = e.type === 'checkbox' ? e.checked : e.value; }); if (wrap.querySelector('[data-dcol-auto]').checked) o.col = ''; S.defaults = cleanDefaults(o); saveUiSoon(); };
+    wrap.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.d === 'col') wrap.querySelector('[data-dcol-auto]').checked = false; });
     wrap.addEventListener('change', save);
     wrap.addEventListener('click', (e) => { const b = e.target.closest('[data-x]');
       if (b && b.dataset.x === 'reset') { S.defaults = cleanDefaults(DEF0); saveUiSoon(); wrap.remove(); openDefaults(); }
