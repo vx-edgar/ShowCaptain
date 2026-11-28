@@ -8933,5 +8933,6 @@
     else if (S.remote.on) await applyRemote(); else renderRemotePanel();
     E.loading = false;
     setStatus('Ready');
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (window.native.uiReady) window.native.uiReady(); }));      // the first page is drawn: the window may show now
   })();
 })();

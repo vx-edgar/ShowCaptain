@@ -120,6 +120,7 @@ function createWindow(m) {
   w0.on('close', () => { clearTimeout(wst); writeWinState(w0); });
   const me = win;
   me.__held = true;
+  me.__waitUi = MODES[mode].dir === 'renderer';      // the Timeline / Surface page tells us when its first page is drawn (ui:ready)
   me.__showTimer = setTimeout(() => showHeld(me), 4000);      // safety: never stay hidden if the page fails to report its look
   me.on('closed', () => { clearTimeout(me.__showTimer); if (win === me) { win = null; stopEngine(); closePop(); } closeMini('app'); });
   syncEngine();
@@ -421,6 +422,7 @@ ipcMain.handle('look:accent', () => hexAccent());
 if (process.platform === 'win32' || process.platform === 'darwin') {
   systemPreferences.on('accent-color-changed', () => { const c = hexAccent(); for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('look:accent', c); });
 }
+ipcMain.on('ui:ready', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w && w.__held) setTimeout(() => showHeld(w), 60); });
 ipcMain.handle('look:set', (e, o) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   if (!w || w.isDestroyed() || !o) return { mica: false };
@@ -431,7 +433,7 @@ ipcMain.handle('look:set', (e, o) => {
     if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial(o.backdrop === 'acrylic' ? 'acrylic' : 'mica'); }
     else { if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
   } catch (_) { showHeld(w); return { mica: false }; }
-  if (w.__held) setTimeout(() => showHeld(w), 120);       // let the page paint in the new look first
+  if (w.__held && !w.__waitUi) setTimeout(() => showHeld(w), 120);       // let the page paint in the new look first (Surface / Timeline wait for ui:ready: the right page must be showing)
   return { mica };
 });
 // ---------------------------------------------------------------- Pop-out Show window (PC)

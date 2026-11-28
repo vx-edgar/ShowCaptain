@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('native', {
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),
   modeInfo: () => ipcRenderer.invoke('mode:info'),
+  uiReady: () => ipcRenderer.send('ui:ready'),
   launchRecent: () => ipcRenderer.invoke('launch:recent'),
   launchChangelog: () => ipcRenderer.invoke('launch:changelog'),
   launchTakeOpen: () => ipcRenderer.invoke('launch:takeOpen'),
