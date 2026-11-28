@@ -1149,3 +1149,10 @@ html .fire-grid .fbtn .flabel, .fire-grid.edit .fbtn .flabel { font-size: calc(v
 .menubar { position: relative; }
 html[data-ui] .menubar .viewsw, html .menubar .viewsw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; z-index: 1; }
 @media (max-width: 1200px) { html[data-ui] .menubar .viewsw, html .menubar .viewsw { position: relative; left: auto; top: auto; transform: none; margin: 0 auto; } }   /* too narrow to centre without covering the menus */
+
+/* Surface tools in the top bar (wide windows): only on the Surface view, same look as in the toolbar */
+.menubar-right .fh-right { display: none; flex-wrap: nowrap; align-items: center; gap: .45rem; white-space: nowrap; }
+body[data-page="fire"] .menubar-right .fh-right { display: flex; }
+body:has(.firepage.editing) .menubar-right .show-only { display: none; }
+body:not(:has(.firepage.editing)) .menubar-right .edit-only { display: none; }
+.menubar-right { margin-left: auto; }
