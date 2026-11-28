@@ -7738,6 +7738,7 @@
     chaseListen();
     $('#paneNative').classList.toggle('hidden', mode !== 'native');
     $('#paneFile').classList.toggle('hidden', mode !== 'file');
+    $('#fileOutRow').classList.toggle('hidden', mode !== 'file');   // audio-file output + volume only matter when Audio file is the source
     if (!E.active) showIdle();
     scheduleSave();
   }

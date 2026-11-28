@@ -244,6 +244,12 @@ app.whenReady().then(async () => {
     await sleep(450);
     check('clicking it fans out both flags', await run(`(() => { const g = document.querySelector('#tlLanes .mkgrp'); return g.classList.contains('open') && [...g.querySelectorAll('.mkfan .mk')].every((m) => m.getBoundingClientRect().width > 10); })()`));
   }
+  {
+    check('Generator source: audio-file output row hidden', await run(`document.querySelector('#fileOutRow').classList.contains('hidden')`));
+    await run(`document.querySelector('.tab[data-mode="file"]').click()`);
+    check('Audio file source: the row shows', !(await run(`document.querySelector('#fileOutRow').classList.contains('hidden')`)));
+    await run(`document.querySelector('.tab[data-mode="native"]').click()`);
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);
