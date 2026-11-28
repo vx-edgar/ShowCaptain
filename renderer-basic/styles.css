@@ -305,3 +305,7 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 .col-out .panel.out { margin: 0; }
 @media (max-width: 1240px) { .layout { grid-template-columns: minmax(0, 1fr) 6px var(--ow, 24rem); } }
 .topbar-right .btn, .topbar-right label { white-space: nowrap; }
+
+/* ? button at the end of the status bar (user guide) */
+.help-q { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; margin-left: -.6rem; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .85rem var(--sans, inherit); line-height: 1; cursor: pointer; }
+.help-q:hover { color: var(--text); border-color: var(--muted); }

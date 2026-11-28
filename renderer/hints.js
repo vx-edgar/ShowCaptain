@@ -109,6 +109,10 @@
     const bar = document.querySelector('.statusbar'); if (!bar) return;
     box = document.createElement('span'); box.id = 'hintTicker'; box.className = 'hint-ticker empty'; box.setAttribute('aria-live', 'off');
     txt = document.createElement('span'); txt.className = 'hint-text'; box.appendChild(txt); bar.appendChild(box);
+    if (window.native && window.native.openManual && !document.getElementById('helpBtn')) {      // ? at the end of the bar: opens the user guide
+      const q = document.createElement('button'); q.id = 'helpBtn'; q.className = 'help-q'; q.type = 'button'; q.textContent = '?'; q.title = 'User guide'; q.setAttribute('aria-label', 'User guide');
+      q.addEventListener('click', () => window.native.openManual()); bar.appendChild(q);
+    }
     document.addEventListener('mouseover', (e) => show(hintFor(e.target)), true);
     document.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) show(hintFor(e.target)); }, true);
     document.documentElement.addEventListener('mouseleave', () => show(''));

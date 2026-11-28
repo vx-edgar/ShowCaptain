@@ -39,6 +39,7 @@ app.whenReady().then(async () => {
   await key('1', ['control']);
   const w3 = await W();
   check('Ctrl+1 brings the saved layout back', Math.abs(w3 - w1) < 4, [w1, w3]);
+  check('TC Cue also has the ? button (user guide) in the status bar', await run(`!!document.querySelector('.statusbar #helpBtn')`));
   console.log(failed ? '\nFAILED' : '\nall cue-panes checks passed');
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, (await wc.capturePage()).toPNG());
   app.exit(failed ? 1 : 0);

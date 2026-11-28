@@ -1108,3 +1108,7 @@ html .fire-grid .fitem .rz { transform-origin: bottom right; }
 .fire-tab-r { right: 4px; border-radius: 0 6px 6px 0; border-right: 0; transform: translateY(-50%); border-radius: 6px 0 0 6px; }
 .firepage.editing.loff > #fireLTab { display: block; }
 .firepage.editing.roff > #fireRTab { display: block; }
+
+/* ? button at the end of the status bar (user guide) */
+.help-q { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; margin-left: -.6rem; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .85rem var(--sans, inherit); line-height: 1; cursor: pointer; }
+.help-q:hover { color: var(--text); border-color: var(--muted); }
