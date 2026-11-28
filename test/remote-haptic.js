@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
   for (let i = 0; i <= 20; i++) { wc.sendInputEvent({ type: 'mouseMove', x: Math.round(x0 + (x1 - x0) * i / 20), y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(60); }
   wc.sendInputEvent({ type: 'mouseUp', x: x1, y, button: 'left', clickCount: 1 }); await sleep(150);
   const n = await run('window.__buzz.length');
-  check('moving a slider gives several small ticks', n >= 5, [n, await run('window.__buzz'), await run("document.querySelector('.fslider').innerText")]);
+  check('moving a slider: buzz on touch, about every tenth while moving, buzz on release (all 12 ms like a button)', n >= 8 && (await run('window.__buzz')).every((x) => x === 12), [n, await run('window.__buzz'), await run("document.querySelector('.fslider').innerText")]);
   await run(`document.querySelector('#hapBtn').click()`); await sleep(100); await run('window.__buzz.length = 0');
   await tap(Math.round(b.l + b.w / 2), Math.round(b.t + b.h / 2));
   check('switched off: no more buzzing', (await run('window.__buzz.length')) === 0 && /off/i.test(await run(`document.querySelector('#hapBtn').textContent`)));

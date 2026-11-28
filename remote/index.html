@@ -252,9 +252,9 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
   const CAN_BUZZ = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   let hapOn = true; try { hapOn = localStorage.getItem('sc-haptic') !== '0'; } catch (_) { /* */ }
   const buzz = (ms) => { if (!CAN_BUZZ || !hapOn) return; try { navigator.vibrate(ms); } catch (_) { /* */ } };
-  const tickAt = (it, lastRef) => {      // a tick each time the value moves about 2% of its range, a sharp 10 ms pulse
-    const span = (it.max - it.min) || 1, k = Math.round((it.value - it.min) / span * 50);
-    if (k !== lastRef.k) { lastRef.k = k; buzz(10); }
+  const tickAt = (it, lastRef) => {      // a pulse as strong as a button press each time the value moves a tenth of its range (at most about every 60 ms, so each one is felt)
+    const span = (it.max - it.min) || 1, k = Math.round((it.value - it.min) / span * 10), n = performance.now();
+    if (k !== lastRef.k) { lastRef.k = k; if (n - (lastRef.t || 0) >= 60) { lastRef.t = n; buzz(12); } }
   };
   const QS = new URLSearchParams(location.search), POP = QS.get('pop') === '1';      // POP: the pop-out Show window on the PC (key in the address, not the PIN)
   let pin = ''; if (POP) pin = QS.get('k') || ''; else try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
@@ -590,9 +590,9 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     if (it.kind === 'knob') {
       const svg = el.querySelector('svg.kn');
       if (it.centerBtn && svg && inKnobCentre(svg, e)) { post('/api/press', { id: it.id, phase: 'down' }); buzz(12); return; }
-      el.classList.add('active'); S.dragging = it.id;
+      el.classList.add('active'); S.dragging = it.id; buzz(12);
       try { el.setPointerCapture(e.pointerId); } catch (_) { /* */ }
-      let ly = e.clientY, lx = e.clientX, last = 0; const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 50) };
+      let ly = e.clientY, lx = e.clientX, last = 0; const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 10) };
       const mv = (ev) => {
         const d = (ly - ev.clientY) + (ev.clientX - lx) * 0.5; ly = ev.clientY; lx = ev.clientX; if (!d) return;
         it.value = knobStep(it, it.value + d / 160 * ((it.max - it.min) || 1)); paintSlider(it); tickAt(it, hk);
@@ -600,7 +600,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       };
       const up = () => {
         el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
-        el.classList.remove('active'); S.dragging = null; el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350);
+        el.classList.remove('active'); S.dragging = null; el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); buzz(12);
         post('/api/slider', { id: it.id, value: it.value, final: true });
       };
       el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -618,14 +618,14 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       let v = it.min + t * (it.max - it.min); if (it.type === 'i') v = Math.round(v);
       it.value = clamp(v, it.min, it.max); paintSlider(it);
     };
-    const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 50) };
-    buzz(8); setFrom(e); tickAt(it, hk);
+    const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 10) };
+    buzz(12); hk.t = performance.now(); setFrom(e); tickAt(it, hk);
     if (!it.onRelease) { post('/api/slider', { id: it.id, value: it.value, final: false }); last = performance.now(); }
     const mv = (ev) => { setFrom(ev); tickAt(it, hk); const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); } };
     const up = () => {
       el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       el.classList.remove('active'); S.dragging = null;
-      el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350);
+      el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); buzz(12);
       post('/api/slider', { id: it.id, value: it.value, final: true });
     };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
