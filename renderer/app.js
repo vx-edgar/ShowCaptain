@@ -5335,7 +5335,7 @@
     outer: for (let y = O - 6 * g; y < O + 54 * g; y += g) for (let x = O - 8 * g; x <= Math.max(O - 8 * g, O + 8 * g - w); x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const id = mkid();
     const same = items.filter((i) => i.kind === 'deck' && i.model === model).length;
-    const it = Object.assign(cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id), { page: curPage(), added: Date.now() });
+    const it = Object.assign(cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id), { page: curPage(), added: Date.now() }, E.dkAddShow === false ? { hidden: true } : {});
     items.push(it);
     fireSel = it.id;
     S.ui.fireEdit = true;
@@ -5356,6 +5356,7 @@
     return `
       <div class="ihead">Stream Deck</div>
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
+      <label class="check" title="Off: the Stream Deck keeps working on the hardware but its picture is not drawn on the Surface"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Show on the Surface</label>
       <label>Model <select data-ff="model">${[...DECK_MODELS.values()].map((m) => `<option value="${esc(m.id)}"${m.id === it.model ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       <label>Unit <select data-ff="serial">${opts.join('')}</select></label>
       <div class="mk-head"><h2>Size on the Surface</h2><span class="muted">${it.scale}× · ${it.w}×${it.h} cells</span></div>
@@ -5646,9 +5647,10 @@
     else h = st.devices.map((d) => {
       if (d.error) return `<div class="dkdev bad"><div><b>${esc(d.name)}</b><small>In use by another app (close the Elgato Stream Deck app, or turn off the device in Companion) · ${esc(d.error)}</small></div><button class="btn small" data-dk="retry">Retry</button></div>`;
       const it = binds.get(d.serial);
-      return `<div class="dkdev"><div><b>${esc(d.name)}</b><small>Serial ${esc(d.serial)}${it ? ' · on the Surface as “' + esc(it.label) + '”' : ''}</small></div>${it ? `<button class="btn small" data-dk="show" data-id="${esc(it.id)}">Show</button>` : `<button class="btn small" data-dk="add" data-model="${esc(d.model)}" data-serial="${esc(d.serial)}">＋ Add to Surface</button>`}</div>`;
+      return `<div class="dkdev"><div><b>${esc(d.name)}</b><small>Serial ${esc(d.serial)}${it ? ' · on the Surface as “' + esc(it.label) + '”' : ''}</small></div><label class="check dkvis" title="Draw this Stream Deck on the Surface. Off: it keeps working on the hardware but its picture is hidden"><input type="checkbox" data-dkv="${it ? esc(it.id) : ''}"${(it ? !it.hidden : E.dkAddShow !== false) ? ' checked' : ''}> On Surface</label>${it ? `<button class="btn small" data-dk="show" data-id="${esc(it.id)}">Show</button>` : `<button class="btn small" data-dk="add" data-model="${esc(d.model)}" data-serial="${esc(d.serial)}">＋ Add to Surface</button>`}</div>`;
     }).join('');
     $('#dkList').innerHTML = h;
+    if ($('#dkAddVis')) $('#dkAddVis').checked = E.dkAddShow !== false;
     const sel = $('#dkModel');
     if (!sel.options.length) sel.innerHTML = [...DECK_MODELS.values()].map((m) => `<option value="${esc(m.id)}">${esc(m.name)} (${m.keys.length} keys${m.encoders.length ? ', ' + m.encoders.length + ' knobs' : ''}${m.lcds.length ? ', touch strip' : ''})</option>`).join('');
     const port = S.remote.port, ip = E.remote && E.remote.ok && E.remote.urls[0] ? E.remote.urls[0].url.replace(/\/$/, '') : `http://<this PC>:${port}`;
@@ -5663,6 +5665,14 @@
     document.addEventListener('click', (e) => { if (!e.target.closest('#deckPop') && !e.target.closest('#deckBtn')) pop.classList.add('hidden'); });
     $('#dkOn').addEventListener('change', (e) => { S.streamdeck.on = e.target.checked; saveUiSoon(); window.native.deckEnable(S.streamdeck.on); renderDeckPanel(); });
     $('#dkBri').addEventListener('input', (e) => { S.streamdeck.brightness = clamp(Math.round(Number(e.target.value) || 0), 0, 100); $('#dkBriV').textContent = S.streamdeck.brightness + '%'; window.native.deckBrightness({ serial: '', value: S.streamdeck.brightness }); saveUiSoon(); });
+    pop.addEventListener('change', (e) => {
+      const c = e.target.closest('[data-dkv]'), add = e.target.id === 'dkAddVis';
+      if (add) { E.dkAddShow = e.target.checked; renderDeckPanel(); return; }
+      if (!c) return;
+      const it = c.dataset.dkv ? fireItem(c.dataset.dkv) : null;
+      if (it) setFireFlag(it, 'hidden', !c.checked); else E.dkAddShow = c.checked;
+      renderDeckPanel();
+    });
     pop.addEventListener('click', (e) => {
       const b = e.target.closest('[data-dk]');
       if (!b) return;
