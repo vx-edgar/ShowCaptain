@@ -6451,8 +6451,10 @@
     new ResizeObserver(() => { if (S.ui.page === 'fire') renderFire(); }).observe($('#fireScroll'));
     {   // the floating Elements / Properties panels start below the add-element row (never over it)
       const fp = document.querySelector('.firepage'), hd = document.querySelector('.fire-dock > .dock-head');
-      const sync = () => { if (!fp || !hd) return; const h = hd.getBoundingClientRect().bottom - fp.getBoundingClientRect().top; if (h > 0) fp.style.setProperty('--fhh', Math.round(h) + 'px'); };
-      if (hd && fp) { new ResizeObserver(sync).observe(hd); new ResizeObserver(sync).observe(fp); window.addEventListener('resize', sync); setTimeout(sync, 300); }
+      const sc = document.querySelector('#fireScroll');
+      const sync = () => { if (!fp || !hd) return; const f = fp.getBoundingClientRect(), h = hd.getBoundingClientRect().bottom - f.top; if (h > 0) fp.style.setProperty('--fhh', Math.round(h) + 'px');
+        if (sc) { const b = f.bottom - sc.getBoundingClientRect().bottom; if (b >= 0) fp.style.setProperty('--fhb', Math.round(b) + 'px'); } };      // panels stay inside the Surface editing area: not over the page bar or the zoom / page buttons
+      if (hd && fp) { new ResizeObserver(sync).observe(hd); new ResizeObserver(sync).observe(fp); if (sc) new ResizeObserver(sync).observe(sc); window.addEventListener('resize', sync); setTimeout(sync, 300); }
     }
   }
 
