@@ -1835,7 +1835,7 @@
     nsvx: { name: 'NovaStar NovaPro UHD Jr / VX series (VX400 / VX600 / VX1000 / VX16s / VX Pro) / J6', short: 'NovaStar Jr / VX', fam: 'nsvx', port: 5200, via: 'NovaStar · TCP' }
   };
   const SW_ACTS = {
-    awj: { preset: 'Load screen memory (preset)', master: 'Load master memory', take: 'TAKE screen(s)', mv: 'Load multiviewer memory', custom: 'Custom AWJ command' },
+    awj: { preset: 'Load screen memory (preset)', master: 'Load master memory', take: 'TAKE screen(s)', cut: 'CUT screen(s)', mv: 'Load multiviewer memory', custom: 'Custom AWJ command' },
     em: { preset: 'Recall preset (by number)', presetname: 'Recall preset (by name)', take: 'TAKE all (transition)', cut: 'CUT all', next: 'Recall next preset', cue: 'Cue (play / pause / stop)', freeze: 'Freeze / unfreeze', aux: 'Aux destination source', custom: 'Custom JSON-RPC method' },
     phue: { preset: 'Load preset', take: 'TAKE', cut: 'CUT', ftb: 'Fade to black (FTB)', freeze: 'Freeze' },
     idk: { sw: 'Switch input → output (video + audio)', swv: 'Switch video only', swa: 'Switch audio only', rcm: 'Recall crosspoint memory', custom: 'Custom IDK command' },
@@ -1862,20 +1862,23 @@
   }
   const swNum = (v, lo, hi, what) => { const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${what} must be ${lo}–${hi}`); return n; };
   const awjScreens = (txt) => { const l = String(txt || 'S1').split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean); if (!l.length) throw new Error('Enter a screen (S1, S2 … or A1 for an aux)'); for (const x of l) if (!/^[SA]\d{1,2}$/.test(x)) throw new Error(`“${x}” is not a screen (use S1, S2 … or A1 …)`); return l; };
+  // AWJ jobs, run by commands.js runAwj on one TCP connection. Firmware 4+ paths first, older (guide v2.4) paths as fallback.
   function awjMsgs(s) {
-    const set = (path, value) => ({ op: 'replace', path, value });
     const reg = s.region === 'pgm' ? 'PROGRAM' : 'PREVIEW';
     switch (s.act) {
-      case 'preset': { const n = swNum(s.num, 1, 1000, 'Memory number'); return awjScreens(s.screen).map((sc) => set(`DeviceObject/presetBank/control/load/$slot/@items/${n}/$screen/@items/${sc}/$preset/@items/${reg}/@props/xRequest`, true)); }
-      case 'master': return [set(`DeviceObject/masterPresetBank/control/load/$slot/@items/${swNum(s.num, 1, 1000, 'Memory number')}/$preset/@items/${reg}/@props/xRequest`, true)];
-      case 'take': return awjScreens(s.screen).map((sc) => set(`DeviceObject/$screenGroup/@items/${sc}/control/@props/xTake`, true));
-      case 'mv': return [set(`DeviceObject/monitoringBank/control/load/$slot/@items/${swNum(s.num, 1, 1000, 'Memory number')}/$output/@items/${swNum(s.out, 1, 16, 'Multiviewer')}/@props/xRequest`, true)];
+      case 'preset': { const n = swNum(s.num, 1, 1000, 'Memory number'); const b = `DeviceObject/presetBank/control/load/$slot/@items/${n}`; const tail = `/$preset/@items/${reg}/@props/xRequest`;
+        return awjScreens(s.screen).map((sc) => ({ label: `memory ${n} → ${sc} ${reg.toLowerCase()}`, pulse: true, value: true,
+          paths: sc[0] === 'A' ? [`${b}/$auxiliary/@items/${sc}${tail}`, `${b}/$screen/@items/${sc}${tail}`] : [`${b}/$screen/@items/${sc}${tail}`] })); }
+      case 'master': { const n = swNum(s.num, 1, 1000, 'Memory number'); return [{ label: `master memory ${n} → ${reg.toLowerCase()}`, pulse: true, value: true, paths: [`DeviceObject/masterPresetBank/control/load/$slot/@items/${n}/$preset/@items/${reg}/@props/xRequest`] }]; }
+      case 'take': return awjScreens(s.screen).map((sc) => ({ take: sc }));
+      case 'cut': return awjScreens(s.screen).map((sc) => ({ cut: sc }));
+      case 'mv': { const n = swNum(s.num, 1, 1000, 'Memory number'); const o = swNum(s.out, 1, 16, 'Multiviewer'); return [{ label: `multiviewer ${o} memory ${n}`, pulse: true, value: true, paths: [`DeviceObject/monitoringBank/control/load/$slot/@items/${n}/$output/@items/${o}/@props/xRequest`] }]; }
       case 'custom': {
         const path = String(s.path || '').trim();
         if (!/^DeviceObject\//.test(path)) throw new Error('AWJ path starts with DeviceObject/');
         let v = String(s.value ?? '').trim(); if (v === '') v = 'true';
         try { v = JSON.parse(v); } catch (_) { /* plain text value */ }
-        return [set(path, v)];
+        return [{ label: 'custom command', paths: [path], value: v }];
       }
       default: throw new Error('Choose an action');
     }
@@ -1979,7 +1982,7 @@
     const f = swFam(s);
     if (!swActs(s)[s.act]) throw new Error('Choose an action');
     let make;
-    if (f === 'awj') { const payload = awjMsgs(s).map((m) => JSON.stringify(m) + '\u0004').join(''); make = (d) => [{ type: 'tcp', raw: true, awj: true, host: d.ip, port: d.port, payload, readMs: 250, timeout: 2500 }]; }
+    if (f === 'awj') { const jobs = awjMsgs(s); make = (d) => [{ type: 'awj', host: d.ip, port: d.port, jobs, timeout: 3000 }]; }
     else if (f === 'em') { const [method, params] = emCall(s); const body = JSON.stringify({ params, method, id: '1234', jsonrpc: '2.0' }); make = (d) => [{ type: 'http', method: 'POST', rpc: method, url: `http://${d.ip}:${d.port}/`, headers: 'Content-Type: application/json', body }]; }
     else if (f === 'phue') { if (s.act === 'preset') swNum(s.num, 1, 9999, 'Preset number'); make = (d) => [{ type: 'pixelhue', host: d.ip, port: d.port, act: s.act, num: s.num, region: s.region, screens: s.screens, ms: s.ms, toggle: s.toggle }]; }
     else if (f === 'nsh') { const payload = JSON.stringify(nshMsg(s)); make = (d) => [{ type: 'udp', nsh: true, raw: true, host: d.ip, port: d.port, payload, readMs: 800 }]; }
@@ -2157,7 +2160,7 @@
     const bad = results.filter((r) => !r.ok);
     const okList = results.filter((r) => r.ok).map((r) => r.host);
     if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
-    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
+    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
     return { ok: true, info: `→ ${okList.join(', ')}${one}` };
   }
   function deviceSummary(s) {          // one line under a device step: where it will go
@@ -2570,7 +2573,7 @@
       ['pat', 'Pattern', 'sel', (s) => NS_PATTERNS[swFam(s)] || {}, (s) => (swFam(s) === 'coex' || swFam(s) === 'nsvx') && s.act === 'tpat'],
       ['kelvin', 'Colour temperature (1700–15000 K)', 'number', null, (s) => swFam(s) === 'coex' && s.act === 'ctemp'],
       ['region', 'Load to', 'sel', { pvw: 'Preview (PVW)', pgm: 'Program (PGM)' }, (s) => ['preset', 'master', 'presetname'].includes(s.act) && !NS_FAM(s)],
-      ['screen', 'Screen(s)  (S1, S2 … A1 for aux; several: S1,S2)', 'text', null, (s) => swFam(s) === 'awj' && (s.act === 'preset' || s.act === 'take')],
+      ['screen', 'Screen(s)  (S1, S2 … A1 for aux; several: S1,S2)', 'text', null, (s) => swFam(s) === 'awj' && (s.act === 'preset' || s.act === 'take' || s.act === 'cut')],
       ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : LW3_OUT_ACTS[s.act] ? 'Output' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act) || (swFam(s) === 'lw3' && !!LW3_OUT_ACTS[s.act])],
       ['inp', (s) => (s.act === 'aux' ? 'Source index (-1 = none)' : swFam(s) === 'lw3' ? 'Input (0 = none, disconnects)' : 'Input (0 = off)'), 'number', null, (s) => s.act === 'aux' || /^sw/.test(s.act)],
       ['name', (s) => (s.act === 'input' ? 'Input name (as shown in VMP, e.g. HDMI 1)' : 'Preset name'), 'text', null, (s) => s.act === 'presetname' || (swFam(s) === 'coex' && s.act === 'input')],
@@ -2611,7 +2614,7 @@
   const awjPresets = (model) => { const p = swp(model); return [
     p('Screen 1 · memory 1 → Preview', { act: 'preset', num: 1, screen: 'S1', region: 'pvw' }), p('Screen 1 · memory 1 → Program', { act: 'preset', num: 1, screen: 'S1', region: 'pgm' }),
     p('Screens 1 + 2 · memory 1 → Preview', { act: 'preset', num: 1, screen: 'S1,S2', region: 'pvw' }),
-    p('TAKE screen 1', { act: 'take', screen: 'S1' }), p('TAKE screens 1 + 2', { act: 'take', screen: 'S1,S2' }), p('TAKE aux 1', { act: 'take', screen: 'A1' }),
+    p('TAKE screen 1', { act: 'take', screen: 'S1' }), p('TAKE screens 1 + 2', { act: 'take', screen: 'S1,S2' }), p('TAKE aux 1', { act: 'take', screen: 'A1' }), p('CUT screen 1', { act: 'cut', screen: 'S1' }),
     p('Master memory 1 → Preview', { act: 'master', num: 1, region: 'pvw' }), p('Master memory 1 → Program', { act: 'master', num: 1, region: 'pgm' }),
     p('Multiviewer 1 · memory 1', { act: 'mv', num: 1, out: 1 }),
     { name: 'Memory 1 → Preview, wait 0.5 s, TAKE (screen 1)', steps: [{ type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'preset', num: 1, screen: 'S1', region: 'pvw' }, { type: 'wait', ms: 500 }, { type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'take', screen: 'S1' }] },

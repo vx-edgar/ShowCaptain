@@ -70,7 +70,7 @@ Untick *Show Captain drives the Stream Decks* when Companion should own the hard
 | Resolume | PCs (main, backup, …), OSC port 7000 | OSC; triggers sent as 1 then 0 (50 ms) |
 | PJLink | Projectors: name, IP, port, password | PJLink steps target one projector or all of them |
 | Hive | Queen IP, OSC port 8084 | OSC to the queen |
-| Analog Way LivePremier / Zenith | Switchers: name, IP, port 10606 | AWJ (JSON + 0x04) over TCP: screen memory to PVW/PGM, master memory, TAKE per screen, multiviewer memory, custom AWJ path |
+| Analog Way LivePremier / Zenith | Switchers: name, IP, port 10606 | AWJ (JSON + 0x04) over TCP: screen memory to PVW/PGM, master memory, TAKE / CUT per screen or aux (reads which of A/B is on program, then xTakeUp / xTakeDown on `$screenAuxGroup` for firmware 4+, falls back to `$screenGroup` / xTake for older firmware), multiviewer memory, custom AWJ path |
 | Barco Event Master | IP, port 9999 (the master unit) | JSON-RPC over HTTP: activatePreset (number or name, PVW/PGM), allTrans, cut, recallNextPreset, activateCue, freezeDestSource, changeAuxContent, any method |
 | PixelHue P10 / P20 / P80 / Q8 | IP, port 19998 | Unico API (same as Bitfocus Companion): token from the device, preset to PVW/PGM by number, TAKE, CUT, FTB, freeze per screen |
 | IDK MSD / FDX-S | IP, port 1100 | `@SSW,in,out` (+ `@SSV` / `@SSA` on MSD), `@RCM` / `@SCM` crosspoint memories, `@SSC`, any `@` command; `@ERR` replies show as failures |

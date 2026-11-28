@@ -131,6 +131,84 @@ async function runTcp(s) {
   if (s.awj) return { ok: true, info: `sent to ${s.host}:${port}` };
   return { ok: true, info: `sent ${data.length} B to ${s.host}:${port}` + (res ? ' · reply: ' + JSON.stringify(res.trim()).slice(0, 200) : '') };
 }
+// Analog Way LivePremier / Aquilon / Zenith (AWJ on TCP 10606). One connection, one command at a time, so we can read
+// the switcher's answers. A write only gets an answer when it is refused: {"error":{"code":"E12",…}}.
+// Firmware 4+ (latest Web RCS) uses $screenAuxGroup and takes with xTakeUp / xTakeDown (direction depends on which of
+// preset A / B is on program, read from status/@props/transition: AT_DOWN = A on program, AT_UP = B on program).
+// Older firmware (AWJ guide v2.4) uses $screenGroup and a plain xTake. We try the new paths first, then the old ones.
+async function runAwj(s) {
+  needHost(s); const port = needPort(s);
+  const jobs = Array.isArray(s.jobs) ? s.jobs : [];
+  if (!jobs.length) throw new Error('nothing to send');
+  return tcpTalk(s.host, port, Math.max(3000, Number(s.timeout) || 0) + jobs.length * 1500, async (sock) => {
+    let buf = '';
+    const waiters = [];
+    sock.on('data', (d) => {
+      buf += d.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\u0004')) >= 0) {
+        const txt = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        let m = null; try { m = JSON.parse(txt); } catch (_) { m = { raw: txt }; }
+        const w = waiters.shift(); if (w) w(m);
+      }
+    });
+    // send one message; wait up to `ms` for an answer (null = no answer, which for a write means accepted)
+    const talk = (obj, ms) => new Promise((resolve) => {
+      let done = false;
+      const fin = (m) => { if (done) return; done = true; clearTimeout(t); const k = waiters.indexOf(fin); if (k >= 0) waiters.splice(k, 1); resolve(m); };
+      const t = setTimeout(() => fin(null), ms);
+      waiters.push(fin);
+      sock.write(JSON.stringify(obj) + '\u0004');
+    });
+    const errOf = (m) => (m && m.error ? `${m.error.code || ''} ${m.error.message || ''}`.trim() : '');
+    const isPathErr = (m) => !!(m && m.error && /E12/.test(m.error.code || ''));
+    const write = async (path, value) => errOf(await talk({ op: 'replace', path, value }, 300));
+    const get = async (path) => { const m = await talk({ op: 'get', path }, 800); if (!m) return { err: 'no answer' }; if (m.error) return { err: errOf(m), path: isPathErr(m) }; return { value: m.value }; };
+    const done = [];
+    for (const j of jobs) {
+      if (j.take || j.cut) {
+        const sc = String(j.take || j.cut);
+        let ok = false; let lastErr = '';
+        for (const grp of ['$screenAuxGroup', '$screenGroup']) {
+          const base = `DeviceObject/${grp}/@items/${sc}`;
+          if (j.cut) {
+            const e = await write(`${base}/control/@props/xCut`, true);
+            if (!e) { ok = true; done.push(`CUT ${sc}`); break; }
+            lastErr = e; continue;
+          }
+          const st = await get(`${base}/status/@props/transition`);
+          if (st.err) { lastErr = st.err; if (st.path) continue; break; }
+          const v = String(st.value || '');
+          if (v === 'AT_DOWN' || v === 'AT_UP') {
+            const e = await write(`${base}/control/@props/${v === 'AT_DOWN' ? 'xTakeUp' : 'xTakeDown'}`, true);
+            if (!e) { ok = true; done.push(`TAKE ${sc}`); break; }
+            if (!/E12/.test(e)) { lastErr = e; break; }
+            // very old firmware: plain xTake
+            const e2 = await write(`${base}/control/@props/xTake`, true);
+            if (!e2) { ok = true; done.push(`TAKE ${sc}`); break; }
+            lastErr = e2; break;
+          }
+          lastErr = `screen ${sc} is in the middle of a transition (${v || 'unknown state'}), TAKE skipped`; break;
+        }
+        if (!ok) return { ok: false, info: `${s.host}:${port} refused ${j.take ? 'TAKE' : 'CUT'} ${sc}: ${String(lastErr).slice(0, 160)}` };
+        continue;
+      }
+      // generic write: try each path in turn, moving on only when the switcher says the path is unknown (E12)
+      const paths = Array.isArray(j.paths) ? j.paths : [j.path];
+      let lastErr = '';
+      let ok = false;
+      for (const path of paths) {
+        if (j.pulse) { const e0 = await write(path, false); if (/E12/.test(e0)) { lastErr = e0; continue; } }   // other answers to the reset are ignored
+        const e = await write(path, j.value);
+        if (!e) { ok = true; break; }
+        lastErr = e; if (!/E12/.test(e)) break;
+      }
+      if (!ok) return { ok: false, info: `${s.host}:${port} refused: ${String(lastErr).slice(0, 160)}` };
+      done.push(j.label || 'command');
+    }
+    return { ok: true, info: `${s.host}:${port} · ${done.join(', ')}` };
+  });
+}
 // grandMA2 telnet (TCP 30000): wait for the greeting, log in, send one command line, read the answer.
 // Replies use ANSI colours; a refused command answers "Error #..." / "UNKNOWN COMMAND"; a bad login answers "no login" / stays "guest".
 const stripAnsi = (t) => String(t || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\xff\xfb-\xfe]/g, '');
@@ -446,6 +524,7 @@ async function runStep(step) {
       case 'pjlink': return await runPjlink(step);
       case 'pixelhue': return await runPixelhue(step);
       case 'coex': return await runCoex(step);
+      case 'awj': return await runAwj(step);
       default: return { ok: false, info: 'unknown step type' };
     }
   } catch (err) {
