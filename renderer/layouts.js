@@ -1,9 +1,9 @@
 'use strict';
-// Pane layout presets (View > Layouts): 9 slots per view group (TC Cue, and TC Timeline / Surface).
-// Alt+1..9 saves the current pane sizes into that slot, Ctrl+1..9 recalls it. Slots can be renamed.
+// Pane layout presets (View > Layouts): 5 slots per view group (TC Cue, and TC Timeline / Surface).
+// Alt+1..5 saves the current pane sizes into that slot, Ctrl+1..5 recalls it. Slots can be renamed.
 // They live in the PC's settings and are also written into the project file, so they travel with it.
 const SCLayouts = (() => {
-  const N = 9, GROUPS = ['cue', 'main'];
+  const N = 5, GROUPS = ['cue', 'main'];
   const empty = () => ({ cue: Array(N).fill(null), main: Array(N).fill(null) });
   const cleanSlot = (s) => {
     if (!s || typeof s !== 'object' || !s.ui || typeof s.ui !== 'object') return null;
@@ -65,7 +65,7 @@ const SCLayouts = (() => {
     });
     document.addEventListener('keydown', (e) => {
       if (document.querySelector('.modal-back') || e.shiftKey) return;
-      const m = /^Digit([1-9])$/.exec(e.code || ''); if (!m) return;
+      const m = /^Digit([1-5])$/.exec(e.code || ''); if (!m) return;
       const i = Number(m[1]) - 1;
       if (e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); save(i); }
       else if ((e.ctrlKey || e.metaKey) && !e.altKey) { if (o.skip && o.skip(e, i)) return; e.preventDefault(); e.stopPropagation(); recall(i); }

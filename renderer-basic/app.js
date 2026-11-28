@@ -160,7 +160,7 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false, outW: 0, clockH: 0, srcH: 0, leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0 },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false, outW: 0, clockH: 0, srcH: 0, leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0 },
     layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }

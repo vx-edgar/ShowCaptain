@@ -106,10 +106,10 @@ app.whenReady().then(async () => {
     // Ctrl+8 / numpad *
     await run(`__sc.TL.pps = 40; __sc.TL.t0 = 3600 + 150; __sc.renderTimeline()`);
     const before = await run(`__sc.TL.t0`);
-    await key({ key: '*', code: 'NumpadMultiply' });
+    await key({ key: '8', code: 'Digit8', ctrlKey: true });
     const after = await run(`__sc.TL.t0`);
     const mid = await run(`(3620 - __sc.TL.t0) * __sc.TL.pps / __sc.trackW()`);
-    check('numpad * scrolls the timeline to the playhead', after !== before && Math.abs(mid - 0.5) < 0.05, { before, after, mid });
+    check('Ctrl+8 scrolls the timeline to the playhead', after !== before && Math.abs(mid - 0.5) < 0.05, { before, after, mid });
     await run(`__sc.TL.pps = 40; __sc.TL.t0 = 3600 + 150; __sc.renderTimeline()`);
     await key({ key: '*', code: 'NumpadMultiply' });
     check('numpad * does the same', (await run(`__sc.TL.t0`)) === after);

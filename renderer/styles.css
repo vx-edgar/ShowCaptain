@@ -1088,3 +1088,18 @@ html .fire-grid .fitem .rz { transform-origin: bottom right; }
 .about-modal p { line-height: 1.5; margin: .6rem 0; }
 .about-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 .about-link:hover { text-decoration: underline; }
+
+/* Surface Edit: the Elements list and Properties float over the Surface (it never resizes); hide them with ◀ / ▶, bring them back with the edge tabs */
+.firepage.editing { position: relative; grid-template-columns: minmax(0, 1fr); }
+.firepage.editing > .fire-list { position: absolute; left: 4px; top: 4px; bottom: 4px; width: var(--flw, 15rem); z-index: 30; }
+.firepage.editing > .fire-insp { position: absolute; right: 4px; top: 4px; bottom: 4px; width: var(--frw, var(--rw)); z-index: 30; }
+.firepage.editing > #fsplitL { position: absolute; left: calc(4px + var(--flw, 15rem)); top: 4px; bottom: 4px; width: 6px; z-index: 31; }
+.firepage.editing > #fsplitR { position: absolute; right: calc(4px + var(--frw, var(--rw))); top: 4px; bottom: 4px; width: 6px; z-index: 31; }
+.firepage.editing.loff > .fire-list, .firepage.editing.loff > #fsplitL { display: none; }
+.firepage.editing.roff > .fire-insp, .firepage.editing.roff > #fsplitR { display: none; }
+.fire-tab { display: none; position: absolute; top: 50%; z-index: 32; font: inherit; font-size: .8rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: .5rem .35rem; cursor: pointer; writing-mode: vertical-rl; }
+.fire-tab:hover { color: var(--text); background: var(--panel-2, var(--panel)); }
+.fire-tab-l { left: 4px; border-radius: 0 6px 6px 0; border-left: 0; transform: translateY(-50%) rotate(180deg); }
+.fire-tab-r { right: 4px; border-radius: 0 6px 6px 0; border-right: 0; transform: translateY(-50%); border-radius: 6px 0 0 6px; }
+.firepage.editing.loff > #fireLTab { display: block; }
+.firepage.editing.roff > #fireRTab { display: block; }

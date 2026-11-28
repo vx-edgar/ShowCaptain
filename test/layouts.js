@@ -22,10 +22,10 @@ app.whenReady().then(async () => {
   await run(`__sc.S.ui.leftW = 200; __sc.S.ui.rightW = 300;`);
   await key('2', ['control']);
   check('Ctrl+2 brings it back', await run(`__sc.S.ui.leftW === 300 && __sc.S.ui.rightW === 420 && document.documentElement.style.getPropertyValue('--lw') === '300px'`));
-  await key('5', ['control']);
-  check('Ctrl+5 on an empty slot changes nothing', await run(`__sc.S.ui.leftW === 300`));
+  await key('4', ['control']);
+  check('Ctrl+4 on an empty slot changes nothing', await run(`__sc.S.ui.leftW === 300`));
   await run(`document.querySelector('[data-menu="viewMenu"]').click()`); await sleep(200);
-  check('View menu lists the 9 layouts', await run(`document.querySelectorAll('#layoutList .lay-row').length === 9`));
+  check('View menu lists the 5 layouts', await run(`document.querySelectorAll('#layoutList .lay-row').length === 5`));
   await run(`document.querySelector('#layoutList .lay-row[data-i="1"] [data-lay="ren"]').click()`); await sleep(200);
   await run(`(() => { const i = document.querySelector('.lay-in'); i.value = 'Wide cues'; document.querySelector('.modal-back [data-x="ok"]').click(); })()`); await sleep(200);
   check('a layout can be renamed', await run(`__sc.S.layouts.main[1].name === 'Wide cues' && /Wide cues/.test(document.querySelector('#layoutList .lay-row[data-i="1"]').innerText)`));

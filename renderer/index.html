@@ -54,7 +54,7 @@
         <button data-cmd="zin"><span>Zoom in</span><kbd>Ctrl + wheel</kbd></button>
         <button data-cmd="zout"><span>Zoom out</span><kbd>Ctrl + wheel</kbd></button>
         <button data-cmd="resetlayout"><span>Reset panel sizes</span></button>
-        <div class="menu-sep">Layouts · Alt+1–9 saves, Ctrl+1–9 recalls</div>
+        <div class="menu-sep">Layouts · Alt+1–5 saves, Ctrl+1–5 recalls</div>
         <div id="layoutList"></div>
       </div>
     </div>
@@ -368,7 +368,7 @@
   <!-- ============ Fire page ============ -->
   <main class="firepage hidden" id="pageFire">
     <aside class="dock fire-list" id="fireListDock" aria-label="Surface elements">
-      <div class="dock-head"><h2>Elements</h2><span class="muted small" id="fireListCount"></span><span class="spacer"></span><button id="fireSort" class="btn small" aria-haspopup="true" title="Sort the Elements list: A to Z, Z to A, time added, element type. Only changes the view, not the layers">Sort ▾</button><button id="fireFilter" class="btn small" aria-haspopup="true" title="Filter the Elements list by element type or name. Only changes the view: folders and layers stay as they are">Filter ▾</button><button id="fireAddFolder" class="btn small" title="Add a folder to this page's list: drag elements onto it to keep the list tidy (the Surface itself looks the same)">＋ Folder</button></div>
+      <div class="dock-head"><h2>Elements</h2><span class="muted small" id="fireListCount"></span><span class="spacer"></span><button id="fireSort" class="btn small" aria-haspopup="true" title="Sort the Elements list: A to Z, Z to A, time added, element type. Only changes the view, not the layers">Sort ▾</button><button id="fireFilter" class="btn small" aria-haspopup="true" title="Filter the Elements list by element type or name. Only changes the view: folders and layers stay as they are">Filter ▾</button><button id="fireAddFolder" class="btn small" title="Add a folder to this page's list: drag elements onto it to keep the list tidy (the Surface itself looks the same)">＋ Folder</button><button id="fireLHide" class="btn small" title="Hide the Elements list. It floats over the Surface, so the Surface never resizes">◀</button></div>
       <div class="frow-head muted small"><span title="Visible (shown on the Surface and the remote)">Show</span><span title="Enabled (reacts to presses and moves)">On</span><span>Name</span></div>
       <div id="fireListView" class="flistview hidden"><span></span><button class="btn small" title="Show the full list in layer order again">Clear</button></div>
       <div id="fireList" class="pane flist"></div>
@@ -430,9 +430,11 @@
     </section>
     <div class="vsplit fsplit" id="fsplitR" title="Drag to resize · double-click to reset"></div>
     <aside class="dock fire-insp" id="fireInspDock" aria-label="Fire properties">
-      <div class="dock-head"><h2>Properties</h2></div>
+      <div class="dock-head"><h2>Properties</h2><span class="spacer"></span><button id="fireRHide" class="btn small" title="Hide Properties. They float over the Surface, so the Surface never resizes">▶</button></div>
       <div id="fireInsp" class="pane insp"></div>
     </aside>
+    <button class="fire-tab fire-tab-l" id="fireLTab" title="Show the Elements list (floats over the Surface)">▶ Elements</button>
+    <button class="fire-tab fire-tab-r" id="fireRTab" title="Show Properties (floats over the Surface)">◀ Properties</button>
   </main>
 
   <footer class="statusbar"><span id="status">Ready</span></footer>

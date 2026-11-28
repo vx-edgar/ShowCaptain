@@ -174,7 +174,7 @@
     remote: { on: false, port: 8088, pin: '' },   // browser / iPad access to the Fire page (app-wide)
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
     recent: [],                         // recent project files
     layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
     project: { name: 'Untitled', path: '', dirty: false }
@@ -6840,6 +6840,7 @@
     if (u.headW > 0) root.setProperty('--head-w', u.headW + 'px'); else root.removeProperty('--head-w');   // TC Timeline cue-name column
     if (u.fireL > 0) root.setProperty('--flw', u.fireL + 'px'); else root.removeProperty('--flw');
     if (u.fireR > 0) root.setProperty('--frw', u.fireR + 'px'); else root.removeProperty('--frw');
+    const pf = $('#pageFire'); if (pf) { pf.classList.toggle('loff', u.fireLOff > 0); pf.classList.toggle('roff', u.fireROff > 0); }      // Elements / Properties hidden (they float over the Surface)
   }
   function saveUiSoon() { if (ENGINE) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
   function initSplitters() {
@@ -6906,8 +6907,8 @@
   // Keyboard shortcuts & mouse: grouped list shown by Help > Keyboard shortcuts
   const KEYS_GROUPS = [
     ['Cues and transport', [['F1 – F12', 'Fire cues 1–12'], ['Shift + F1 – F12', 'Select a cue without firing it'], ['Enter', 'GO the selected cue'], ['↑ / ↓', 'Select the previous / next cue'], ['Space', 'Pause / resume'], ['Esc', 'Deselect cues (stops playback when nothing is selected)']]],
-    ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['numpad *', 'Jump the view to the playhead']]],
-    ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also)'], ['Alt + 1 – 9', 'View ▸ Layouts: save the pane layout in that slot'], ['Ctrl + 1 – 9', 'Bring that layout back'], ['Ctrl + 0', 'Fit frame: zoom to the page\'s frame'], ['Shift + Z', 'Show all: zoom to every element on the page (zoom extents)'], ['Ctrl + F', 'Go to Show mode, full screen (the Show window covers the taskbar)'], ['Ctrl + W', 'In the Show window: leave full screen; press again to close the window'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
+    ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['Ctrl + 8 / numpad *', 'Jump the view to the playhead']]],
+    ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also)'], ['Alt + 1 – 5', 'View ▸ Layouts: save the pane layout in that slot'], ['Ctrl + 1 – 5', 'Bring that layout back'], ['Ctrl + 0', 'Fit frame: zoom to the page\'s frame'], ['Shift + Z', 'Show all: zoom to every element on the page (zoom extents)'], ['Ctrl + F', 'Go to Show mode, full screen (the Show window covers the taskbar)'], ['Ctrl + W', 'In the Show window: leave full screen; press again to close the window'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
     ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + K', 'Devices (open / close)'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
@@ -6959,7 +6960,7 @@
       case 'fit': fitTimeline(); break;
       case 'zin': zoomAt(1.6); break;
       case 'zout': zoomAt(1 / 1.6); break;
-      case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
+      case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = S.ui.fireLOff = S.ui.fireROff = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
       case 'keys': showKeys(); break;
       case 'about': showAbout(); break;
       default: break;
@@ -7201,7 +7202,7 @@
     const v = Math.max(0, m * svPxMin());
     if (svLayout() === 'col') cal.scrollTop = v; else { cal.scrollTop = 0; const s = $('.srow-scroll', cal); if (s) s.scrollLeft = v; }
   }
-  // numpad *: back to today, the current time in the middle of the view
+  // Ctrl+8 / numpad *: back to today, the current time in the middle of the view
   function schedGoNow() {
     SV.day = null; SV.focus = false; renderSchedHead(); renderDayGrid(); if (svSpan() !== 'day') renderSchedSide();
     const cal = $('#schedCal'); if (!cal) return;
@@ -7618,7 +7619,7 @@
       if (ev.key === 'Escape' && $('.sctx')) { ev.preventDefault(); ev.stopPropagation(); closeSchedMenu(); return; }
       if (!typing0 && ev.ctrlKey && ev.key.toLowerCase() === 'a') { ev.preventDefault(); ev.stopPropagation(); const ids = [...new Set(svOccurrences().map((o) => o.e.id))]; if (ids.length) { SV.sels = ids; SV.sel = ids[ids.length - 1]; if (ids.length === 1) selectOne(ids[0]); renderDayGrid(); renderSchedSide(); } return; }
       if (!typing0 && ev.key === 'Escape' && selIds().length) { ev.preventDefault(); ev.stopPropagation(); selectOne(null); renderDayGrid(); renderSchedSide(); return; }
-      if (ev.code === 'NumpadMultiply' || (ev.ctrlKey && ev.key === '*')) {   // jump to now
+      if (ev.code === 'NumpadMultiply' || (ev.ctrlKey && (ev.code === 'Digit8' || ev.key === '8' || ev.key === '*'))) {   // jump to now
         const tg = ev.target;
         if (tg && (tg.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) && !/^(checkbox|radio|button)$/.test(tg.type || '')))) return;
         ev.preventDefault(); ev.stopPropagation();
@@ -8314,7 +8315,7 @@
     }
     setStatus(`Selected ${list.length === 1 ? '1 marker' : list.length + ' markers'} to the right of the playhead`);
   }
-  // numpad *: scroll the timeline so the playhead is in the middle
+  // Ctrl+8 / numpad *: scroll the timeline so the playhead is in the middle
   function tlToPlayhead() {
     const W = trackW();
     if (W <= 0) return;
@@ -8386,7 +8387,7 @@
     if (E.schedView) return;                                        // Schedule view: its own keys (arrows, + / −)
 
     if (!typing && S.ui.page === 'main' && !e.altKey && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); selectMarkersRight(); return; }
-    if (!typing && S.ui.page === 'main' && !e.altKey && e.code === 'NumpadMultiply') { e.preventDefault(); tlToPlayhead(); return; }
+    if (!typing && S.ui.page === 'main' && !e.altKey && (e.code === 'NumpadMultiply' || ((e.ctrlKey || e.metaKey) && (e.code === 'Digit8' || e.key === '8')))) { e.preventDefault(); tlToPlayhead(); return; }
 
     if (!typing && (e.code === 'NumpadAdd' || e.code === 'NumpadSubtract') && S.ui.page === 'main') {
       e.preventDefault();
@@ -8861,8 +8862,12 @@
     if (!ENGINE && window.native.launchTakeOpen) window.native.launchTakeOpen().then((p) => { if (p !== null && p !== undefined) setTimeout(() => openProject(p), 600); }).catch(() => {});      // picked on the start screen
     initMenus();
     initSplitters();
+    { const setOff = (k, v) => () => { S.ui[k] = v; applyLayout(); saveUiSoon(); };
+      $('#fireLHide').addEventListener('click', setOff('fireLOff', 1)); $('#fireLTab').addEventListener('click', setOff('fireLOff', 0));
+      $('#fireRHide').addEventListener('click', setOff('fireROff', 1)); $('#fireRTab').addEventListener('click', setOff('fireROff', 0)); }
+    applyLayout();
     LAY = SCLayouts.attach({
-      group: 'main', keys: ['leftW', 'rightW', 'tlH', 'headW', 'fireL', 'fireR'],
+      group: 'main', keys: ['leftW', 'rightW', 'tlH', 'headW', 'fireL', 'fireR', 'fireLOff', 'fireROff'],
       ui: () => S.ui, store: () => S.layouts, list: $('#layoutList'),
       apply: () => { applyLayout(); queueTimeline(); }, changed: () => saveUiSoon(), status: (m) => setStatus(m),
     });
