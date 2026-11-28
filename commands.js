@@ -109,7 +109,7 @@ async function runTcp(s) {
   const wait = Math.max(0, Number(s.readMs) || 0);
   const res = await tcpTalk(s.host, port, Math.max(500, Number(s.timeout) || 3000) + wait, async (sock) => {
     sock.write(data);
-    if (wait) return readChunk(sock, wait, s.lw3 ? (b) => new RegExp(`\\{${sig}[\\s\\S]*\\}`).test(b) : null);
+    if (wait) return readChunk(sock, wait, s.lw3 ? (b) => new RegExp(`\\{${sig}[\\s\\S]*\\}`).test(b) : s.vmix ? (b) => /FUNCTION (OK|ER)[^\n]*\n/.test(b) : null);
     await new Promise((r) => sock.end(r));
     return '';
   });
@@ -118,6 +118,14 @@ async function runTcp(s) {
   // idk: IDK switchers answer a refused command with "@ERR,n"
   if (s.idk) { const m = /@ERR,(\d)/.exec(res || ''); if (m) return { ok: false, info: `${s.host}:${port} replied @ERR,${m[1]} (${IDK_ERR[m[1]] || 'error'})` }; }
   if (s.lw3) return lw3Result(s, port, sig, res);
+  // vmix: vMix TCP API greets with "VERSION OK 27…", then answers each command with "FUNCTION OK …" or "FUNCTION ER <reason>"
+  if (s.vmix) {
+    const fn = String(s.payload || '').trim().split(/\s+/)[1] || 'function';
+    const m = /FUNCTION (OK|ER)\s*([^\r\n]*)/.exec(res || '');
+    if (!m) return { ok: true, info: `${fn} sent to ${s.host}:${port} (no answer from vMix)` };
+    if (m[1] === 'ER') return { ok: false, info: `vMix refused ${fn}: ${m[2].trim().slice(0, 160) || 'error'}` };
+    return { ok: true, info: `${fn} · done` };
+  }
   // nova: NovaStar binary protocol (VX / NovaPro / J6 / MCTRL). The answer frame starts AA 55, then an ack byte (0 = done).
   if (s.nova) {
     const i = String(res || '').indexOf('\xAA\x55');

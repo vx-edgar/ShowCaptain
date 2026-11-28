@@ -111,6 +111,10 @@ ol li,ul li{margin:3px 0}
 <li>The page bar inside the screen frame is slimmer.</li>
 <li>When you report a bug from <b>Help ▸ About</b>, the email already includes your Show Captain version.</li>
 </ul>
+<h3>Next build</h3>
+<ul>
+<li><b>vMix</b> and <b>Millumin</b> in Devices ▸ Media servers, with ready-made presets. See <a href="#devices">Devices</a> and <a href="#commands">Commands</a>. Not yet tried on a real vMix PC or Millumin computer.</li>
+</ul>
 <h2>Earlier: 1.7.9</h2>
 <ul>
 <li><b>Several timelines</b> in one project (TC Timeline). The Timelines list shows each one as a folder of its cues, and only the open one runs. Copy and paste cues and markers between them. See <a href="#timeline">TC Timeline</a>.</li>
@@ -330,13 +334,15 @@ ol li,ul li{margin:3px 0}
 <p>Press <b>Devices</b> in the toolbar. Every machine is entered <b>once</b> and saved in the project; commands then just pick an action and go to all ticked machines at the same time. Devices is a pop-up window with four colour-coded sections:</p>
 <div class="tbl"><table>
 <tr><th>Section</th><th>Machines</th></tr>
-<tr><td>Media servers</td><td>WATCHOUT 7 (directors and nodes), Resolume (one or more PCs), Hive (queen)</td></tr>
+<tr><td>Media servers</td><td>WATCHOUT 7 (directors and nodes), Resolume (one or more PCs), Hive (queen), vMix (one or more PCs), Millumin (one or more computers)</td></tr>
 <tr><td>Video switchers</td><td>Analog Way LivePremier / Zenith, Barco Event Master, PixelHue, IDK MSD / FDX-S, Lightware MX2, NovaStar H series, MX / COEX, NovaPro / VX</td></tr>
 <tr><td>Projectors</td><td>Any PJLink projector (name, IP, password). <b>Scan</b> finds projectors on the network.</td></tr>
 <tr><td>Custom</td><td>Any device you control with text or hex over TCP, UDP, OSC or HTTP, with named commands</td></tr>
 </table></div>
 <p>For WATCHOUT choose the protocol: <b>WO6 commands</b> (TCP 3040, timelines by name; turn on the WATCHOUT 6 protocol on the director) or the <b>WO7 HTTP API</b> (port 3019).</p>
-<div class="warn">WATCHOUT, Resolume, Hive and the video switchers are built from the makers' documents and have <b>not yet been tried on real hardware</b>. Test before a show.</div>
+<p><b>vMix</b>: add the PC's IP. Show Captain uses the vMix TCP API on port 8099, which is always on in vMix; allow vMix through the Windows firewall on that PC. Inputs are picked by number (1 = first), name or key. <b>Test connection</b> shows the vMix version when it answers.</p>
+<p><b>Millumin</b>: add the computer's IP. In Millumin open <b>Interactions ▸ Manage devices ▸ OSC</b> and turn on OSC input (port 5000). Layer commands go to the layer you name in the step (as named in Millumin), or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got a command.</p>
+<div class="warn">WATCHOUT, Resolume, Hive, vMix, Millumin and the video switchers are built from the makers' documents and have <b>not yet been tried on real hardware</b>. Test before a show.</div>
 </section>
 
 <section id="commands">
@@ -346,6 +352,9 @@ ol li,ul li{margin:3px 0}
 <li><b>WATCHOUT</b>: run, halt, kill, go to time, go to control cue, set variable (with fade), cue set variant, reset, load show, restart services (buttons only).</li>
 <li><b>Resolume</b>: clips, columns, layers, groups, composition, decks, tempo, custom OSC.</li>
 <li><b>Hive</b>: play a file, play mode, intensity, speed, volume, blend, transitions, layer mix, playlist, timecode cue list, custom OSC.</li>
+<li><b>vMix</b>: Cut, Fade, Merge, Wipe, Zoom, Stinger and transition buttons, input to Preview / Output, Quick Play, overlays 1–8 in / out, play / pause / restart, playlist, start / stop recording, streaming, external output and MultiCorder, input and master volume (with fades) and mute, T-bar, title text and countdowns, scripts, snapshot, any other vMix function.</li>
+<li><b>Millumin</b>: launch / stop columns (by number or name), next / previous column, play / pause and go to time or segment on the timeline, start / pause / stop media on a layer, media time and speed, layer opacity, master video / audio / DMX (with fades), boards, full screen, test card, workspace, open / save project, custom OSC.</li>
+<li><b>Toggle buttons</b>: with vMix and Millumin, ON / OFF pairs swap by themselves (Start / Stop recording or streaming, Overlay in / out, Audio on / off, Play / Pause, Launch / Stop column, full screen, test card), and level steps send the button's ON or OFF value.</li>
 <li><b>PJLink</b>: every class 1 and 2 command (power, input, shutter, freeze…), to one projector or all.</li>
 <li><b>Video switchers</b>: presets to preview / program, TAKE, CUT, freeze, routing, brightness and more, depending on the model.</li>
 <li><b>General</b>: OSC, TCP, UDP, HTTP, a custom device command, Bitfocus Companion presets.</li>
@@ -470,8 +479,8 @@ ol li,ul li{margin:3px 0}
 <div class="card">
 <p><b>Use at your own risk.</b> Show Captain is provided "as is", without warranty of any kind, express or implied, including fitness for a particular purpose. The author is not liable for any loss, damage, missed cue, interrupted show or other harm arising from its use.</p>
 <p><b>Test before every show.</b> Always rehearse with the real equipment, keep a backup way to run the show, and never rely on Show Captain alone where safety is involved (pyrotechnics, rigging, moving machinery, emergency lighting or anything that could hurt people).</p>
-<p><b>Untested equipment.</b> Support for WATCHOUT, Resolume, Hive, Stream Deck, Bitfocus Companion, lighting consoles and the video switchers and LED processors listed in Devices was written from public documents and has not all been tried on real hardware. Behaviour may differ from the maker's own software.</p>
-<p><b>Trademarks.</b> WATCHOUT is a trademark of Dataton; Resolume of Resolume; Hive of Hive; Stream Deck and Elgato of Corsair; Bitfocus Companion of Bitfocus; PJLink of JBMIA; Analog Way, LivePremier and Zenith of Analog Way; Event Master of Barco; PixelHue, IDK, Lightware, NovaStar, grandMA (MA Lighting), ChamSys and Avolites of their owners; Windows of Microsoft. Show Captain is not made, endorsed or supported by any of them.</p>
+<p><b>Untested equipment.</b> Support for WATCHOUT, Resolume, Hive, vMix, Millumin, Stream Deck, Bitfocus Companion, lighting consoles and the video switchers and LED processors listed in Devices was written from public documents and has not all been tried on real hardware. Behaviour may differ from the maker's own software.</p>
+<p><b>Trademarks.</b> WATCHOUT is a trademark of Dataton; Resolume of Resolume; Hive of Hive; vMix of StudioCoast; Millumin of Anomes; Stream Deck and Elgato of Corsair; Bitfocus Companion of Bitfocus; PJLink of JBMIA; Analog Way, LivePremier and Zenith of Analog Way; Event Master of Barco; PixelHue, IDK, Lightware, NovaStar, grandMA (MA Lighting), ChamSys and Avolites of their owners; Windows of Microsoft. Show Captain is not made, endorsed or supported by any of them.</p>
 <p><b>Network and security.</b> The remote page and the HTTP API are meant for a closed show network. Set a PIN, and do not expose port 8088 to the internet.</p>
 <p><b>Licence.</b> Show Captain is made by Edgar Pulido and shared under the MIT License, which also says it comes with no warranty of any kind. It is built with open-source software (Electron, Chromium, Node.js and the Stream Deck libraries), each under its own licence. See <b>Help ▸ Licences</b> or <b>About ▸ Licences</b> in the app, or the files <b>Show Captain Licenses.html</b>, <b>LICENSE.txt</b> and <b>LICENSES.chromium.html</b> next to the .exe. Please keep those files with the .exe when you share it.</p>
 <p><b>Thanks.</b> <b>Help ▸ About</b> rolls a short <b>Thanks to</b> list (it pauses when you point at it, and the mouse wheel scrolls it). It thanks the open-source projects Show Captain is built on, the authors of the free Bitfocus Companion modules and the novastar-coex library (where some device commands were learned; none of their code is included), Logitech for the Haptic Web Plugin, and the makers who publish their control protocols. The same list is on the Licences page.</p>

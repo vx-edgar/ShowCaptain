@@ -108,6 +108,18 @@ async function hive(d, ms) {
   if (p.state === 'open') return { probe: p, cmd: true, fb: true, detail: 'Hive player answering · OSC port ' + d.port };
   return { probe: p, cmd: null, fb: false, detail: p.state === 'refused' ? 'Hive web interface not answering; OSC can’t be confirmed' : 'no answer from the Hive web interface' };
 }
+async function vmix(d, ms) {
+  // vMix TCP API (port 8099) greets every connection with "VERSION OK 27.0.0.49"
+  const port = d.port || 8099;
+  const p = await tcpProbe(d.ip, port, ms, (sock) => readUntil(sock, Math.min(ms, 1500), (b) => /\n/.test(b)));
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `vMix TCP API port ${port} closed (vMix not running?)` : `no answer on vMix TCP port ${port}` };
+  const v = /VERSION OK\s*([^\r\n]*)/.exec(p.reply || '');
+  if (v) return { probe: p, cmd: true, fb: true, detail: `vMix ${v[1].trim()} answering · TCP ${port}`.replace(/\s+·/, ' ·') };
+  return { probe: p, cmd: true, fb: false, detail: `port ${port} open, but it did not answer like vMix` };
+}
+async function millumin(d) {
+  return { probe: null, cmd: null, fb: null, detail: `OSC (UDP ${d.port || 5000}) can’t be confirmed (it never answers)` };
+}
 const PJ_POWER = { 0: 'standby', 1: 'power on', 2: 'cooling down', 3: 'warming up' };
 const PJ_ERR = { ERR1: 'undefined command', ERR2: 'out of range', ERR3: 'unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
 async function pjlink(d, ms) {
@@ -206,7 +218,7 @@ async function custom(d, ms) {
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
   return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink, sw: switcher, lx: lighting, custom };
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, pj: pjlink, sw: switcher, lx: lighting, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {
