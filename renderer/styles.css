@@ -316,11 +316,14 @@ body.scrubbing, body.scrubbing * { cursor: col-resize !important; }
 /* markers + marker pane */
 :root { --mk: color-mix(in srgb, var(--go) 35%, #ffffff); }
 .lane-track .mk { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; cursor: ew-resize; border-left: 2px solid var(--mk); }
-.mk .tri { position: absolute; top: 0; left: -11px; width: 22px; height: 100%; background: var(--mk); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.mk span { position: absolute; left: 14px; top: 2px; font: 600 .82rem var(--sans); white-space: nowrap; color: #111; background: var(--mk); padding: 0 .4rem; border-radius: 3px; pointer-events: none; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
-.mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; width: 24px; }   /* wide hit area */
+/* marker = a flag: the line runs from the top of the cue layer down, the ribbon with the name hangs at the bottom, pointed end to the right */
+.mk .tri { display: none; }
+.mk span { position: absolute; left: -1px; bottom: 3px; height: 1.25rem; line-height: 1.25rem; font: 600 .78rem/1.25rem var(--sans); white-space: nowrap; color: #111; background: var(--mk);
+  padding: 0 .9rem 0 .4rem; text-align: left; cursor: ew-resize; max-width: 12rem; overflow: hidden; text-overflow: ellipsis;
+  clip-path: polygon(0 0, calc(100% - .55rem) 0, 100% 50%, calc(100% - .55rem) 100%, 0 100%); }
+.mk span:empty { width: .9rem; padding: 0; }
+.mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 16px; }   /* wide hit area along the line */
 .mk.sel { border-left-color: #fff; }
-.mk.sel .tri { background: #fff; }
 .mk.sel span { background: #fff; }
 .mk.off { opacity: .4; border-left-style: dashed; }
 .mk-head { display: flex; align-items: center; justify-content: space-between; margin-top: .3rem; }
@@ -957,7 +960,7 @@ body.tod #tcDisplay { color: var(--accent); }
 .offtag { color: var(--go, #fa0); font-weight: 600; }
 /* a marker outside its cue's time: switched off until it is dragged back inside */
 .mk.outside { opacity: .45; filter: grayscale(1); }
-.mk.outside .tri { outline: 1px dashed var(--danger, #e55); outline-offset: 1px; }
+.mk.outside { border-left: 2px dashed var(--danger, #e55); }
 .mk-row.outside .nm::after { content: ' · outside cue'; color: var(--danger, #e55); font-size: .85em; }
 .mk-outside { color: var(--danger, #e55); }
 /* Graphic / Icon: turn and mirror */

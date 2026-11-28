@@ -231,6 +231,13 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('#btnStop').click(); document.documentElement.style.removeProperty('--glow'); document.documentElement.dataset.ui = ${JSON.stringify('')} || ''`);
     if (was) await run(`document.documentElement.dataset.ui = ${JSON.stringify(was)}`);
   }
+  if (!CUE) {
+    await run(`(() => { __sc.S.cues[0].name = 'A'; __sc.TL.pps = 20; __sc.TL.t0 = 3598; __sc.renderTimeline(); })()`);
+    await sleep(200);
+    const f = JSON.parse(await run(`(() => { const m = document.querySelector('#tlLanes .mk[data-mk="m1"]'), sp = m.querySelector('span'), ln = m.closest('.lane-track'); const a = m.getBoundingClientRect(), b = sp.getBoundingClientRect(), c = ln.getBoundingClientRect(); return JSON.stringify({ lineTop: a.top - c.top, flagBottom: c.bottom - b.bottom, flagLeft: b.left - a.left, align: getComputedStyle(sp).textAlign }); })()`));
+    check('marker flag: line from the top of the layer, flag at the bottom, text left', f.lineTop <= 1 && f.flagBottom < 8 && Math.abs(f.flagLeft) < 3 && f.align === 'left', f);
+    await shot('tl-flags.png');
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);
