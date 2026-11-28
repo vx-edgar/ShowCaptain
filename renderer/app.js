@@ -1497,7 +1497,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, sw: [], lx: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, sw: [], lx: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1516,6 +1516,14 @@
       out.res.port = clamp(Math.round(fnum(d.res.port, 7000)), 1, 65535);
       out.res.webPort = clamp(Math.round(fnum(d.res.webPort, 8080)), 1, 65535);
       if (Array.isArray(d.res.pcs)) out.res.pcs = d.res.pcs.filter(isObj).slice(0, 16).map(host);
+    }
+    if (isObj(d.vmix)) {
+      out.vmix.port = clamp(Math.round(fnum(d.vmix.port, 8099)), 1, 65535);
+      if (Array.isArray(d.vmix.pcs)) out.vmix.pcs = d.vmix.pcs.filter(isObj).slice(0, 16).map(host);
+    }
+    if (isObj(d.mil)) {
+      out.mil.port = clamp(Math.round(fnum(d.mil.port, 5000)), 1, 65535);
+      if (Array.isArray(d.mil.pcs)) out.mil.pcs = d.mil.pcs.filter(isObj).slice(0, 16).map(host);
     }
     if (Array.isArray(d.pj)) {
       const seen = new Set();
@@ -1775,14 +1783,125 @@
     }
   }
 
-  const oscArgStr = (args) => (args || []).map((x) => `${x.t}:${x.v}`).join(' ');
+  // ---- vMix (TCP API on port 8099: always on in vMix, nothing to switch on). One line per command, e.g.
+  // "FUNCTION Fade Input=2&Duration=1000"; vMix answers "FUNCTION OK …" or "FUNCTION ER <reason>".
+  // Function names from vMix's Shortcut Function Reference and the Bitfocus Companion vMix module.
+  const VMIX_ACTS = {
+    cut: 'Transition · Cut', fade: 'Transition · Fade', merge: 'Transition · Merge', wipe: 'Transition · Wipe', zoom: 'Transition · Zoom',
+    stinger: 'Transition · Stinger', trans: 'Transition · button 1–4 (as set up in vMix)', cutdirect: 'Transition · cut straight to an input (skips Preview)', ftb: 'Fade to black (each press flips it)',
+    preview: 'Input · put in Preview', pvwnext: 'Input · next input in Preview', pvwprev: 'Input · previous input in Preview', active: 'Input · put on Output (no transition)', quickplay: 'Input · Quick Play (transition to it)',
+    ovin: 'Overlay · in (show)', ovout: 'Overlay · out (hide)', ovtoggle: 'Overlay · in / out (each press flips it)', ovoff: 'Overlay · off at once (no transition)', ovalloff: 'Overlay · all off',
+    play: 'Playback · play', pause: 'Playback · pause', playpause: 'Playback · play / pause (each press flips it)', restart: 'Playback · restart (back to the start)',
+    nextitem: 'Playback · next item (list / photos)', previtem: 'Playback · previous item', selectindex: 'Playback · go to item number (list / photos)',
+    recstart: 'Recording · start', recstop: 'Recording · stop', strstart: 'Streaming · start', strstop: 'Streaming · stop',
+    extstart: 'External output · start', extstop: 'External output · stop', mcstart: 'MultiCorder · start', mcstop: 'MultiCorder · stop', plstart: 'Playlist · start', plstop: 'Playlist · stop',
+    volume: 'Audio · input volume (0–100)', volfade: 'Audio · fade input volume', audioon: 'Audio · input on (unmute)', audiooff: 'Audio · input off (mute)',
+    mastervol: 'Audio · master volume (0–100)', masteron: 'Audio · master on (unmute)', masteroff: 'Audio · master off (mute)',
+    tbar: 'T-bar position (0–255)', settext: 'Title · set text', cdstart: 'Title · countdown start', cdstop: 'Title · countdown stop', cdset: 'Title · countdown set time',
+    scriptstart: 'Script · start', scriptstop: 'Script · stop', scriptstopall: 'Script · stop all', snapshot: 'Snapshot (saves a picture of the output)', custom: 'Custom function'
+  };
+  const VMIX_INPUT_ACTS = ['cut', 'fade', 'merge', 'wipe', 'zoom', 'stinger', 'cutdirect', 'preview', 'active', 'quickplay', 'ovin', 'ovtoggle', 'play', 'pause', 'playpause', 'restart', 'nextitem', 'previtem', 'selectindex', 'volume', 'volfade', 'audioon', 'audiooff', 'settext', 'cdstart', 'cdstop', 'cdset'];
+  const VMIX_VALUE_ACTS = ['volume', 'volfade', 'mastervol', 'tbar'];
+  const VMIX_SIMPLE = { ftb: 'FadeToBlack', pvwnext: 'PreviewInputNext', pvwprev: 'PreviewInputPrevious', ovalloff: 'OverlayInputAllOff',
+    recstart: 'StartRecording', recstop: 'StopRecording', extstart: 'StartExternal', extstop: 'StopExternal', mcstart: 'StartMultiCorder', mcstop: 'StopMultiCorder',
+    plstart: 'StartPlayList', plstop: 'StopPlayList', masteron: 'MasterAudioON', masteroff: 'MasterAudioOFF', scriptstopall: 'ScriptStopAll', snapshot: 'Snapshot' };
+  const VMIX_WITH_INPUT = { cutdirect: 'CutDirect', preview: 'PreviewInput', active: 'ActiveInput', quickplay: 'QuickPlay', play: 'Play', pause: 'Pause', playpause: 'PlayPause', restart: 'Restart',
+    nextitem: 'NextItem', previtem: 'PreviousItem', audioon: 'AudioOn', audiooff: 'AudioOff', cdstart: 'StartCountdown', cdstop: 'StopCountdown' };
+  function vmixLine(s) {
+    const q = [], add = (k, v) => { if (v !== '' && v != null) q.push(`${k}=${encodeURIComponent(String(v))}`); };
+    const inp = String(s.input ?? '').trim(), val = String(s.value ?? '').trim(), ms = Math.max(0, Math.round(fnum(s.ms, 0)));
+    const needIn = () => { if (!inp) throw new Error('Enter the vMix input (its number, name or key)'); add('Input', inp); };
+    const needVal = (what) => { if (val === '') throw new Error(`Enter the ${what}`); return val; };
+    const lvl = (max) => clamp(fnum(val, 0), 0, max);
+    const ov = clamp(Math.round(fnum(s.ovl, 1)), 1, 8);
+    let fn;
+    if (VMIX_SIMPLE[s.act]) fn = VMIX_SIMPLE[s.act];
+    else if (VMIX_WITH_INPUT[s.act]) { fn = VMIX_WITH_INPUT[s.act]; needIn(); }
+    else switch (s.act) {
+      case 'cut': case 'fade': case 'merge': case 'wipe': case 'zoom':
+        fn = s.act[0].toUpperCase() + s.act.slice(1); add('Input', inp); if (s.act !== 'cut' && ms) add('Duration', ms); break;
+      case 'stinger': fn = `Stinger${clamp(Math.round(fnum(s.num, 1)), 1, 8)}`; add('Input', inp); break;
+      case 'trans': fn = `Transition${clamp(Math.round(fnum(s.num, 1)), 1, 4)}`; break;
+      case 'ovin': fn = `OverlayInput${ov}In`; needIn(); break;
+      case 'ovtoggle': fn = `OverlayInput${ov}`; needIn(); break;
+      case 'ovout': fn = `OverlayInput${ov}Out`; break;
+      case 'ovoff': fn = `OverlayInput${ov}Off`; break;
+      case 'selectindex': fn = 'SelectIndex'; needIn(); add('Value', Math.max(1, Math.round(fnum(needVal('item number'), 1)))); break;
+      case 'strstart': case 'strstop': fn = s.act === 'strstart' ? 'StartStreaming' : 'StopStreaming'; add('Value', val); break;
+      case 'volume': fn = 'SetVolume'; needIn(); add('Value', lvl(100)); break;
+      case 'volfade': fn = 'SetVolumeFade'; needIn(); add('Value', `${lvl(100)},${ms || 1000}`); break;
+      case 'mastervol': fn = 'SetMasterVolume'; add('Value', lvl(100)); break;
+      case 'tbar': fn = 'SetFader'; add('Value', Math.round(lvl(255))); break;
+      case 'settext': fn = 'SetText'; needIn(); if (String(s.name || '').trim()) add('SelectedName', String(s.name).trim()); q.push('Value=' + encodeURIComponent(val)); break;
+      case 'cdset': fn = 'SetCountdown'; needIn(); add('Value', needVal('countdown time (HH:MM:SS)')); break;
+      case 'scriptstart': case 'scriptstop': fn = s.act === 'scriptstart' ? 'ScriptStart' : 'ScriptStop'; add('Value', needVal('script name')); break;
+      case 'custom': {
+        fn = String(s.fn || '').trim();
+        if (!/^[A-Za-z][A-Za-z0-9]*$/.test(fn)) throw new Error('Enter a vMix function name, e.g. SetPanX');
+        const prm = String(s.params || '').trim().replace(/^\?/, '');
+        return `FUNCTION ${fn}${prm ? ' ' + prm : ''}`;
+      }
+      default: throw new Error('unknown vMix action');
+    }
+    return `FUNCTION ${fn}${q.length ? ' ' + q.join('&') : ''}`;
+  }
+
+  // ---- Millumin (OSC, default input port 5000: Millumin ▸ Interactions ▸ Manage devices ▸ OSC).
+  // Addresses from Anomes' official "OSC documentation" (millumin-dev-kit wiki, Millumin 4 and 5).
+  const MIL_ACTS = {
+    col: 'Column · launch', coltoggle: 'Column · launch or stop (each press flips it)', colstop: 'Column · stop', colnext: 'Column · launch next', colprev: 'Column · launch previous',
+    play: 'Timeline / dashboard · play', pause: 'Timeline / dashboard · pause', playpause: 'Timeline / dashboard · play / pause (each press flips it)',
+    gototime: 'Timeline / dashboard · go to time', segment: 'Timeline · go to segment',
+    mstart: 'Layer · start media', mpause: 'Layer · pause media', mstartpause: 'Layer · start / pause media (each press flips it)', mstop: 'Layer · stop media',
+    mtime: 'Layer · media go to time', mspeed: 'Layer · media speed (1 = 100 %)', opacity: 'Layer · opacity (0–1)', laysel: 'Layer · select',
+    mvideo: 'Master · video (0–1)', maudio: 'Master · audio (0–1)', mdmx: 'Master · DMX (0–1)', board: 'Board · select',
+    fson: 'Output · enter full screen', fsoff: 'Output · exit full screen', tcon: 'Output · show test card', tcoff: 'Output · hide test card',
+    wson: 'Workspace · enable', wsoff: 'Workspace · disable', open: 'Project · open', save: 'Project · save', custom: 'Custom OSC address'
+  };
+  const MIL_VALUE_ACTS = ['opacity', 'mspeed', 'mvideo', 'maudio', 'mdmx'];
+  const MIL_LAYER_ACTS = ['mstart', 'mpause', 'mstartpause', 'mstop', 'mtime', 'mspeed', 'opacity', 'laysel'];
+  const MIL_SIMPLE = { colstop: '/action/stopColumn', colnext: '/action/launchNextColumn', colprev: '/action/launchPreviousColumn', play: '/action/play', pause: '/action/pause', playpause: '/action/playOrPause',
+    fson: '/action/enterFullscreen', fsoff: '/action/exitFullscreen', tcon: '/action/displayTestCard', tcoff: '/action/hideTestCard', wson: '/action/enableWorkspace', wsoff: '/action/disableWorkspace', save: '/action/saveProject' };
+  function milMsgs(s) {
+    const ion = (x) => { const t = String(x ?? '').trim(); return !t ? [] : /^\d+$/.test(t) ? [{ t: 'i', v: Number(t) }] : [{ t: 's', v: t }]; };      // a number = index, else a name
+    const need = (x, what) => { const a = ion(x); if (!a.length) throw new Error(`Enter the ${what} (number or name)`); return a; };
+    const tm = () => { const t = String(s.time ?? '').trim(); if (!t) throw new Error('Enter the time'); return Number.isFinite(Number(t)) ? [{ t: 'f', v: Number(t) }] : [{ t: 's', v: t }]; };
+    const lname = String(s.layer ?? '').trim(), lay = lname ? `/layer:${lname}` : '/selectedLayer';
+    const v = fnum(s.value, 0), m = (a, args) => ({ a, args: args || [] }), f = (a, x) => m(a, [{ t: 'f', v: x }]);
+    if (MIL_SIMPLE[s.act]) return [m(MIL_SIMPLE[s.act])];
+    switch (s.act) {
+      case 'col': return [m('/action/launchColumn', need(s.target, 'column'))];
+      case 'coltoggle': return [m('/action/launchOrStopColumn', need(s.target, 'column'))];
+      case 'gototime': return [m('/action/goToTime', tm())];
+      case 'segment': { const n = String(s.target ?? '').trim(); if (!n) throw new Error('Enter the segment name'); return [m('/action/goToTimelineSegment', [{ t: 's', v: n }])]; }
+      case 'mstart': return [m(`${lay}/startMedia`, ion(s.target))];
+      case 'mpause': return [m(`${lay}/pauseMedia`)];
+      case 'mstartpause': return [m(`${lay}/startOrPauseMedia`)];
+      case 'mstop': return [m(`${lay}/stopMedia`)];
+      case 'mtime': return [m(`${lay}/media/time`, tm())];
+      case 'mspeed': return [f(`${lay}/media/speed`, Math.max(0, v))];
+      case 'opacity': return [f(`${lay}/opacity`, clamp(v, 0, 1))];
+      case 'laysel': if (!lname) throw new Error('Enter the layer name'); return [m('/action/selectLayer', [{ t: 's', v: lname }])];
+      case 'mvideo': return [f('/masterVideo', clamp(v, 0, 1))];
+      case 'maudio': return [f('/masterAudio', clamp(v, 0, 1))];
+      case 'mdmx': return [f('/masterDMX', clamp(v, 0, 1))];
+      case 'board': return [m('/action/selectBoard', need(s.target, 'board'))];
+      case 'open': { const pth = String(s.path ?? '').trim(); if (!pth) throw new Error('Enter the project file path'); return [m('/action/openProject', [{ t: 's', v: pth }])]; }
+      case 'custom':
+        if (!String(s.address || '').startsWith('/')) throw new Error('OSC address must start with “/”');
+        return [{ a: s.address.trim(), argStr: String(s.args || '') }];
+      default: throw new Error('unknown Millumin action');
+    }
+  }
+
+  const oscArgStr = (args) => (args || []).map((x) => (x.t === 's' ? `"${String(x.v).replace(/"/g, "'")}"` : `${x.t}:${x.v}`)).join(' ');      // text in quotes so names with spaces stay one argument
   // Resolume has no fade over OSC, so Show Captain sends the in-between values itself (about 25 a second).
   // Start = the "from" box, else the last value Show Captain sent to that address; with neither it just jumps. The next step waits until the fade ends.
   const RES_LAST = {};
-  function resFade(s, msgs) {
+  function resFade(s, msgs, valueActs) {
     const ms = Math.min(600000, Math.max(0, Math.round(fnum(s.fade, 0)))), out = [];
     for (const m of msgs) {
-      const isVal = RES_VALUE_ACTS.includes(s.act) && m.args && m.args.length === 1 && m.args[0].t === 'f';
+      const isVal = (valueActs || RES_VALUE_ACTS).includes(s.act) && m.args && m.args.length === 1 && m.args[0].t === 'f';
       if (!isVal) { out.push(m); continue; }
       const to = Number(m.args[0].v), fromTxt = String(s.from == null ? '' : s.from).trim();
       const from = fromTxt !== '' && Number.isFinite(Number(fromTxt)) ? Number(fromTxt) : RES_LAST[m.a];
@@ -1805,6 +1924,8 @@
     });
   }
   function resHosts() { const h = liveHosts(S.devices.res.pcs); if (!h.length) throw new Error('No Resolume PC set — open Devices'); return h; }
+  function vmixHosts() { const h = liveHosts(S.devices.vmix.pcs); if (!h.length) throw new Error('No vMix PC set — open Devices'); return h; }
+  function milHosts() { const h = liveHosts(S.devices.mil.pcs); if (!h.length) throw new Error('No Millumin computer set — open Devices'); return h; }
   function hiveHost() { const q = S.devices.hive.queen; if (!ipOk(q)) throw new Error('No Hive queen set — open Devices'); return [{ name: 'Queen', ip: q, on: true }]; }
   function pjTargets(s) {
     if (!s.dev) return null;
@@ -2140,6 +2261,8 @@
     if (s.type === 'watchout') return expandWatchout(s, verify);
     if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resFade(s, resMsgs(s)));
     if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
+    if (s.type === 'vmix') { const line = vmixLine(s); return vmixHosts().map((h) => ({ host: hostName(h), steps: [{ type: 'tcp', raw: true, vmix: true, host: h.ip, port: S.devices.vmix.port, payload: line + '\r\n', readMs: 1500, timeout: 2500 }] })); }
+    if (s.type === 'millumin') return oscLanes(milHosts(), S.devices.mil.port, resFade(s, milMsgs(s), MIL_VALUE_ACTS));
     if (s.type === 'switcher') return expandSwitcher(s);
     if (s.type === 'console') return expandConsole(s);
     if (s.type === 'custom') return expandCustom(s);
@@ -2155,12 +2278,12 @@
         if (!last.ok) break;
       }
       const lst = lane.steps[lane.steps.length - 1];
-      return { host: lane.host, kind: lst.lw3 ? 'lw3' : lst.nsh ? 'nsh' : lst.type, ...last };
+      return { host: lane.host, kind: lst.lw3 ? 'lw3' : lst.nsh ? 'nsh' : lst.vmix ? 'vmix' : lst.type, ...last };
     }));
     const bad = results.filter((r) => !r.ok);
     const okList = results.filter((r) => r.ok).map((r) => r.host);
     if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
-    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
+    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj', 'vmix'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
     return { ok: true, info: `→ ${okList.join(', ')}${one}` };
   }
   function deviceSummary(s) {          // one line under a device step: where it will go
@@ -2170,6 +2293,7 @@
       if (!lanes) return '';
       const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
         : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
+        : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
         : s.type === 'console' ? `${LX_MODELS[s.model].via} · ${lxLine(s)}`
         : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
@@ -2233,7 +2357,7 @@
         <div class="devgrp-body">${inner}</div>
       </details>`;
     const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + (ipOk(D.hive.queen) ? 1 : 0);
+    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + (ipOk(D.hive.queen) ? 1 : 0) + D.vmix.pcs.length + D.mil.pcs.length;
     const swRows = D.sw.map((h, n) => `
       <div class="devrow" data-kind="sw" data-n="${n}">
         <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
@@ -2320,6 +2444,27 @@
         <div class="devacts"><button class="btn small" data-dva="test" data-kind="hive">Test connection</button></div>
         <p class="hint">Commands go to the queen; in queen / worker mode it keeps the workers in step.</p>
         <div class="devres muted" data-res="hive"></div>
+      </section>
+      <section>
+        <h4>vMix</h4>
+        <div class="grid2">
+          <label>TCP API port <input type="number" min="1" max="65535" data-dvs="vmix.port" value="${D.vmix.port}"></label>
+        </div>
+        <div class="devsub">PCs <span class="muted">· main and backup get the same command at the same time</span></div>
+        ${rows('vmixpc', D.vmix.pcs)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="vmixpc">＋ Add PC</button><button class="btn small" data-dva="test" data-kind="vmix">Test connection</button></div>
+        <p class="hint">Uses the vMix TCP API (port 8099). It is always on in vMix, so there is nothing to switch on; just allow vMix through the Windows firewall on that PC. Inputs can be picked by their number, their name or their key. Built from vMix's function reference; <b>not tried on a real vMix PC yet</b>.</p>
+        <div class="devres muted" data-res="vmix"></div>
+      </section>
+      <section>
+        <h4>Millumin</h4>
+        <div class="grid2">
+          <label>OSC input port <input type="number" min="1" max="65535" data-dvs="mil.port" value="${D.mil.port}"></label>
+        </div>
+        <div class="devsub">Computers <span class="muted">· main and backup get the same command at the same time</span></div>
+        ${rows('milpc', D.mil.pcs)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="milpc">＋ Add computer</button></div>
+        <p class="hint">In Millumin: Interactions ▸ Manage devices ▸ OSC ▸ turn on OSC input (port 5000 unless you changed it). Layer commands go to the layer you name, or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got it. Built from Millumin's official OSC documentation; <b>not tried on a real Millumin computer yet</b>.</p>
       </section>`)
       + grp('switchers', 'Video switchers', count(D.sw.length, 'switcher', 'switchers'), `
       <section>
@@ -2362,7 +2507,7 @@
         <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
       </section>`);
   }
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -2382,10 +2527,10 @@
           : { type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }));
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
-      } else if (kind === 'sw' || kind === 'lx') {
-        const list = liveHosts(kind === 'lx' ? S.devices.lx : S.devices.sw);
-        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : 'Add a switcher with an IP first');
-        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: d.port, user: d.user, password: d.pass })), timeout: 2500 });
+      } else if (kind === 'sw' || kind === 'lx' || kind === 'vmix') {
+        const list = liveHosts(kind === 'lx' ? S.devices.lx : kind === 'vmix' ? S.devices.vmix.pcs : S.devices.sw);
+        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : kind === 'vmix' ? 'Add a vMix PC with an IP first' : 'Add a switcher with an IP first');
+        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: kind === 'vmix' ? S.devices.vmix.port : d.port, user: d.user, password: d.pass })), timeout: 2500 });
         const bad = res.filter((r) => !r.cmd);
         out.innerHTML = res.map((r) => { const d = list.find((x) => x.id === r.key); return `<div class="${r.cmd ? '' : 'bad'}">${r.cmd ? '✓' : '✗'} ${esc(hostName(d))}: ${esc(r.detail || '')}</div>`; }).join('');
         out.classList.toggle('bad', bad.length === res.length);
@@ -2493,7 +2638,7 @@
       }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : kind === 'respc' ? (['Main', 'Backup'][list.length] || `PC ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : ['respc', 'vmixpc', 'milpc'].includes(kind) ? (['Main', 'Backup'][list.length] || `${kind === 'milpc' ? 'Computer' : 'PC'} ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
         const h = { id: mkid(), name, ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
@@ -2508,9 +2653,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'switcher', 'console', 'custom'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -2520,6 +2665,8 @@
     watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, fade: 0, from: '', toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
+    vmix: { act: 'cut', input: '', ms: 1000, num: 1, ovl: 1, value: '', name: '', fn: '', params: '' },
+    millumin: { act: 'col', target: '1', layer: '', time: '0', value: 1, fade: 0, from: '', path: '', address: '/action/', args: '' },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
     console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
     custom: { dev: '', cmd: '' },
@@ -2561,6 +2708,23 @@
       ['param', 'Parameter', 'sel', HIVE_PARAM_OPTS, (s) => s.act === 'param'],
       ['value', 'Value', 'float', null, (s) => ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek'].includes(s.act)],
       ['row', 'Row (first row = 0)', 'number', null, (s) => s.act === 'plrow'], ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'pluse' || s.act === 'tcuse'],
+      ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
+    vmix: [['act', 'Action', 'sel', VMIX_ACTS],
+      ['input', (s) => (['cut', 'fade', 'merge', 'wipe', 'zoom', 'stinger'].includes(s.act) ? 'Input (number, name or key; empty = the one in Preview)' : 'Input (number, name or key)'), 'text', null, (s) => VMIX_INPUT_ACTS.includes(s.act)],
+      ['num', (s) => (s.act === 'trans' ? 'Transition button (1–4)' : 'Stinger (1–8)'), 'number', null, (s) => s.act === 'stinger' || s.act === 'trans'],
+      ['ovl', 'Overlay channel (1–8)', 'number', null, (s) => /^ov(in|out|toggle|off)$/.test(s.act)],
+      ['value', (s) => (s.act === 'tbar' ? 'Position (0 = A, 255 = B)' : s.act === 'volfade' ? 'Fade to volume (0–100)' : 'Volume (0–100)'), 'text', null, (s) => VMIX_VALUE_ACTS.includes(s.act)],
+      ['ms', (s) => (s.act === 'volfade' ? 'Fade time (ms)' : 'Duration (ms, 0 = as set in vMix)'), 'number', null, (s) => ['fade', 'merge', 'wipe', 'zoom', 'volfade'].includes(s.act)],
+      ['name', 'Title field (e.g. Headline.Text; empty = first field)', 'text', null, (s) => s.act === 'settext'],
+      ['value', (s) => (s.act === 'settext' ? 'Text' : s.act === 'cdset' ? 'Countdown time (HH:MM:SS)' : s.act === 'selectindex' ? 'Item number (1 = first)' : /^str/.test(s.act) ? 'Stream (empty = all; 0 = first, 1 = second, 2 = third)' : 'Script name (as in vMix Settings ▸ Scripting)'), 'text', null, (s) => ['settext', 'cdset', 'selectindex', 'strstart', 'strstop', 'scriptstart', 'scriptstop'].includes(s.act)],
+      ['fn', 'vMix function (e.g. SetPanX)', 'text', null, (s) => s.act === 'custom'], ['params', 'Parameters (e.g. Input=1&Value=0.5)', 'text', null, (s) => s.act === 'custom']],
+    millumin: [['act', 'Action', 'sel', MIL_ACTS],
+      ['target', (s) => (s.act === 'board' ? 'Board (number or name)' : s.act === 'segment' ? 'Segment name' : s.act === 'mstart' ? 'Column number or media name (empty = restart the current media)' : 'Column (number or name)'), 'text', null, (s) => ['col', 'coltoggle', 'board', 'segment', 'mstart'].includes(s.act)],
+      ['layer', (s) => (s.act === 'laysel' ? 'Layer name' : 'Layer name (empty = the layer selected in Millumin)'), 'text', null, (s) => MIL_LAYER_ACTS.includes(s.act)],
+      ['time', 'Time (seconds, minus = from the end, or HH:MM:SS.mmm)', 'text', null, (s) => s.act === 'gototime' || s.act === 'mtime'],
+      ['value', (s) => (s.act === 'mspeed' ? 'Speed (1 = 100 %)' : 'Value (0–1)'), 'float', null, (s) => MIL_VALUE_ACTS.includes(s.act)],
+      ['fade', 'Fade (ms) — 0 = jump', 'number', null, (s) => MIL_VALUE_ACTS.includes(s.act)], ['from', 'Fade from (empty = last value Show Captain sent)', 'text', null, (s) => MIL_VALUE_ACTS.includes(s.act) && Number(s.fade) > 0],
+      ['path', 'Project file path on the Millumin computer', 'text', null, (s) => s.act === 'open'],
       ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
     switcher: [['model', 'Switcher type', 'sel', () => Object.fromEntries(Object.entries(SW_MODELS).map(([k, m]) => [k, m.name]))],
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(SW_MODELS[s.model] || {}).short || ''} switchers (${liveHosts(swOf(s.model)).length})` }, Object.fromEntries(swOf(s.model).map((d) => [d.id, d.name || d.ip || 'Switcher'])))],
@@ -2610,6 +2774,8 @@
   const wo = (name, o, fire) => ({ name, fire: !!fire, step: { type: 'watchout', ...STEP_DEFAULTS.watchout, ...o } });
   const rs = (name, o) => ({ name, step: { type: 'resolume', ...STEP_DEFAULTS.resolume, ...o } });
   const hv = (name, o) => ({ name, step: { type: 'hive', ...STEP_DEFAULTS.hive, ...o } });
+  const vm = (name, o) => ({ name, step: { type: 'vmix', ...STEP_DEFAULTS.vmix, ...o } });
+  const ml = (name, o) => ({ name, step: { type: 'millumin', ...STEP_DEFAULTS.millumin, ...o } });
   const swp = (model) => (name, o) => ({ name, step: { type: 'switcher', ...STEP_DEFAULTS.switcher, model, dev: '*', ...o } });
   const awjPresets = (model) => { const p = swp(model); return [
     p('Screen 1 · memory 1 → Preview', { act: 'preset', num: 1, screen: 'S1', region: 'pvw' }), p('Screen 1 · memory 1 → Program', { act: 'preset', num: 1, screen: 'S1', region: 'pgm' }),
@@ -2731,6 +2897,43 @@
       hv('Mix to layer 2', { act: 'mix', value: 1 }), hv('Mix to layer 1', { act: 'mix', value: 0 }), hv('Layer 2 blend: Additive', { act: 'blend', layer: 2, blend: '1' }),
       hv('Transition 1 s · Alpha', { act: 'transition', ms: 1000, blend: '0' }), hv('Master brightness 0 (blackout)', { act: 'master', value: 0 }), hv('Master brightness 100%', { act: 'master', value: 1 }),
       hv('Playlist · play next', { act: 'plnext' }), hv('Playlist · play row 1', { act: 'plrow', row: 0 }), hv('Playlist · pause', { act: 'plpause' }) ] },
+    { group: 'vMix (uses Devices)', note: 'From vMix’s function reference. Not tried on a real vMix PC yet. TCP API on port 8099. Inputs are picked by number here (1 = first input); you can also type an input’s name or key in the step.', items: [
+      ...pjSec('Transitions', [vm('Cut (Preview → Output)', { act: 'cut' }), vm('Fade 1 s (Preview → Output)', { act: 'fade', ms: 1000 }), vm('Merge 1 s', { act: 'merge', ms: 1000 }),
+        vm('Wipe 1 s', { act: 'wipe', ms: 1000 }), vm('Zoom 1 s', { act: 'zoom', ms: 1000 }), vm('Stinger 1', { act: 'stinger', num: 1 }), vm('Transition button 1', { act: 'trans', num: 1 }),
+        vm('Fade to input 2 (1 s)', { act: 'fade', input: '2', ms: 1000 }), vm('Cut straight to input 1 (skips Preview)', { act: 'cutdirect', input: '1' }), vm('Fade to black (on / off)', { act: 'ftb' })]),
+      ...pjSec('Inputs', [vm('Input 1 → Preview', { act: 'preview', input: '1' }), vm('Input 2 → Preview', { act: 'preview', input: '2' }), vm('Next input → Preview', { act: 'pvwnext' }),
+        vm('Previous input → Preview', { act: 'pvwprev' }), vm('Input 1 → Output (no transition)', { act: 'active', input: '1' }), vm('Quick Play input 1', { act: 'quickplay', input: '1' })]),
+      ...pjSec('Overlays', [vm('Overlay 1 IN · input 3', { act: 'ovin', ovl: 1, input: '3' }), vm('Overlay 1 OUT', { act: 'ovout', ovl: 1 }), vm('Overlay 1 in / out · input 3', { act: 'ovtoggle', ovl: 1, input: '3' }),
+        vm('Overlay 2 IN · input 4', { act: 'ovin', ovl: 2, input: '4' }), vm('Overlay 2 OUT', { act: 'ovout', ovl: 2 }), vm('Overlay 1 off (no transition)', { act: 'ovoff', ovl: 1 }), vm('All overlays off', { act: 'ovalloff' })]),
+      ...pjSec('Playback', [vm('Play input 1', { act: 'play', input: '1' }), vm('Pause input 1', { act: 'pause', input: '1' }), vm('Play / pause input 1', { act: 'playpause', input: '1' }),
+        vm('Restart input 1', { act: 'restart', input: '1' }), vm('Next item in input 1', { act: 'nextitem', input: '1' }), vm('Previous item in input 1', { act: 'previtem', input: '1' }),
+        vm('Go to item 1 in input 1', { act: 'selectindex', input: '1', value: '1' }), vm('Start playlist', { act: 'plstart' }), vm('Stop playlist', { act: 'plstop' })]),
+      ...pjSec('Record & stream', [vm('Start recording', { act: 'recstart' }), vm('Stop recording', { act: 'recstop' }), vm('Start streaming (all streams)', { act: 'strstart' }),
+        vm('Stop streaming (all streams)', { act: 'strstop' }), vm('Start external output', { act: 'extstart' }), vm('Stop external output', { act: 'extstop' }),
+        vm('Start MultiCorder', { act: 'mcstart' }), vm('Stop MultiCorder', { act: 'mcstop' }), vm('Snapshot of the output', { act: 'snapshot' })]),
+      ...pjSec('Audio', [vm('Master volume 100', { act: 'mastervol', value: '100' }), vm('Master volume 0', { act: 'mastervol', value: '0' }), vm('Master audio OFF (mute)', { act: 'masteroff' }),
+        vm('Master audio ON', { act: 'masteron' }), vm('Input 1 volume 100', { act: 'volume', input: '1', value: '100' }), vm('Input 1 volume 0', { act: 'volume', input: '1', value: '0' }),
+        vm('Input 1 fade volume to 0 over 2 s', { act: 'volfade', input: '1', value: '0', ms: 2000 }), vm('Input 1 audio OFF (mute)', { act: 'audiooff', input: '1' }), vm('Input 1 audio ON', { act: 'audioon', input: '1' })]),
+      ...pjSec('Titles & scripts', [vm('Set title text (input 3)', { act: 'settext', input: '3', name: 'Headline.Text', value: 'Welcome' }), vm('Countdown start (input 3)', { act: 'cdstart', input: '3' }),
+        vm('Countdown stop (input 3)', { act: 'cdstop', input: '3' }), vm('Countdown set to 5 minutes (input 3)', { act: 'cdset', input: '3', value: '00:05:00' }),
+        vm('Start script “Script1”', { act: 'scriptstart', value: 'Script1' }), vm('Stop script “Script1”', { act: 'scriptstop', value: 'Script1' }), vm('Stop all scripts', { act: 'scriptstopall' }),
+        vm('T-bar to A (0)', { act: 'tbar', value: '0' }), vm('Custom function (input 1 zoom 2×)', { act: 'custom', fn: 'SetZoom', params: 'Input=1&Value=2' })]),
+      ...pjSec('Sequences', [{ name: 'Input 2 → Preview, wait 0.5 s, Fade 1 s', steps: [{ type: 'vmix', ...STEP_DEFAULTS.vmix, act: 'preview', input: '2' }, { type: 'wait', ms: 500 }, { type: 'vmix', ...STEP_DEFAULTS.vmix, act: 'fade', ms: 1000 }] }]) ] },
+    { group: 'Millumin (uses Devices)', note: 'From Millumin’s official OSC documentation (Millumin 4 and 5). Not tried on a real Millumin computer yet. OSC on port 5000. Columns and boards: a number (1 = first) or the name shown in Millumin. Layer commands go to the layer you name in the step, or to the layer selected in Millumin when the name is empty.', items: [
+      ...pjSec('Columns', [ml('Launch column 1', { act: 'col', target: '1' }), ml('Launch column 2', { act: 'col', target: '2' }), ml('Launch column by name (“Intro”)', { act: 'col', target: 'Intro' }),
+        ml('Launch or stop column 1', { act: 'coltoggle', target: '1' }), ml('Launch next column', { act: 'colnext' }), ml('Launch previous column', { act: 'colprev' }), ml('Stop column', { act: 'colstop' })]),
+      ...pjSec('Timeline', [ml('Play', { act: 'play' }), ml('Pause', { act: 'pause' }), ml('Play / pause', { act: 'playpause' }), ml('Go to start (0 s)', { act: 'gototime', time: '0' }),
+        ml('Go to 1 minute', { act: 'gototime', time: '00:01:00.000' }), ml('Go to segment “Act 1”', { act: 'segment', target: 'Act 1' })]),
+      ...pjSec('Layers & media', [ml('Start media of column 1 (selected layer)', { act: 'mstart', target: '1' }), ml('Restart media (selected layer)', { act: 'mstart', target: '' }),
+        ml('Pause media (selected layer)', { act: 'mpause' }), ml('Start / pause media (selected layer)', { act: 'mstartpause' }), ml('Stop media (selected layer)', { act: 'mstop' }),
+        ml('Media to start (selected layer)', { act: 'mtime', time: '0' }), ml('Media speed 100 % (selected layer)', { act: 'mspeed', value: 1 }),
+        ml('Layer “Layer 1” opacity 100 %', { act: 'opacity', layer: 'Layer 1', value: 1 }), ml('Layer “Layer 1” opacity 0 (fade 1 s)', { act: 'opacity', layer: 'Layer 1', value: 0, fade: 1000 }),
+        ml('Select layer “Layer 1”', { act: 'laysel', layer: 'Layer 1' })]),
+      ...pjSec('Masters', [ml('Master video 0 (blackout)', { act: 'mvideo', value: 0 }), ml('Master video 100 %', { act: 'mvideo', value: 1 }), ml('Master video fade to 0 over 2 s', { act: 'mvideo', value: 0, fade: 2000 }),
+        ml('Master audio 0 (mute)', { act: 'maudio', value: 0 }), ml('Master audio 100 %', { act: 'maudio', value: 1 }), ml('Master DMX 0', { act: 'mdmx', value: 0 }), ml('Master DMX 100 %', { act: 'mdmx', value: 1 })]),
+      ...pjSec('Output & project', [ml('Enter full screen', { act: 'fson' }), ml('Exit full screen', { act: 'fsoff' }), ml('Show test card', { act: 'tcon' }), ml('Hide test card', { act: 'tcoff' }),
+        ml('Enable workspace', { act: 'wson' }), ml('Disable workspace', { act: 'wsoff' }), ml('Select board 1', { act: 'board', target: '1' }), ml('Save project', { act: 'save' }),
+        ml('Open project', { act: 'open', path: '/Users/show/Desktop/Show.millumin' }), ml('Custom OSC (pause all)', { act: 'custom', address: '/action/pause', args: '' })]) ] },
     ...SWITCHER_PRESETS,
     ...LIGHTING_PRESETS,
     { group: 'PJLink projectors (uses Devices)', note: 'Every PJLink class 1 and class 2 command. Goes to every projector ticked in Devices ▸ Projectors (pick one projector in the step to send to just that one). Input numbers: 1x RGB, 2x Video, 3x Digital, 4x Storage, 5x Network; which socket is which depends on the projector. Class 2 needs a class 2 projector (“PJLink class?” tells you). Answers to “?” commands show in the step result and the log.', items: [
@@ -3000,7 +3203,7 @@
       else if (kind === 'number') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" min="0">`;
       else if (kind === 'float') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" step="any">`;
       else ctl = `<input type="text" data-sf="${k}" value="${esc(v)}" spellcheck="false"${k === 'command' ? ' list="pjCmds"' : k === 'tl' && s.type === 'watchout' ? ' list="woTls"' : ''}>${k === 'tl' && s.type === 'watchout' ? woTlDatalist() : ''}`;
-      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param', 'model', 'screens', 'value'].includes(k) || (s.type === 'custom' && k === 'cmd') || (k === 'mode' && s.type === 'hive') || (k === 'blend' && s.type === 'hive');
+      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param', 'model', 'screens', 'value'].includes(k) || (s.type === 'custom' && k === 'cmd') || (k === 'mode' && s.type === 'hive') || ((s.type === 'vmix' || s.type === 'millumin') && ['input', 'target', 'layer', 'fn', 'params', 'name', 'time'].includes(k)) || (k === 'blend' && s.type === 'hive');
       return `<label class="sf${wide ? ' wide' : ''}">${esc(label)}${ctl}</label>`;
     }).join('');
   }
@@ -3011,8 +3214,11 @@
   // presets without any such step (go to a cue, take, wait, page…) are hidden from the list while the button is a toggle.
   const hasSet = (st) => st.act === 'ftb' || st.act === 'freeze' || (swFam(st) === 'nsh' && st.act === 'tpat');      // a video switcher action with its own Set: On / Off
   // Actions that come as a pair (Mute / Unmute, Lock / Unlock, Test pattern on / off, Run / Halt, Play / Pause): ON runs the first, OFF the second
-  const PAIR_ACTS = { switcher: { mute: 'unmute', unmute: 'mute', lock: 'unlock', unlock: 'lock', tpat: 'tpoff', tpoff: 'tpat' }, watchout: { run: 'halt', halt: 'run' }, hive: { plplay: 'plpause', plpause: 'plplay' } };
-  const pairOn = (st) => ({ mute: 1, lock: 1, tpat: 1, run: 1, plplay: 1 })[st.act] === 1;      // the first of each pair is the ON side
+  const PAIR_ACTS = { switcher: { mute: 'unmute', unmute: 'mute', lock: 'unlock', unlock: 'lock', tpat: 'tpoff', tpoff: 'tpat' }, watchout: { run: 'halt', halt: 'run' }, hive: { plplay: 'plpause', plpause: 'plplay' },
+    vmix: { recstart: 'recstop', recstop: 'recstart', strstart: 'strstop', strstop: 'strstart', extstart: 'extstop', extstop: 'extstart', mcstart: 'mcstop', mcstop: 'mcstart', plstart: 'plstop', plstop: 'plstart',
+      ovin: 'ovout', ovout: 'ovin', audioon: 'audiooff', audiooff: 'audioon', masteron: 'masteroff', masteroff: 'masteron', play: 'pause', pause: 'play', cdstart: 'cdstop', cdstop: 'cdstart', scriptstart: 'scriptstop', scriptstop: 'scriptstart' },
+    millumin: { col: 'colstop', colstop: 'col', play: 'pause', pause: 'play', mstart: 'mstop', mstop: 'mstart', fson: 'fsoff', fsoff: 'fson', tcon: 'tcoff', tcoff: 'tcon', wson: 'wsoff', wsoff: 'wson' } };
+  const pairOn = (st) => ({ mute: 1, lock: 1, tpat: 1, run: 1, plplay: 1, recstart: 1, strstart: 1, extstart: 1, mcstart: 1, plstart: 1, ovin: 1, audioon: 1, masteron: 1, play: 1, cdstart: 1, scriptstart: 1, col: 1, mstart: 1, fson: 1, tcon: 1, wson: 1 })[st.act] === 1;      // the first of each pair is the ON side
   const isPair = (st) => !!(PAIR_ACTS[st.type] && PAIR_ACTS[st.type][st.act]) && (st.type !== 'switcher' || ((swFam(st) === 'lw3' && /mute|lock/.test(st.act)) || (swFam(st) === 'coex' && /^tpat|^tpoff/.test(st.act))));
   // Display / test-pattern pickers: ON uses the chosen setting, OFF goes back to normal
   const hasNormal = (st) => st.type === 'switcher' && ((NS_FAM(st) && st.act === 'mode') || (swFam(st) === 'nsvx' && st.act === 'tpat'));
@@ -3027,6 +3233,8 @@
       case 'console': return st.act === 'flash' || st.act === 'dbo' || hasLevel(st);
       case 'resolume': return RES_VALUE_ACTS.includes(st.act) || /bypass|solo/.test(st.act);
       case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act) || isPair(st);
+      case 'vmix': return VMIX_VALUE_ACTS.includes(st.act) || isPair(st);
+      case 'millumin': return MIL_VALUE_ACTS.includes(st.act) || isPair(st);
       default: return false;
     }
   }
@@ -4324,6 +4532,8 @@
     D.wo.nodes.forEach((h) => out.push({ key: 'wonode:' + h.id, kind: 'wonode', group: 'WATCHOUT', name: h.name || 'Node', ip: h.ip }));
     D.res.pcs.forEach((h) => out.push({ key: 'respc:' + h.id, kind: 'respc', group: 'Resolume', name: h.name || 'Resolume', ip: h.ip, port: D.res.port, webPort: D.res.webPort }));
     D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
+    D.vmix.pcs.forEach((h) => out.push({ key: 'vmix:' + h.id, kind: 'vmix', group: 'vMix', name: h.name || 'vMix', ip: h.ip, port: D.vmix.port }));
+    D.mil.pcs.forEach((h) => out.push({ key: 'mil:' + h.id, kind: 'mil', group: 'Millumin', name: h.name || 'Millumin', ip: h.ip, port: D.mil.port }));
     if (ipOk(D.hive.queen)) out.push({ key: 'hive', kind: 'hive', group: 'Hive', name: 'Hive queen', ip: D.hive.queen, port: D.hive.port });
     D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
     D.lx.forEach((h) => out.push({ key: 'lx:' + h.id, kind: 'lx', group: LX_MODELS[h.model].short, model: h.model, name: h.name || LX_MODELS[h.model].short, ip: h.ip, port: h.port, user: h.user, password: h.pass }));
@@ -4352,7 +4562,7 @@
     });
     const ready = rows.filter((r) => r.cls === 'ok').length;
     const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
-    const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, PJLink or Hive machines in Devices.';
+    const empty = monDevices().length ? 'No devices chosen. Select this monitor in ✎ Edit to choose which ones to show.' : 'No devices yet. Add WATCHOUT, Resolume, Hive, vMix, Millumin, PJLink or other machines in Devices.';
     return { rows, sum: (rows.length ? `${ready}/${rows.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), empty };
   }
   function monInnerHtml(it) {
@@ -4399,7 +4609,7 @@
       <label>Check every (seconds) <input type="number" min="2" max="120" data-ff="every" value="${it.every}"></label>
       <label>Text size <select data-ff="fsz">${Object.keys(MON_SIZES).map((k) => `<option value="${k}"${it.fsz === k ? ' selected' : ''}>${MON_SIZES[k][0]}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" data-ff="detail"${it.detail ? ' checked' : ''}> Show details under each device</label>
-      <p class="hint"><b>NET</b> the machine answers on the network · <b>CMD</b> its control port / software is up and will take commands · <b>FB</b> it replied to a status query. A dimmed light means it can’t be told: Resolume and Hive take OSC over UDP, which never answers, so they are checked through their web server instead. Click a monitor in ▶ Show to check again.</p>`;
+      <p class="hint"><b>NET</b> the machine answers on the network · <b>CMD</b> its control port / software is up and will take commands · <b>FB</b> it replied to a status query. A dimmed light means it can’t be told: Resolume and Hive take OSC over UDP, which never answers, so they are checked through their web server instead. Millumin has no web server, so only NET can be shown for it. Click a monitor in ▶ Show to check again.</p>`;
   }
   // one poller for all monitors: checks the union of their devices at the fastest interval they ask for, only while Surface is showing
   async function monRun() {
@@ -5137,6 +5347,14 @@
           else if (st.act === 'pluse' || st.act === 'tcuse') s2.toggle = onish(val) ? '1' : '0';
           else if (st.act === 'playmode') s2.mode = String(Math.round(num(2)));
           else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.hive[st.act];
+          break;
+        case 'vmix':
+          if (VMIX_VALUE_ACTS.includes(st.act)) s2.value = String(num(st.value));
+          else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.vmix[st.act];
+          break;
+        case 'millumin':
+          if (MIL_VALUE_ACTS.includes(st.act)) s2.value = num(st.value);
+          else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.millumin[st.act];
           break;
         default: break;
       }
@@ -7074,7 +7292,7 @@
     ['Bitfocus Companion and its module authors', 'their free, open-source (MIT) modules showed how to talk to NovaStar, PixelHue, WATCHOUT 7, grandMA2, grandMA3, ChamSys MagicQ and Avolites Titan'],
     ['The novastar-coex library authors', 'details of the NovaStar COEX (MX series) API (MIT)'],
     ['Logitech', 'the free Haptic Web Plugin, used for MX Master 4 haptics (not included)'],
-    ['Device makers who publish their control protocols', 'Dataton, Resolume, Hive, Analog Way, Barco, PixelHue, IDK, Lightware, NovaStar, MA Lighting, ChamSys, Avolites, and JBMIA for PJLink']
+    ['Device makers who publish their control protocols', 'Dataton, Resolume, Hive, StudioCoast (vMix), Anomes (Millumin), Analog Way, Barco, PixelHue, IDK, Lightware, NovaStar, MA Lighting, ChamSys, Avolites, and JBMIA for PJLink']
   ];
   async function showAbout() {
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
@@ -9096,7 +9314,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
