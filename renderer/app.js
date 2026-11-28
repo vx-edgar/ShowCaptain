@@ -7040,6 +7040,7 @@
     wrap.innerHTML = `<div class="modal about-modal" role="dialog" aria-modal="true" aria-label="About Show Captain"><h2>Show Captain</h2><div class="about-ver">Version ${esc(String(info.version || ''))}</div>
       <p>Show Captain is a show control app for live events. It reads and generates timecode (LTC, MTC, Art-Net), and runs cues, timelines, schedules and a touch Surface of buttons, faders and knobs that you can also use from an iPad or any web browser. It talks to media servers, lighting, video switchers and other gear over OSC, UDP, TCP and HTTP.</p>
       <p>Created by <b>Edgar Pulido</b></p>
+      <p>A hobby project, and free to use for now.</p>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
     const done = () => wrap.remove();
