@@ -20,6 +20,7 @@ app.whenReady().then(async () => {
   check('About shows the version from the app', txt.includes('Version ' + ver), txt.slice(0, 60));
   check('About says created by Edgar Pulido and shows the GitHub link', txt.includes('Edgar Pulido') && txt.includes('github.com/vx-edgar'));
   check('About has the use-at-your-own-risk disclaimer', /own risk/i.test(txt) && /warranty or guarantee/i.test(txt));
+  check('About asks for bug reports by email', /Found a bug/i.test(txt) && txt.includes('ednalla.92988@gmail.com'));
   check('About says it is a hobby project, free for now', /hobby/i.test(txt) && /free/i.test(txt));
   await run(`document.querySelector('.about-modal .modal-actions button').click()`); await sleep(150);
   check('Close works', await run(`!document.querySelector('.about-modal')`));

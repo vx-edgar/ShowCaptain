@@ -262,6 +262,7 @@ function openManual() {                       // the user guide (docs/manual.htm
 ipcMain.on('app:manual', () => openManual());
 ipcMain.handle('app:about', () => ({ version: require('./package.json').scLabel || require('./package.json').version }));
 ipcMain.on('app:github', () => { shell.openExternal('https://github.com/vx-edgar').catch(() => {}); });      // only this one address
+ipcMain.on('app:mail', () => { shell.openExternal('mailto:ednalla.92988@gmail.com?subject=Show%20Captain%20bug').catch(() => {}); });      // bug reports: only this one address
 ipcMain.handle('mode:info', () => {
   const pref = readModePref();
   const st = readSettings() || {}, th = st.theme && typeof st.theme === 'object' ? st.theme : null;     // the start screen follows the saved theme / look

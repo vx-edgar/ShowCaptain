@@ -7043,10 +7043,12 @@
       <p>A hobby project, and free to use for now.</p>
       <p class="about-disc">Provided as is, without warranty or guarantee. Use at your own risk. The author is not responsible for any malfunction, loss or damage that comes from using it.</p>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
+      <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a></p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
     const done = () => wrap.remove();
     wrap.querySelector('.modal-actions button').addEventListener('click', done);
     wrap.querySelector('.about-link').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openGithub) window.native.openGithub(); });
+    wrap.querySelector('.about-mail').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openMail) window.native.openMail(); });
     wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
     wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
     document.body.appendChild(wrap);
