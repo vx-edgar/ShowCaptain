@@ -23,6 +23,7 @@ app.whenReady().then(async () => {
   const fill = Math.max((r.b[2] - r.b[0]) / (r.m[2] - r.m[0]), (r.b[3] - r.b[1]) / (r.m[3] - r.m[1]));
   check('all elements are on screen', r.n === 3 && inside, r);
   check('they fill the screen (zoomed to fit)', fill > 0.85, fill);
+  { const P = Math.min(r.m[2] - r.m[0], r.m[3] - r.m[1]) * 0.045; const gap = Math.min(r.b[0] - r.m[0], r.b[1] - r.m[1], r.m[2] - r.b[2], r.m[3] - r.b[3]); check('there is a margin of about 4.5 % of the shorter side (not 0 px)', gap >= P - 8, { gap, P }); }
   const cx = ((r.b[0] + r.b[2]) / 2 - (r.m[0] + r.m[2]) / 2), cy = ((r.b[1] + r.b[3]) / 2 - (r.m[1] + r.m[3]) / 2);
   check('they are centred', Math.abs(cx) < 20 && Math.abs(cy) < 20, { cx, cy });
   rw.setContentSize(700, 1000); await sleep(800);

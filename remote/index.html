@@ -458,13 +458,18 @@ html body.fbar #pages.show { position:fixed; left:0; right:0; bottom:0; top:auto
     if (f) { ox = f.x; oy = f.y; cols = f.w; rows = f.h; }
     else if (its.length) {
       const x0 = Math.min(...its.map((i) => i.x)), y0 = Math.min(...its.map((i) => i.y)), x1 = Math.max(...its.map((i) => i.x + i.w)), y1 = Math.max(...its.map((i) => i.y + i.h));
-      const pad = Math.max(0.5, Math.max(x1 - x0, y1 - y0) * 0.02);
-      ox = x0 - pad; oy = y0 - pad; cols = x1 - x0 + 2 * pad; rows = y1 - y0 + 2 * pad;
+      cols = x1 - x0; rows = y1 - y0; ox = x0; oy = y0;      // the elements' box; the screen margin is added below
     } else { ox = (S.org || 0) - 1; oy = (S.org || 0) - 1; cols = 2; rows = 2; }
     const m = $('#main');
     const cw = m.clientWidth, ch = m.clientHeight - (parseFloat(getComputedStyle(m).paddingBottom) || 0);
     const g = S.grid || 1;
-    cell = f ? Math.max(20 / g, Math.min(cw / cols, ch / rows, 150 / g)) : Math.max(2 / g, Math.min(cw / cols, ch / rows));
+    if (f || !its.length) cell = f ? Math.max(20 / g, Math.min(cw / cols, ch / rows, 150 / g)) : Math.max(2 / g, Math.min(cw / cols, ch / rows));
+    else {   // no frame: fit the elements with a margin of 4.5 % of the shorter screen side on every side (never touching the edges or the bars)
+      const P = Math.round(Math.min(cw, ch) * 0.045);
+      cell = Math.max(2 / g, Math.min((cw - 2 * P) / cols, (ch - 2 * P) / rows));
+      const W = (cw - 1) / cell, H = (ch - 1) / cell;          // the view fills the screen; the elements sit in its middle
+      ox -= (W - cols) / 2; oy -= (H - rows) / 2; cols = W; rows = H;
+    }
     // frame with the page bar inside it: sit the frame on the bottom of the window, so the page bar is always at the very bottom
     // frame + page bar: the bar is pinned full width to the bottom of the window (like without a frame); the frame sits on it,
     // so the strip the frame keeps for the bar lines up with the bar's top edge
