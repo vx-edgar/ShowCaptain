@@ -1075,3 +1075,16 @@ html .fire-grid .ddial { font-size: calc(.66rem * var(--dks, 1) * var(--fzs)); }
 html .fire-grid .dzone { font-size: calc(.64rem * var(--dks, 1) * var(--fzs)); }
 html .fire-grid .dzone span { font-size: calc(.8rem * var(--dks, 1) * var(--fzs)); }
 html .fire-grid .fitem .rz { transform-origin: bottom right; }
+
+/* Keyboard shortcuts: bigger; About dialog */
+.modal.keys-modal { width: min(70rem, 94vw); max-height: 92vh; }
+.keys-grid { columns: 3 22rem; column-gap: 2rem; }
+.keys-grid table { font-size: 1rem; }
+.keys-grid td { padding: .38rem 0; }
+.keys-grid kbd { font-size: .86rem; }
+.modal.about-modal { width: min(30rem, 92vw); text-align: center; }
+.about-modal h2 { margin: .2rem 0 0; font-size: 1.6rem; text-transform: none; letter-spacing: 0; }
+.about-ver { color: var(--muted); margin: .2rem 0 .8rem; font-family: var(--mono); }
+.about-modal p { line-height: 1.5; margin: .6rem 0; }
+.about-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+.about-link:hover { text-decoration: underline; }

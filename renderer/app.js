@@ -6908,6 +6908,23 @@
     ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
+  async function showAbout() {
+    const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-back';
+    wrap.innerHTML = `<div class="modal about-modal" role="dialog" aria-modal="true" aria-label="About Show Captain"><h2>Show Captain</h2><div class="about-ver">Version ${esc(String(info.version || ''))}</div>
+      <p>Show Captain is a show control app for live events. It reads and generates timecode (LTC, MTC, Art-Net), and runs cues, timelines, schedules and a touch Surface of buttons, faders and knobs that you can also use from an iPad or any web browser. It talks to media servers, lighting, video switchers and other gear over OSC, UDP, TCP and HTTP.</p>
+      <p>Created by <b>Edgar Pulido</b></p>
+      <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
+      <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
+    const done = () => wrap.remove();
+    wrap.querySelector('.modal-actions button').addEventListener('click', done);
+    wrap.querySelector('.about-link').addEventListener('click', (e) => { e.preventDefault(); if (window.native.openGithub) window.native.openGithub(); });
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
+    document.body.appendChild(wrap);
+    wrap.querySelector('.modal-actions button').focus();
+  }
   function showKeys() {
     const wrap = document.createElement('div');
     wrap.className = 'modal-back';
@@ -6940,6 +6957,7 @@
       case 'zout': zoomAt(1 / 1.6); break;
       case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
       case 'keys': showKeys(); break;
+      case 'about': showAbout(); break;
       default: break;
     }
   }
