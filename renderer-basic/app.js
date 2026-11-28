@@ -160,7 +160,8 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false, outW: 0, clockH: 0, srcH: 0, leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0 },
+    layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
   });
@@ -261,6 +262,7 @@
     if (S.fire !== undefined) p.fire = S.fire;            // Advanced Fire page, kept as-is
     if (S.devices !== undefined) p.devices = S.devices;   // Advanced Devices settings, kept as-is
     if (S.timelines !== undefined) { p.timelines = S.timelines; p.tlActive = S.tlActive; }   // TC Timeline's timelines, kept as-is ("cues" is the open one)
+    p.layouts = S.layouts;
     return p;
   }
   function sessionPayload() {
@@ -325,6 +327,7 @@
     fresh.rateKey = r.key;
     if (Array.isArray(obj.cues)) fresh.cues = obj.cues.map((c) => cleanCue(c, r));
     fresh.theme = sanitizeTheme(obj.theme);
+    fresh.layouts = SCLayouts.clean(obj.layouts);
     if (isObj(obj.fire)) fresh.fire = obj.fire;          // Advanced Fire page, kept as-is
     if (isObj(obj.devices)) fresh.devices = obj.devices; // Advanced Devices settings, kept as-is
     if (Array.isArray(obj.timelines) && typeof obj.tlActive === 'string') { fresh.timelines = obj.timelines; fresh.tlActive = obj.tlActive; }   // TC Timeline's timelines, kept as-is
@@ -1444,9 +1447,10 @@
   }
 
   function applyProjectState(obj, opts) {
-    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme };
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, layouts: S.layouts };
     const fresh = buildState(obj);
     fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project;
+    fresh.layouts = SCLayouts.merge(keep.layouts, fresh.layouts);
     if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
     S = fresh;
   }
@@ -1486,9 +1490,9 @@
     if (!(await confirmDiscard())) return;
     stopNow();
     E.loading = true;
-    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme };
+    const keep = { themes: S.themes, ui: S.ui, recent: S.recent, theme: S.theme, layouts: S.layouts };
     S = DEFAULTS();
-    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme;
+    S.themes = keep.themes; S.ui = keep.ui; S.recent = keep.recent; S.theme = keep.theme; S.layouts = keep.layouts;
     selected = 0;
     syncUiFromState();
     E.loading = false;
@@ -1497,6 +1501,40 @@
     setStatus('New project');
   }
 
+  // ---- pane sizes (drag the splitters; double-click resets) and layout presets
+  function applyPanes() {
+    const root = document.documentElement.style, u = S.ui;
+    if (u.outW > 0) root.setProperty('--ow', u.outW + 'px'); else root.removeProperty('--ow');
+    if (u.clockH > 0) root.setProperty('--ch', u.clockH + 'px'); else root.removeProperty('--ch');
+    if (u.srcH > 0) root.setProperty('--sh', u.srcH + 'px'); else root.removeProperty('--sh');
+  }
+  function initPanes() {
+    const saveUi = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };      // pane sizes are not a project edit
+    applyPanes();
+    const bind = (id, axis, get, set, sign) => {
+      const el = $(id);
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); el.classList.add('drag');
+        const start = axis === 'x' ? e.clientX : e.clientY, v0 = get();
+        const mv = (ev) => { set(Math.round(v0 + sign * ((axis === 'x' ? ev.clientX : ev.clientY) - start))); applyPanes(); };
+        const up = () => { window.removeEventListener('pointermove', mv); el.classList.remove('drag'); saveUi(); };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up, { once: true });
+      });
+      el.addEventListener('dblclick', () => { set(0); applyPanes(); saveUi(); });
+    };
+    bind('#splitO', 'x', () => $('.col-out').getBoundingClientRect().width, (v) => { S.ui.outW = v ? clamp(v, 280, Math.round(window.innerWidth * 0.7)) : 0; }, -1);     // drags left to grow the outputs
+    bind('#splitC', 'y', () => $('.panel.clock').getBoundingClientRect().height, (v) => { S.ui.clockH = v ? clamp(v, 110, window.innerHeight - 300) : 0; }, 1);
+    bind('#splitS', 'y', () => $('.panel.source').getBoundingClientRect().height, (v) => { S.ui.srcH = v ? clamp(v, 90, window.innerHeight - 300) : 0; }, 1);
+    const reset = () => { S.ui.outW = S.ui.clockH = S.ui.srcH = 0; applyPanes(); saveUi(); };
+    const lay = SCLayouts.attach({
+      group: 'cue', keys: ['outW', 'clockH', 'srcH'], ui: () => S.ui, store: () => S.layouts, list: $('#layoutList'),
+      apply: applyPanes, changed: () => saveUi(), status: (m) => setStatus(m)
+    });
+    const btn = $('#layBtn'), menu = $('#layMenu');
+    btn.addEventListener('click', (e) => { e.stopPropagation(); const open = menu.classList.toggle('hidden') === false; btn.setAttribute('aria-expanded', String(open)); if (open) lay.refresh(); });
+    document.addEventListener('click', (e) => { if (!menu.contains(e.target) && e.target !== btn) { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); } });
+    $('#layReset').addEventListener('click', () => { menu.classList.add('hidden'); reset(); });
+  }
   function initProjectUi() {
     const btn = $('#projBtn'), menu = $('#projMenu');
     btn.addEventListener('click', (e) => {
@@ -1839,6 +1877,7 @@
     initControls();
     initTcInputs();
     initProjectUi();
+    initPanes();
     if (window.native.getAccent) {           // Windows accent colour, for the Windows 11 look (follows changes in Windows settings)
       const useAccent = (c) => { const v = typeof c === 'string' && HEX.test(c) ? c.toLowerCase() : ''; if (v === SYS.accent) return; SYS.accent = v; applyTheme(S.theme); if ($('#themePanel').classList.contains('open')) refreshThemePanel(); };
       window.native.getAccent().then(useAccent).catch(() => {});

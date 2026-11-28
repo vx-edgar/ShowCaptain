@@ -31,6 +31,8 @@
     </div>
 
     <div class="topbar-right">
+      <div class="menu-wrap" id="layWrap" style="position:relative"><button id="layBtn" class="btn small" aria-haspopup="true" aria-expanded="false" title="Save and recall pane layouts (Alt+1–9 saves, Ctrl+1–9 recalls)">View ▾</button>
+        <div id="layMenu" class="menu hidden" role="menu" style="right:0;left:auto;min-width:22rem"><div class="menu-sep">Layouts · Alt+1–9 saves, Ctrl+1–9 recalls</div><div id="layoutList"></div><div class="menu-sep"></div><button id="layReset" role="menuitem"><span>Reset panel sizes</span></button></div></div>
       <button id="miniBtn" class="btn small" title="Floating always-on-top window with the timecode and Play / Pause / Stop">Mini window</button>
       <button id="themeBtn" class="btn small">Theme &amp; fonts</button>
       <label class="inline">Frame rate <select id="rate"></select></label>
@@ -62,6 +64,8 @@
           <button id="btnGo" class="btn go" title="Enter">GO <small>selected cue</small></button>
         </div>
       </section>
+
+      <div class="hsplit" id="splitC" title="Drag to resize · double-click to reset"></div>
 
       <section class="panel source">
         <div class="panel-head">
@@ -104,6 +108,8 @@
         </div>
       </section>
 
+      <div class="hsplit" id="splitS" title="Drag to resize · double-click to reset"></div>
+
       <section class="panel cues">
         <div class="panel-head">
           <h2>Cue list</h2>
@@ -125,6 +131,7 @@
       </section>
     </div>
 
+    <div class="vsplit" id="splitO" title="Drag to resize · double-click to reset"></div>
     <aside class="col-out">
       <section class="panel out" id="cardOffset">
         <div class="out-head">
@@ -300,6 +307,7 @@
   <script src="../tc.js"></script>
   <script src="../renderer/hints.js"></script>
   <script src="../renderer/combo.js"></script>
+  <script src="../renderer/layouts.js"></script>
   <script src="../renderer/win11.js"></script>
   <script src="../renderer/undo.js"></script>
   <script src="app.js"></script>
