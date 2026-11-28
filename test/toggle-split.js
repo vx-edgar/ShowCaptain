@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
   const PORT = sock.address().port;
   const run = (js) => win.webContents.executeJavaScript(js);
   const udp = (p) => `{ type: 'udp', on: true, host: '127.0.0.1', port: ${PORT}, payload: '${p}', fmt: 'text', eol: 'none' }`;
-  await run(`(() => { const sc = __sc; sc.addFireItem('button'); const b = sc.S.fire.items.find((i) => i.kind === 'button'); b.label = 'Freeze'; b.mode = 'toggle'; b.split = true; b.actions = [${udp('FREEZE')}]; b.offActions = [${udp('UNFREEZE')}]; b.state = false; sc.S.ui.fireEdit = true; sc.fireSel = b.id; sc.renderFire(); })()`);
+  await run(`(() => { const sc = __sc; sc.addFireItem('button'); const b = sc.S.fire.items.find((i) => i.kind === 'button'); b.label = 'Freeze'; b.mode = 'toggle'; b.split = true; b.actions = [Object.assign(${udp('FREEZE')}, { sid: 'a1' })]; b.offActions = [Object.assign(${udp('UNFREEZE')}, { of: 'a1', own: true })]; b.state = false; sc.S.ui.fireEdit = true; sc.fireSel = b.id; sc.renderFire(); })()`);
   await sleep(500);
   const txt = await run(`document.querySelector('#fireInsp').textContent`);
   check('Properties show the ON and the OFF command lists', /When switched ON/.test(txt) && /When switched OFF/.test(txt));
@@ -80,6 +80,42 @@ app.whenReady().then(async () => {
   check('PJLink AV mute: ON = AVMT 31, OFF = AVMT 30', m.pjOn === 'AVMT 31' && m.pjOff === 'AVMT 30', m);
   check('Lightware: ON = Mute, OFF = Unmute', m.lwOn === 'mute' && m.lwOff === 'unmute' && m.lwSuited, m);
   check('console blackout follows the button', m.lxOn === '1' && m.lxOff === '0' && m.lxSuited, m);
+  // OFF follows ON: tick "Different commands", add ON commands, OFF gets them reversed
+  const mir = await run(`(() => {
+    const sc = __sc, b = sc.S.fire.items.find((i) => i.kind === 'button');
+    b.split = false; b.offActions = []; b.actions = [{ type: 'switcher', on: true, model: 'phue', dev: '*', act: 'freeze', screens: '*', toggle: '1' }]; sc.fireSel = b.id; sc.S.ui.fireEdit = true; sc.renderFire();
+    const cb = document.querySelector('#fireInsp [data-ff=split]'); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true }));
+    const o1 = JSON.parse(JSON.stringify(b.offActions));
+    const autoTxt = document.querySelectorAll('#fireInsp [data-offlist] .sauto').length;
+    return { o1, autoTxt };
+  })()`);
+  await sleep(200);
+  check('ticking it copies the ON command into OFF with the value reversed (Freeze On -> Off)', mir.o1.length === 1 && mir.o1[0].act === 'freeze' && mir.o1[0].toggle === '0' && mir.autoTxt === 1, mir);
+  // add a second ON command (with the ON list's own Add step) -> OFF gets its reverse too
+  const two = await run(`(() => {
+    const sc = __sc, b = sc.S.fire.items.find((i) => i.kind === 'button');
+    b.actions.push({ type: 'switcher', on: true, model: 'lwmx2', dev: '*', act: 'mute', out: 1 });
+    b.actions.push({ type: 'pjlink', on: true, dev: '*', command: 'AVMT 31' });
+    document.querySelector('#fireInsp .stepsec [data-sa=dup]') && 0; sc.renderFire();
+    const secs = document.querySelectorAll('#fireInsp .stepsec');
+    const inp = secs[0].querySelector('.step[data-n="0"] [data-sk=on]'); inp.dispatchEvent(new Event('change', { bubbles: true }));
+    return b.offActions.map((x) => x.type + ':' + (x.act || x.command) + ':' + (x.toggle || ''));
+  })()`);
+  check('several ON commands each get their reverse in OFF (Mute -> Unmute, AVMT 31 -> 30)', two.join() === 'switcher:freeze:0,switcher:unmute:,pjlink:AVMT 30:', two);
+  // change an OFF command by hand -> it is marked edited and no longer follows
+  const own = await run(`(() => {
+    const sc = __sc, b = sc.S.fire.items.find((i) => i.kind === 'button'); sc.renderFire();
+    const off = document.querySelectorAll('#fireInsp .stepsec')[1];
+    const sel = off.querySelector('.step[data-n="2"] input[data-sf=command]'); sel.value = 'AVMT 11'; sel.dispatchEvent(new Event('input', { bubbles: true }));
+    b.actions[2].command = 'AVMT 21'; const on = document.querySelectorAll('#fireInsp .stepsec')[0].querySelector('.step[data-n="0"] [data-sk=on]'); on.dispatchEvent(new Event('change', { bubbles: true }));
+    sc.renderFire();
+    return { cmd: b.offActions[2].command, own: b.offActions[2].own === true, badge: /edited/.test(document.querySelectorAll('#fireInsp .stepsec')[1].textContent) };
+  })()`);
+  check('an OFF command changed by hand stays as typed and says “edited”', own.cmd === 'AVMT 11' && own.own && own.badge, own);
+  const back = await run(`(() => { const sc = __sc, b = sc.S.fire.items.find((i) => i.kind === 'button'); document.querySelectorAll('#fireInsp .stepsec')[1].querySelector('[data-sa=follow]').click(); return b.offActions[2].command + '|' + !!b.offActions[2].own; })()`);
+  check('“follow ON” makes it the reverse of its ON command again', back === 'AVMT 20|false', back);
+  const rm = await run(`(() => { const sc = __sc, b = sc.S.fire.items.find((i) => i.kind === 'button'); document.querySelectorAll('#fireInsp .stepsec')[0].querySelector('.step[data-n="1"] [data-sa=del]').click(); return b.offActions.map((x) => x.act || x.command).join(); })()`);
+  check('removing an ON command removes its OFF copy', rm === 'freeze,AVMT 20', rm);
   check('no page errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall toggle-split checks passed');
   app.exit(failed ? 1 : 0);

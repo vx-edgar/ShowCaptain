@@ -3051,6 +3051,9 @@
     if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
     out.type = type;
     out.on = s.on !== false;
+    if (typeof s.sid === 'string' && /^[\w-]{1,24}$/.test(s.sid)) out.sid = s.sid;      // Toggle with separate commands: ON step id
+    if (typeof s.of === 'string' && /^[\w-]{1,24}$/.test(s.of)) out.of = s.of;          // … and the OFF step made from it
+    if (s.own === true) out.own = true;                                                  // OFF step changed by hand: no longer follows ON
     return out;
   }
   function cleanMarkers(arr) {
@@ -3267,7 +3270,7 @@
         <div class="step${s.on ? '' : ' off'}${fireOnly(s) && !(ctx && ctx.fire) ? ' off' : ''}" data-n="${n}">
           <div class="step-head">
             <label class="check"><input type="checkbox" data-sk="on"${s.on ? ' checked' : ''} title="Enable step"></label>
-            <b>${n + 1}</b><span class="badge ${s.type}">${TYPE_LABEL[s.type]}</span>
+            <b>${n + 1}</b><span class="badge ${s.type}">${TYPE_LABEL[s.type]}</span>${ctx && ctx.off && s.of ? (s.own ? '<span class="sauto own" title="Changed by hand: no longer follows the ON command">edited</span><button class="linkbtn" data-sa="follow" title="Make it the reverse of its ON command again">follow ON</button>' : '<span class="sauto" title="Made from ON command, value reversed; it follows any change there">auto</span>') : ''}
             <span class="spacer"></span>
             ${s.type !== 'wait' ? '<button class="ibtn" data-sa="test" title="Run only this step now">▶</button>' : ''}
             <button class="ibtn" data-sa="star" title="Save step as a preset">★</button>
@@ -3303,6 +3306,29 @@
   }
   // ctx: { steps(): array|null, rerender(), touch(), owner(): string }
   // Insert preset: opens in its own window in the middle of the screen (like Devices), with search and folding groups
+  // Toggle with separate ON / OFF commands: the OFF list follows the ON list, each command with its value reversed
+  // (Set On -> Off, Mute -> Unmute, Run -> Halt, Play -> Pause, POWR 1 -> 0, AV mute 31 -> 30, a level -> 0). Commands
+  // with no on / off meaning (OSC, UDP, TCP, HTTP, custom devices, go to cue…) are copied as they are. Change an OFF
+  // command by hand and it stops following (it says "edited"; "follow ON" puts it back).
+  function reverseStep(st) {
+    const c = JSON.parse(JSON.stringify(st));
+    delete c.sid; delete c.own;
+    if (st.type === 'pjlink') {
+      const m = String(st.command || '').trim().match(/^(\S+)\s+(\S+)$/);
+      if (m) { const k = m[1].toUpperCase(), v = m[2]; if (/^(POWR|FREZ)$/.test(k) && v === '1') c.command = k + ' 0'; else if (k === 'AVMT' && /^[123]1$/.test(v)) c.command = k + ' ' + v[0] + '0'; }
+      return c;
+    }
+    if (['switcher', 'console', 'watchout', 'hive', 'resolume'].includes(st.type) && toggleSuited(st)) return Object.assign(withToggleValue([c], '0')[0], { of: c.of });
+    return c;
+  }
+  function syncOff(it) {
+    if (!it || it.mode !== 'toggle' || it.split !== true || !Array.isArray(it.actions)) return;
+    const old = Array.isArray(it.offActions) ? it.offActions : [], seen = new Set();
+    for (const a of it.actions) { if (!a.sid || seen.has(a.sid)) a.sid = mkid(); seen.add(a.sid); }
+    const out = it.actions.map((a) => { const o = old.find((x) => x.of === a.sid); return o && o.own ? o : Object.assign(reverseStep(a), { of: a.sid }); });
+    for (const o of old) if (!o.of) out.push(o);           // commands added straight to the OFF list stay at its end
+    it.offActions = out;
+  }
   function insertPresetInto(steps, v) {
     if (!v) return false;
     let list;
@@ -3368,15 +3394,17 @@
       if (!steps || !t.dataset.sf) return;
       const s = steps[Number(t.closest('.step').dataset.n)];
       s[t.dataset.sf] = t.type === 'number' ? (Number(t.value) || 0) : t.value;
+      if (ctx.edited) ctx.edited(e, s);
       ctx.touch();
     });
     root.addEventListener('change', (e) => {
       const t = e.target, steps = ctx.steps(e);
       if (!steps) return;
-      if (t.dataset.sk === 'on') { const s = steps[Number(t.closest('.step').dataset.n)]; s.on = t.checked; t.closest('.step').classList.toggle('off', !s.on); ctx.touch(); }
+      if (t.dataset.sk === 'on') { const s = steps[Number(t.closest('.step').dataset.n)]; s.on = t.checked; t.closest('.step').classList.toggle('off', !s.on); if (ctx.edited) ctx.edited(e, s); ctx.touch(); }
       else if (t.dataset.sf && t.tagName === 'SELECT') {
         const st = t.closest('.step'), s = steps[Number(st.dataset.n)];
         s[t.dataset.sf] = t.value;
+        if (ctx.edited) ctx.edited(e, s);
         if (s.type === 'switcher' && t.dataset.sf === 'model') { s.dev = '*'; if (!swActs(s)[s.act]) s.act = Object.keys(swActs(s))[0]; }
         if (s.type === 'console' && t.dataset.sf === 'model') { s.dev = '*'; if (!lxActs(s)[s.act]) s.act = Object.keys(lxActs(s))[0]; }
         if (s.type === 'custom' && t.dataset.sf === 'dev') { const d = S.devices.custom.find((x) => x.id === s.dev); s.cmd = d && d.cmds[0] ? d.cmds[0].id : ''; }
@@ -3397,7 +3425,8 @@
           cmdLog(res.ok, `   test ${TYPE_LABEL[s.type]} ${res.ok ? '✓' : '✗'} ${res.info}`);
           return;
         }
-        if (act === 'del') steps.splice(n, 1);
+        if (act === 'follow') delete s.own;
+        else if (act === 'del') steps.splice(n, 1);
         else if (act === 'dup') steps.splice(n + 1, 0, JSON.parse(JSON.stringify(s)));
         else if (act === 'up' && n > 0) [steps[n - 1], steps[n]] = [steps[n], steps[n - 1]];
         else if (act === 'down' && n < steps.length - 1) [steps[n + 1], steps[n]] = [steps[n], steps[n + 1]];
@@ -5444,6 +5473,7 @@
   }
   async function fireButton(it) {
     if (it.enabled === false) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    syncOff(it);
     const sp = it.mode === 'toggle' && it.split === true, list = sp && it.state ? (it.offActions || []) : it.actions;      // with separate ON / OFF commands the next press runs the other list
     if (!list.some((a) => a.on)) { setStatus(sp ? `“${it.label}” has no ${it.state ? 'OFF' : 'ON'} commands yet — switch to Edit mode to add some` : `“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const flash = (cls) => { const e = fireEl(it.id); if (e) { e.classList.add(cls); setTimeout(() => { const e2 = fireEl(it.id); if (e2) e2.classList.remove(cls); }, 650); } };
@@ -6556,8 +6586,13 @@
     }, true);
     attachStepsEditor(insp, {
       steps: (ev) => { const it = cur(); if (!it || !(isBtn(it) || it.sub === 'dial')) return null; const off = ev && ev.target && ev.target.closest && ev.target.closest('[data-offlist]'); if (off) { if (!Array.isArray(it.offActions)) it.offActions = []; return it.offActions; } return it.actions; },
-      rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
+      edited: (ev, st) => { if (ev && ev.target && ev.target.closest && ev.target.closest('[data-offlist]') && st.of) st.own = true; },
+      rerender: () => { syncOff(cur()); renderFire(); }, touch: () => { syncOff(cur()); scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
       owner: () => { const it = cur(); return it ? it.label : 'Actions'; }
+    });
+    insp.addEventListener('change', (e) => {      // an ON command was changed: show its new OFF copy too
+      const it = cur(); if (!it || it.mode !== 'toggle' || it.split !== true || !e.target.closest('.stepsec') || e.target.closest('[data-offlist]')) return;
+      setTimeout(() => { if (cur() === it) renderFire(); }, 0);
     });
     insp.addEventListener('input', (e) => {
       const it = cur(), f = e.target.dataset.ff;
@@ -6642,7 +6677,7 @@
       if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.folder = ''; it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
       if (f === 'lsz' || f === 'isz' || f === 'lpd') { const v = Math.round(Number(t.value)); if (Number.isFinite(v)) { it[f] = f === 'lsz' ? clamp(v, 5, 40) : f === 'isz' ? clamp(v, 20, 100) : clamp(v, 0, 15); renderFire(); scheduleSave(); } return; }
       if (f === 'lpos') { if (t.value === 'top' || t.value === 'bottom') it.lpos = t.value; else delete it.lpos; renderFire(); scheduleSave(); return; }
-      if (f === 'split') { it.split = t.checked; if (it.split && !Array.isArray(it.offActions)) it.offActions = []; renderFire(); scheduleSave(); return; }
+      if (f === 'split') { it.split = t.checked; if (it.split && !Array.isArray(it.offActions)) it.offActions = []; syncOff(it); renderFire(); scheduleSave(); return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'locked') { setFireFlag(it, 'locked', t.checked); return; }

@@ -1231,3 +1231,7 @@ html.tbo .menubar button, html.tbo .menubar input, html.tbo .menubar select, htm
 html.tbo .menubar .menubar-right { align-self: stretch; }
 body:not([data-page="fire"]) .menubar .aot { display: none; }
 #fireTop { display: none !important; }      /* moved to the title bar (AOT) */
+/* Toggle OFF list: "auto" = reverse of its ON command, "edited" = changed by hand */
+.step-head .sauto { font: 600 .68rem var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .35rem; margin-left: .3rem; }
+.step-head .sauto.own { color: var(--warn, #e0a640); border-color: color-mix(in srgb, var(--warn, #e0a640) 50%, transparent); }
+.step-head .sauto + .linkbtn { margin-left: .35rem; font-size: .75rem; }
