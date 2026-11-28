@@ -3170,6 +3170,7 @@
   let fireSel = null;
   // Several Surface elements selected at once (Ctrl / Shift + click): the Properties window then shows what they share
   let fireMulti = new Set();
+  let fireAnchor = '';                   // the row last clicked in the Elements list (where a Shift+click range starts)
   const multiIds = () => {
     if (!fireSel || fireMulti.size < 2 || !fireMulti.has(fireSel)) return [];
     return [...fireMulti].filter((id) => { const i = fireItem(id); return i && !i.sub && i.kind !== 'deck'; });
@@ -5636,12 +5637,25 @@
       if (e.target.closest('[data-fl="lock"]')) { setFireFlag(it, 'locked', !it.locked); return; }
       if (e.target.closest('label.check')) return;            // the enable tick has its own change handler
       if ((e.ctrlKey || e.metaKey || e.shiftKey) && it.kind !== 'deck') {
+        // Like Windows: Ctrl+click adds / removes one element; Shift+click (or Ctrl+Shift+click) takes everything between the last clicked row and this one, up or down the list
         const cur0 = fireSel && fireItem(fireSel);
+        if (e.shiftKey) {
+          const rows = $$('#fireList .frow', list).map((r) => r.dataset.id).filter((id) => { const q = fireItem(id); return q && q.kind !== 'deck' && !q.sub; });
+          const a = rows.indexOf(fireAnchor && fireItem(fireAnchor) ? fireAnchor : (fireSel || it.id)), b = rows.indexOf(it.id);
+          if (a >= 0 && b >= 0) {
+            const range = rows.slice(Math.min(a, b), Math.max(a, b) + 1);
+            fireMulti = new Set((e.ctrlKey || e.metaKey) ? [...multiIds(), ...range] : range); fireSel = it.id;
+            if (!fireAnchor) fireAnchor = rows[a];
+            renderFire(); return;
+          }
+        }
         if (!multiIds().length) fireMulti = new Set(cur0 && cur0.kind !== 'deck' && !cur0.sub ? [cur0.id] : []);
         if (fireMulti.has(it.id) && fireMulti.size > 1) { fireMulti.delete(it.id); if (fireSel === it.id) fireSel = [...fireMulti][0]; }
         else { fireMulti.add(it.id); fireSel = it.id; }
+        fireAnchor = it.id;
         renderFire(); return;
       }
+      fireAnchor = it.id;
       fireMulti = new Set([it.id]); fireSel = it.id; renderFire();
       const el = fireEl(it.id); if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
@@ -8138,6 +8152,13 @@
       const zin = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd', zout = e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract';
       if ((ctrl && (zin || zout)) || (!ctrl && np)) { e.preventDefault(); fireZoomTo(fireZoom * (zin ? 1.15 : 1 / 1.15)); return; }
       if (ctrl && e.key === '0') { e.preventDefault(); fireZoomTo(1); return; }
+      if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'a') {      // Select all: every shown element on this page (locked ones too, so they can be copied or aligned); not hidden ones, Stream Decks or Background graphics
+        e.preventDefault();
+        const ids = S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.sub && i.kind !== 'deck' && !(i.kind === 'image' && i.bg)).map((i) => i.id);
+        fireMulti = new Set(ids); fireSel = ids.length ? ids[ids.length - 1] : null; renderFire();
+        setStatus(ids.length ? `${ids.length} element${ids.length === 1 ? '' : 's'} selected` : 'Nothing to select on this page');
+        return;
+      }
     }
 
     // Project shortcuts work everywhere
