@@ -390,8 +390,18 @@ function readPop() { try { return JSON.parse(fs.readFileSync(popFile(), 'utf8'))
 function writePop(o) { try { fs.writeFileSync(popFile(), JSON.stringify(Object.assign(readPop(), o))); } catch (_) { /* ignore */ } }
 const popAlive = () => !!(pop && !pop.isDestroyed());
 function tellPanel(ch, p) { const to = engineAlive() ? engine : win; if (to && !to.isDestroyed()) to.webContents.send(ch, p); }
+let popKiosk = false;                   // full-screen kiosk: covers the Windows taskbar and every other window
+function popSetKiosk(on) {
+  if (!popAlive()) return;
+  popKiosk = !!on;
+  if (popKiosk) { pop.setKiosk(true); pop.setAlwaysOnTop(true, 'screen-saver'); pop.focus(); }
+  else { pop.setKiosk(false); pop.setAlwaysOnTop(!!readPop().top, 'floating'); }
+  writePop({ kiosk: popKiosk });
+  pop.webContents.send('pop:kiosk', popKiosk);
+}
 function popSetTop(on) {
   if (!popAlive()) return;
+  if (popKiosk) { writePop({ top: !!on }); pop.webContents.send('pop:top', !!on); return; }      // kiosk is above everything anyway
   pop.setAlwaysOnTop(!!on, 'floating');
   writePop({ top: !!on });
   pop.webContents.send('pop:top', !!on);
@@ -411,14 +421,16 @@ async function openPop() {
   me.webContents.on('will-navigate', (e) => e.preventDefault());
   me.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') me.webContents.toggleDevTools();
+    if (input.type === 'keyDown' && input.key === 'F11') { e.preventDefault(); popSetKiosk(!popKiosk); }
   });
   me.loadURL(`http://127.0.0.1:${srv.port}/?pop=1&k=${srv.key}`);
   me.once('ready-to-show', () => { if (!me.isDestroyed()) { if (saved.max) me.maximize(); me.show(); } });
-  me.webContents.on('did-finish-load', () => { if (!me.isDestroyed()) { me.setAlwaysOnTop(!!readPop().top, 'floating'); me.webContents.send('pop:top', !!readPop().top); } });
+  me.webContents.on('did-finish-load', () => { if (!me.isDestroyed()) { me.setAlwaysOnTop(!!readPop().top, 'floating'); me.webContents.send('pop:top', !!readPop().top); if (readPop().kiosk) popSetKiosk(true); else me.webContents.send('pop:kiosk', false); } });
+  me.on('restore', () => { if (popKiosk && !me.isDestroyed()) { me.setKiosk(true); me.setAlwaysOnTop(true, 'screen-saver'); } });      // back from the taskbar: full screen again
   let t = null;
   const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!me.isDestroyed() && !me.isMinimized()) writePop(me.isMaximized() ? { max: true } : { max: false, bounds: me.getBounds() }); }, 300); };
   me.on('move', keep); me.on('resize', keep); me.on('maximize', keep); me.on('unmaximize', keep);
-  me.on('closed', () => { if (pop === me) { pop = null; tellPanel('pop:state', { on: false }); } });
+  me.on('closed', () => { if (pop === me) { pop = null; popKiosk = false; tellPanel('pop:state', { on: false }); } });
   tellPanel('pop:state', { on: true });
   return { ok: true };
 }
@@ -430,6 +442,12 @@ ipcMain.on('clip:write', (_e, s) => { try { clipboard.writeText(String(s).slice(
 ipcMain.handle('clip:read', () => { try { return clipboard.readText(); } catch (_) { return ''; } });
 ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Surface window stays above other windows
 ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
+ipcMain.on('pop:kiosk', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetKiosk(on); });
+ipcMain.on('pop:winctl', (e, act) => {      // the corner buttons of the full-screen Show window
+  if (!popAlive() || e.sender !== pop.webContents) return;
+  if (act === 'close') pop.close();
+  else if (act === 'min') { pop.setAlwaysOnTop(false); pop.setKiosk(false); pop.minimize(); }       // full-screen windows will not minimise on Windows: leave full screen first (restoring from the taskbar goes back to it)
+});
 // ---------------------------------------------------------------- Stream Deck (USB)
 const { DeckManager, modelList } = require('./streamdeck.js');
 const decks = new DeckManager(toRenderer);

@@ -3,5 +3,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('scPop', {
   setTop: (on) => ipcRenderer.send('pop:top', !!on),
-  onTop: (cb) => ipcRenderer.on('pop:top', (_e, on) => cb(!!on))
+  onTop: (cb) => ipcRenderer.on('pop:top', (_e, on) => cb(!!on)),
+  setKiosk: (on) => ipcRenderer.send('pop:kiosk', !!on),                       // full screen over everything, taskbar included
+  onKiosk: (cb) => ipcRenderer.on('pop:kiosk', (_e, on) => cb(!!on)),
+  win: (act) => ipcRenderer.send('pop:winctl', String(act))                     // 'min' | 'close' (the kiosk corner buttons)
 });

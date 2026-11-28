@@ -88,6 +88,17 @@ app.whenReady().then(async () => {
   check('PC: Edit tab is under the cover', await run(`(() => { const b = document.querySelector('#fireMode [data-mode="edit"]'), r = b.getBoundingClientRect(); return !!document.elementFromPoint(r.left + 3, r.top + 3).closest('.sclk'); })()`));
   await run(slide(1)); await sleep(400);
   check('PC full slide unlocks', await run(`!SCLock.locked()`));
+  // full-screen kiosk
+  check('kiosk: the Full screen button is there, window not in kiosk', await prun(`getComputedStyle(document.querySelector('#kioskBtn')).display !== 'none'`) && !p.isKiosk());
+  await prun(`document.querySelector('#kioskBtn').click()`);
+  check('kiosk: window goes full screen above everything (taskbar included)', await until(() => p.isKiosk() && p.isAlwaysOnTop()));
+  check('kiosk: header hidden, window buttons tucked away', await until(() => prun(`document.body.classList.contains('kiosk') && getComputedStyle(document.querySelector('header')).display === 'none' && !document.querySelector('#kbar').classList.contains('show')`)));
+  await prun(`document.querySelector('#kzone').dispatchEvent(new MouseEvent('mouseenter'))`); await sleep(300);
+  check('kiosk: mouse in the top-right corner shows minimise / leave / close', await prun(`document.querySelector('#kbar').classList.contains('show') && ['kMin', 'kExit', 'kClose', 'kLock'].every((i) => !!document.querySelector('#' + i))`));
+  await prun(`(() => { const z = document.querySelector('#kzone'), o = (y) => ({ bubbles: true, clientX: 5, clientY: y, pointerType: 'touch', pointerId: 9 }); document.querySelector('#kbar').classList.remove('show'); z.dispatchEvent(new PointerEvent('pointerdown', o(2))); window.dispatchEvent(new PointerEvent('pointermove', o(60))); })()`); await sleep(300);
+  check('kiosk: touch (tap or swipe down from the corner) shows them too', await prun(`document.querySelector('#kbar').classList.contains('show')`));
+  await prun(`document.querySelector('#kExit').click()`);
+  check('kiosk: leave full screen goes back to a normal window', await until(() => !p.isKiosk() && !p.isAlwaysOnTop()) && await prun(`!document.body.classList.contains('kiosk')`));
   // closing the main window closes the pop-out too
   p.close();
   check('pop-out closes', await until(() => !popWin()));

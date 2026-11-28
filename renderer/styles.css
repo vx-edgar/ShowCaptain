@@ -1039,3 +1039,10 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 .tl-cues .empty.small { padding: .5rem .6rem .5rem 1.6rem; font-size: .85rem; }
 .dock-head .tl-name { font-weight: 600; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
 .dock-head #tlNew { white-space: nowrap; flex: none; }
+
+/* Button press: a very subtle shrink and expand (like Text and Graphic elements), instead of the bright ring */
+html .fbtn { transition: transform .09s ease-out, filter .09s; }
+html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
+html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
+html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
+@keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
