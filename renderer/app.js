@@ -3469,6 +3469,7 @@
 
   // AV icon on a Surface element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
   let icoOpen = false;                 // the icon picker stays open while you try icons
+  const lposCls = (it) => (it.lpos === 'top' ? ' lbl-top' : it.lpos === 'bottom' ? ' lbl-bot' : '');
   function icoHtml(it, cls) { return it.icon && typeof SCIcons === 'object' && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true">${SCIcons.svg(it.icon)}</i>` : ''; }
   function iconPickHtml(it) {
     if (typeof SCIcons !== 'object' || !['button', 'macro', 'slider', 'knob', 'icon'].includes(it.kind)) return '';
@@ -3571,6 +3572,7 @@
       };
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind)) base.trans = clamp(Math.round(fnum(it.trans, 0) / 25) * 25, 0, 100);     // transparency of the element's box: 0 solid … 100 invisible (snaps to 25 %)
       if (['button', 'macro', 'slider', 'knob', 'icon'].includes(base.kind) && typeof SCIcons === 'object' && SCIcons.has(it.icon)) base.icon = it.icon;     // AV icon on the element
+      if ((base.kind === 'button' || base.kind === 'macro') && (it.lpos === 'top' || it.lpos === 'bottom')) base.lpos = it.lpos;     // label outside the button, above or below
       if (base.kind === 'macro') {           // multi-task button: presses other Surface buttons, each running its own actions
         base.targets = (Array.isArray(it.targets) ? it.targets : []).filter(isObj).slice(0, 100)
           .map((t) => ({ id: String(t.id ?? '').slice(0, 24), on: t.on !== false })).filter((t) => t.id);
@@ -3818,11 +3820,11 @@
         return `<div class="fitem fimg${it.bg ? ' fbgel' : ''}${it.btn ? ' fpress' : ''}${sel}" data-id="${it.id}" style="${st}">${u ? `<img src="${esc(u)}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit};opacity:${it.opacity / 100}${xfOn(it) ? ';' + imgXf(it) : ''}"><i class="fblur" style="inset:0;${blurCss((it.blur || 0) * cell * gridN() / PX_CELL)}"></i>` : (edit ? '<span class="fph">No picture: choose one in Properties</span>' : '')}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'macro') {
-        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? rzHtml(it) : ''}</div>`;
+        return `<div class="fitem fbtn fmacro${sel}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(macroSummary(it))}</small><i class="fmode">MACRO</i>${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'button') {
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? rzHtml(it) : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? rzHtml(it) : ''}</div>`;
@@ -4886,6 +4888,7 @@
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       ${it.trans !== undefined ? `<label title="How see-through the element is: 0 = solid, 100 = invisible. Snaps to 0 / 25 / 50 / 75 / 100">Transparency <span class="rangev"><input type="range" min="0" max="100" step="25" list="transTicks" data-ff="trans" value="${it.trans}"><b>${it.trans}%</b></span><datalist id="transTicks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="75"></option><option value="100"></option></datalist></label>` : ''}
       ${iconPickHtml(it)}
+      ${it.kind === 'button' || it.kind === 'macro' ? `<label title="Where the label is drawn: on the button, or outside it above / below">Label position <select data-ff="lpos"><option value=""${it.lpos ? '' : ' selected'}>Inside</option><option value="top"${it.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${it.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label>` : ''}
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
         <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
@@ -5654,11 +5657,11 @@
           ? { id: it.id, kind: 'monitor', mode: 'wo', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], wo: { host: woDirOf(it) ? woDirOf(it).ip : '', all: it.woAll, tls: it.woTls, sort: it.woSort } }
           : { id: it.id, kind: 'monitor', density: it.density || 'cozy', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, fsz: MON_SIZES[it.fsz][1], detail: it.detail, mon: monData(it) })
         : it.kind === 'macro'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', trans: it.trans || 0 }
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: macroSummary(it), cues: [], mode: 'momentary', state: false, icon: it.icon || '', lpos: it.lpos || '', trans: it.trans || 0 }
         : it.kind === 'icon'
         ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
-        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', trans: it.trans || 0 }
+        ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', lpos: it.lpos || '', trans: it.trans || 0 }
         : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' }
     };
@@ -6246,6 +6249,7 @@
       const t = e.target;
       if (f === 'folder') { it.folder = (S.fire.folders || []).some((x) => x.id === t.value && x.page === it.page) ? t.value : ''; const fo = (S.fire.folders || []).find((x) => x.id === it.folder); if (fo) fo.open = true; renderFire(); scheduleSave(); return; }
       if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.folder = ''; it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
+      if (f === 'lpos') { if (t.value === 'top' || t.value === 'bottom') it.lpos = t.value; else delete it.lpos; renderFire(); scheduleSave(); return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'locked') { setFireFlag(it, 'locked', t.checked); return; }

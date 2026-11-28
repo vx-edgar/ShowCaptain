@@ -165,6 +165,9 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
 .fbtn .ficon.alone { width: 3.1rem; height: 3.1rem; }
 .fbtn .ficon, .fbtn .ficon.alone { height: 60%; width: auto; aspect-ratio: 1 / 1; min-height: 0; flex: none; }
 .fbtn { container-type: size; }
+.fbtn.lbl-top .flabel, .fbtn.lbl-bot .flabel { position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:150%; text-align:center; color:var(--text, #e8e8ee); -webkit-line-clamp:2; }
+.fbtn.lbl-bot .flabel { top:calc(100% + 3cqh); }
+.fbtn.lbl-top .flabel { bottom:calc(100% + 3cqh); }
 html .fbtn .flabel { font-size: 15cqh; }
 html .fbtn .fsub { font-size: 9cqh; }
 .fmon .mhead .flabel { font-size:.9rem; }
@@ -451,7 +454,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it)}<span class="flabel">${esc(it.label)}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
+        return `<div class="fitem fbtn${it.lpos === 'top' ? ' lbl-top' : it.lpos === 'bottom' ? ' lbl-bot' : ''}${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it)}<span class="flabel">${esc(it.label)}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
       }
       if (isWo(it)) return `<div class="fitem fmon fwo dens-${it.density || 'cozy'}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${hasWO ? WOTL.html(woModel(it), Date.now()) : ''}</div>`;
       if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
