@@ -68,6 +68,19 @@ app.whenReady().then(async () => {
   await run(`(() => { const t = { h: 1, m: 0, s: 25, f: 0 }, v = [t.f & 15, t.f >> 4, t.s & 15, t.s >> 4, t.m & 15, t.m >> 4, t.h & 15, (t.h >> 4) | (1 << 1)]; for (let p = 0; p < 8; p++) __sc.onMtcIn({ data: [0xF1, (p << 4) | v[p]] }); })()`);
   await sleep(100);
   check('MTC quarter frames are read (01:00:25:00 + 2 frames)', /^01:00:25:0[2-6]/.test(await run(`document.querySelector('#tcDisplay').textContent`)), await run(`document.querySelector('#tcDisplay').textContent`));
+  // Smooth: one bad reading does not move the playhead; Continue: keeps running when the signal stops
+  await run(`(() => { const a = document.querySelector('[data-bind="out.chase.mode"]'); a.value = 'smooth'; a.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  sendFrom('01:00:21:00', 1500);
+  await sleep(700);
+  sock.send(Buffer.from(TC.artTimeCode({ h: 5, m: 0, s: 0, f: 0 }, TC.RATES['25'])), 6454, '127.0.0.1');   // a glitch
+  await sleep(150);
+  check('Smooth: a single bad reading is ignored', /^01:00:2/.test(await run(`document.querySelector('#tcDisplay').textContent`)), await run(`document.querySelector('#tcDisplay').textContent`));
+  await sleep(1300);
+  check('Smooth: a short gap does not stop it', (await run(`__sc.E.clock.running`)) === true);
+  await run(`(() => { const a = document.querySelector('[data-bind="out.chase.mode"]'); a.value = 'continue'; a.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  sendFrom('01:00:21:00', 600);
+  await sleep(3200);
+  check('Continue: the signal stopped 2.5 s ago and it keeps running', (await run(`__sc.E.clock.running`)) === true && /continuing/.test(await run(`document.querySelector('#chaseStatus').textContent`)), await run(`document.querySelector('#chaseStatus').textContent`));
   await run(`document.querySelector('.tab[data-mode="native"]').click()`);
   await sleep(300);
   check('back to Generator: following stops and Play works again', !(await run(`!!(__sc.E.active && __sc.E.active.chase)`)));

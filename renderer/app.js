@@ -156,7 +156,7 @@
       artnet: { on: false, local: '', host: '255.255.255.255', port: 6454 },
       osc: { on: false, host: '127.0.0.1', port: 8000, address: '/timecode', fmt: 'string' },
       udp: { on: false, host: '127.0.0.1', port: 9000, fmt: 'text' },
-      chase: { src: 'ltc', ltcIn: '', ltcLabel: '', midiIn: '', midiLabel: '', offSign: '+', offTc: '00:00:00:00' },   // External TC input (Manual source ▸ External TC)
+      chase: { src: 'ltc', ltcIn: '', ltcLabel: '', midiIn: '', midiLabel: '', offSign: '+', offTc: '00:00:00:00', mode: 'lock' },   // mode: lock / smooth / continue   // External TC input (Manual source ▸ External TC)
       offset: { sign: '+', tc: '00:00:00:00' }   // send offset: shifts the time sent on every output (00:00:00:00 = as it is)
     },
     cues: [
@@ -858,11 +858,28 @@
     if (E.busy) return;
     if (!E.active || !E.active.chase) chaseEnter(t);
     else if (!E.clock.running) { if (!still) { clockSet(t, true); E.mkPrev = t - 1e-6; anchorOutputs(); refreshState(); } else { clockSet(t, false); E.mkPrev = t; } }
+    else if (S.out.chase.mode === 'smooth' || S.out.chase.mode === 'continue') chaseSmooth(t);
     else {
       const err = t - clockPos();
       if (Math.abs(err) > 0.12) { clockSet(t, true); E.mkPrev = t - 1e-6; anchorOutputs(); }   // a jump: markers in between don't fire
       else E.clock.p0 += err * 0.25;                                                              // follow smoothly
     }
+  }
+  // Smooth / Continue: the playhead runs on the app's own clock and ignores glitches and short gaps in the signal.
+  // About once a second it checks the source and corrects if it is more than a frame off. A real jump (a locate on the
+  // source) is taken right away once 3 readings in a row agree on it, so a single bad reading never moves the playhead.
+  function chaseSmooth(t) {
+    const now = performance.now(), err = t - clockPos(now), fr = 1 / E.rate.fps;
+    const p = E.chasePend;
+    if (Math.abs(err) > 0.5) {
+      if (p && Math.abs(p.err - err) < 3 * fr) p.n++; else E.chasePend = { err, n: 1 };
+      if (E.chasePend.n >= 3) { E.chasePend = null; E.chaseChk = now; clockSet(t, true); E.mkPrev = t - 1e-6; anchorOutputs(); }   // a locate: markers in between don't fire
+      return;
+    }
+    E.chasePend = null;
+    if (now - (E.chaseChk || 0) < 1000) return;                       // checked less than a second ago
+    E.chaseChk = now;
+    if (Math.abs(err) > fr) { clockSet(t, true); anchorOutputs(); }   // drifted more than a frame: back in sync (markers on the way still fire)
   }
   // which cue holds time t (the latest-starting one); an open cue lasts until the next one starts
   function chaseSpecAt(t) {
@@ -894,7 +911,8 @@
   }
   // every tick while chasing: hold on dropout, move to the cue under the playhead. Returns false to skip the rest of the tick.
   function chaseTick(now, pos) {
-    if (now - E.chaseAt > 300) {                                     // the timecode stopped: hold here
+    const md = S.out.chase.mode, gone = now - E.chaseAt;
+    if (md !== 'continue' && gone > (md === 'smooth' ? 2000 : 300)) {   // the timecode stopped: hold here (Continue keeps running)
       clockSet(clockPos(now), false); ltcStop(); E.mtcNext = null; refreshState();
       return false;
     }
@@ -914,7 +932,9 @@
     const live = E.chaseT != null && performance.now() - E.chaseAt < 400 && !E.chaseStill;
     let txt = msg || 'Waiting for timecode…', cls = '';
     if (!msg && E.chaseT != null) {
-      txt = `${live ? 'Receiving' : 'Stopped at'} ${TC.framesToString(Math.round(E.chaseT * E.rate.fps), E.rate)} via ${chaseSrcName()}`;
+      const ago = performance.now() - E.chaseAt;
+      if (!live && S.out.chase.mode === 'continue' && E.active && E.active.chase && E.clock.running) txt = `No signal for ${(ago / 1000).toFixed(0)} s · continuing on its own · last ` + TC.framesToString(Math.round(E.chaseT * E.rate.fps), E.rate);
+      else txt = `${live ? 'Receiving' : 'Stopped at'} ${TC.framesToString(Math.round(E.chaseT * E.rate.fps), E.rate)} via ${chaseSrcName()}`;
       if (E.chaseFps && Math.abs(E.chaseFps - E.rate.fps) > 0.6) { txt += ` · it runs at ${+E.chaseFps.toFixed(2)} fps, the project is ${+E.rate.fps.toFixed(2)} fps`; cls = 'warn'; }
       else if (E.chaseFps) txt += ` · ${+E.chaseFps.toFixed(2)} fps`;
     }

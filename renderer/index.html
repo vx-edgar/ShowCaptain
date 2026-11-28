@@ -142,6 +142,15 @@
                 <span id="chaseArtRow" class="muted hidden">Listens on UDP port 6454, any network card</span>
               </div>
               <div class="row">
+                <label title="What to do when the signal is weak or drops out">Follow
+                  <select data-bind="out.chase.mode">
+                    <option value="lock">Lock: follow the source exactly</option>
+                    <option value="smooth">Smooth: ride out glitches, re-sync every second</option>
+                    <option value="continue">Continue: like Smooth, and keep running if the signal stops</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row">
                 <label>Offset
                   <select data-bind="out.chase.offSign">
                     <option value="+">+ later</option>
