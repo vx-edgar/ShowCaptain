@@ -2988,6 +2988,7 @@
   function stepFieldsHtml(s, ctx) {
     return STEP_FIELDS[s.type].filter((f) => !f[4] || f[4](s)).map(([k, labelDef, kind, optsDef]) => {
       const v = s[k], label = typeof labelDef === 'function' ? labelDef(s) : labelDef;
+      if (k === 'toggle' && ctx && ctx.toggle) return `<label class="sf wide">${esc(label)}<span class="muted tfollow">follows the button: ON sends “On”, OFF sends “Off”</span></label>`;
       const opts = typeof optsDef === 'function' ? optsDef(s, ctx) : optsDef;
       let ctl;
       if (kind === 'cuesel') ctl = `<select data-sf="${k}"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}"${v === c.id ? ' selected' : ''}>${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select>`;
@@ -3005,14 +3006,24 @@
   const presetOpen = new Set();
   // A button set to Toggle sends an ON value, then an OFF value. Only steps that carry a value can use that (withToggleValue below):
   // presets without any such step (go to a cue, take, wait, page…) are hidden from the list while the button is a toggle.
+  const hasSet = (st) => st.act === 'ftb' || st.act === 'freeze' || (swFam(st) === 'nsh' && st.act === 'tpat');      // a video switcher action with its own Set: On / Off
+  // Actions that come as a pair (Mute / Unmute, Lock / Unlock, Test pattern on / off, Run / Halt, Play / Pause): ON runs the first, OFF the second
+  const PAIR_ACTS = { switcher: { mute: 'unmute', unmute: 'mute', lock: 'unlock', unlock: 'lock', tpat: 'tpoff', tpoff: 'tpat' }, watchout: { run: 'halt', halt: 'run' }, hive: { plplay: 'plpause', plpause: 'plplay' } };
+  const pairOn = (st) => ({ mute: 1, lock: 1, tpat: 1, run: 1, plplay: 1 })[st.act] === 1;      // the first of each pair is the ON side
+  const isPair = (st) => !!(PAIR_ACTS[st.type] && PAIR_ACTS[st.type][st.act]) && (st.type !== 'switcher' || ((swFam(st) === 'lw3' && /mute|lock/.test(st.act)) || (swFam(st) === 'coex' && /^tpat|^tpoff/.test(st.act))));
+  // Display / test-pattern pickers: ON uses the chosen setting, OFF goes back to normal
+  const hasNormal = (st) => st.type === 'switcher' && ((NS_FAM(st) && st.act === 'mode') || (swFam(st) === 'nsvx' && st.act === 'tpat'));
+  const hasLevel = (st) => st.type === 'console' && ['fader', 'gm', 'exec'].includes(st.act);      // ON uses the chosen level, OFF sets 0
   function toggleSuited(st) {
     switch (st && st.type) {
       case 'osc': case 'tcp': case 'udp': return true;
       case 'http': return String(st.url || '').includes('{value}') || String(st.body || '').includes('{value}');
       case 'pjlink': return !/\?\s*$/.test(String(st.command || ''));
-      case 'watchout': return st.act === 'setinput';
+      case 'watchout': return st.act === 'setinput' || isPair(st);
+      case 'switcher': return hasSet(st) || isPair(st) || hasNormal(st);
+      case 'console': return st.act === 'flash' || st.act === 'dbo' || hasLevel(st);
       case 'resolume': return RES_VALUE_ACTS.includes(st.act) || /bypass|solo/.test(st.act);
-      case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act);
+      case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act) || isPair(st);
       default: return false;
     }
   }
@@ -3035,7 +3046,7 @@
       if (!info) return '';
       return `<div class="sdev${info.ok ? '' : ' bad'}"><span>${esc(info.text)}</span><button class="linkbtn" data-ma="devices">Devices…</button></div>`;
     };
-    return `
+    return `<div class="stepsec"${ctx && ctx.off ? ' data-offlist="1"' : ''}>
       <div class="steps">${steps.length ? steps.map((s, n) => `
         <div class="step${s.on ? '' : ' off'}${fireOnly(s) && !(ctx && ctx.fire) ? ' off' : ''}" data-n="${n}">
           <div class="step-head">
@@ -3058,7 +3069,7 @@
       <div class="addrow ppick-wrap">
         <button class="btn small" data-ma="presetmenu" aria-expanded="false">★ Insert preset… ▾</button>
         <div class="ppick hidden" data-role="ppick">${presetPickHtml(ctx)}</div>
-      </div>`;
+      </div></div>`;
   }
 
   function filterPresets(pp, q) {          // search: show matching items, open the groups that have a match
@@ -3086,14 +3097,14 @@
     });
     root.addEventListener('input', (e) => {
       if (e.target.dataset.role === 'pfind') { filterPresets(e.target.closest('.ppick'), e.target.value); return; }
-      const t = e.target, steps = ctx.steps();
+      const t = e.target, steps = ctx.steps(e);
       if (!steps || !t.dataset.sf) return;
       const s = steps[Number(t.closest('.step').dataset.n)];
       s[t.dataset.sf] = t.type === 'number' ? (Number(t.value) || 0) : t.value;
       ctx.touch();
     });
     root.addEventListener('change', (e) => {
-      const t = e.target, steps = ctx.steps();
+      const t = e.target, steps = ctx.steps(e);
       if (!steps) return;
       if (t.dataset.sk === 'on') { const s = steps[Number(t.closest('.step').dataset.n)]; s.on = t.checked; t.closest('.step').classList.toggle('off', !s.on); ctx.touch(); }
       else if (t.dataset.sf && t.tagName === 'SELECT') {
@@ -3107,7 +3118,7 @@
       }
     });
     root.addEventListener('click', async (e) => {
-      const steps = ctx.steps();
+      const steps = ctx.steps(e), sec = e.target.closest('.stepsec') || root;
       if (!steps) return;
       const sa = e.target.closest('[data-sa]'), ma = e.target.closest('[data-ma]');
       if (sa) {
@@ -3135,17 +3146,17 @@
       const act = ma.dataset.ma;
       if (act === 'devices') { openDevices(); return; }
       if (act === 'addstep') {
-        const type = $('[data-role=addType]', root).value;
+        const type = $('[data-role=addType]', sec).value;
         steps.push(newStep(type));
         ctx.rerender(); ctx.touch();
-        const all = $$('.step', root); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });
+        const all = $$('.step', sec); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });
       } else if (act === 'presetmenu') {
-        const pp = $('[data-role=ppick]', root), show = pp.classList.contains('hidden');
+        const pp = $('[data-role=ppick]', sec), show = pp.classList.contains('hidden');
         pp.classList.toggle('hidden', !show); ma.setAttribute('aria-expanded', String(show));
         if (show) { pp.scrollIntoView({ block: 'nearest' }); const f = $('[data-role=pfind]', pp); if (f) f.focus({ preventScroll: true }); }
       } else if (act === 'pfold') {
         const open = ma.dataset.open === '1';
-        $$('.pgrp', root).forEach((d) => { d.open = open; });
+        $$('.pgrp', sec).forEach((d) => { d.open = open; });
       } else if (act === 'insertpreset') {
         const v = ma.dataset.pv;
         if (!v) return;
@@ -3634,6 +3645,7 @@
           base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
           base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
           base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
+          base.split = it.split === true; base.offActions = base.split ? (Array.isArray(it.offActions) ? it.offActions : []).slice(0, 60).map(cleanStep).filter(Boolean) : [];
           base.state = !!it.state;
         }
       } else if (base.kind === 'image') {    // graphic element: a picture
@@ -3648,6 +3660,7 @@
           base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
           base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
           base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
+          base.split = it.split === true; base.offActions = base.split ? (Array.isArray(it.offActions) ? it.offActions : []).slice(0, 60).map(cleanStep).filter(Boolean) : [];
           base.state = !!it.state;
         }
       } else if (base.kind === 'monitor') {
@@ -3667,6 +3680,7 @@
         base.actions = (Array.isArray(it.actions) ? it.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
         base.mode = ['momentary', 'release', 'toggle'].includes(it.mode) ? it.mode : 'momentary';
         base.tOn = String(it.tOn ?? '1').slice(0, 200); base.tOff = String(it.tOff ?? '0').slice(0, 200);
+          base.split = it.split === true; base.offActions = base.split ? (Array.isArray(it.offActions) ? it.offActions : []).slice(0, 60).map(cleanStep).filter(Boolean) : [];
         base.state = !!it.state;
       } else {
         const mn = fnum(it.min, 0), mx = fnum(it.max, 1);
@@ -3864,7 +3878,7 @@
       }
       if (it.kind === 'button') {
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
+        return `<div class="fitem fbtn${sel}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" data-mode="${it.mode}" style="${st}">${icoHtml(it)}<span class="flabel">${esc(it.label)}</span><small class="fsub">${esc(itemSummary(it))}</small>${it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? (it.state ? 'ON' : 'OFF') : 'ON RELEASE'}</i>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${monInnerHtml(it)}${edit ? rzHtml(it) : ''}</div>`;
       if (it.kind === 'tlinsp') return `<div class="fitem fmon ftli${sel}" data-id="${it.id}" style="${st};--mscale:${MON_SIZES[it.fsz][1]}">${WOTL.html(woModel(it), Date.now())}${edit ? rzHtml(it) : ''}</div>`;
@@ -4610,12 +4624,16 @@
     return `
         <div class="mk-head"><h2>Mode</h2></div>
         <div class="seg bmode" role="tablist">${[['momentary', 'Momentary'], ['release', 'Release'], ['toggle', 'Toggle']].map(([k, l]) => `<button data-bmode="${k}" class="${it.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <p class="hint">${it.mode === 'momentary' ? 'Fires the commands the moment the button is pressed.' : it.mode === 'release' ? 'Fires the commands when the button is released (slide off to cancel).' : 'Each press alternates between the ON and the OFF value, sent in every command’s value field: OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter (POWR 1 / 0), TCP / UDP text, or {value} in an HTTP URL or body.'}</p>
-        ${it.mode === 'toggle' ? `<div class="grid2"><label>ON value <input type="text" data-ff="tOn" value="${esc(it.tOn)}" spellcheck="false"></label><label>OFF value <input type="text" data-ff="tOff" value="${esc(it.tOff)}" spellcheck="false"></label></div>
-        <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press sends <b>${esc(it.state ? it.tOff : it.tOn)}</b> <button class="btn small" data-fa="treset">Set to OFF</button></div>` : ''}
-        <div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
+        <p class="hint">${it.mode === 'momentary' ? 'Fires the commands the moment the button is pressed.' : it.mode === 'release' ? 'Fires the commands when the button is released (slide off to cancel).' : 'Each press alternates between the ON and the OFF value, sent in every command’s value field: OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter (POWR 1 / 0, AV mute on / off), TCP / UDP text, or {value} in an HTTP URL or body. Actions with an On / Off setting (switcher Freeze, Fade to black, test pattern, console Flash / Blackout) follow the button by themselves, and pairs like Mute / Unmute, Lock / Unlock, Run / Halt or Play / Pause swap with it. For anything else, tick “Different commands for ON and OFF”.'}</p>
+        ${it.mode === 'toggle' ? `<label class="check"><input type="checkbox" data-ff="split"${it.split ? ' checked' : ''}> Different commands for ON and OFF <span class="muted">(for example Freeze and Unfreeze)</span></label>
+        ${it.split ? `<div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press runs the <b>${it.state ? 'OFF' : 'ON'}</b> commands <button class="btn small" data-fa="treset">Set to OFF</button></div>` : `<div class="grid2"><label>ON value <input type="text" data-ff="tOn" value="${esc(it.tOn)}" spellcheck="false"></label><label>OFF value <input type="text" data-ff="tOff" value="${esc(it.tOff)}" spellcheck="false"></label></div>
+        <div class="tstate">Now: <b class="${it.state ? 'on' : ''}">${it.state ? 'ON' : 'OFF'}</b> · next press switches it <b>${it.state ? 'OFF' : 'ON'}</b> <span class="muted">(sends ${esc(it.state ? it.tOff : it.tOn)})</span> <button class="btn small" data-fa="treset">Set to OFF</button></div>`}` : ''}
+        ${it.mode === 'toggle' && it.split ? '' : `<div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>`}
         <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
-        ${stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle' })}
+        ${it.mode === 'toggle' && it.split ? `<div class="mk-head"><h2>When switched ON</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
+        ${stepsSectionHtml(it.actions, 'No commands yet. Add the commands that switch it ON (for example Freeze), or insert a preset.', { fire: true })}
+        <div class="mk-head"><h2>When switched OFF</h2><span class="muted">${(it.offActions || []).length} action${(it.offActions || []).length === 1 ? '' : 's'}</span></div>
+        ${stepsSectionHtml(it.offActions || [], 'No commands yet. Add the commands that switch it OFF (for example Unfreeze), or insert a preset.', { fire: true, off: true })}` : stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle' })}
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
   }
@@ -5095,8 +5113,17 @@
         case 'osc': s2.args = String(val); break;
         case 'tcp': case 'udp': s2.payload = String(val); break;
         case 'http': s2.url = String(st.url).split('{value}').join(encodeURIComponent(val)); s2.body = String(st.body).split('{value}').join(String(val)); break;
-        case 'pjlink': s2.command = String(st.command).trim().split(/\s+/)[0] + ' ' + String(val).trim(); break;
-        case 'watchout': if (st.act === 'setinput') s2.value = num(st.value); break;
+        case 'pjlink': { const c0 = String(st.command).trim().split(/\s+/)[0], v0 = String(val).trim(); s2.command = c0 + ' ' + (/^AVMT$/i.test(c0) && /^(1|0|on|off|true|false)$/i.test(v0) ? (onish(v0) ? '31' : '30') : v0); break; }      // AV mute: 31 = mute on, 30 = off
+        case 'switcher':
+          if (hasSet(st)) s2.toggle = onish(val) ? '1' : '0';
+          else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.switcher[st.act];
+          else if (hasNormal(st) && !onish(val)) { if (st.act === 'mode') s2.dmode = '0'; else s2.pat = '00'; }
+          break;
+        case 'console':
+          if (st.act === 'flash' || st.act === 'dbo') s2.toggle = onish(val) ? '1' : '0';
+          else if (hasLevel(st) && !onish(val)) s2.lvl = 0;
+          break;
+        case 'watchout': if (st.act === 'setinput') s2.value = num(st.value); else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.watchout[st.act]; break;
         case 'resolume':
           if (RES_VALUE_ACTS.includes(st.act)) s2.value = num(st.value);
           else if (/bypass|solo/.test(st.act)) s2.toggle = onish(val) ? '1' : '0';
@@ -5106,6 +5133,7 @@
           if (['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek'].includes(st.act)) s2.value = num(st.value);
           else if (st.act === 'pluse' || st.act === 'tcuse') s2.toggle = onish(val) ? '1' : '0';
           else if (st.act === 'playmode') s2.mode = String(Math.round(num(2)));
+          else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.hive[st.act];
           break;
         default: break;
       }
@@ -5114,7 +5142,8 @@
   }
   async function fireButton(it) {
     if (it.enabled === false) { setStatus(`“${it.label}” is disabled — tick it on in Edit mode to use it`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
-    if (!it.actions.some((a) => a.on)) { setStatus(`“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
+    const sp = it.mode === 'toggle' && it.split === true, list = sp && it.state ? (it.offActions || []) : it.actions;      // with separate ON / OFF commands the next press runs the other list
+    if (!list.some((a) => a.on)) { setStatus(sp ? `“${it.label}” has no ${it.state ? 'OFF' : 'ON'} commands yet — switch to Edit mode to add some` : `“${it.label}” has no actions yet — switch to Edit mode to add some`, 'warn'); remoteEvt('result', { id: it.id, ok: false }); return false; }
     const flash = (cls) => { const e = fireEl(it.id); if (e) { e.classList.add(cls); setTimeout(() => { const e2 = fireEl(it.id); if (e2) e2.classList.remove(cls); }, 650); } };
     const e0 = fireEl(it.id); if (e0) e0.classList.add('busy');
     deckFx(it.id, { busy: true, flash: '' });
@@ -5122,10 +5151,10 @@
     let steps = it.actions, name = it.label || itemName(it);   // an Icon without a name is logged as “Icon”
     if (it.mode === 'toggle') {
       it.state = !it.state;
-      steps = withToggleValue(it.actions, it.state ? it.tOn : it.tOff);
+      steps = sp ? (it.state ? it.actions : (it.offActions || [])) : withToggleValue(it.actions, it.state ? it.tOn : it.tOff);
       name = `${name} (${it.state ? 'ON' : 'OFF'})`;
       const el = fireEl(it.id);
-      if (el) { el.classList.toggle('on', it.state); const sub = $('.fsub', el); if (sub) sub.textContent = itemSummary(it); }
+      if (el) { el.classList.toggle('on', it.state); const sub = $('.fsub', el); if (sub) sub.textContent = itemSummary(it); const fm = $('.fmode', el); if (fm) fm.textContent = it.state ? 'ON' : 'OFF'; }
       if (S.ui.fireEdit && fireSel === it.id) renderFireInsp();
       queueRemoteLayout(); scheduleSave();
     }
@@ -5211,7 +5240,7 @@
       const src = isObj(kin[i]) ? kin[i] : null, k = blankKey(id, i);
       if (src) {
         const c = cleanFire({ items: [Object.assign({}, src, { kind: 'button', id: 'x' })] }).items[0];
-        for (const f of ['label', 'color', 'actions', 'mode', 'tOn', 'tOff', 'state']) k[f] = c[f];
+        for (const f of ['label', 'color', 'actions', 'mode', 'tOn', 'tOff', 'state', 'split', 'offActions']) k[f] = c[f];
         k.link = typeof src.link === 'string' ? src.link.slice(0, 24) : '';
       }
       keys.push(k);
@@ -5546,7 +5575,7 @@
   function deckKeyPress(key, phase) {
     const t = deckTarget(key);
     if (!t || t.kind !== 'button') { if (phase === 'down') setStatus(`Stream Deck key ${subIndex(key) + 1}: the Surface button it points to no longer exists`, 'warn'); return; }
-    if (!key.link && !t.actions.length) return;                  // empty key: nothing to do
+    if (!key.link && !t.actions.length && !(t.offActions || []).length) return;                  // empty key: nothing to do
     const up = phase === 'up';
     if (t.mode === 'release' ? up : !up) fireButton(t);
   }
@@ -6223,7 +6252,7 @@
       else if (a.dataset.mmact === 'del') fireDelete(ids);
     }, true);
     attachStepsEditor(insp, {
-      steps: () => { const it = cur(); return it && (isBtn(it) || it.sub === 'dial') ? it.actions : null; },
+      steps: (ev) => { const it = cur(); if (!it || !(isBtn(it) || it.sub === 'dial')) return null; const off = ev && ev.target && ev.target.closest && ev.target.closest('[data-offlist]'); if (off) { if (!Array.isArray(it.offActions)) it.offActions = []; return it.offActions; } return it.actions; },
       rerender: () => renderFire(), touch: () => { scheduleSave(); const it = cur(), el = it && $(`.fitem[data-id="${it.id}"] .fsub`, grid); if (el) el.textContent = itemSummary(it); },
       owner: () => { const it = cur(); return it ? it.label : 'Actions'; }
     });
@@ -6268,7 +6297,7 @@
         const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = it.opacity + '%';
         queueRemoteLayout(); scheduleSave();
       }
-      else if (f === 'tOn' || f === 'tOff') { it[f] = e.target.value; scheduleSave(); const n = $('.tstate b:last-of-type', insp); if (n) n.textContent = it.state ? it.tOff : it.tOn; }
+      else if (f === 'tOn' || f === 'tOff') { it[f] = e.target.value; scheduleSave(); const n = $('.tstate b:last-of-type', insp); if (n) n.textContent = it.state ? 'OFF' : 'ON'; const m = $('.tstate .muted', insp); if (m) m.textContent = `(sends ${it.state ? it.tOff : it.tOn})`; }
     });
     insp.addEventListener('change', (e) => {
       const it = cur(), f = e.target.dataset.ff;
@@ -6310,6 +6339,7 @@
       if (f === 'page') { if (S.fire.pages.some((p) => p.id === t.value) && it.page !== t.value) { it.folder = ''; it.page = t.value; fireSel = null; renderFire(); scheduleSave(); setStatus(`“${it.label || KIND_NAME[it.kind]}” moved to ${pageName(it.page)}`); } return; }
       if (f === 'lsz' || f === 'isz' || f === 'lpd') { const v = Math.round(Number(t.value)); if (Number.isFinite(v)) { it[f] = f === 'lsz' ? clamp(v, 5, 40) : f === 'isz' ? clamp(v, 20, 100) : clamp(v, 0, 15); renderFire(); scheduleSave(); } return; }
       if (f === 'lpos') { if (t.value === 'top' || t.value === 'bottom') it.lpos = t.value; else delete it.lpos; renderFire(); scheduleSave(); return; }
+      if (f === 'split') { it.split = t.checked; if (it.split && !Array.isArray(it.offActions)) it.offActions = []; renderFire(); scheduleSave(); return; }
       if (f === 'visible') { setFireFlag(it, 'hidden', !t.checked); return; }
       if (f === 'enabled') { setFireFlag(it, 'enabled', t.checked); return; }
       if (f === 'locked') { setFireFlag(it, 'locked', t.checked); return; }
@@ -9063,7 +9093,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
