@@ -260,6 +260,7 @@
     const p = { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, selected };
     if (S.fire !== undefined) p.fire = S.fire;            // Advanced Fire page, kept as-is
     if (S.devices !== undefined) p.devices = S.devices;   // Advanced Devices settings, kept as-is
+    if (S.timelines !== undefined) { p.timelines = S.timelines; p.tlActive = S.tlActive; }   // TC Timeline's timelines, kept as-is ("cues" is the open one)
     return p;
   }
   function sessionPayload() {
@@ -326,6 +327,7 @@
     fresh.theme = sanitizeTheme(obj.theme);
     if (isObj(obj.fire)) fresh.fire = obj.fire;          // Advanced Fire page, kept as-is
     if (isObj(obj.devices)) fresh.devices = obj.devices; // Advanced Devices settings, kept as-is
+    if (Array.isArray(obj.timelines) && typeof obj.tlActive === 'string') { fresh.timelines = obj.timelines; fresh.tlActive = obj.tlActive; }   // TC Timeline's timelines, kept as-is
     if (Array.isArray(obj.themes)) {
       fresh.themes = obj.themes.filter((t) => isObj(t) && typeof t.name === 'string' && t.name.trim())
         .map((t) => Object.assign({ name: t.name.trim() }, sanitizeTheme(t), { base: undefined })).map((t) => { delete t.base; return t; });

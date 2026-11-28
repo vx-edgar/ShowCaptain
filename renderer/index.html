@@ -87,9 +87,10 @@
       <!-- left dock: cue library -->
       <section class="dock dock-left" aria-label="Cues">
         <div class="dock-head">
-          <h2>Cues</h2>
+          <h2>Timelines</h2>
           <span class="spacer"></span>
-          <button id="cueAdd" class="ibtn" title="Add cue">＋</button>
+          <button id="tlNew" class="ibtn wide" title="New timeline (an empty folder for cues; it becomes the open one)">＋ Timeline</button>
+          <button id="cueAdd" class="ibtn" title="Add a cue to the open timeline">＋</button>
           <button id="cueImport" class="ibtn" title="Import cue list">⤓</button>
           <button id="cueExport" class="ibtn" title="Export cue list">⤒</button>
         </div>
@@ -332,6 +333,7 @@
     <section class="dock tl-dock" id="tlDock" aria-label="Timeline">
       <div class="dock-head">
         <h2>Timeline</h2>
+        <span id="tlName" class="tl-name" title="The open timeline (pick another in the Timelines list on the left)"></span>
         <span id="tlPos" class="mono muted tl-pos"></span>
         <span class="spacer"></span>
         <label class="check small"><input type="checkbox" id="tlSnap" checked> Snap</label>

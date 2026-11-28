@@ -163,6 +163,9 @@
       { id: mkid(), name: 'Pre-show', mode: 'native', start: '00:59:50:00', end: '01:00:00:00', onEnd: 'next', file: null, dur: 0, markers: [] },
       { id: mkid(), name: 'Act 1', mode: 'native', start: '01:00:00:00', end: '01:10:00:00', onEnd: 'stop', file: null, dur: 0, markers: [] }
     ],
+    // timelines: each holds its own cues. Only the open one (tlActive) is live; its cues are S.cues (its entry here has no cues).
+    timelines: [{ id: 'tl1', name: 'Timeline 1' }],
+    tlActive: 'tl1',
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
@@ -273,10 +276,27 @@
     };
   }
 
+  // timelines from a file: older projects (no timelines) become one timeline holding their cue list
+  function tlClean(fresh, obj, r) {
+    const seen = new Set(), list = [];
+    for (const t of Array.isArray(obj.timelines) ? obj.timelines : []) {
+      if (!isObj(t) || list.length >= 100) continue;
+      let id = typeof t.id === 'string' && t.id ? t.id.slice(0, 24) : mkid();
+      if (seen.has(id)) id = mkid();
+      seen.add(id);
+      list.push({ id, name: String(t.name || `Timeline ${list.length + 1}`).slice(0, 60), cues: Array.isArray(t.cues) ? t.cues.slice(0, 500).map((c) => cleanCue(c, r)) : [] });
+    }
+    let act = list.find((t) => t.id === obj.tlActive) || list[0];
+    if (!act) { act = { id: mkid(), name: 'Timeline 1' }; list.push(act); }
+    delete act.cues;                       // the open timeline's cues are fresh.cues
+    fresh.timelines = list; fresh.tlActive = act.id;
+  }
+
   // ------------------------------------------------------------------ persistence: session + projects
   function projectPayload() {
-    const { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, fire, devices } = S;
-    return { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, fire, devices, selected };
+    const { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, theme, fire, devices, tlActive } = S;
+    const timelines = S.timelines.map((t) => (t.id === tlActive ? { id: t.id, name: t.name } : t));   // "cues" = the open timeline's cues (TC Cue edits those)
+    return { rateKey, manual, fileDeviceId, fileDeviceLabel, fileVolume, fileTrimMs, out, cues, timelines, tlActive, theme, fire, devices, selected };
   }
   function sessionPayload() {
     return Object.assign(projectPayload(), { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, layoutV: 2 });
@@ -311,13 +331,15 @@
     const { schedule, media: _m, ...fire } = S.fire;
     return {
       cues: JSON.stringify(S.cues, UNDO_LIVE), fire: JSON.stringify(fire, UNDO_LIVE), sched: JSON.stringify(schedule),
-      rate: S.rateKey, media: Object.keys(media).sort().join(','), devices: JSON.stringify(S.devices), presets: JSON.stringify(S.cmdPresets)
+      rate: S.rateKey, media: Object.keys(media).sort().join(','), devices: JSON.stringify(S.devices), presets: JSON.stringify(S.cmdPresets),
+      tls: JSON.stringify([S.tlActive, S.timelines], UNDO_LIVE)
     };
   }
   function undoRestore(snap, info) {
     const has = (k) => info.parts.includes(k);
     const swapArr = (a, b) => { a.splice(0, a.length, ...b); return a; };
     const swapObj = (a, b) => { for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b); };
+    if (has('tls')) { const [a, t] = JSON.parse(snap.tls); if (a !== S.tlActive) tlLeaveRun(); S.timelines = t; S.tlActive = a; TL.openGrp = null; E.lastSel = undefined; }
     if (has('cues')) swapArr(S.cues, JSON.parse(snap.cues));
     if (has('rate') && RATES[snap.rate] && snap.rate !== S.rateKey) setRate(snap.rate);   // the cue times above already match it
     if (has('fire') || has('sched') || has('media')) {
@@ -357,7 +379,7 @@
     alignUndo = null;
     if (!S.fire.pages.some((p) => p.id === S.ui.firePage)) S.ui.firePage = S.fire.pages[0] ? S.fire.pages[0].id : '';
     // paint everything again
-    syncPtabs(); renderCues(); renderFire();
+    tlChaseFix(); syncPtabs(); renderCues(); renderFire();
     if (has('sched') || has('fire')) { renderSchedBtn(); if (schedOpen()) renderSchedule(); }
     if (has('devices')) { renderDevices(); refreshDeviceHints(); monDevicesChanged(); }
     if (has('presets') || has('devices')) refreshDeviceHints();
@@ -365,7 +387,7 @@
   }
   const HIST = ENGINE || !window.SCUndo ? null : SCUndo.create({
     capture: undoCapture, restore: undoRestore,
-    names: { cues: 'Cue list', rate: 'Frame rate', fire: 'Surface', media: 'Surface', sched: 'Schedule', devices: 'Devices', presets: 'Command presets' }
+    names: { cues: 'Cue list', tls: 'Timelines', rate: 'Frame rate', fire: 'Surface', media: 'Surface', sched: 'Schedule', devices: 'Devices', presets: 'Command presets' }
   });
   function undoLabel(l) { if (HIST) HIST.label(l); }
   function doUndo(redo) {
@@ -403,6 +425,7 @@
     const r = RATES[fresh.rateKey] || RATES['25'];
     fresh.rateKey = r.key;
     if (Array.isArray(obj.cues)) fresh.cues = obj.cues.map((c) => cleanCue(c, r));
+    tlClean(fresh, obj, r);
     { const seen = new Set(); for (const c of fresh.cues) { if (!c.id || seen.has(c.id)) c.id = mkid(); seen.add(c.id); } }
     fresh.theme = sanitizeTheme(obj.theme);
     fresh.fire = cleanFire(obj.fire);
@@ -1155,19 +1178,132 @@
   }
 
   // ---- cue library (left dock)
+  // Timelines list: every timeline is a folder of cues. The open one (OPEN badge) is the live one: GO, F-keys, External TC,
+  // markers and outputs all use its cues. A closed timeline's folder can be expanded to look inside; clicking it opens it.
   function renderList() {
     const el = $('#cueList');
-    if (!S.cues.length) { el.innerHTML = '<div class="empty">No cues yet — click ＋ to add one.</div>'; return; }
-    el.innerHTML = S.cues.map((c, i) => {
-      const len = cueLen(c);
-      const mk = c.markers.length;
-      return `<div class="cue-item" role="option" data-i="${i}">
-        <span class="fk">${i < 12 ? 'F' + (i + 1) : i + 1}</span>
+    const row = (c, i, other) => {
+      const len = cueLen(c), mk = c.markers.length;
+      return `<div class="cue-item${other ? ' other' : ''}" role="option" ${other ? `data-tl="${other}" data-j="${i}" title="Click to open this timeline and select the cue"` : `data-i="${i}"`}>
+        <span class="fk">${!other && i < 12 ? 'F' + (i + 1) : i + 1}</span>
         <span class="nm">${esc(c.name || 'Untitled')}</span>
-        <button class="gobtn" data-act="go" title="Start this cue">GO</button>
+        ${other ? '' : '<button class="gobtn" data-act="go" title="Start this cue">GO</button>'}
         <span class="sub${len.bad ? ' bad' : ''}">${esc(c.start)}${c.end ? ' → ' + esc(c.end) : ''}${c.mode === 'file' ? ' · ♪' : ''}${mk ? ' · ◆' + mk : ''}</span>
       </div>`;
+    };
+    el.innerHTML = S.timelines.map((t) => {
+      const act = t.id === S.tlActive, open = tlIsOpen(t), cues = tlCuesOf(t);
+      const head = `<div class="tl-folder${act ? ' cur' : ''}${open ? ' open' : ''}" data-tl="${t.id}" role="treeitem" aria-expanded="${open}" title="${act ? 'The open timeline: this is the one that runs' : 'Click to open this timeline (only the open one runs)'} · double-click to rename · right-click for more">
+        <span class="tw" data-act="tw" title="${open ? 'Fold' : 'Unfold'}">${open ? '▾' : '▸'}</span><span class="nm">${esc(t.name || 'Timeline')}</span>
+        <span class="cnt">${cues.length} cue${cues.length === 1 ? '' : 's'}</span>${act ? '<span class="tlbadge">OPEN</span>' : ''}</div>`;
+      if (!open) return head;
+      const body = cues.length ? cues.map((c, i) => row(c, i, act ? '' : t.id)).join('')
+        : `<div class="empty small">${act ? 'No cues yet — click ＋ to add one.' : 'No cues in this timeline'}</div>`;
+      return head + `<div class="tl-cues${act ? '' : ' other'}">${body}</div>`;
     }).join('');
+    const nm = $('#tlName'), cur = tlCur(); if (nm && cur) nm.textContent = cur.name;
+  }
+
+  // ---- timelines
+  const TLX = { fold: new Map() };           // folder unfolded or not (screen only, not saved)
+  const tlCur = () => S.timelines.find((t) => t.id === S.tlActive);
+  const tlById = (id) => S.timelines.find((t) => t.id === id);
+  const tlCuesOf = (t) => (t.id === S.tlActive ? S.cues : (t.cues || (t.cues = [])));
+  const tlIsOpen = (t) => (TLX.fold.has(t.id) ? TLX.fold.get(t.id) : t.id === S.tlActive);
+  // what is playing belongs to the timeline we leave: a cue stops; External TC keeps following, now on the new timeline
+  function tlLeaveRun() {
+    if (!E.active || E.active.tod) return;
+    if (E.active.chase) { E.chaseFix = true; return; }
+    if (E.active.kind === 'cue') stopNow();
+  }
+  function tlChaseFix() {
+    if (!E.chaseFix) return; E.chaseFix = false;
+    if (!E.active || !E.active.chase) return;
+    const p = clockPos(), ns = chaseSpecAt(p);
+    if (ns.kind !== 'cue') ns.startPos = p;
+    E.active = ns; E.mkPrev = p - 1e-6; highlightCues();
+  }
+  // make another timeline the open one (no save / undo step: the callers do that)
+  function tlSwap(id) {
+    const to = tlById(id), cur = tlCur();
+    if (!to || to === cur) return false;
+    tlLeaveRun();
+    if (cur) cur.cues = S.cues;
+    S.cues = to.cues || []; delete to.cues; S.tlActive = to.id;
+    TLX.fold.set(to.id, true);
+    selected = 0; selMk = null; mkMulti = []; E.lastSel = undefined; TL.openGrp = null;
+    syncPtabs(); tlChaseFix(); renderCues(); fitTimeline();
+    return true;
+  }
+  function tlOpen(id, sel) {
+    const to = tlById(id); if (!to) return;
+    if (!tlSwap(id)) { if (sel != null) selectCue(sel); return; }
+    if (sel != null) selectCue(sel);
+    undoLabel(`Open timeline “${to.name}”`); scheduleSave();
+    setStatus(`Timeline “${to.name}” is open${S.cues.length ? '' : ' · no cues yet, click ＋ to add one'}`);
+  }
+  function tlNewName(base) {
+    const names = new Set(S.timelines.map((t) => t.name));
+    if (base && !names.has(base)) return base;
+    for (let k = base ? 2 : S.timelines.length + 1; ; k++) { const n = base ? `${base} ${k}` : `Timeline ${k}`; if (!names.has(n)) return n; }
+  }
+  function tlAdd() {
+    if (S.timelines.length >= 100) { setStatus('A project can hold 100 timelines', 'warn'); return; }
+    const t = { id: mkid(), name: tlNewName(), cues: [] };
+    S.timelines.splice(S.timelines.indexOf(tlCur()) + 1, 0, t);
+    tlSwap(t.id); undoLabel('New timeline'); scheduleSave();
+    setStatus(`Added “${t.name}” · click ＋ to add cues, or paste cues copied from another timeline (Ctrl+V)`);
+  }
+  async function tlRename(id) {
+    const t = tlById(id); if (!t) return;
+    const name = await askText('Rename timeline', t.name);
+    if (!name || !name.trim() || name.trim() === t.name) return;
+    t.name = name.trim().slice(0, 60); renderList(); undoLabel('Rename timeline'); scheduleSave();
+  }
+  function tlDuplicate(id) {
+    const t = tlById(id); if (!t || S.timelines.length >= 100) return;
+    const cues = JSON.parse(JSON.stringify(tlCuesOf(t))).map((c) => { c.id = mkid(); c.markers.forEach((m) => { m.id = mkid(); }); return c; });
+    const n = { id: mkid(), name: tlNewName(t.name + ' copy'), cues };
+    S.timelines.splice(S.timelines.indexOf(t) + 1, 0, n);
+    renderList(); undoLabel('Duplicate timeline'); scheduleSave();
+    setStatus(`Duplicated as “${n.name}”`);
+  }
+  function tlDelete(id) {
+    const t = tlById(id); if (!t) return;
+    if (S.timelines.length < 2) { setStatus('A project needs at least one timeline', 'warn'); return; }
+    const k = S.timelines.indexOf(t);
+    if (t.id === S.tlActive) tlSwap((S.timelines[k + 1] || S.timelines[k - 1]).id);
+    S.timelines.splice(S.timelines.indexOf(t), 1); TLX.fold.delete(t.id);
+    renderList(); undoLabel(`Delete timeline “${t.name}”`); scheduleSave();
+    setStatus(`Deleted timeline “${t.name}” · Ctrl+Z brings it back`);
+  }
+  function tlMove(id, d) {
+    const t = tlById(id), k = S.timelines.indexOf(t), j = k + d;
+    if (!t || j < 0 || j >= S.timelines.length) return;
+    S.timelines.splice(k, 1); S.timelines.splice(j, 0, t);
+    renderList(); undoLabel('Move timeline'); scheduleSave();
+  }
+  // copy the selected cue straight into another timeline (it goes at the end there)
+  function cueCopyTo(id) {
+    const c = S.cues[selected], t = tlById(id); if (!c || !t) return;
+    const list = tlCuesOf(t);
+    if (list.length >= 500) { setStatus('A cue list can hold 500 cues', 'warn'); return; }
+    const cp = JSON.parse(JSON.stringify(c)); cp.id = mkid(); cp.markers.forEach((m) => { m.id = mkid(); });
+    list.push(cleanCue(cp));
+    renderList(); undoLabel(`Copy cue to “${t.name}”`); scheduleSave();
+    setStatus(`Copied “${c.name || 'cue'}” to timeline “${t.name}”`);
+  }
+  function tlCtx(e) {
+    const f = e.target.closest('.tl-folder'); if (!f || S.ui.page !== 'main') return false;
+    e.preventDefault();
+    const id = f.dataset.tl, t = tlById(id), k = S.timelines.indexOf(t), act = id === S.tlActive;
+    ctxMenu(e.clientX, e.clientY, [
+      { label: act ? 'Open (it is open)' : 'Open this timeline', fn: () => tlOpen(id), off: act },
+      { label: 'Paste cues here', key: act ? 'Ctrl+V' : '', fn: () => { tlOpen(id); selected = S.cues.length - 1; cuePaste(false); } }, '-',
+      { label: 'Rename…', fn: () => tlRename(id) }, { label: 'Duplicate', fn: () => tlDuplicate(id) },
+      { label: 'Move up', fn: () => tlMove(id, -1), off: k === 0 }, { label: 'Move down', fn: () => tlMove(id, 1), off: k === S.timelines.length - 1 }, '-',
+      { label: 'New timeline', fn: tlAdd }, { label: 'Delete timeline', fn: () => tlDelete(id), off: S.timelines.length < 2 }]);
+    return true;
   }
 
   function selectCue(i, opts) {
@@ -1280,13 +1416,21 @@
   function initCueTable() {
     const list = $('#cueList');
     list.addEventListener('click', (e) => {
+      const f = e.target.closest('.tl-folder');
+      if (f) {
+        const t = tlById(f.dataset.tl); if (!t) return;
+        if (e.target.closest('[data-act="tw"]') || t.id === S.tlActive) { TLX.fold.set(t.id, !tlIsOpen(t)); renderList(); highlightCues(); }   // fold / unfold
+        else tlOpen(t.id);
+        return;
+      }
       const it = e.target.closest('.cue-item');
       if (!it) return;
+      if (it.dataset.tl) { tlOpen(it.dataset.tl, Number(it.dataset.j)); return; }   // a cue in a closed timeline: open that timeline
       const i = Number(it.dataset.i);
       if (e.target.closest('[data-act="go"]')) { cueAction(i, 'go'); return; }
       selectCue(i, { scroll: false });
     });
-    list.addEventListener('dblclick', (e) => { const it = e.target.closest('.cue-item'); if (it && !e.target.closest('button')) cueAction(Number(it.dataset.i), 'go'); });
+    list.addEventListener('dblclick', (e) => { const f = e.target.closest('.tl-folder'); if (f && !e.target.closest('[data-act="tw"]')) { tlRename(f.dataset.tl); return; } const it = e.target.closest('.cue-item[data-i]'); if (it && !e.target.closest('button')) cueAction(Number(it.dataset.i), 'go'); });
 
     const insp = $('#pCue');
     insp.addEventListener('click', (e) => {
@@ -1326,6 +1470,7 @@
     });
 
     $('#cueAdd').addEventListener('click', addCue);
+    $('#tlNew').addEventListener('click', tlAdd);
     $('#cueExport').addEventListener('click', async () => {
       const ok = await window.native.exportCues(JSON.stringify({ app: 'timecode-station', version: 2, rateKey: S.rateKey, cues: S.cues }, null, 2));
       if (ok) setStatus('Cue list exported');
@@ -7722,7 +7867,7 @@
     S.manual.fileStart = softFormat(S.manual.fileStart, r);
     S.out.offset.tc = softFormat(S.out.offset.tc, r);
     S.out.chase.offTc = softFormat(S.out.chase.offTc, r);
-    for (const c of S.cues) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
+    for (const c of [S.cues, ...S.timelines.map((t) => t.cues || [])].flat()) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
     for (const el of $$('[data-tc]')) writeEl(el, getPath(S, el.dataset.bind));
     $('#jumpTo').value = softFormat($('#jumpTo').value, r);
     renderCues();
@@ -8030,6 +8175,7 @@
   }
   async function cuePaste(dup) {
     const data = dup ? { cues: S.cues[selected] ? [JSON.parse(JSON.stringify(S.cues[selected]))] : [] } : await clipGet('cues');
+    if (!dup && !data && S.cues[selected] && await clipGet('markers')) { markerPaste(false); return; }   // markers copied: they go into the selected cue
     if (!data || !Array.isArray(data.cues) || !data.cues.length) { setStatus('Nothing to paste: copy a cue first', 'warn'); return; }
     if (S.cues.length + data.cues.length > 500) { setStatus('A cue list can hold 500 cues', 'warn'); return; }
     const add = data.cues.map((c) => { const cp = JSON.parse(JSON.stringify(c)); cp.id = mkid(); (cp.markers || []).forEach((m) => { m.id = mkid(); }); const n = cleanCue(cp); if (S.cues.some((x) => x.name === n.name)) n.name += ' copy'; return n; });
@@ -8042,10 +8188,12 @@
   function cueCtx(e) {
     const row = e.target.closest('.cue-item'); if (!row || S.ui.page !== 'main') return false;
     e.preventDefault();
-    selectCue(Number(row.dataset.i));
+    if (row.dataset.tl) tlOpen(row.dataset.tl, Number(row.dataset.j)); else selectCue(Number(row.dataset.i));
+    const others = S.timelines.filter((t) => t.id !== S.tlActive);
     ctxMenu(e.clientX, e.clientY, [
       { label: 'Cut', key: 'Ctrl+X', fn: () => cueCopy(true) }, { label: 'Copy', key: 'Ctrl+C', fn: () => cueCopy(false) },
-      { label: 'Paste', key: 'Ctrl+V', fn: () => cuePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => cuePaste(true) }, '-',
+      { label: 'Paste', key: 'Ctrl+V', fn: () => cuePaste(false) }, { label: 'Duplicate', key: 'Ctrl+D', fn: () => cuePaste(true) },
+      ...(others.length ? ['-', ...others.slice(0, 12).map((t) => ({ label: `Copy to timeline “${t.name}”`, fn: () => cueCopyTo(t.id) }))] : []), '-',
       { label: 'Delete', fn: () => cueAction(selected, 'del') }]);
     return true;
   }
@@ -8069,10 +8217,13 @@
     if (!data || !Array.isArray(data.markers) || !data.markers.length) { setStatus('Nothing to paste: copy a marker first', 'warn'); return; }
     const i = selMk ? selMk.i : selected, c = S.cues[i], g = c && cueGeom(c);
     if (!c || !g) { setStatus('Select a cue to paste the markers into', 'warn'); return; }
-    const base = Math.min(...data.markers.map((m) => Number(m.abs) || 0)), at = dup ? base + 1 : playheadSec();
+    const base = Math.min(...data.markers.map((m) => Number(m.abs) || 0)), ph = playheadSec();
+    const inCue = ph >= g.s - 1e-6 && ph <= g.e + 1e-6;
     const fresh = data.markers.map((src) => {
       const cp = JSON.parse(JSON.stringify(src)); delete cp.abs; cp.id = mkid();
-      cp.offset = Math.max(0, at - g.s + ((Number(src.abs) || 0) - base));
+      if (dup) cp.offset = Math.max(0, (Number(src.abs) || 0) + 1 - g.s);          // Duplicate: 1 s later
+      else if (inCue) cp.offset = Math.max(0, ph - g.s + ((Number(src.abs) || 0) - base));   // at the playhead, spacing kept
+      else cp.offset = Math.max(0, Number(src.offset) || 0);                        // playhead not in this cue: same place inside the cue as before
       return cp;
     });
     c.markers.push(...cleanMarkers(fresh));
@@ -8092,7 +8243,7 @@
       { label: 'Delete', key: 'Del', fn: () => { const set = markerSelection().map((o) => o.x); if (set.length > 1) deleteMarkers(set); else if (set.length) deleteMarker(set[0].i, set[0].id); } }]);
     return true;
   }
-  document.addEventListener('contextmenu', (e) => { if (e.defaultPrevented) return; if (cueCtx(e) || markerCtx(e) || fireCtx(e)) e.stopPropagation(); });
+  document.addEventListener('contextmenu', (e) => { if (e.defaultPrevented) return; if (tlCtx(e) || cueCtx(e) || markerCtx(e) || fireCtx(e)) e.stopPropagation(); });
   // which thing do Ctrl+C / X / V / D act on? the Surface elements, the selected markers, or the selected cue
   function clipTarget() {
     if (E.schedView) return '';
@@ -8674,7 +8825,7 @@
     initFire();
     initDevices();
     initSchedule();
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

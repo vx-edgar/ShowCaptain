@@ -1024,6 +1024,21 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 .lane-track .mkfan .mk { position: relative; left: auto; top: auto; bottom: auto; width: auto; height: 1.25rem; border-left: 0; flex: none; }
 .lane-track .mkfan .mk span { position: static; display: block; transform: none; }
 .lane-track .mkfan .mk::before { display: none; }
+/* Timelines list (left dock): each timeline is a folder of cues; the open one is the live one */
+.tl-folder { display: flex; align-items: center; gap: .45rem; padding: .45rem .6rem; cursor: pointer; user-select: none;
+  background: color-mix(in srgb, var(--line) 30%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-left: 3px solid transparent; }
+.tl-folder:hover { background: var(--hover); }
+.tl-folder.cur { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tl-folder .tw { width: 1rem; text-align: center; color: var(--muted); font-size: .8rem; }
+.tl-folder .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-folder .cnt { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.tl-folder .tlbadge { background: var(--accent); color: #fff; font: 700 .66rem/1 var(--sans); letter-spacing: .06em; padding: .22rem .4rem; border-radius: 3px; }
+.tl-cues .cue-item { padding-left: 1.5rem; }
+.tl-cues.other .cue-item { opacity: .62; }
+.tl-cues.other .cue-item:hover { opacity: .9; }
+.tl-cues .empty.small { padding: .5rem .6rem .5rem 1.6rem; font-size: .85rem; }
+.dock-head .tl-name { font-weight: 600; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+.dock-head #tlNew { white-space: nowrap; flex: none; }
 
 /* Button press: a very subtle shrink and expand (like Text and Graphic elements), instead of the bright ring */
 html .fbtn { transition: transform .09s ease-out, filter .09s; }
