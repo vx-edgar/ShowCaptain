@@ -8853,6 +8853,7 @@
     initControls();
     initTcInputs();
     initProjectUi();
+    if (!ENGINE && window.native.launchTakeOpen) window.native.launchTakeOpen().then((p) => { if (p !== null && p !== undefined) setTimeout(() => openProject(p), 600); }).catch(() => {});      // picked on the start screen
     initMenus();
     initSplitters();
     initTimeline();

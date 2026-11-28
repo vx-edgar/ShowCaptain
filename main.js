@@ -188,7 +188,7 @@ function openLauncher(switching) {
   if (launcher && !launcher.isDestroyed()) { launcher.focus(); return; }
   const parent = switching && win && !win.isDestroyed() ? win : null;
   launcher = new BrowserWindow({
-    width: 940, height: 460, useContentSize: true,
+    width: 1180, height: 600, useContentSize: true,
     resizable: false, maximizable: false, minimizable: !parent, fullscreenable: false,
     parent: parent || undefined, modal: !!parent, show: false,
     backgroundColor: '#0d0f12', title: 'Show Captain — choose mode', autoHideMenuBar: true,
@@ -209,6 +209,18 @@ function startUp() {
   else openLauncher(false);
 }
 
+let pendingOpen = null;                 // a project picked on the start screen: '' = ask with the Open dialog, else a file path
+ipcMain.handle('launch:recent', () => {      // recent projects (kept in the saved session), only files that still exist
+  const st = readSettings() || {};
+  return (Array.isArray(st.recent) ? st.recent : []).filter((r) => r && typeof r.path === 'string' && fs.existsSync(r.path)).slice(0, 10).map((r) => ({ path: r.path, name: String(r.name || path.basename(r.path)) }));
+});
+ipcMain.handle('launch:changelog', () => {     // the Version history table of the README: the same text for every build
+  try {
+    const rows = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8').split(/\r?\n/).filter((l) => /^\|\s*\d/.test(l)).map((l) => { const c = l.split('|'); return { v: (c[1] || '').trim(), text: c.slice(2, -1).join('|').trim() }; });
+    return rows.reverse();
+  } catch (_) { return []; }
+});
+ipcMain.handle('launch:takeOpen', () => { const p = pendingOpen; pendingOpen = null; return p; });
 ipcMain.handle('app:about', () => ({ version: require('./package.json').scLabel || require('./package.json').version }));
 ipcMain.on('app:github', () => { shell.openExternal('https://github.com/vx-edgar').catch(() => {}); });      // only this one address
 ipcMain.handle('mode:info', () => {
@@ -245,6 +257,7 @@ ipcMain.on('mode:pick', (_e, o) => {
   const m = normMode(o && o.mode);
   if (!m) return;
   writeModePref({ last: m, remember: !!o.remember });
+  pendingOpen = o && typeof o.open === 'string' ? o.open : null;
   const pick = launcher;
   const old = win && !win.isDestroyed() ? win : null;
   if (!old || mode !== m) {

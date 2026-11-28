@@ -41,6 +41,7 @@
       "renderer/**/*",
       "renderer-basic/**/*",
       "launcher/**/*",
+      "README.md",
       "package.json"
     ],
     "win": {

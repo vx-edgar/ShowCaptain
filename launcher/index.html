@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
-  <title>Show Captain — choose mode</title>
+  <title>Show Captain</title>
   <link rel="stylesheet" href="../renderer/win11.css">
   <style>
     :root {
@@ -70,12 +70,74 @@
     html[data-ui="win11"] footer { margin: 18px -32px -22px; padding: 16px 32px; background: var(--w-dialog-foot); border-top: 1px solid var(--w-divider); }
     html[data-ui="win11"].mica footer { background: color-mix(in srgb, var(--w-solid) 55%, transparent); }
     html[data-ui="win11"] .btn { padding: 0 20px; min-height: 32px; border-radius: 4px; }
+
+    /* landing page: sidebar | recent projects | what's new */
+    body { padding: 0; flex-direction: column; }
+    .land { display: grid; grid-template-columns: 250px minmax(0, 1fr) 470px; flex: 1; min-height: 0; }
+    .side { padding: 22px 20px; background: color-mix(in srgb, var(--panel) 70%, var(--bg)); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .mark.big { width: 38px; height: 38px; border-width: 5px; flex: none; }
+    .bname { font-size: 17px; font-weight: 600; }
+    .bver { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    .sbtn { font: inherit; color: var(--text); text-align: left; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+    .sbtn:hover { background: var(--panel-2); }
+    .sbtn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+    .side h2 { margin: 16px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+    .side h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .side .cards { grid-template-columns: 1fr; gap: 6px; flex: none; }
+    .side .card { padding: 9px 12px; gap: 0; border-radius: 8px; }
+    .side .card ul, .side .card .desc, .side .card .key { display: none; }
+    .side .card .name { font-size: 14px; letter-spacing: 0; }
+    .side .card .tag { font-size: 11px; }
+    .keys { color: var(--muted); font-size: 11px; margin: 4px 0 0; }
+    .keys kbd, .side kbd { font: 10px var(--sans); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+    .col { display: flex; flex-direction: column; min-height: 0; }
+    .col h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+    .mid { padding: 24px 22px 0 26px; }
+    .recent { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; padding: 0 8px 12px; }
+    .rec { text-align: left; font: inherit; color: inherit; background: transparent; border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; display: flex; flex-direction: column; min-width: 0; }
+    .rec:hover { background: var(--panel-2); }
+    .rec b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .none { color: var(--muted); padding: 10px 2px; }
+    .wn { border-left: 1px solid var(--line); }
+    .newsbox { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px 8px; user-select: text; }
+    .eyebrow { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+    .newsbox h1 { font-size: 30px; font-weight: 700; margin: 4px 0 4px; letter-spacing: 0; }
+    .newsbox .sub { color: var(--muted); margin: 0 0 14px; }
+    .hero { height: 130px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 16px;
+      background: radial-gradient(120% 140% at 30% 0%, color-mix(in srgb, var(--accent) 38%, var(--bg)), color-mix(in srgb, var(--tc) 14%, var(--bg)) 70%); border: 1px solid var(--line); }
+    .hero .mark { width: 44px; height: 44px; border-width: 6px; }
+    .hero b { font-size: 28px; font-weight: 700; }
+    .chips { display: flex; gap: 6px; margin-bottom: 8px; }
+    .chip { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 4px; padding: 2px 7px; }
+    .newsbox h3 { font-size: 19px; font-weight: 600; margin: 0 0 10px; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .tile.wide { grid-column: 1 / -1; }
+    .pager { display: flex; align-items: center; gap: 10px; padding: 10px 28px 12px; border-top: 1px solid var(--line); }
+    .pager .btn { padding: 5px 12px; }
+    .pager .btn[disabled] { opacity: .35; cursor: default; }
+    .dots { display: flex; gap: 5px; margin-left: auto; }
+    .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); cursor: pointer; }
+    .dots i.on { background: var(--accent); width: 20px; border-radius: 4px; }
+    .pcount { color: var(--muted); font-size: 11px; margin-right: auto; }
+    footer { margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); }
+    html[data-ui="win11"] .tile { background: var(--w-card); border-color: var(--w-cardline); color: var(--w-text2); }
+    html[data-ui="win11"] .rec:hover, html[data-ui="win11"] .sbtn:hover { background: var(--w-ctl-h); }
+    html[data-ui="win11"] .side { background: transparent; }
+    html[data-ui="win11"] footer { margin: 0; padding: 12px 24px; }
   </style>
 </head>
 <body>
-  <header><span class="mark"></span><h1>Show Captain</h1><span id="ver" class="ver"></span></header>
-  <p class="lead"><span id="lead">Choose how you want to work today.</span> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to pick, <kbd>Enter</kbd> to open.</p>
-
+  <span id="ver" hidden></span>
+  <div class="land">
+    <aside class="side">
+      <div class="brand"><span class="mark big"></span><div><div class="bname">Show Captain</div><div class="bver" id="ver2"></div></div></div>
+      <button class="sbtn primary" id="newProj">New project</button>
+      <button class="sbtn" id="openProj">Open project…</button>
+      <button class="sbtn" id="ghub">GitHub</button>
+      <h2>Start in <span id="lead"></span></h2>
   <div class="cards" role="radiogroup" aria-label="View">
     <button class="card" data-mode="panel" role="radio" aria-checked="false">
       <div class="top"><span class="name">Surface</span><span class="now">CURRENT</span><span class="key">1</span></div>
@@ -111,7 +173,17 @@
       </ul>
     </button>
   </div>
-  <p class="shared">All three work on the same show: cues, markers, devices and buttons made in one are there in the others.</p>
+      <p class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to pick, <kbd>Enter</kbd> to open</p>
+    </aside>
+    <section class="col mid">
+      <h2>Open recent</h2>
+      <div class="recent" id="recent"><div class="none">No recent projects yet</div></div>
+    </section>
+    <section class="col wn">
+      <div class="newsbox" id="news">…</div>
+      <div class="pager"><button class="btn" id="prev">← Previous</button><span class="dots" id="dots"></span><span class="pcount" id="pcount"></span><button class="btn" id="next">Next →</button></div>
+    </section>
+  </div>
 
   <footer>
     <label><input type="checkbox" id="remember"> Remember my choice and skip this screen</label>
@@ -153,6 +225,56 @@
       if (k !== 'enter') e.preventDefault();
     });
 
+
+    // recent projects and the changelog (the README's Version history)
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const clean = (s) => esc(s.replace(/\*\*/g, '').replace(/`/g, ''));
+    const bullets = (txt) => '<ul>' + txt.split(/;\s+|\.\s+(?=[A-Z])/).map((x) => x.trim().replace(/\.$/, '')).filter(Boolean).map((x) => '<li>' + clean(x) + '</li>').join('') + '</ul>';
+    function openRecent(p) { window.native.modePick({ mode: (sel === 'cue' ? 'timeline' : sel), remember: $('#remember').checked, open: p }); }
+    window.native.launchRecent().then((list) => {
+      const box = $('#recent'); if (!list || !list.length) return;
+      box.innerHTML = '';
+      for (const r of list) { const b = document.createElement('button'); b.className = 'rec'; b.title = r.path; b.innerHTML = '<b>' + esc(r.name) + '</b><small>' + esc(r.path) + '</small>'; b.addEventListener('click', () => openRecent(r.path)); box.appendChild(b); }
+    }).catch(() => {});
+    $('#newProj').addEventListener('click', () => go());
+    $('#openProj').addEventListener('click', () => window.native.modePick({ mode: (sel === 'cue' ? 'timeline' : sel), remember: $('#remember').checked, open: '' }));
+    let PAGES = [], pg = 0;
+    const tag = (txt, i) => (i === 0 ? ['New'] : []).concat(/fix/i.test(txt) ? ['Fixes'] : /surface/i.test(txt) ? ['Surface'] : /timeline/i.test(txt) ? ['TC Timeline'] : []);
+    function splitItems(txt) {                  // split at '; ' and '. Capital', but never inside ( )
+      const out = []; let d = 0, cur = '';
+      for (let i = 0; i < txt.length; i++) {
+        const c = txt[i]; if (c === '(') d++; else if (c === ')') d = Math.max(0, d - 1);
+        if (!d && ((c === ';' && txt[i + 1] === ' ') || (c === '.' && txt[i + 1] === ' ' && /[A-Z]/.test(txt[i + 2] || '')))) { out.push(cur); cur = ''; i++; continue; }
+        cur += c;
+      }
+      out.push(cur);
+      return out.map((x) => x.trim().replace(/\.$/, '')).filter(Boolean);
+    }
+    function paintNews() {
+      const r = PAGES[pg]; if (!r) return;
+      const items = splitItems(r.text);
+      const v = r.v.split(/\s/)[0];
+      $('#news').innerHTML = '<div class="eyebrow">Version ' + esc(r.v) + '</div><h1>What\'s New</h1><p class="sub">What changed in this version of Show Captain</p>'
+        + '<div class="hero"><span class="mark"></span><b>' + esc(v) + '</b></div>'
+        + '<div class="chips">' + tag(r.text, pg).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>'
+        + '<h3>' + clean(items[0] || '') + '</h3>'
+        + '<div class="tiles">' + items.slice(1).map((x, i, a) => '<div class="tile' + (i === a.length - 1 && a.length % 2 ? ' wide' : '') + '">' + clean(x) + '</div>').join('') + '</div>';
+      $('#news').scrollTop = 0;
+      $('#dots').innerHTML = PAGES.slice(0, 8).map((_, i) => '<i class="' + (i === pg ? 'on' : '') + '" data-i="' + i + '"></i>').join('');
+      $('#pcount').textContent = (pg + 1) + ' / ' + Math.min(PAGES.length, 8) + ' — ' + v;
+      $('#prev').disabled = pg === 0; $('#next').disabled = pg >= Math.min(PAGES.length, 8) - 1;
+    }
+    $('#prev').addEventListener('click', () => { if (pg > 0) { pg--; paintNews(); } });
+    $('#next').addEventListener('click', () => { if (pg < Math.min(PAGES.length, 8) - 1) { pg++; paintNews(); } });
+    $('#dots').addEventListener('click', (e) => { const i = e.target.closest('i'); if (i) { pg = Number(i.dataset.i); paintNews(); } });
+    $('#ghub').addEventListener('click', () => { if (window.native.openGithub) window.native.openGithub(); });
+    Promise.all([window.native.launchChangelog(), window.native.modeInfo()]).then(([rows, info]) => {
+      if (!rows || !rows.length) { $('#news').textContent = 'No changelog found.'; return; }
+      const i = rows.findIndex((r) => r.v.split(/\s/)[0] === String(info.version));
+      PAGES = i > 0 ? rows.slice(i).concat(rows.slice(0, i)) : rows;       // this version first, then the earlier ones
+      paintNews();
+    }).catch(() => {});
+
     // follow the saved theme: colours and fonts always, the Windows 11 look when that theme uses it
     const HEX = /^#[0-9a-f]{6}$/i;
     const contrastOn = (hex) => { const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.4 ? '#10141a' : '#ffffff'; };
@@ -177,10 +299,10 @@
       THEME = info.theme; BACKDROP = info.backdrop === 'acrylic' ? 'acrylic' : 'mica'; paint();
       if (THEME && THEME.sysAccent && window.native.getAccent) window.native.getAccent().then((a) => { SYSACC = a; paint(); }).catch(() => {});
       switching = !!info.current;
-      $('#ver').textContent = 'v' + info.version;
+      $('#ver2').textContent = 'Version ' + info.version;
       $('#remember').checked = !!info.remember;
       if (switching) {
-        $('#lead').textContent = 'Switch view.';
+        $('#lead').textContent = '(switch view)';
         $('#cancel').textContent = 'Cancel';
         const cur = cards.find((c) => c.dataset.mode === info.current);
         if (cur) cur.classList.add('current');
