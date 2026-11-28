@@ -217,6 +217,11 @@ app.whenReady().then(async () => {
     await sleep(200);
     check('stopped: back to normal', (await run(`getComputedStyle(document.querySelector('#tcDisplay')).color`)) !== 'rgb(255, 176, 0)');
   }
+  {
+    await run(`(() => { const a = document.querySelector('[data-bind="out.offset.tc"]'); a.value = '00:00:07:00'; a.dispatchEvent(new Event('change', { bubbles: true })); const b = document.querySelector('[data-bind="out.offset.sign"]'); b.value = '-'; b.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await run(`document.querySelector('#btnOffReset').click()`);
+    check('Send offset Reset goes back to + 00:00:00:00', (await run(`document.querySelector('[data-bind="out.offset.tc"]').value + document.querySelector('[data-bind="out.offset.sign"]').value`)) === '00:00:00:00+');
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);

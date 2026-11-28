@@ -7524,7 +7524,13 @@
     $('#btnStop').addEventListener('click', stopNow);
     $('#btnGo').addEventListener('click', goSelected);
 
-    $('#btnTod').addEventListener('click', () => setTod(!E.tod));   // a toggle: Time of day overrides every cue while it is on
+    $('#btnTod').addEventListener('click', () => setTod(!E.tod));
+    $('#btnOffReset').addEventListener('click', () => {      // Send offset back to zero
+      S.out.offset = { sign: '+', tc: TC.framesToString(0, E.rate) };
+      writeEl($('[data-bind="out.offset.sign"]'), '+'); writeEl($('[data-bind="out.offset.tc"]'), S.out.offset.tc);
+      $('[data-bind="out.offset.tc"]').classList.remove('bad');
+      onBound('out.offset.tc'); scheduleSave(); setStatus('Send offset reset to 00:00:00:00');
+    });   // a toggle: Time of day overrides every cue while it is on
     showTod();
     $('#btnNtp').addEventListener('click', async () => {
       const b = $('#btnNtp'), msg = $('#ntpMsg');
