@@ -76,7 +76,9 @@ ol li,ul li{margin:3px 0}
 <li><b>Send offset</b> has a <b>Reset</b> button.</li>
 <li>No flash of the old look when Show Captain starts.</li>
 <li><b>Mouse wheel</b>: hold <kbd>Ctrl</kbd> to change timecode, number boxes and lists with the wheel; the plain wheel just scrolls. Surface knobs and Stream Deck dials still turn with the plain wheel.</li>
-<!--CENTRED-->
+<li><b>Surface positions count from the centre</b>: 0,0 is the middle, so a layout can grow left and up as well. Older projects move to the centre by themselves and nothing changes between elements. New elements start near 0,0, and Properties has <b>X</b> / <b>Y</b> boxes.</li>
+<li><b>iPad</b>: 0,0 stays in the middle of the iPad screen, and the layout scales to fit the furthest element. With a frame, anything outside the frame isn't shown on the iPad.</li>
+<li><b>A screen frame per page</b>: every Surface page has its own frame. It sits on 0,0, and you resize it from its corner. Older projects copy their one frame to every page.</li>
 </ul>
 <h2>Earlier: 1.7.7sch</h2>
 <ul>
@@ -223,7 +225,8 @@ ol li,ul li{margin:3px 0}
 <li><b>Pages</b>: the bar at the bottom switches pages. In Edit mode: <b>＋ Page</b> adds one, double-click a tab to rename, ◀ ▶ reorder. <kbd>Page Up</kbd>/<kbd>Page Down</kbd> switch pages. A button can also switch page (on every remote too).</li>
 <li><b>Page bar in Show mode</b>: untick to hide the page bar while performing.</li>
 <li><b>Background</b>: a picture per page (Center, Stretch to fit, Top left), with blur. "Use on every page" copies it everywhere.</li>
-<li><b>Frame</b>: an outline of the screen you design for (16:9, 16:10, 3:2, 4:3, Custom). Only shown in Edit mode. On the iPad, the frame fills the screen.</li>
+<li><b>Frame</b>: an outline of the screen you design for (16:9, 16:10, 3:2, 4:3, Custom), one per page. It sits on 0,0 (the centre); resize it from its corner. Only shown in Edit mode. On the iPad, the frame fills the screen and anything outside it is hidden.</li>
+<li><b>Positions</b> count from the centre: 0,0 is the middle of the page. Type exact <b>X</b> / <b>Y</b> values in Properties.</li>
 <li><b>Grid</b>: Normal, Fine, Finer, Finest for finer snapping. Elements keep their size when you change it.</li>
 <li><b>Select several</b>: drag a box on an empty spot. Dragging <b>left to right</b> picks only elements fully inside the box; <b>right to left</b> picks anything the box touches. <kbd>Ctrl</kbd> / <kbd>Shift</kbd> + click adds or removes one.</li>
 <li><b>Align and spacing</b> (several selected, like Microsoft Office): line up left / centre / right / top / middle / bottom, either to the selection or to the Screen frame; <b>Distribute</b> evenly, or set an exact row / column gap. Guide lines show while you move an element; cyan ones line up with the Screen frame.</li>
