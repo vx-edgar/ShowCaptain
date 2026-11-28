@@ -23,6 +23,7 @@ const got = { vmix: [], osc: [] };
 // vMix TCP API: "VERSION OK" greeting, then "FUNCTION OK Completed" (or ER for an unknown function)
 const vmix = net.createServer((sock) => {
   let buf = '';
+  sock.on('error', () => {});      // the app may hang up before the reply when it does not wait for one
   sock.write('VERSION OK 27.0.0.49\r\n');
   sock.on('data', (d) => {
     buf += d.toString('utf8');
@@ -140,6 +141,45 @@ app.whenReady().then(async () => {
   check('toggle OFF turns Millumin Launch column into Stop column', (await tw({ type: 'millumin', act: 'col', target: '1' }, 0)).act === 'colstop');
   check('toggle OFF turns Millumin full screen off', (await tw({ type: 'millumin', act: 'fson' }, 0)).act === 'fsoff');
   check('toggle value goes into Millumin opacity', (await tw({ type: 'millumin', act: 'opacity', value: 1 }, 0)).value === 0);
+
+  // ---- Surface faders / knobs driving vMix and Millumin
+  await run(`(() => { __sc.addFireItem('slider'); __sc.renderFire(); })()`);
+  const fid = await run(`__sc.S.fire.items[__sc.S.fire.items.length - 1].id`);
+  const setFF = (k, v) => run(`(() => { const e = document.querySelector('#fireInsp [data-ff=${k}]'); e.value = ${JSON.stringify(String(v))}; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); })()`);
+  const F = `__sc.S.fire.items.find((x) => x.id === '${fid}')`;
+  const targets = await run(`[...document.querySelectorAll('#fireInsp [data-ff=target] option')].map((o) => o.textContent)`);
+  check('fader target list has vMix and Millumin', targets.some((x) => /^vMix/.test(x)) && targets.some((x) => /^Millumin/.test(x)), targets);
+  await setFF('target', 'vmix'); await sleep(100);
+  check('vMix fader starts as master volume 0–100', (await run(`[${F}.vmixAct, ${F}.min, ${F}.max, ${F}.label].join()`)) === 'mastervol,0,100,vMix master volume', await run(`[${F}.vmixAct, ${F}.min, ${F}.max, ${F}.label].join()`));
+  check('fader says where it goes', await run(`/vMix A.*TCP/.test(document.querySelector('#fireInsp .sdev').textContent)`));
+  got.vmix.length = 0;
+  await run(`(() => { const it = ${F}; it.value = 42; __sc.sliderSend(it, true); })()`); await sleep(500);
+  check('master volume fader sends SetMasterVolume', got.vmix.includes('FUNCTION SetMasterVolume Value=42'), got.vmix);
+  await setFF('vmixAct', 'volume'); await sleep(100);
+  check('input volume asks for the input', await run(`!!document.querySelector('#fireInsp [data-ff=vmixInput]')`));
+  await setFF('vmixInput', '2');
+  await run(`(() => { const it = ${F}; it.value = 75; __sc.sliderSend(it, true); })()`); await sleep(500);
+  check('input volume fader sends SetVolume for input 2', got.vmix.includes('FUNCTION SetVolume Input=2&Value=75'), got.vmix);
+  await setFF('vmixAct', 'tbar'); await sleep(100);
+  check('T-bar range is 0–255', (await run(`${F}.max`)) === 255);
+  got.vmix.length = 0;
+  await run(`(() => { const it = ${F}; for (let k = 1; k <= 10; k++) { it.value = k * 20; __sc.sliderSend(it, false); } it.value = 255; __sc.sliderSend(it, true); })()`); await sleep(600);
+  check('dragging the T-bar is thinned out and ends on the final value', got.vmix.length >= 1 && got.vmix.length <= 4 && got.vmix[got.vmix.length - 1] === 'FUNCTION SetFader Value=255', got.vmix);
+  await setFF('target', 'mil'); await sleep(100);
+  check('switching target renames an automatic label', (await run(`${F}.label`)) === 'Millumin layer opacity', await run(`${F}.label`));
+  check('Millumin fader starts as layer opacity 0–1', (await run(`[${F}.milAct, ${F}.min, ${F}.max].join()`)) === 'opacity,0,1');
+  await setFF('milLayer', 'Screen L');
+  got.osc.length = 0;
+  await run(`(() => { const it = ${F}; it.value = 0.25; __sc.sliderSend(it, false); it.value = 0.5; __sc.sliderSend(it, true); })()`); await sleep(300);
+  check('Millumin opacity fader sends /layer:Screen L/opacity', got.osc.map(fmt).join(' | ') === '/layer:Screen L/opacity ,f 0.25 | /layer:Screen L/opacity ,f 0.5', got.osc.map(fmt));
+  await setFF('milAct', 'mvideo'); await sleep(100);
+  check('master video hides the layer box', !(await run(`!!document.querySelector('#fireInsp [data-ff=milLayer]')`)));
+  got.osc.length = 0;
+  await run(`(() => { const it = ${F}; it.value = 1; __sc.sliderSend(it, true); })()`); await sleep(300);
+  check('Millumin master video fader', got.osc.map(fmt).join() === '/masterVideo ,f 1', got.osc.map(fmt));
+  await shot('media-fader.png');
+  const kept = await run(`(() => { const d = JSON.parse(JSON.stringify(__sc.S.fire)); return JSON.stringify(d.items.find((x) => x.id === '${fid}')); })()`);
+  check('fader target is saved', /"target":"mil"/.test(kept) && /"milLayer":"Screen L"/.test(kept) && /"vmixInput":"2"/.test(kept), kept);
 
   // ---- Monitor pane (and the web remote) list them
   await run(`(() => { __sc.addFireItem('monitor'); __sc.renderFire(); })()`);
