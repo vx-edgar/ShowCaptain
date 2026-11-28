@@ -309,3 +309,8 @@ body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px
 /* ? button at the end of the status bar (user guide) */
 .help-q { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; margin-left: -.6rem; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .85rem var(--sans, inherit); line-height: 1; cursor: pointer; }
 .help-q:hover { color: var(--text); border-color: var(--muted); }
+
+/* Mode tabs stay centred in the window, whatever is on the left and right of the bar */
+.topbar { position: relative; }
+html[data-ui] .topbar .viewsw, html .topbar .viewsw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; z-index: 1; }
+@media (max-width: 1200px) { html[data-ui] .topbar .viewsw, html .topbar .viewsw { position: relative; left: auto; top: auto; transform: none; margin: 0 auto; } }   /* too narrow to centre without covering the menus */
