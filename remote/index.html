@@ -123,6 +123,9 @@ body.hasbg header { border-bottom-color:transparent; }
 body.hasbg #pages { border-top-color:transparent; }
 #pages { display:none; flex:none; gap:.45rem; padding:.4rem .7rem; padding-bottom:max(.4rem, env(safe-area-inset-bottom)); margin:0 calc(-1 * env(safe-area-inset-right)) 0 calc(-1 * env(safe-area-inset-left)); background:var(--panel); border-top:1px solid var(--line); overflow-x:auto; justify-content:center; }
 #pages.show { display:flex; }
+body.fbar #pages { position:fixed; margin:0; box-sizing:border-box; padding:.2rem .6rem; align-items:center; z-index:6; }
+body.fbar #pages button { padding:0 1.1rem; height:calc(100% - .1rem); font-size:clamp(.7rem, calc(var(--pbh, 60px) * .3), 1.1rem); min-width:0; }
+body.fbar main { padding-bottom:0; }
 #pages button { font:600 1rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:9px; padding:.7rem 1.2rem; white-space:nowrap; min-width:3.4rem; }
 #pages button.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 25%,var(--panel-2)); }
 #pages .arr { font-weight:800; padding:.7rem .9rem; }
@@ -445,11 +448,22 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     cell = Math.max((f ? 20 : S.org ? 6 : 46) / g, Math.min(cw / cols, ch / rows, 150 / g));
     return { cols, rows };
   }
+  function placePages(on, rows) {
+    const nav = $('#pages');
+    if (!on) { for (const k of ['left', 'width', 'top', 'height']) nav.style[k] = ''; nav.style.removeProperty('--pbh'); return; }
+    requestAnimationFrame(() => {
+      const gr = $('#grid').getBoundingClientRect(), h = Math.max(24, rows * cell * 0.08);
+      nav.style.left = gr.left + 'px'; nav.style.width = gr.width + 'px'; nav.style.top = (gr.bottom - h) + 'px'; nav.style.height = h + 'px'; nav.style.setProperty('--pbh', h + 'px');
+    });
+  }
   function render() {
     renderPages();
+    const fbar = !!(S.frame && S.nav && S.pages.length > 1);                 // frame + page bar: the bar is the bottom 8% of the screen frame
+    document.body.classList.toggle('fbar', fbar);
     const g = $('#grid');
     const { cols, rows } = layoutSize();
     g.style.width = cols * cell + 'px'; g.style.height = rows * cell + 'px';
+    placePages(fbar, rows);
     g.style.overflow = S.frame ? 'hidden' : '';        // with a frame, anything outside it is not shown
     g.style.setProperty('--fs', Math.max(.95, Math.min(1.9, cell * (S.grid || 1) / 52)) + 'rem');
     $('#msg').classList.toggle('show', !S.items.length && !(S.pages.find((p) => p.id === S.page) || {}).bg);

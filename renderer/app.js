@@ -3898,7 +3898,7 @@
   function frameHtml(cell) {
     const f = S.fire.frame;
     return `<div class="fframe${f.ratio === 'custom' ? ' custom' : ''}" style="left:${f.x * cell}px;top:${f.y * cell}px;width:${f.w * cell}px;height:${f.h * cell}px">
-      <span class="ffr-tag" title="The frame always sits on 0,0 (the centre). Drag its corner to resize it.">${esc(frameTag(f))}</span><i class="ffr-rz" title="${f.ratio === 'custom' ? 'Drag to resize' : 'Drag to resize (keeps ' + f.ratio + ')'}"></i></div>`;
+      ${S.fire.nav && S.fire.pages.length > 1 ? '<i class="ffr-bar" title="Room kept for the page bar. In Show mode and on the remote the page bar sits here, inside the screen frame"><span>Page bar</span></i>' : ''}<span class="ffr-tag" title="The frame always sits on 0,0 (the centre). Drag its corner to resize it.">${esc(frameTag(f))}</span><i class="ffr-rz" title="${f.ratio === 'custom' ? 'Drag to resize' : 'Drag to resize (keeps ' + f.ratio + ')'}"></i></div>`;
   }
   function frameDrag(e, resize) {
     e.preventDefault();
