@@ -68,6 +68,7 @@ try {
   if (fs.existsSync(b) && !fs.existsSync(path.join(ud, 'settings.json'))) fs.copyFileSync(b, path.join(ud, 'settings.json'));
 } catch (_) { /* nothing to migrate */ }
 
+function showHeld(w) { if (w && !w.isDestroyed() && w.__held) { w.__held = false; clearTimeout(w.__showTimer); w.show(); } }
 function createWindow(m) {
   mode = normMode(m) || 'timeline';
   win = new BrowserWindow({
@@ -76,6 +77,7 @@ function createWindow(m) {
     minWidth: 1120,
     minHeight: 700,
     backgroundColor: '#0d0f12',
+    show: false,                           // shown once the page has applied its look (look:set below), so the old UI never flashes
     title: MODES[mode].title,
     autoHideMenuBar: true,
     webPreferences: {
@@ -102,7 +104,9 @@ function createWindow(m) {
   win.on('restore', restored);
   win.on('focus', restored);
   const me = win;
-  me.on('closed', () => { if (win === me) { win = null; stopEngine(); closePop(); } closeMini('app'); });
+  me.__held = true;
+  me.__showTimer = setTimeout(() => showHeld(me), 4000);      // safety: never stay hidden if the page fails to report its look
+  me.on('closed', () => { clearTimeout(me.__showTimer); if (win === me) { win = null; stopEngine(); closePop(); } closeMini('app'); });
   syncEngine();
 }
 
@@ -372,7 +376,8 @@ ipcMain.handle('look:set', (e, o) => {
   try {
     if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial(o.backdrop === 'acrylic' ? 'acrylic' : 'mica'); }
     else { if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
-  } catch (_) { return { mica: false }; }
+  } catch (_) { showHeld(w); return { mica: false }; }
+  if (w.__held) setTimeout(() => showHeld(w), 120);       // let the page paint in the new look first
   return { mica };
 });
 // ---------------------------------------------------------------- Pop-out Show window (PC)
