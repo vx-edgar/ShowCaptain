@@ -32,7 +32,9 @@ const awj = net.createServer((sock) => {
     let i;
     while ((i = buf.indexOf('\u0004')) >= 0) {
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); got.awj.push(m);
-      if (/BAD/.test(m.path)) sock.write(JSON.stringify({ error: { code: 'E12', message: 'path not found' } }) + '\u0004');
+      // behaves like firmware 4: $screenGroup / $auxiliary-less aux paths unknown, transition status readable
+      if (/BAD|\$screenGroup\//.test(m.path)) sock.write(JSON.stringify({ error: { code: 'E12', message: 'Unexpected path' } }) + '\u0004');
+      else if (m.op === 'get' && /status\/@props\/transition$/.test(m.path)) sock.write(JSON.stringify({ path: m.path, value: /S2/.test(m.path) ? 'AT_UP' : 'AT_DOWN' }) + '\u0004');
     }
   });
 });
@@ -210,18 +212,28 @@ app.whenReady().then(async () => {
   const ex = (o) => run(`__sc.execStep(Object.assign({ type: 'switcher', on: true, model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '' }, ${JSON.stringify(o)}))`);
   let r = await ex({ model: 'lp', act: 'preset', num: 4, screen: 'S1,S2', region: 'pgm' });
   await sleep(100);
-  check('LivePremier: memory 4 → program on S1 and S2', r.ok && got.awj.length === 2 && got.awj[0].op === 'replace' && got.awj[0].value === true
-    && got.awj[0].path === 'DeviceObject/presetBank/control/load/$slot/@items/4/$screen/@items/S1/$preset/@items/PROGRAM/@props/xRequest'
-    && got.awj[1].path.includes('/$screen/@items/S2/'), { r, got: got.awj });
+  const w = () => got.awj.filter((m) => m.op === 'replace' && m.value === true);
+  check('LivePremier: memory 4 → program on S1 and S2', r.ok && w().length === 2 && got.awj[0].op === 'replace' && got.awj[0].value === false
+    && w()[0].path === 'DeviceObject/presetBank/control/load/$slot/@items/4/$screen/@items/S1/$preset/@items/PROGRAM/@props/xRequest'
+    && w()[1].path.includes('/$screen/@items/S2/'), { r, got: got.awj });
   got.awj.length = 0;
-  r = await ex({ model: 'lp', act: 'take', screen: 'S3' }); await sleep(100);
-  check('LivePremier: TAKE S3', r.ok && got.awj[0] && got.awj[0].path === 'DeviceObject/$screenGroup/@items/S3/control/@props/xTake', got.awj);
+  r = await ex({ model: 'lp', act: 'preset', num: 3, screen: 'A1', region: 'pvw' }); await sleep(100);
+  check('LivePremier: aux memory uses $auxiliary (firmware 4)', r.ok && w()[0] && w()[0].path === 'DeviceObject/presetBank/control/load/$slot/@items/3/$auxiliary/@items/A1/$preset/@items/PREVIEW/@props/xRequest', got.awj);
+  got.awj.length = 0;
+  r = await ex({ model: 'lp', act: 'take', screen: 'S3,S2' }); await sleep(100);
+  check('LivePremier: TAKE reads A/B state then sends xTakeUp / xTakeDown on $screenAuxGroup', r.ok
+    && got.awj.some((m) => m.op === 'get' && m.path === 'DeviceObject/$screenAuxGroup/@items/S3/status/@props/transition')
+    && w().some((m) => m.path === 'DeviceObject/$screenAuxGroup/@items/S3/control/@props/xTakeUp')
+    && w().some((m) => m.path === 'DeviceObject/$screenAuxGroup/@items/S2/control/@props/xTakeDown'), { r, got: got.awj });
+  got.awj.length = 0;
+  r = await ex({ model: 'lp', act: 'cut', screen: 'A1' }); await sleep(100);
+  check('LivePremier: CUT aux 1', r.ok && w()[0] && w()[0].path === 'DeviceObject/$screenAuxGroup/@items/A1/control/@props/xCut', got.awj);
   got.awj.length = 0;
   r = await ex({ model: 'zenith', act: 'master', num: 2, region: 'pvw' }); await sleep(100);
-  check('Zenith: master memory 2 → preview', r.ok && got.awj[0] && got.awj[0].path === 'DeviceObject/masterPresetBank/control/load/$slot/@items/2/$preset/@items/PREVIEW/@props/xRequest', got.awj);
+  check('Zenith: master memory 2 → preview', r.ok && w()[0] && w()[0].path === 'DeviceObject/masterPresetBank/control/load/$slot/@items/2/$preset/@items/PREVIEW/@props/xRequest', got.awj);
   got.awj.length = 0;
   r = await ex({ model: 'lp', act: 'mv', num: 5, out: 2 }); await sleep(100);
-  check('LivePremier: multiviewer 2 memory 5', r.ok && got.awj[0] && got.awj[0].path === 'DeviceObject/monitoringBank/control/load/$slot/@items/5/$output/@items/2/@props/xRequest', got.awj);
+  check('LivePremier: multiviewer 2 memory 5', r.ok && w()[0] && w()[0].path === 'DeviceObject/monitoringBank/control/load/$slot/@items/5/$output/@items/2/@props/xRequest', got.awj);
   r = await ex({ model: 'lp', act: 'custom', path: 'DeviceObject/BAD', value: '1' });
   check('LivePremier: a refused command shows the error', !r.ok && /E12/.test(r.info), r);
   r = await ex({ model: 'lp', act: 'take', screen: 'X9' });
