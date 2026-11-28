@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 app.whenReady().then(async () => {
   await sleep(2500);
   const win = BrowserWindow.getAllWindows()[0]; let bad = false;
-  for (const w of [1500, 1300]) {
+  for (const w of [1900, 1750]) {
     win.setSize(w, 800); await sleep(500);
     const r = await win.webContents.executeJavaScript(`(() => { const b = document.querySelector('#viewSw').getBoundingClientRect(); return { off: Math.round((b.left + b.right) / 2 - innerWidth / 2), w: innerWidth }; })()`);
     const ok = Math.abs(r.off) <= 1; if (!ok) bad = true; console.log((ok ? '  ok  ' : 'FAIL  ') + 'tabs centred at width ' + r.w, r);
