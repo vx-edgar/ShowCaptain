@@ -1497,7 +1497,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { queen: '', port: 8084 }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, sw: [], lx: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, sw: [], lx: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1563,7 +1563,12 @@
         });
       });
     }
-    if (isObj(d.hive)) { out.hive.queen = String(d.hive.queen ?? '').trim().slice(0, 120); out.hive.port = clamp(Math.round(fnum(d.hive.port, 8084)), 1, 65535); }
+    if (isObj(d.hive)) {          // several queens since the build after 1.7.10; older projects had one "queen" IP
+      out.hive.port = clamp(Math.round(fnum(d.hive.port, 8084)), 1, 65535);
+      const nid = uniq(new Set());
+      if (Array.isArray(d.hive.queens)) out.hive.queens = d.hive.queens.filter(isObj).slice(0, 32).map((q) => Object.assign(host(q), { id: nid(q.id) }));
+      else if (ipOk(String(d.hive.queen ?? '').trim())) out.hive.queens = [{ id: nid('hivequeen'), name: 'Queen', ip: String(d.hive.queen).trim().slice(0, 120), on: true }];
+    }
     return out;
   }
   const liveHosts = (list) => list.filter((h) => h.on && ipOk(h.ip));
@@ -1931,7 +1936,18 @@
   function resHosts() { const h = liveHosts(S.devices.res.pcs); if (!h.length) throw new Error('No Resolume PC set — open Devices'); return h; }
   function vmixHosts() { const h = liveHosts(S.devices.vmix.pcs); if (!h.length) throw new Error('No vMix PC set — open Devices'); return h; }
   function milHosts() { const h = liveHosts(S.devices.mil.pcs); if (!h.length) throw new Error('No Millumin computer set — open Devices'); return h; }
-  function hiveHost() { const q = S.devices.hive.queen; if (!ipOk(q)) throw new Error('No Hive queen set — open Devices'); return [{ name: 'Queen', ip: q, on: true }]; }
+  function hiveHosts(dev) {          // dev: '*' / empty = every ticked queen, or one queen's id
+    const Q = S.devices.hive.queens;
+    if (dev && dev !== '*') {
+      const q = Q.find((x) => x.id === dev);
+      if (!q) throw new Error('That Hive queen is no longer in Devices — pick another');
+      if (!ipOk(q.ip)) throw new Error(`${q.name || 'That queen'} has no IP — open Devices`);
+      if (!q.on) throw new Error(`${q.name || 'That queen'} is switched off in Devices`);
+      return [q];
+    }
+    const h = liveHosts(Q); if (!h.length) throw new Error('No Hive queen set — open Devices'); return h;
+  }
+  const hiveDevOpts = () => Object.assign({ '*': `All Hive queens (${liveHosts(S.devices.hive.queens).length})` }, Object.fromEntries(S.devices.hive.queens.map((q) => [q.id, q.name || q.ip || 'Queen'])));
   function pjTargets(s) {
     if (!s.dev) return null;
     const all = S.devices.pj;
@@ -2265,7 +2281,7 @@
   function expandDeviceStep(s, verify) {
     if (s.type === 'watchout') return expandWatchout(s, verify);
     if (s.type === 'resolume') return oscLanes(resHosts(), S.devices.res.port, resFade(s, resMsgs(s)));
-    if (s.type === 'hive') return oscLanes(hiveHost(), S.devices.hive.port, hiveMsgs(s));
+    if (s.type === 'hive') return oscLanes(hiveHosts(s.dev), S.devices.hive.port, hiveMsgs(s));
     if (s.type === 'vmix') { const line = vmixLine(s); return vmixHosts().map((h) => ({ host: hostName(h), steps: [{ type: 'tcp', raw: true, vmix: true, host: h.ip, port: S.devices.vmix.port, payload: line + '\r\n', readMs: 1500, timeout: 2500 }] })); }
     if (s.type === 'millumin') return oscLanes(milHosts(), S.devices.mil.port, resFade(s, milMsgs(s), MIL_VALUE_ACTS));
     if (s.type === 'switcher') return expandSwitcher(s);
@@ -2362,7 +2378,7 @@
         <div class="devgrp-body">${inner}</div>
       </details>`;
     const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + (ipOk(D.hive.queen) ? 1 : 0) + D.vmix.pcs.length + D.mil.pcs.length;
+    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + D.hive.queens.length + D.vmix.pcs.length + D.mil.pcs.length;
     const swRows = D.sw.map((h, n) => `
       <div class="devrow" data-kind="sw" data-n="${n}">
         <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
@@ -2442,12 +2458,13 @@
       </section>
       <section>
         <h4>Hive media players</h4>
-        <div class="grid2 wide-first">
-          <label>Queen IP <input type="text" data-dvs="hive.queen" value="${esc(D.hive.queen)}" placeholder="e.g. 192.168.1.80" spellcheck="false"></label>
+        <div class="grid2">
           <label>OSC port <input type="number" min="1" max="65535" data-dvs="hive.port" value="${D.hive.port}"></label>
         </div>
-        <div class="devacts"><button class="btn small" data-dva="test" data-kind="hive">Test connection</button></div>
-        <p class="hint">Commands go to the queen; in queen / worker mode it keeps the workers in step.</p>
+        <div class="devsub">Queens <span class="muted">· each step, fader or knob goes to all ticked queens, or to the one you pick in it</span></div>
+        ${rows('hivepc', D.hive.queens)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="hivepc">＋ Add queen</button><button class="btn small" data-dva="test" data-kind="hive">Test connection</button></div>
+        <p class="hint">Add one line per Hive queen (for example one per screen or show area). In queen / worker mode each queen keeps its own workers in step.</p>
         <div class="devres muted" data-res="hive"></div>
       </section>
       <section>
@@ -2512,7 +2529,7 @@
         <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
       </section>`);
   }
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -2541,7 +2558,7 @@
         out.classList.toggle('bad', bad.length === res.length);
         return;
       } else if (kind === 'hive') {
-        lanes = [{ host: hostName(hiveHost()[0]), steps: [{ type: 'http', method: 'GET', url: `http://${S.devices.hive.queen}/`, headers: '', body: '' }] }];
+        lanes = hiveHosts('*').map((q) => ({ host: hostName(q), steps: [{ type: 'http', method: 'GET', url: `http://${q.ip}/`, headers: '', body: '' }] }));
       }
       const r = await runLanes(lanes);
       out.textContent = (r.ok ? '✓ ' : '✗ ') + r.info; out.classList.toggle('bad', !r.ok);
@@ -2643,7 +2660,7 @@
       }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : ['respc', 'vmixpc', 'milpc'].includes(kind) ? (['Main', 'Backup'][list.length] || `${kind === 'milpc' ? 'Computer' : 'PC'} ${list.length + 1}`) : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : ['respc', 'vmixpc', 'milpc'].includes(kind) ? (['Main', 'Backup'][list.length] || `${kind === 'milpc' ? 'Computer' : 'PC'} ${list.length + 1}`) : kind === 'hivepc' ? (list.length ? `Queen ${list.length + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
         const h = { id: mkid(), name, ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
@@ -2669,7 +2686,7 @@
     pjlink: { dev: '', host: '192.168.1.50', port: 4352, password: '', cls: '1', command: 'POWR 1' },
     watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, fade: 0, from: '', toggle: '1', dir: '2', address: '/composition/', args: '' },
-    hive: { act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
+    hive: { dev: '*', act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     vmix: { act: 'cut', input: '', ms: 1000, num: 1, ovl: 1, value: '', name: '', fn: '', params: '' },
     millumin: { act: 'col', target: '1', layer: '', time: '0', value: 1, fade: 0, from: '', path: '', address: '/action/', args: '' },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
@@ -2705,7 +2722,7 @@
       ['deck', 'Deck', 'number', null, (s) => s.act === 'deck'], ['value', 'Value (0–1)', 'float', null, (s) => RES_VALUE_ACTS.includes(s.act)], ['fade', 'Fade (ms) — 0 = jump', 'number', null, (s) => RES_VALUE_ACTS.includes(s.act)], ['from', 'Fade from (0–1, empty = last value Show Captain sent)', 'text', null, (s) => RES_VALUE_ACTS.includes(s.act) && Number(s.fade) > 0],
       ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => /bypass|solo/.test(s.act)], ['dir', 'Direction', 'sel', { 2: 'Play forward', 1: 'Pause', 0: 'Play backward' }, (s) => s.act === 'clipdir'],
       ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
-    hive: [['act', 'Action', 'sel', HIVE_ACTS],
+    hive: [['dev', 'Send to', 'sel', hiveDevOpts], ['act', 'Action', 'sel', HIVE_ACTS],
       ['layer', 'Layer', 'sel', { 1: 'Layer 1', 2: 'Layer 2' }, (s) => !['mix', 'master', 'custom'].includes(s.act) && !/^(pl|tc)/.test(s.act)],
       ['folder', 'Folder number', 'number', null, (s) => s.act === 'file' || s.act === 'foldersel'], ['file', 'File number', 'number', null, (s) => s.act === 'file' || s.act === 'filesel'],
       ['mode', 'Play mode', 'sel', (s) => (s.act === 'file' ? Object.assign({ keep: 'Keep current play mode' }, HIVE_MODES) : HIVE_MODES), (s) => s.act === 'file' || s.act === 'playmode'],
@@ -3988,7 +4005,7 @@
           milAct: MIL_FADER[it.milAct] ? it.milAct : 'opacity', milLayer: String(it.milLayer ?? '').slice(0, 80),
           woKey: String(it.woKey ?? '').slice(0, 80), woFade: clamp(Math.round(fnum(it.woFade, 0)), 0, 600000),
           resAct: RES_FADER[it.resAct] ? it.resAct : 'layopacity', resLayer: clamp(Math.round(fnum(it.resLayer, 1)), 1, 999), resClip: clamp(Math.round(fnum(it.resClip, 1)), 1, 9999), resGroup: clamp(Math.round(fnum(it.resGroup, 1)), 1, 99),
-          hiveAct: HIVE_FADER[it.hiveAct] ? it.hiveAct : 'intensity', hiveLayer: it.hiveLayer === 2 || it.hiveLayer === '2' ? 2 : 1
+          hiveAct: HIVE_FADER[it.hiveAct] ? it.hiveAct : 'intensity', hiveLayer: it.hiveLayer === 2 || it.hiveLayer === '2' ? 2 : 1, hiveDev: typeof it.hiveDev === 'string' && it.hiveDev ? it.hiveDev.slice(0, 24) : '*'
         });
         base.def = clamp(fnum(it.def, base.min), base.min, base.max);
         base.value = clamp(fnum(it.value, base.def), base.min, base.max);
@@ -4379,7 +4396,7 @@
       : kind === 'button'
       ? { id: mkid(), kind, label: `Button ${n}`, color: FIRE_COLORS[(n - 1) % FIRE_COLORS.length], x: px, y: py, w, h, actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false, ...bdef(D) }
       : { id: mkid(), kind, label: `${kind === 'knob' ? 'Knob' : 'Fader'} ${n}`, color: kind === 'knob' ? '#3fc380' : FIRE_COLORS[(n + 1) % FIRE_COLORS.length], x: px, y: py, w, h, host: '127.0.0.1', port: 8000, address: `/${kind === 'knob' ? 'knob' : 'fader'}/${n}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
-        target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
+        target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, hiveDev: '*', vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', ...(kind === 'knob' ? { wrap: false, centerBtn: true } : {}) };
     Object.assign(it, { hidden: false, enabled: true, page: curPage(), added: Date.now() });   // every new element starts visible and enabled, on this page ('added' = for Sort ▸ Time added)
     if (['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.trans = D.trans;           // solid until the Transparency slider is moved (or the Defaults say otherwise)
     if (D.col && ['button', 'macro', 'slider', 'knob', 'icon'].includes(kind)) it.color = D.col;
@@ -4619,7 +4636,7 @@
     D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
     D.vmix.pcs.forEach((h) => out.push({ key: 'vmix:' + h.id, kind: 'vmix', group: 'vMix', name: h.name || 'vMix', ip: h.ip, port: D.vmix.port }));
     D.mil.pcs.forEach((h) => out.push({ key: 'mil:' + h.id, kind: 'mil', group: 'Millumin', name: h.name || 'Millumin', ip: h.ip, port: D.mil.port }));
-    if (ipOk(D.hive.queen)) out.push({ key: 'hive', kind: 'hive', group: 'Hive', name: 'Hive queen', ip: D.hive.queen, port: D.hive.port });
+    D.hive.queens.forEach((h) => out.push({ key: 'hive:' + h.id, kind: 'hive', group: 'Hive', name: h.name || 'Hive queen', ip: h.ip, port: D.hive.port }));
     D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
     D.lx.forEach((h) => out.push({ key: 'lx:' + h.id, kind: 'lx', group: LX_MODELS[h.model].short, model: h.model, name: h.name || LX_MODELS[h.model].short, ip: h.ip, port: h.port, user: h.user, password: h.pass }));
     D.custom.forEach((h) => out.push({ key: 'cu:' + h.id, kind: 'custom', group: 'Custom', proto: h.proto, name: h.name || 'Custom device', ip: h.ip, port: h.port }));
@@ -5299,7 +5316,7 @@
         try {
           if (T === 'wo') { const d = liveHosts(S.devices.wo.directors); if (!d.length) throw new Error('No WATCHOUT director set'); return { ok: true, text: `→ ${d.map(hostName).join(', ')} · ${S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · UDP 3040'}` }; }
           if (T === 'res') return { ok: true, text: `→ ${resHosts().map(hostName).join(', ')} · OSC ${S.devices.res.port}` };
-          if (T === 'hive') return { ok: true, text: `→ ${hostName(hiveHost()[0])} · OSC ${S.devices.hive.port}` };
+          if (T === 'hive') return { ok: true, text: `→ ${hiveHosts(it.hiveDev).map(hostName).join(', ')} · OSC ${S.devices.hive.port}` };
           if (T === 'vmix') return { ok: true, text: `→ ${vmixHosts().map(hostName).join(', ')} · TCP ${S.devices.vmix.port}` };
           if (T === 'mil') return { ok: true, text: `→ ${milHosts().map(hostName).join(', ')} · OSC ${S.devices.mil.port}` };
         } catch (err) { return { ok: false, text: err.message }; }
@@ -5329,6 +5346,7 @@
         ${['opacity', 'mspeed'].includes(it.milAct) ? `<label>Layer name <input type="text" data-ff="milLayer" value="${esc(it.milLayer)}" spellcheck="false" placeholder="empty = the layer selected in Millumin"></label>` : ''}
         <p class="hint">${it.milAct === 'mspeed' ? 'Media speed: 1 = normal, 0.5 = half, 2 = double.' : 'Millumin takes 0–1 (0 = off, 1 = full).'}</p>`
         : `
+        <label>Send to <select data-ff="hiveDev">${opt(hiveDevOpts(), it.hiveDev)}</select></label>
         <label>Parameter <select data-ff="hiveAct">${opt(HIVE_FADER, it.hiveAct)}</select></label>
         ${['mix', 'master'].includes(it.hiveAct) ? '' : `<label>Layer <select data-ff="hiveLayer"><option value="1"${it.hiveLayer === 1 ? ' selected' : ''}>Layer 1</option><option value="2"${it.hiveLayer === 2 ? ' selected' : ''}>Layer 2</option></select></label>`}
         <p class="hint">${it.hiveAct === 'mix' ? 'Crossfades layer 1 → layer 2 (0 = all layer 1, 1 = all layer 2).' : it.hiveAct === 'volume' ? 'Volume in % (0–100).' : 'Hive takes 0–1; many parameters sit at 0.5 when unchanged.'}</p>`;
@@ -5413,7 +5431,7 @@
       if (it.target === 'res') return oscOut(it, resHosts(), S.devices.res.port, resMsgs({ act: it.resAct, layer: it.resLayer, clip: it.resClip, group: it.resGroup, value: v }), final);
       if (it.target === 'vmix') return vmixFaderSend(it, v, final);
       if (it.target === 'mil') return oscOut(it, milHosts(), S.devices.mil.port, milMsgs({ act: it.milAct, layer: it.milLayer, value: v }), final);
-      if (it.target === 'hive') { const p = HIVE_PARAMS[it.hiveAct]; return oscOut(it, hiveHost(), S.devices.hive.port, hiveMsgs(p ? { act: 'param', param: it.hiveAct, layer: it.hiveLayer, value: v } : { act: it.hiveAct, layer: it.hiveLayer, value: v }), final); }
+      if (it.target === 'hive') { const p = HIVE_PARAMS[it.hiveAct]; return oscOut(it, hiveHosts(it.hiveDev), S.devices.hive.port, hiveMsgs(p ? { act: 'param', param: it.hiveAct, layer: it.hiveLayer, value: v } : { act: it.hiveAct, layer: it.hiveLayer, value: v }), final); }
     } catch (err) { return sliderErr(it, err.message + ' — open Devices'); }
     if (!it.address || it.address[0] !== '/') return sliderErr(it, 'OSC address must start with “/”');
     sliderWarned = false;
@@ -5560,7 +5578,7 @@
   function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
   function blankDial(deckId, i) {
     return { id: subId(deckId, 'd', i), sub: 'dial', kind: 'knob', link: '', label: `Knob ${i + 1}`, color: '#3fc380', host: '127.0.0.1', port: 8000, address: `/knob/${i + 1}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
-      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', wrap: false, centerBtn: false, ticks: 100, accel: 1, actions: [] };
+      target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, hiveDev: '*', vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', wrap: false, centerBtn: false, ticks: 100, accel: 1, actions: [] };
   }
   function cleanDeck(it, id) {
     const model = typeof it.model === 'string' && it.model ? it.model.slice(0, 40) : 'original-mk2';
@@ -6729,6 +6747,7 @@
       else if (f === 'woFade') it.woFade = clamp(Math.round(Number(t.value) || 0), 0, 600000);
       else if (f === 'resLayer' || f === 'resClip' || f === 'resGroup') it[f] = Math.max(1, Math.round(Number(t.value) || 1));
       else if (f === 'hiveLayer') it.hiveLayer = t.value === '2' ? 2 : 1;
+      else if (f === 'hiveDev') { it.hiveDev = t.value || '*'; sliderWarned = false; }
       else if (f === 'link') it.link = t.value;                                       // Stream Deck key / knob
       else if (f === 'ticks') it.ticks = clamp(Math.round(Number(t.value) || 100), 4, 2000);
       else if (f === 'accel') it.accel = DECK_ACCEL.includes(Number(t.value)) ? Number(t.value) : 1;
@@ -9432,7 +9451,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();
