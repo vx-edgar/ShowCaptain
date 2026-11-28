@@ -6302,11 +6302,16 @@
           inner += `<div class="clip${c.mode === 'file' ? ' file' : ''}${g.open ? ' open' : ''}${cl ? ' cl' : ''}${cr ? ' cr' : ''}" data-i="${i}" style="left:${l}px;width:${w}px" title="${esc(c.name)} · ${esc(c.start)}${c.end ? ' → ' + esc(c.end) : ''}">
             ${cl ? '' : '<i class="h l"></i>'}<span class="cl-name">${esc(c.name)}</span>${cr ? '' : '<i class="h r"></i>'}</div>`;
         }
-        for (const m of c.markers) {
-          const x = xOf(g.s + m.offset);
+        // markers on the same frame share one line with a + badge; hovering (or clicking) it fans their flags out
+        const groups = new Map();
+        for (const m of c.markers) { const k = Math.round((g.s + m.offset) * fps); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+        const mkHtml = (m, x) => `<div class="mk${mkSelected(m.id) ? ' sel' : ''}${m.on ? '' : ' off'}${m.auto ? ' outside' : ''}" data-i="${i}" data-mk="${m.id}" style="${x != null ? `left:${x}px` : ''}${m.color ? ';--mk:' + m.color : x == null ? ';--mk:var(--mk-def)' : ''}" title="${esc(m.name)} · ${m.steps.length} step(s)${m.auto ? ' · outside the cue: off until it is back inside' : ''}"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
+        for (const [k, ms] of groups) {
+          const x = xOf(k / fps);
           if (x < -40 || x > W + 4) continue;
-          const sel = mkSelected(m.id);
-          inner += `<div class="mk${sel ? ' sel' : ''}${m.on ? '' : ' off'}${m.auto ? ' outside' : ''}" data-i="${i}" data-mk="${m.id}" style="left:${x}px${m.color ? ';--mk:' + m.color : ''}" title="${esc(m.name)} · ${m.steps.length} step(s)${m.auto ? ' · outside the cue: off until it is back inside' : ''}"><i class="tri"></i><span>${esc(m.name)}</span></div>`;
+          if (ms.length === 1) { inner += mkHtml(ms[0], x); continue; }
+          const key = c.id + '@' + k, open = TL.openGrp === key || ms.some((m) => mkSelected(m.id)), col = ms[0].color;
+          inner += `<div class="mkgrp${open ? ' open' : ''}" data-grp="${key}" style="left:${x}px${col ? ';--mk:' + col : ''}"><i class="mkplus" title="${ms.length} markers at this time: point at it (or click) to see them">+${ms.length}</i><div class="mkfan">${ms.map((m) => mkHtml(m, null)).join('')}</div></div>`;
         }
       }
       html += `<div class="lane" data-i="${i}"><div class="lane-head"><span class="fk">${i < 12 ? 'F' + (i + 1) : i + 1}</span><span class="nm">${esc(c.name || 'Untitled')}</span></div><div class="lane-track">${inner}</div></div>`;
@@ -6489,6 +6494,8 @@
       const lane = e.target.closest('.lane');
       if (!lane) return;
       const i = Number(lane.dataset.i);
+      const plus = e.target.closest('.mkplus');
+      if (plus) { e.preventDefault(); const k = plus.closest('.mkgrp').dataset.grp; TL.openGrp = TL.openGrp === k ? null : k; renderTimeline(); return; }   // + badge: keep the group open / close it
       const mkEl = e.target.closest('.mk');
       const clip = e.target.closest('.clip');
       const c = S.cues[i];
