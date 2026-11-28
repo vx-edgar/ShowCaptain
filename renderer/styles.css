@@ -1116,3 +1116,8 @@ html .fire-grid .fitem .rz { transform-origin: bottom right; }
 /* Icon on a button or macro: 60% of the element's height (square), same on the iPad/web remote */
 .fbtn .ficon, .fbtn .ficon.alone { height: 60%; width: auto; aspect-ratio: 1 / 1; min-height: 0; flex: none; }
 .fire-grid.edit .fbtn .ficon { zoom: 1; }
+
+/* Button label text: 15% of the element's height (scales with it), same on the iPad/web remote */
+.fbtn { container-type: size; }
+html .fire-grid .fbtn .flabel, .fire-grid.edit .fbtn .flabel { font-size: 15cqh; zoom: 1; }
+html .fire-grid .fbtn .fsub, .fire-grid.edit .fbtn .fsub { font-size: 9cqh; zoom: 1; }

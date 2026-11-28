@@ -14,8 +14,9 @@ const check = (n, ok, x) => { console.log((ok ? '  ok  ' : 'FAIL  ') + n + (x !=
 app.whenReady().then(async () => {
   await sleep(2500);
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1500, 900); await sleep(500);
-  const r = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.fbtn')].map((b) => { const i = b.querySelector('.ficon'); return i ? { r: i.getBoundingClientRect().height / b.getBoundingClientRect().height } : null; })`);
+  const r = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.fbtn')].map((b) => { const i = b.querySelector('.ficon'); const l = b.querySelector('.flabel'); return i ? { r: i.getBoundingClientRect().height / b.getBoundingClientRect().height, f: l ? parseFloat(getComputedStyle(l).fontSize) / b.getBoundingClientRect().height : 0.15 } : null; })`);
   check('found 2 buttons with icons', r.length >= 2 && r.every(Boolean), r);
   check('icon is 60% of button height', r.every((x) => x && Math.abs(x.r - 0.6) < 0.03), r);
+  check('label text is 15% of button height', r.every((x) => x && Math.abs(x.f - 0.15) < 0.01), r);
   app.exit(failed ? 1 : 0);
 });
