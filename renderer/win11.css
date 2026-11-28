@@ -65,7 +65,7 @@ html[data-ui="win11"] .menu-sep { text-transform: none; letter-spacing: 0; font-
 html[data-ui="win11"] label { color: var(--w-text); font-size: 1rem; }
 html[data-ui="win11"] .hint, html[data-ui="win11"] .muted { color: var(--w-text2); }
 html[data-ui="win11"] kbd { background: transparent; border: 1px solid var(--w-ctl-line); border-bottom-color: var(--w-ctl-top); color: var(--w-text2); border-radius: 4px; }
-html[data-ui="win11"] .tc { text-shadow: none; font-weight: 600; letter-spacing: 0; font-feature-settings: "tnum"; }
+html[data-ui="win11"] .tc { font-weight: 600; letter-spacing: 0; font-feature-settings: "tnum"; }
 html[data-ui="win11"] body[data-state="stopped"] .tc { color: var(--w-text3); }
 
 /* ---------- icons (Segoe Fluent Icons; win11.js puts them in) ---------- */

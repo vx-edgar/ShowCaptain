@@ -108,7 +108,8 @@
       '--mono': stack(t.fonts.mono, 'Consolas, monospace'),
       '--tcfont': stack(t.fonts.tc, 'Consolas, monospace'),
       '--tc-size': t.sizes.tc + 'px',
-      '--glow': `color-mix(in srgb, ${c.tc} ${t.sizes.glow}%, transparent)`
+      '--glow': `color-mix(in srgb, ${c.tc} ${t.sizes.glow}%, transparent)`,
+      '--glow-paused': `color-mix(in srgb, #ffb000 ${t.sizes.glow}%, transparent)`   // paused = amber glow
     };
   }
   const schemeOf = (t) => (contrastOn(t.colors.bg) === '#ffffff' ? 'dark' : 'light');

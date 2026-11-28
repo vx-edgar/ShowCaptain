@@ -222,6 +222,15 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('#btnOffReset').click()`);
     check('Send offset Reset goes back to + 00:00:00:00', (await run(`document.querySelector('[data-bind="out.offset.tc"]').value + document.querySelector('[data-bind="out.offset.sign"]').value`)) === '00:00:00:00+');
   }
+  {
+    const was = await run(`document.documentElement.dataset.ui || ''`);
+    await run(`document.documentElement.dataset.ui = 'win11'; document.documentElement.style.setProperty('--glow', 'rgba(255,0,0,.5)'); document.querySelector('#btnPlay').click()`);
+    await sleep(400);
+    const ts = await run(`getComputedStyle(document.querySelector('#tcDisplay')).textShadow`);
+    check('Windows 11 look: the timecode glow shows', ts && ts !== 'none', ts);
+    await run(`document.querySelector('#btnStop').click(); document.documentElement.style.removeProperty('--glow'); document.documentElement.dataset.ui = ${JSON.stringify('')} || ''`);
+    if (was) await run(`document.documentElement.dataset.ui = ${JSON.stringify(was)}`);
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);

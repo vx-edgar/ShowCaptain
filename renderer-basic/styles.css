@@ -290,4 +290,4 @@ body.tod #tcDisplay { color: var(--accent); }
 body.tod .sysclock { border-color: var(--accent); }
 
 /* paused: the timecode turns amber (and keeps blinking), in every theme */
-body[data-state="paused"] .tc { color: #ffb000 !important; }
+body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px var(--glow-paused, transparent); }
