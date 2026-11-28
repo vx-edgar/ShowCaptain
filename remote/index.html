@@ -230,6 +230,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
   <span class="lbl" id="lbl">Connecting…</span>
   <label class="topsw" id="topsw" title="Keep this window above every other window"><i></i>Always on top</label>
   <button class="hbtn popbtn" id="kioskBtn" title="Full screen kiosk: covers the taskbar (F11)">⛶ Full screen</button>
+  <button class="hbtn hapbtn" id="hapBtn" title="Vibrate a little when you press a button or move a slider or knob" style="display:none">📳 Haptics</button>
   <button class="hbtn" id="lockBtn" title="Lock the controls until someone slides to unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Lock</button>
   <i class="dot" id="dot" title="Connection"></i>
 </header>
@@ -247,6 +248,14 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
+  // Haptics: a short buzz on a button press and small ticks while a slider / knob moves. Android tablets only (iPad Safari has no vibrate API, so it is skipped quietly).
+  const CAN_BUZZ = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  let hapOn = true; try { hapOn = localStorage.getItem('sc-haptic') !== '0'; } catch (_) { /* */ }
+  const buzz = (ms) => { if (!CAN_BUZZ || !hapOn) return; try { navigator.vibrate(ms); } catch (_) { /* */ } };
+  const tickAt = (it, lastRef) => {      // a tick each time the value moves about 2% of its range, a sharp 10 ms pulse
+    const span = (it.max - it.min) || 1, k = Math.round((it.value - it.min) / span * 50);
+    if (k !== lastRef.k) { lastRef.k = k; buzz(10); }
+  };
   const QS = new URLSearchParams(location.search), POP = QS.get('pop') === '1';      // POP: the pop-out Show window on the PC (key in the address, not the PIN)
   let pin = ''; if (POP) pin = QS.get('k') || ''; else try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
   const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false, media: {} };
@@ -522,6 +531,8 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     if (!POP) try { localStorage.setItem(LOCK_KEY, JSON.stringify({ msg })); } catch (_) { /* */ }
     SCLock.lock(msg, () => { try { localStorage.removeItem(LOCK_KEY); } catch (_) { /* */ } });
   }
+  { const hb = $('#hapBtn'), paint = () => { hb.classList.toggle('on', hapOn); hb.textContent = hapOn ? '📳 Haptics on' : '📴 Haptics off'; };
+    if (CAN_BUZZ) { hb.style.display = ''; paint(); hb.addEventListener('click', () => { hapOn = !hapOn; try { localStorage.setItem('sc-haptic', hapOn ? '1' : '0'); } catch (_) { /* */ } paint(); buzz(15); }); } }
   $('#lockBtn').addEventListener('click', () => { if (typeof SCLock === 'object') SCLock.ask(doLock); });
   if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || '')); } catch (_) { /* */ }
 
@@ -565,7 +576,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     if (it.disabled) return;
     if (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && it.press)) {
       el.classList.add('down');
-      if (navigator.vibrate) navigator.vibrate(12);
+      buzz(12);
       post('/api/press', { id: it.id, phase: 'down' });
       const up = (ev) => {
         el.classList.remove('down'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
@@ -578,13 +589,13 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
     }
     if (it.kind === 'knob') {
       const svg = el.querySelector('svg.kn');
-      if (it.centerBtn && svg && inKnobCentre(svg, e)) { post('/api/press', { id: it.id, phase: 'down' }); if (navigator.vibrate) navigator.vibrate(12); return; }
+      if (it.centerBtn && svg && inKnobCentre(svg, e)) { post('/api/press', { id: it.id, phase: 'down' }); buzz(12); return; }
       el.classList.add('active'); S.dragging = it.id;
       try { el.setPointerCapture(e.pointerId); } catch (_) { /* */ }
-      let ly = e.clientY, lx = e.clientX, last = 0;
+      let ly = e.clientY, lx = e.clientX, last = 0; const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 50) };
       const mv = (ev) => {
         const d = (ly - ev.clientY) + (ev.clientX - lx) * 0.5; ly = ev.clientY; lx = ev.clientX; if (!d) return;
-        it.value = knobStep(it, it.value + d / 160 * ((it.max - it.min) || 1)); paintSlider(it);
+        it.value = knobStep(it, it.value + d / 160 * ((it.max - it.min) || 1)); paintSlider(it); tickAt(it, hk);
         const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); }
       };
       const up = () => {
@@ -607,9 +618,10 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       let v = it.min + t * (it.max - it.min); if (it.type === 'i') v = Math.round(v);
       it.value = clamp(v, it.min, it.max); paintSlider(it);
     };
-    setFrom(e);
+    const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 50) };
+    buzz(8); setFrom(e); tickAt(it, hk);
     if (!it.onRelease) { post('/api/slider', { id: it.id, value: it.value, final: false }); last = performance.now(); }
-    const mv = (ev) => { setFrom(ev); const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); } };
+    const mv = (ev) => { setFrom(ev); tickAt(it, hk); const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); } };
     const up = () => {
       el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       el.classList.remove('active'); S.dragging = null;
@@ -628,7 +640,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       const ui = woUi(it.id), m = woModel(it);
       const cmd = WOTL.act(m, b.dataset.wa, b.dataset.tl, b.dataset.fk);
       Object.assign(ui, { view: m.view, zoom: m.zoom, follow: m.follow, fold: m.fold });
-      if (cmd) { if (it.disabled) return; if (navigator.vibrate) navigator.vibrate(12); post('/api/press', { id: it.id, phase: 'down', wo: cmd }); b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
+      if (cmd) { if (it.disabled) return; buzz(12); post('/api/press', { id: it.id, phase: 'down', wo: cmd }); b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
       else woRedraw(it);
       return;
     }
