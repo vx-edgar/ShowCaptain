@@ -198,7 +198,7 @@ function openLauncher(switching) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   launcher.loadFile(path.join(__dirname, 'launcher', 'index.html'));
-  launcher.webContents.on('did-finish-load', () => { if (launcher && !launcher.isDestroyed()) launcher.webContents.setZoomFactor(Math.min(1.6, Math.max(1, LW / 1180))); });      // bigger screen: bigger text too
+  // text size follows Windows display scaling by itself (no extra zoom): it looks like any other Windows app
   launcher.once('ready-to-show', () => { if (launcher && !launcher.isDestroyed()) launcher.show(); });
   const me = launcher;
   me.on('closed', () => { if (launcher === me) launcher = null; });
