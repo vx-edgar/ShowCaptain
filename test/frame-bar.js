@@ -22,8 +22,12 @@ app.whenReady().then(async () => {
   await rw.loadURL('http://127.0.0.1:' + PORT + '/'); await sleep(3000);
   const r = await rw.webContents.executeJavaScript(`(() => { const g = document.querySelector('#grid').getBoundingClientRect(), p = document.querySelector('#pages').getBoundingClientRect(); return { gw: Math.round(g.width), gh: Math.round(g.height), gl: Math.round(g.left), gb: Math.round(g.bottom), pl: Math.round(p.left), pw: Math.round(p.width), pb: Math.round(p.bottom), ph: Math.round(p.height), fbar: document.body.classList.contains('fbar') }; })()`);
   check('remote: the frame is 16:9', Math.abs(r.gw / r.gh - 16 / 9) < 0.03, r);
-  check('remote: the page bar sits inside the frame, on its bottom edge', r.fbar && Math.abs(r.pb - r.gb) <= 2 && Math.abs(r.pl - r.gl) <= 2 && Math.abs(r.pw - r.gw) <= 2, r);
-  check('remote: the bar is about 4.8% of the frame height', Math.abs(r.ph / r.gh - 0.048) < 0.015, r.ph / r.gh);
+  check('remote: the page bar is full width on the bottom edge of the window', r.fbar && r.pb === 800 && r.gb <= 800 && r.pl === 0 && Math.abs(r.pw - 1200) <= 2, r);
+  check('remote: the bar is about 4.8% of the screen height', Math.abs(r.ph / r.gh - 0.048) < 0.015, r.ph / r.gh);
+  rw.setContentSize(900, 1300); await sleep(900);
+  const t = await rw.webContents.executeJavaScript(`(() => { const p = document.querySelector('#pages').getBoundingClientRect(); const m = document.querySelector('#main'), g = document.querySelector('#grid').getBoundingClientRect(); return { pb: Math.round(p.bottom), pt: p.top, pw: p.width, vh: innerHeight, mch: m.clientHeight, moh: m.offsetHeight, mcw: m.clientWidth, mow: m.offsetWidth, gt: g.top, gh: g.height, gw: g.width, mb: m.getBoundingClientRect().bottom }; })()`);
+  check('tall window: the page bar is full width at the very bottom of the window', Math.abs(t.pb - t.vh) <= 2 && t.pw >= 898, t);
+  check('tall window: the frame sits right on the bar (no gap, no overlap of the frame content)', Math.abs((t.gt + t.gh) - (t.pt + t.gh * 0.048)) <= 2, t);
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, (await rw.webContents.capturePage()).toPNG());
   console.log(failed ? '\nFAILED' : '\nall frame-bar checks passed');
   app.exit(failed ? 1 : 0);

@@ -281,7 +281,9 @@ html body header .hbtn { font-size:calc(var(--hh) * .3); height:calc(var(--hh) *
 html body header .dot { width:calc(var(--hh) * .24); height:calc(var(--hh) * .24); }
 /* page bar without a screen frame: the same 4.8 % share (plus the home-indicator area) */
 html body:not(.fbar) #pages.show { box-sizing:content-box; height:var(--hh); padding-top:0; padding-bottom:env(safe-area-inset-bottom); align-items:center; gap:calc(var(--hh) * .2); }
-html body:not(.fbar) #pages button { font-size:calc(var(--hh) * .32); height:calc(var(--hh) * .76); padding:0 calc(var(--hh) * .45); min-width:0; }
+html body #pages button, html body.fbar #pages button { font-size:calc(var(--hh) * .32); height:calc(var(--hh) * .76); padding:0 calc(var(--hh) * .45); min-width:0; }
+/* frame + page bar: same full-width bar at the bottom of the window as without a frame */
+html body.fbar #pages.show { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; margin:0; box-sizing:content-box; height:var(--hh); padding:0 .7rem env(safe-area-inset-bottom); align-items:center; gap:calc(var(--hh) * .2); }
 </style>
 </head>
 <body data-state="stopped">
@@ -463,22 +465,23 @@ html body:not(.fbar) #pages button { font-size:calc(var(--hh) * .32); height:cal
     const cw = m.clientWidth, ch = m.clientHeight - (parseFloat(getComputedStyle(m).paddingBottom) || 0);
     const g = S.grid || 1;
     cell = f ? Math.max(20 / g, Math.min(cw / cols, ch / rows, 150 / g)) : Math.max(2 / g, Math.min(cw / cols, ch / rows));
-    fitTop = f ? 0 : Math.max(0, (ch - rows * cell) / 2);
+    // frame with the page bar inside it: sit the frame on the bottom of the window, so the page bar is always at the very bottom
+    // frame + page bar: the bar is pinned full width to the bottom of the window (like without a frame); the frame sits on it,
+    // so the strip the frame keeps for the bar lines up with the bar's top edge
+    const barH = Math.max(26, innerHeight * 0.048);
+    fitTop = f ? (S.nav && S.pages.length > 1 ? Math.max(0, ch - rows * cell - Math.max(0, barH - rows * cell * 0.048)) : 0) : Math.max(0, (ch - rows * cell) / 2);
     return { cols, rows };
   }
-  function placePages(on, rows) {
+  function placePages() {                 // the page bar is always a full-width bar at the bottom of the window (CSS)
     const nav = $('#pages');
-    if (!on) { for (const k of ['left', 'width', 'top', 'height']) nav.style[k] = ''; nav.style.removeProperty('--pbh'); return; }
-    requestAnimationFrame(() => {
-      const gr = $('#grid').getBoundingClientRect(), h = Math.max(16, rows * cell * 0.048);
-      nav.style.left = gr.left + 'px'; nav.style.width = gr.width + 'px'; nav.style.top = (gr.bottom - h) + 'px'; nav.style.height = h + 'px'; nav.style.setProperty('--pbh', h + 'px');
-    });
+    for (const k of ['left', 'width', 'top', 'height']) nav.style[k] = ''; nav.style.removeProperty('--pbh');
   }
   function render() {
     renderPages();
     const fbar = !!(S.frame && S.nav && S.pages.length > 1);                 // frame + page bar: the bar is the bottom 4.8% of the screen frame
     document.body.classList.toggle('fbar', fbar);
     const g = $('#grid');
+    g.style.width = '0'; g.style.height = '0';             // measure the free space without the old size (no stray scrollbar)
     const { cols, rows } = layoutSize();
     g.style.width = cols * cell + 'px'; g.style.height = rows * cell + 'px'; g.style.marginTop = fitTop + 'px';
     placePages(fbar, rows);
