@@ -1176,3 +1176,7 @@ html[data-ui="win11"] .firepage.editing > .fire-list, html[data-ui="win11"] .fir
 /* Schedule state on the Schedule tab: green dot = running, grey = paused (like the Remote dot) */
 .viewsw .sdot { margin: 0 0 1px .45rem; vertical-align: middle; }
 .viewsw .sdot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+/* Save / Mini window / Devices and the Surface tools on the right of the same row: one button size */
+html .toolbar-bar .tbtn:not(.tport), html[data-ui] .toolbar-bar .tbtn:not(.tport), html .toolbar-bar .fh-right .btn.small, html[data-ui] .toolbar-bar .fh-right .btn.small { min-height: 2.25rem; height: 2.25rem; padding: 0 .9rem; font-size: 1rem; box-sizing: border-box; }
+html .toolbar-bar .fh-right .seg button, html[data-ui] .toolbar-bar .fh-right .seg button { min-height: 2.25rem; height: 2.25rem; padding: 0 .9rem; font-size: 1rem; box-sizing: border-box; }
