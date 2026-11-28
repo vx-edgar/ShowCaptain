@@ -4633,8 +4633,8 @@
     if (!r || r.sig !== monSig(d)) return { cls: 'wait', text: 'Checking…', r: null };
     if (!r.net) return { cls: 'off', text: 'Offline', r };
     if (r.cmd === true) return { cls: 'ok', text: 'Ready', r };
-    if (r.cmd === null) return { cls: 'warn', text: 'Online · not confirmed', r };
-    return { cls: 'warn', text: 'Online · not ready', r };
+    if (r.cmd === null) return { cls: 'warn', text: 'Online', r };
+    return { cls: 'warn', text: 'Online', r };
   }
   const monLed = (v, name, tip) => `<i class="mled ${v === true ? 'y' : v === false ? 'n' : 'q'}" title="${tip}: ${v === true ? 'yes' : v === false ? 'no' : 'can’t tell'}">${name}</i>`;
   // plain data for one monitor (also sent to the web remote, which draws it with the same markup)
