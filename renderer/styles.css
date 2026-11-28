@@ -1180,3 +1180,7 @@ html[data-ui="win11"] .firepage.editing > .fire-list, html[data-ui="win11"] .fir
 /* Save / Mini window / Devices and the Surface tools on the right of the same row: one button size */
 html .toolbar-bar .tbtn:not(.tport), html[data-ui] .toolbar-bar .tbtn:not(.tport), html .toolbar-bar .fh-right .btn.small, html[data-ui] .toolbar-bar .fh-right .btn.small { min-height: 2.25rem; height: 2.25rem; padding: 0 .9rem; font-size: 1rem; box-sizing: border-box; }
 html .toolbar-bar .fh-right .seg button, html[data-ui] .toolbar-bar .fh-right .seg button { min-height: 2.25rem; height: 2.25rem; padding: 0 .9rem; font-size: 1rem; box-sizing: border-box; }
+
+/* No empty band between the title bar (state badge) and the button row below it */
+html body .toolbar-bar, html[data-ui] body .toolbar-bar { padding-top: 0; }
+html body .menubar, html[data-ui] body .menubar { height: 2.6rem; }
