@@ -69,11 +69,21 @@ try {
 } catch (_) { /* nothing to migrate */ }
 
 function showHeld(w) { if (w && !w.isDestroyed() && w.__held) { w.__held = false; clearTimeout(w.__showTimer); w.show(); } }
+// The main window keeps its state (maximized, size, position) across view switches and restarts
+const winStatePath = () => path.join(app.getPath('userData'), 'window.json');
+function readWinState() { try { return JSON.parse(fs.readFileSync(winStatePath(), 'utf8')) || {}; } catch (_) { return {}; } }
+function writeWinState(w) {
+  if (!w || w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return;
+  try { fs.writeFileSync(winStatePath(), JSON.stringify({ max: w.isMaximized(), bounds: w.getNormalBounds() })); } catch (_) { /* */ }
+}
 function createWindow(m) {
   mode = normMode(m) || 'timeline';
+  const ws = readWinState(), wb = ws.bounds;
+  const wbOk = wb && wb.width >= 600 && wb.height >= 400 && screen.getAllDisplays().some((d) => { const a = d.workArea; return wb.x < a.x + a.width - 60 && wb.x + wb.width > a.x + 60 && wb.y >= a.y - 10 && wb.y < a.y + a.height - 60; });
   win = new BrowserWindow({
-    width: 1440,
-    height: 920,
+    width: wbOk ? wb.width : 1440,
+    height: wbOk ? wb.height : 920,
+    ...(wbOk ? { x: wb.x, y: wb.y } : {}),
     minWidth: 1120,
     minHeight: 700,
     backgroundColor: '#0d0f12',
@@ -103,6 +113,11 @@ function createWindow(m) {
   const restored = () => { if (miniAuto) { miniAuto = false; closeMini('auto'); } };
   win.on('restore', restored);
   win.on('focus', restored);
+  if (ws.max) win.maximize();
+  const w0 = win; let wst = null;
+  const keepState = () => { clearTimeout(wst); wst = setTimeout(() => writeWinState(w0), 300); };
+  w0.on('resize', keepState); w0.on('move', keepState); w0.on('maximize', keepState); w0.on('unmaximize', keepState);
+  w0.on('close', () => { clearTimeout(wst); writeWinState(w0); });
   const me = win;
   me.__held = true;
   me.__showTimer = setTimeout(() => showHeld(me), 4000);      // safety: never stay hidden if the page fails to report its look
@@ -246,6 +261,7 @@ function goMode(m) {
   // The iPad / browser remote keeps running across views: in TC Cue a hidden Surface engine answers it (see syncEngine).
   // Stream Decks are let go with the Surface window; in TC Cue the engine (when the remote is on) takes them back.
   if (old && MODES[mode].dir === 'renderer') decks.setEnabled(false);
+  writeWinState(old);                                             // the new window opens just like this one (maximized stays maximized)
   createWindow(m);                                                // new window first, so the app never has zero windows
   if (old) old.destroy();
 }
