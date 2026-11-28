@@ -338,3 +338,22 @@ html[data-ui="win11"] .panel > .out-head + .out-body { border-top: 0; }
 /* Windows: no native title bar. The top bar is the title bar (drag to move); Windows draws min / max / close at its right */
 html.tbo .topbar { -webkit-app-region: drag; padding-right: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1.4rem)); }
 html.tbo .topbar button, html.tbo .topbar input, html.tbo .topbar select, html.tbo .topbar a, html.tbo .topbar label, html.tbo .topbar [role], html.tbo .topbar .menu, html.tbo .topbar .pill { -webkit-app-region: no-drag; }
+
+/* Title bar like the Surface: app name, the mode tabs in the middle, AOT next to Minimize. Everything else is in the toolbar row below */
+html body .topbar, html[data-ui] body .topbar { height: 2.6rem; padding-top: 0; padding-bottom: 0; gap: 1rem; }
+html[data-ui] body .topbar .viewsw, html body .topbar .viewsw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; height: 2.2rem; }
+.topbar .tb-cap { margin-left: auto; align-self: stretch; display: flex; }
+.topbar .aot { align-self: stretch; min-width: 46px; padding: 0 .7rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 600 .74rem var(--sans); letter-spacing: .06em; cursor: pointer; position: relative; }
+.topbar .aot:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.topbar .aot.on { color: var(--accent); }
+.topbar .aot.on::after { content: ""; position: absolute; left: 25%; right: 25%; bottom: 4px; height: 2px; border-radius: 1px; background: var(--accent); }
+html.tbo .topbar .aot { -webkit-app-region: no-drag; }
+.toolbar2 { display: flex; align-items: center; gap: 1.2rem; padding: .45rem 1.4rem; border-bottom: 1px solid var(--line); background: var(--bar); position: relative; z-index: 5; flex: none; }
+.toolbar2 .project { position: relative; display: flex; align-items: center; gap: .5rem; }
+.toolbar2 .topbar-right { margin-left: auto; }
+html[data-ui="win11"] .toolbar2 { background: transparent; border-bottom: 1px solid var(--w-divider, var(--line)); }
+.topbar .tb-cap { align-items: center; gap: .8rem; }
+.topbar .tb-cap .pill { font-size: .72rem; padding: .2rem .65rem; }
+/* GO selected cue: the same size as Pause / Stop (no extra width), GO bold, SELECTED CUE in capitals and a little smaller */
+html .transport .btn.go, html[data-ui] .transport .btn.go { min-width: 6.4rem; padding: 0 1.3rem; font-weight: 700; letter-spacing: .04em; }
+html .transport .btn.go small, html[data-ui] .transport .btn.go small { font-size: .72em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; margin-left: .35rem; }

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('native', {
   // start-up mode (Basic / Advanced)
   changeMode: () => ipcRenderer.send('mode:change'),
   winTop: (on) => ipcRenderer.send('win:top', !!on),
+  winTopGet: () => ipcRenderer.invoke('win:top?'),
   clipWrite: (s) => ipcRenderer.send('clip:write', String(s)),
   clipRead: () => ipcRenderer.invoke('clip:read'),
   modeGo: (m) => ipcRenderer.send('mode:go', m),

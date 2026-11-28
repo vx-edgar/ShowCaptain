@@ -10,6 +10,13 @@
 <body data-state="stopped">
   <header class="topbar">
     <div class="brand"><span class="brand-mark"></span>Show Captain</div>
+
+    <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
+      <button data-v="panel" role="tab" title="Buttons and faders (reloads the window)">Surface</button><button data-v="cue" class="on" role="tab" title="Simple cue list">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers (reloads the window)">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
+    </div>
+    <div class="tb-cap"><span id="statePill" class="pill">STOPPED</span><button id="aotBtn" class="aot" aria-pressed="false" title="Always on top: keep this window above all other windows">AOT</button></div>
+  </header>
+  <div class="toolbar2">
     <div class="project">
       <button id="projBtn" class="btn small proj-btn" aria-haspopup="true" aria-expanded="false">
         <span class="muted">Project</span> <span id="projName" class="pname">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span> <span class="muted">▾</span>
@@ -25,20 +32,14 @@
         <div id="projRecent"></div>
       </div>
     </div>
-
-    <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
-      <button data-v="panel" role="tab" title="Buttons and faders (reloads the window)">Surface</button><button data-v="cue" class="on" role="tab" title="Simple cue list">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers (reloads the window)">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
-    </div>
-
     <div class="topbar-right">
       <div class="menu-wrap" id="layWrap" style="position:relative"><button id="layBtn" class="btn small" aria-haspopup="true" aria-expanded="false" title="Save and recall pane layouts (Alt+1–5 saves, Ctrl+1–5 recalls)">View ▾</button>
         <div id="layMenu" class="menu hidden" role="menu" style="right:0;left:auto;min-width:22rem"><div class="menu-sep">Layouts · Alt+1–5 saves, Ctrl+1–5 recalls</div><div id="layoutList"></div><div class="menu-sep"></div><button id="layReset" role="menuitem"><span>Reset panel sizes</span></button></div></div>
       <button id="miniBtn" class="btn small" title="Floating always-on-top window with the timecode and Play / Pause / Stop">Mini window</button>
       <button id="themeBtn" class="btn small">Theme &amp; fonts</button>
       <label class="inline">Frame rate <select id="rate"></select></label>
-      <span id="statePill" class="pill">STOPPED</span>
     </div>
-  </header>
+  </div>
 
   <main class="layout">
     <div class="col-main">

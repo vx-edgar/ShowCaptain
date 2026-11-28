@@ -4063,7 +4063,7 @@
   function miniAutoCfg() { if (!ENGINE) window.native.miniConfig({ auto: !!S.ui.floatAuto && S.ui.page !== 'fire' }); }
   // Surface: optional "Always on top" for the window (only while the Surface page is showing)
   function applyTop() {
-    const on = !!S.ui.panelTop && S.ui.page === 'fire';
+    const on = !!S.ui.panelTop;      // AOT: every view (Surface, TC Timeline, Schedule)
     try { if (window.native && window.native.winTop) window.native.winTop(on); } catch (_) { /* ok */ }
     for (const b of [$('#fireTop'), $('#aotBtn')]) if (b) { b.classList.toggle('on', !!S.ui.panelTop); b.setAttribute('aria-pressed', String(!!S.ui.panelTop)); }
   }
@@ -6354,6 +6354,7 @@
       if (it) setFireFlag(it, 'enabled', e.target.checked);
     });
     $('#fireTop').addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Surface stays on top of other windows' : 'Surface no longer stays on top'); });
+    if (window.native.winTopGet) window.native.winTopGet().then((v) => { if (v !== null && v !== undefined && !!v !== !!S.ui.panelTop) { S.ui.panelTop = !!v; applyTop(); saveUiSoon(); } }).catch(() => {});      // came from TC Cue: keep its AOT
     { const ab = $('#aotBtn'); if (ab) ab.addEventListener('click', () => { S.ui.panelTop = !S.ui.panelTop; applyTop(); saveUiSoon(); setStatus(S.ui.panelTop ? 'Surface stays on top of other windows' : 'Surface no longer stays on top'); }); }
     $('#fireAddMonitor').addEventListener('click', () => addFireItem('monitor'));
     $('#fireAddTli').addEventListener('click', () => addFireItem('tlinsp'));
