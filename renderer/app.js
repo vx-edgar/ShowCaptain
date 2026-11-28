@@ -7041,6 +7041,7 @@
       <p>Show Captain is a show control app for live events. It reads and generates timecode (LTC, MTC, Art-Net), and runs cues, timelines, schedules and a touch Surface of buttons, faders and knobs that you can also use from an iPad or any web browser. It talks to media servers, lighting, video switchers and other gear over OSC, UDP, TCP and HTTP.</p>
       <p>Created by <b>Edgar Pulido</b></p>
       <p>A hobby project, and free to use for now.</p>
+      <p class="about-disc">Provided as is, without warranty. Use at your own risk. The author is not responsible for any malfunction, loss or damage that comes from using it.</p>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
     const done = () => wrap.remove();

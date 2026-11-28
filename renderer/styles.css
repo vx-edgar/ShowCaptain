@@ -1190,3 +1190,5 @@ html .fire-tab { font-size: 1.2rem; padding: .75rem .52rem; }
 
 /* Floating panels end where the Surface editing area ends (page bar and zoom / page buttons stay clear) */
 .firepage.editing > .fire-list, .firepage.editing > .fire-insp, .firepage.editing > #fsplitL, .firepage.editing > #fsplitR { bottom: calc(var(--fhb, 0px) + 6px); }
+
+.about-modal .about-disc { font-size: .82rem; color: var(--muted); line-height: 1.4; margin-top: .2rem; }
