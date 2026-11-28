@@ -319,13 +319,16 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   let ox = 0, oy = 0;
   function setLayout(L) {
     S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
-    S.nav = L.nav !== false; S.frame = L.frame || null; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
+    S.nav = L.nav !== false; S.legacyFrame = L.frame || null; S.org = Number(L.org) > 0 ? Number(L.org) : 0; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
     S.media = L.media && typeof L.media === 'object' ? L.media : {};
     pickItems();
   }
   function pickItems() {
     if (!S.pages.some((p) => p.id === S.page)) S.page = S.pages[0].id;
     S.items = S.pages.length > 1 || S.pages[0].id ? S.all.filter((i) => (i.page || S.pages[0].id) === S.page) : S.all;
+    // every page has its own screen frame (page.frame); older servers send one frame for all pages
+    const pg = S.pages.find((p) => p.id === S.page), pf = S.pages.some((p) => p.frame) ? pg && pg.frame : S.legacyFrame;
+    S.frame = pf && pf.ratio !== 'off' ? pf : null;
   }
   function renderPages() {
     const nav = $('#pages'), on = S.nav && S.pages.length > 1;
@@ -341,12 +344,17 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
   });
   function layoutSize() {
     const f = S.frame;
-    ox = f ? f.x : 0; oy = f ? f.y : 0;
-    const cols = f ? f.w : Math.max(1, ...S.items.map((i) => i.x + i.w)), rows = f ? f.h : Math.max(1, ...S.items.map((i) => i.y + i.h));
+    // 0,0 (S.org, the middle of the Surface board) is always the middle of this screen. A frame sits on 0,0 and fills the screen;
+    // without a frame the view is as wide / tall as the element furthest from 0,0 on any side, so everything fits.
+    const O = S.org || 0;
+    let hw = 1, hh = 1;
+    if (!f && O) for (const i of S.items) { hw = Math.max(hw, O - i.x, i.x + i.w - O); hh = Math.max(hh, O - i.y, i.y + i.h - O); }
+    ox = f ? f.x : O ? O - hw : 0; oy = f ? f.y : O ? O - hh : 0;
+    const cols = f ? f.w : O ? 2 * hw : Math.max(1, ...S.items.map((i) => i.x + i.w)), rows = f ? f.h : O ? 2 * hh : Math.max(1, ...S.items.map((i) => i.y + i.h));
     const m = $('#main');
     const cw = m.clientWidth, ch = m.clientHeight - (parseFloat(getComputedStyle(m).paddingBottom) || 0);
     const g = S.grid || 1;
-    cell = Math.max((f ? 20 : 46) / g, Math.min(cw / cols, ch / rows, 150 / g));
+    cell = Math.max((f ? 20 : S.org ? 6 : 46) / g, Math.min(cw / cols, ch / rows, 150 / g));
     return { cols, rows };
   }
   function render() {
@@ -354,6 +362,7 @@ body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar)
     const g = $('#grid');
     const { cols, rows } = layoutSize();
     g.style.width = cols * cell + 'px'; g.style.height = rows * cell + 'px';
+    g.style.overflow = S.frame ? 'hidden' : '';        // with a frame, anything outside it is not shown
     g.style.setProperty('--fs', Math.max(.95, Math.min(1.9, cell * (S.grid || 1) / 52)) + 'rem');
     $('#msg').classList.toggle('show', !S.items.length && !(S.pages.find((p) => p.id === S.page) || {}).bg);
     g.style.overflow = S.frame ? 'hidden' : '';

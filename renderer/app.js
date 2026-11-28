@@ -2993,7 +2993,7 @@
   const GRID_NAMES = { 1: 'Normal', 2: 'Fine', 3: 'Finer', 4: 'Finest' };
   const gridN = () => (S && S.fire && GRID_NAMES[S.fire.grid] ? S.fire.grid : 1);
   let fireZoom = 1;                       // Surface Edit page zoom (view only: element sizes, Show mode and the remote are not affected)
-  const FZ_MIN = 0.25, FZ_MAX = 3;
+  const FZ_MIN = 0.1, FZ_MAX = 3;
   const fireCell = () => 4.8 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 13) / gridN() * (S.ui.fireEdit ? fireZoom : 1);
   // Orientation follows the shape you draw: taller than wide = vertical fader, otherwise horizontal (or force one).
   const isVert = (it) => it.orient === 'v' || (it.orient !== 'h' && it.h > it.w);
@@ -3016,6 +3016,7 @@
   const onPage = (it) => it.page === curPage();
   const pageName = (id) => { const p = S.fire.pages.find((x) => x.id === id); return p ? p.name : ''; };
   function goPage(id, from) {
+    fireCentre = true;
     if (!S.fire.pages.some((p) => p.id === id)) return false;
     if (from !== 'remote' && id !== S.ui.firePage) remoteEvt('page', { id });   // a "Go to page" action: remotes follow
     if (id === curPage()) { S.ui.firePage = id; return true; }
@@ -3142,6 +3143,30 @@
       <div class="icogrid"><button class="ico${it.icon ? '' : ' on'}" data-ico="" title="No icon">∅</button></div>
       ${groups.map((g) => `<div class="icogrp">${esc(g)}</div><div class="icogrid">${SCIcons.list.filter((i) => i.g === g).map((i) => `<button class="ico${it.icon === i.k ? ' on' : ''}" data-ico="${i.k}" title="${esc(i.n)}">${SCIcons.svg(i.k)}</button>`).join('')}</div>`).join('')}</details>`;
   }
+  // Surface coordinates: 0,0 is the CENTRE of the Surface (x to the right, y downwards), like a drawing board.
+  // Positions are stored from the top-left of a 120 x 120 cell board, so the centre sits at ORG = 60 cells; the screens show and edit them
+  // relative to ORG (negative to the left / above). A Screen frame always sits on 0,0, so it is always centred.
+  const ORGC = (g) => 60 * (g || gridN());
+  const frameOn = (f) => !!f && f.ratio !== 'off';
+  // Every Surface page has its own screen frame (page.frame). S.fire.frame is the frame of the page being shown, so the screen code reads and edits it as before.
+  const newFrame = () => ({ ratio: 'off', x: 0, y: 0, w: 16, h: 9 });
+  function pageFrame(F) {
+    const id = typeof S === 'object' && S && S.ui ? S.ui.firePage : '';
+    const p = F.pages.find((q) => q.id === id) || F.pages[0];
+    return p ? (p.frame || (p.frame = newFrame())) : newFrame();
+  }
+  function withFrameAccessor(F) {
+    delete F.frame;
+    Object.defineProperty(F, 'frame', { enumerable: false, configurable: true, get() { return pageFrame(F); }, set(v) { const id = S.ui ? S.ui.firePage : '', p = F.pages.find((q) => q.id === id) || F.pages[0]; if (p) p.frame = v; } });
+    return F;
+  }
+  function cleanFrame(fr, g) {
+    const ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
+    const o = { ratio, x: clamp(fnum(fr.x, 0), 0, 120 * g), y: clamp(fnum(fr.y, 0), 0, 120 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
+    if (FRAME_RATIOS[ratio]) o.h = o.w / FRAME_RATIOS[ratio];
+    return o;
+  }
+  function frameCentre(f, g) { if (f) { f.x = ORGC(g) - f.w / 2; f.y = ORGC(g) - f.h / 2; } return f; }
   function cleanFire(f) {
     const out = { items: [], pages: [], folders: [], nav: true, grid: 1, frame: { ratio: 'off', x: 0, y: 0, w: 16, h: 9 }, media: {} };
     const src = isObj(f) ? f : {};
@@ -3161,6 +3186,7 @@
       pseen.add(id);
       const pg = { id, name: String(p.name ?? '').slice(0, 40).trim() || `Page ${out.pages.length + 1}` };
       if (isObj(p.bg) && out.media[p.bg.media]) pg.bg = { media: p.bg.media, fit: BG_FITS[p.bg.fit] ? p.bg.fit : 'stretch', blur: clamp(Math.round(fnum(p.bg.blur, 0)), 0, 40) };   // background picture
+      if (isObj(p.frame)) pg.frame = cleanFrame(p.frame, g);
       out.pages.push(pg);
     }
     if (!out.pages.length) { out.pages.push({ id: 'p1', name: 'Page 1' }); pseen.add('p1'); }
@@ -3176,17 +3202,15 @@
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
     out.schedule = SCSched.clean(src.schedule);   // Schedule: times that press Surface buttons, play cues or run their own commands
     out.schedule.items.forEach((e) => { e.actions = e.actions.map(cleanStep).filter(Boolean).slice(0, 100); });
-    if (isObj(src.frame)) {                  // screen frame: a rectangle (in cells) for the screen the Surface is made for
-      const fr = src.frame, ratio = FRAME_RATIOS[fr.ratio] || fr.ratio === 'custom' ? fr.ratio : 'off';
-      out.frame = { ratio, x: clamp(fnum(fr.x, 0), 0, 60 * g), y: clamp(fnum(fr.y, 0), 0, 60 * g), w: clamp(fnum(fr.w, 16), 1, 80 * g), h: clamp(fnum(fr.h, 9), 1, 80 * g) };
-      if (FRAME_RATIOS[ratio]) out.frame.h = out.frame.w / FRAME_RATIOS[ratio];
-    }
+    if (isObj(src.frame)) out.frame = cleanFrame(src.frame, g);     // a file from before per-page frames: one frame for the whole Surface (copied to every page below)
+    out.org = 2;                             // 2 = centred coordinates (older files have no mark and are moved to the centre below)
     const gc = () => {                      // keep only the pictures something uses
       const used = new Set(out.pages.map((p) => p.bg && p.bg.media).concat(out.items.map((i) => i.kind === 'image' && i.media)));
       for (const k of Object.keys(out.media)) if (!used.has(k)) delete out.media[k];
-      return out;
+      for (const pg of out.pages) { if (!pg.frame) pg.frame = Object.assign({}, out.frame); if (frameOn(pg.frame)) frameCentre(pg.frame, g); }
+      return withFrameAccessor(out);
     };
-    if (!Array.isArray(src.items)) return gc();
+    if (!Array.isArray(src.items)) { if (frameOn(out.frame)) frameCentre(out.frame, g); return gc(); }
     const seen = new Set();
     for (const it of src.items.slice(0, 300)) {
       if (!isObj(it)) continue;
@@ -3196,14 +3220,14 @@
       const page = pseen.has(it.page) ? it.page : out.pages[0].id;
       if (it.kind === 'deck') {
         const d = Object.assign(cleanDeck(it, id), { page });
-        Object.assign(d, deckSize(deckLayout(d.model), d.scale, g), { x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g) });
+        Object.assign(d, deckSize(deckLayout(d.model), d.scale, g), { x: clamp(Math.round(fnum(it.x, 0)), 0, 120 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 120 * g) });
         d.added = Math.max(0, Math.round(fnum(it.added, 0))); out.items.push(d); continue;
       }
       const base = {
         id, page, kind: ['slider', 'knob', 'macro', 'monitor', 'tlinsp', 'text', 'image', 'icon'].includes(it.kind) ? it.kind : 'button',
         label: String(it.label ?? '').slice(0, 60),
         color: HEX.test(it.color) ? it.color.toLowerCase() : FIRE_COLORS[0],
-        x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g),
+        x: clamp(Math.round(fnum(it.x, 0)), 0, 120 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 120 * g),
         w: clamp(Math.round(fnum(it.w, 2 * g)), 1, (isFree(it) ? 80 : 16) * g), h: clamp(Math.round(fnum(it.h, 2 * g)), 1, (isFree(it) ? 80 : 12) * g),
         folder: typeof it.folder === 'string' && fpage.get(it.folder) === page ? it.folder : '',     // Elements-list folder ('' = none)
         added: Math.max(0, Math.round(fnum(it.added, 0))),     // when it was made (ms); 0 = older project, keeps its place when sorting by time
@@ -3286,6 +3310,22 @@
       }
       out.items.push(base);
     }
+    if (src.org !== 2) {                     // a file from before centred coordinates: move everything so the middle of the layout (or of the frame) is at 0,0, nothing changes between elements
+      const fr = frameOn(out.frame) ? out.frame : null;
+      let cx = null, cy = null;
+      if (fr) { cx = fr.x + fr.w / 2; cy = fr.y + fr.h / 2; }
+      else if (out.items.length) {
+        const x1 = Math.min(...out.items.map((i) => i.x)), x2 = Math.max(...out.items.map((i) => i.x + i.w));
+        const y1 = Math.min(...out.items.map((i) => i.y)), y2 = Math.max(...out.items.map((i) => i.y + i.h));
+        cx = (x1 + x2) / 2; cy = (y1 + y2) / 2;
+      }
+      if (cx !== null) {
+        const dx = Math.round(ORGC(g) - cx), dy = Math.round(ORGC(g) - cy);
+        for (const it of out.items) { it.x = clamp(it.x + dx, 0, 120 * g); it.y = clamp(it.y + dy, 0, 120 * g); }
+        if (out.frame) { out.frame.x += dx; out.frame.y += dy; }
+      }
+      if (fr) frameCentre(fr, g);
+    } else if (frameOn(out.frame)) frameCentre(out.frame, g);
     return gc();
   }
 
@@ -3399,6 +3439,7 @@
   const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const UNLOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.4-2.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const rzHtml = (it) => (it.locked ? `<i class="flk" title="Locked: cannot be moved or resized">${LOCK_SVG}</i>` : '<i class="rz"></i>');   // the resize corner, or a padlock when the element is locked
+  let fireCentre = true;                 // scroll the Edit board so 0,0 is in the middle of the window (on opening, changing page, Fit)
   function renderFire() {
     woSync();
     queueRemoteLayout();
@@ -3413,8 +3454,10 @@
     const items = S.fire.items, mine = items.filter(onPage), fr = S.fire.frame, frOn = edit && fr.ratio !== 'off';
     const shown = edit ? mine : mine.filter((i) => !i.hidden);         // hidden elements: ghosted while editing, gone in Show mode
     const g = gridN();
-    const cols = Math.ceil(Math.max(16 * g, ...mine.map((i) => i.x + i.w + 2 * g), frOn ? fr.x + fr.w + 2 * g : 0));
-    const rows = Math.ceil(Math.max(8 * g, ...mine.map((i) => i.y + i.h + 2 * g), frOn ? fr.y + fr.h + 2 * g : 0));
+    // Edit mode shows the whole board (0,0 in the middle). Show mode drops the empty board left of / above the elements.
+    const vx = !edit && shown.length ? Math.max(0, Math.min(...shown.map((i) => i.x)) - g) : 0, vy = !edit && shown.length ? Math.max(0, Math.min(...shown.map((i) => i.y)) - g) : 0;
+    const cols = Math.ceil(Math.max(edit ? 120 * g : 16 * g, ...mine.map((i) => i.x + i.w + 2 * g - vx), frOn ? fr.x + fr.w + 2 * g : 0));
+    const rows = Math.ceil(Math.max(edit ? 120 * g : 8 * g, ...mine.map((i) => i.y + i.h + 2 * g - vy), frOn ? fr.y + fr.h + 2 * g : 0));
     grid.style.setProperty('--fmajor', cell * g + 'px');
     grid.classList.toggle('dense', g > 1);
     grid.style.setProperty('--fcell', cell + 'px');
@@ -3429,7 +3472,7 @@
     const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
       + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
-      const st = `left:${it.x * cell}px;top:${it.y * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
+      const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}`;
       const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
@@ -3461,6 +3504,9 @@
         <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
     }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
+    if (edit) grid.insertAdjacentHTML('beforeend', `<i class="forg v" style="left:${ORGC(g) * cell}px"></i><i class="forg h" style="top:${ORGC(g) * cell}px"></i><span class="forg t" style="left:${ORGC(g) * cell + 4}px;top:${ORGC(g) * cell + 2}px">0,0</span>`);
+    if (fireCentre && edit && scr && scr.clientWidth) { fireCentre = false; scr.scrollLeft = ORGC(g) * cell - scr.clientWidth / 2; scr.scrollTop = ORGC(g) * cell - scr.clientHeight / 2; }
+    else if (!edit) { fireCentre = true; if (scr) { scr.scrollLeft = 0; scr.scrollTop = 0; } }
     renderFireList();
     renderFireInsp();
     renderFirePages();
@@ -3474,7 +3520,7 @@
   function frameHtml(cell) {
     const f = S.fire.frame;
     return `<div class="fframe${f.ratio === 'custom' ? ' custom' : ''}" style="left:${f.x * cell}px;top:${f.y * cell}px;width:${f.w * cell}px;height:${f.h * cell}px">
-      <span class="ffr-tag" title="Drag to move the frame">${esc(frameTag(f))}</span><i class="ffr-rz" title="${f.ratio === 'custom' ? 'Drag to resize' : 'Drag to resize (keeps ' + f.ratio + ')'}"></i></div>`;
+      <span class="ffr-tag" title="The frame always sits on 0,0 (the centre). Drag its corner to resize it.">${esc(frameTag(f))}</span><i class="ffr-rz" title="${f.ratio === 'custom' ? 'Drag to resize' : 'Drag to resize (keeps ' + f.ratio + ')'}"></i></div>`;
   }
   function frameDrag(e, resize) {
     e.preventDefault();
@@ -3485,9 +3531,10 @@
     const mv = (ev) => {
       const dx = (ev.clientX - x0) / cell, dy = (ev.clientY - y0) / cell;
       const g = gridN();
-      if (!resize) { f.x = clamp(snap(o.x + dx), 0, 60 * g); f.y = clamp(snap(o.y + dy), 0, 60 * g); }
-      else if (r) { const d = Math.abs(dx) >= Math.abs(dy * r) ? dx : dy * r; f.w = clamp(snap(o.w + d), 2, 80 * g); f.h = f.w / r; }
-      else { f.w = clamp(snap(o.w + dx), 1, 80 * g); f.h = clamp(snap(o.h + dy), 1, 80 * g); }
+      if (!resize) return;                 // the frame is anchored to 0,0: it only resizes (around the centre, so the corner follows the pointer)
+      if (r) { const d = Math.abs(dx) >= Math.abs(dy * r) ? dx : dy * r; f.w = clamp(snap(o.w + 2 * d), 2, 80 * g); f.h = f.w / r; }
+      else { f.w = clamp(snap(o.w + 2 * dx), 1, 80 * g); f.h = clamp(snap(o.h + 2 * dy), 1, 80 * g); }
+      frameCentre(f, g);
       Object.assign(box.style, { left: f.x * cell + 'px', top: f.y * cell + 'px', width: f.w * cell + 'px', height: f.h * cell + 'px' });
       if (tag) tag.textContent = frameTag(f);
     };
@@ -3501,12 +3548,13 @@
     if (f.ratio === 'off' && ratio !== 'off') {      // turning it on: as big as fits in the visible Surface area
       const sc = $('#fireScroll'), cell = fireCell(), r = FRAME_RATIOS[ratio] || 16 / 9;
       const vw = sc ? sc.clientWidth / cell - 0.5 : 16, vh = sc ? sc.clientHeight / cell - 0.5 : 9;
-      f.x = 0; f.y = 0; f.w = Math.max(2, Math.floor(Math.min(vw, vh * r) * 2) / 2); f.h = f.w / r;
+      f.w = Math.max(2, Math.floor(Math.min(vw, vh * r) * 2) / 2); f.h = f.w / r;
     }
     f.ratio = ratio;
     if (FRAME_RATIOS[ratio]) f.h = f.w / FRAME_RATIOS[ratio];
+    frameCentre(f);
     renderFire(); scheduleSave();
-    setStatus(ratio === 'off' ? 'Screen frame off' : `Screen frame ${FRAME_NAMES[ratio]}: drag its label to move it, its corner to resize it`);
+    setStatus(ratio === 'off' ? 'Screen frame off' : `Screen frame ${FRAME_NAMES[ratio]}: it sits on 0,0 (the centre), drag its corner to resize it`);
   }
 
   // Changing the density keeps every element, Stream Deck and the frame the same size on screen
@@ -3522,7 +3570,7 @@
     }
     F.grid = n;
     for (const it of F.items) if (it.kind === 'deck') Object.assign(it, deckSize(deckLayout(it.model), it.scale));
-    for (const key of ['x', 'y', 'w', 'h']) F.frame[key] *= k;
+    for (const pg of F.pages) if (pg.frame) for (const key of ['x', 'y', 'w', 'h']) pg.frame[key] *= k;
     renderFire(); scheduleSave();
     setStatus(`Grid: ${GRID_NAMES[n]}${n > 1 ? ` (each cell split ${n} × ${n})` : ''}`);
   }
@@ -3622,8 +3670,9 @@
     const w = (kind === 'tlinsp' ? 10 : kind === 'slider' || kind === 'monitor' ? 5 : kind === 'text' ? 4 : kind === 'image' ? 3 : 2) * g;
     const h = kind === 'image' && m ? clamp(Math.round(w * m.h / m.w), 1, 80 * g) : (kind === 'slider' || kind === 'text' ? 1 : kind === 'monitor' || kind === 'tlinsp' ? 3 : 2) * g;
     const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
-    let px = 0, py = 0;
-    outer: for (let y = 0; y < 40 * g; y += g) for (let x = 0; x <= 16 * g - w; x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
+    const O = ORGC(g);                    // new elements start around 0,0 (the middle of the board)
+    let px = O - 8 * g, py = O - 6 * g;
+    outer: for (let y = O - 6 * g; y < O + 34 * g; y += g) for (let x = O - 8 * g; x <= O + 8 * g - w; x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const n = items.filter((i) => i.kind === kind).length + 1;
     const it = kind === 'icon'
       ? { id: mkid(), kind, label: '', color: '#e8e8ee', x: px, y: py, w, h, icon: typeof SCIcons === 'object' && SCIcons.list.length ? SCIcons.list[0].k : '', actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }
@@ -3694,11 +3743,13 @@
   }
   function fireFit() {
     const scr = $('#fireScroll'); if (!scr) return;
-    const g = gridN(), mine = S.fire.items.filter(onPage), fr = S.fire.frame, frOn = fr.ratio !== 'off';
-    const cols = Math.max(16 * g, ...mine.map((i) => i.x + i.w + 2 * g), frOn ? fr.x + fr.w + 2 * g : 0), rows = Math.max(8 * g, ...mine.map((i) => i.y + i.h + 2 * g), frOn ? fr.y + fr.h + 2 * g : 0);
+    const g = gridN(), O = ORGC(g), mine = S.fire.items.filter(onPage), fr = S.fire.frame, frOn = fr.ratio !== 'off';
+    const xs = mine.flatMap((i) => [i.x, i.x + i.w]).concat(frOn ? [fr.x, fr.x + fr.w] : []), ys = mine.flatMap((i) => [i.y, i.y + i.h]).concat(frOn ? [fr.y, fr.y + fr.h] : []);
+    const x1 = xs.length ? Math.min(...xs) - g : O - 8 * g, x2 = xs.length ? Math.max(...xs) + g : O + 8 * g, y1 = ys.length ? Math.min(...ys) - g : O - 4 * g, y2 = ys.length ? Math.max(...ys) + g : O + 4 * g;
     const base = fireCell() / fireZoom;
-    fireZoomTo(Math.min((scr.clientWidth - 12) / (cols * base), (scr.clientHeight - 12) / (rows * base)));
-    scr.scrollLeft = 0; scr.scrollTop = 0;
+    fireZoomTo(Math.min((scr.clientWidth - 12) / ((x2 - x1) * base), (scr.clientHeight - 12) / ((y2 - y1) * base)));
+    const cell = fireCell();
+    scr.scrollLeft = x1 * cell - ((scr.clientWidth - (x2 - x1) * cell) / 2); scr.scrollTop = y1 * cell - ((scr.clientHeight - (y2 - y1) * cell) / 2);
   }
   function paintFireZoom() { $$('[data-pzv]').forEach((n) => { n.textContent = Math.round(fireZoom * 100) + '%'; }); }
   function bindFireZoom() {
@@ -4179,6 +4230,8 @@
     const sizes = `<div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
         <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
+        <label title="Distance from the centre (0,0), in cells. Negative = left of it">X <input type="number" step="1" data-ff="px" value="${it.x - ORGC()}"></label>
+        <label title="Distance from the centre (0,0), in cells. Negative = above it">Y <input type="number" step="1" data-ff="py" value="${it.y - ORGC()}"></label>
       </div>`;
     const tail = `<div class="mk-head"><h2>Layer</h2></div>
       <div class="acts"><button class="btn small" data-fa="front" title="Draw it on top of the other elements">Bring to front</button><button class="btn small" data-fa="back" title="Draw it behind the other elements">Send to back</button></div>
@@ -4410,7 +4463,7 @@
     const items = multiIds().map(fireItem).filter(Boolean);
     const f = S.fire.frame, useFrame = alignTo === 'frame' && f && f.ratio !== 'off';
     if (items.length < 2 && !(useFrame && items.length)) return false;
-    const n = gridN(), max = 60 * n, before = items.map((i) => ({ id: i.id, x: i.x, y: i.y }));
+    const n = gridN(), max = 120 * n, before = items.map((i) => ({ id: i.id, x: i.x, y: i.y }));
     const put = (it, x, y) => { if (it.locked) return; it.x = clamp(Math.round(x), 0, max); it.y = clamp(Math.round(y), 0, max); };
     const B = useFrame ? { x1: f.x, y1: f.y, x2: f.x + f.w, y2: f.y + f.h }
       : { x1: Math.min(...items.map((i) => i.x)), y1: Math.min(...items.map((i) => i.y)), x2: Math.max(...items.map((i) => i.x + i.w)), y2: Math.max(...items.map((i) => i.y + i.h)) };
@@ -4486,6 +4539,8 @@
       <div class="grid2">
         <label>Width (cells) <input type="number" min="1" max="${maxW(it)}" data-ff="w" value="${it.w}"></label>
         <label>Height (cells) <input type="number" min="1" max="${maxH(it)}" data-ff="h" value="${it.h}"></label>
+        <label title="Distance from the centre (0,0), in cells. Negative = left of it">X <input type="number" step="1" data-ff="px" value="${it.x - ORGC()}"></label>
+        <label title="Distance from the centre (0,0), in cells. Negative = above it">Y <input type="number" step="1" data-ff="py" value="${it.y - ORGC()}"></label>
       </div>
       <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}"${it.w === SIZE_PRESETS[k][0] * gridN() && it.h === SIZE_PRESETS[k][1] * gridN() ? ' title="current size"' : ''}>${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
     const foot = (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
@@ -4775,7 +4830,7 @@
     const scale = deckScale(it.scale), g = gridN(), sz = deckSize(L, scale, g);
     return {
       id, kind: 'deck', scale, label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
-      x: clamp(Math.round(fnum(it.x, 0)), 0, 60 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 60 * g), w: sz.w, h: sz.h,
+      x: clamp(Math.round(fnum(it.x, 0)), 0, 120 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 120 * g), w: sz.w, h: sz.h,
       model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials,
       hidden: !!it.hidden, enabled: it.enabled !== false
     };
@@ -4875,9 +4930,9 @@
     if (!L) return;
     const items = S.fire.items, mine = items.filter(onPage), { w, h } = deckSize(L);
     const hit = (x, y) => mine.some((i) => x < i.x + i.w && x + w > i.x && y < i.y + i.h && y + h > i.y);
-    let px = 0, py = 0;
-    const g = gridN();
-    outer: for (let y = 0; y < 60 * g; y += g) for (let x = 0; x <= Math.max(0, 16 * g - w); x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
+    const g = gridN(), O = ORGC(g);
+    let px = O - 8 * g, py = O - 6 * g;
+    outer: for (let y = O - 6 * g; y < O + 54 * g; y += g) for (let x = O - 8 * g; x <= Math.max(O - 8 * g, O + 8 * g - w); x += g) if (!hit(x, y)) { px = x; py = y; break outer; }
     const id = mkid();
     const same = items.filter((i) => i.kind === 'deck' && i.model === model).length;
     const it = Object.assign(cleanDeck({ model, serial: serial || '', label: L.name + (same ? ' ' + (same + 1) : ''), x: px, y: py }, id), { page: curPage(), added: Date.now() });
@@ -5236,7 +5291,7 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
+      layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
         media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h }])),     // picture sizes; the pictures themselves come from /media/<id>
         items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
@@ -5602,13 +5657,13 @@
             Object.assign(it, deckSize(L, it.scale));
           }
           else if (resize) { it.w = clamp(o.w + dx, 1, maxW(it)); it.h = clamp(o.h + dy, 1, maxH(it)); }
-          else { it.x = clamp(o.x + dx, 0, 60 * gridN()); it.y = clamp(o.y + dy, 0, 60 * gridN()); }
+          else { it.x = clamp(o.x + dx, 0, 120 * gridN()); it.y = clamp(o.y + dy, 0, 120 * gridN()); }
           if (dx || dy) moved = true;
           if (it.kind === 'slider' && isVert(it) !== v0) { renderFire(); el = fireEl(it.id) || el; }   // fader turned the other way as you resized
           if (group) for (const { g, o: go } of group) {          // the rest of the selection moves / resizes with it
             if (g === it) continue;
             if (resize) { g.w = clamp(go.w + dx, 1, maxW(g)); g.h = clamp(go.h + dy, 1, maxH(g)); }
-            else { g.x = clamp(go.x + dx, 0, 60 * gridN()); g.y = clamp(go.y + dy, 0, 60 * gridN()); }
+            else { g.x = clamp(go.x + dx, 0, 120 * gridN()); g.y = clamp(go.y + dy, 0, 120 * gridN()); }
             const ge = fireEl(g.id); if (ge) Object.assign(ge.style, { left: g.x * cell + 'px', top: g.y * cell + 'px', width: g.w * cell + 'px', height: g.h * cell + 'px' });
           }
           Object.assign(el.style, { left: it.x * cell + 'px', top: it.y * cell + 'px', width: it.w * cell + 'px', height: it.h * cell + 'px' });
@@ -5833,6 +5888,7 @@
         it.woAll = t.value === 'all';
         if (!it.woAll && !it.woTls.length) { const d = woDirOf(it), L = d && WO.links[d.ip]; it.woTls = L && L.show ? L.show.tls.map((x) => x.id) : []; }
       }
+      else if (f === 'px' || f === 'py') { const v = Math.round(Number(t.value) || 0) + ORGC(); if (f === 'px') it.x = clamp(v, 0, 120 * gridN()); else it.y = clamp(v, 0, 120 * gridN()); }
       else if (f === 'w') it.w = clamp(Math.round(Number(t.value) || 1), 1, maxW(it));
       else if (f === 'h') it.h = clamp(Math.round(Number(t.value) || 1), 1, maxH(it));
       else if (f === 'btn' && (it.kind === 'text' || it.kind === 'image')) { it.btn = !!t.checked; if (it.btn && !Array.isArray(it.actions)) Object.assign(it, { actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }); renderFire(); scheduleSave(); return; }
@@ -7672,7 +7728,7 @@
       const it = JSON.parse(JSON.stringify(src)), old = it.id;
       it.id = mkid(); map[old] = it.id; newIds.push(it.id); it.added = Date.now() + newIds.length;
       it.page = page; it.folder = folderFor[src.folder] || '';
-      it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 60 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 60 * g);
+      it.x = clamp(Math.round((Number(it.x) || 0) + g * n), 0, 120 * g); it.y = clamp(Math.round((Number(it.y) || 0) + g * n), 0, 120 * g);
       if (it.kind === 'deck') {                     // a Stream Deck: its keys and knobs get new ids, and it waits to be given a unit
         const keep = { page: it.page, folder: it.folder, added: it.added, x: it.x, y: it.y };
         const d = Object.assign(cleanDeck(Object.assign(it, { serial: '' }), it.id), keep);

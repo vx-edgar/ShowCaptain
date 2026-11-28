@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
   await sleep(200);
   check('drag at 200% still moves exactly 3 cells', (await run(`__sc.S.fire.items[0].x`)) === it0.x + 3, [it0.x, await run(`__sc.S.fire.items[0].x`)]);
   await run(`__sc.fireFit()`); await sleep(200);
-  check('Fit brings everything into the window', await run(`(() => { const s = document.querySelector('#fireScroll'), g = document.querySelector('#fireGrid'); return g.getBoundingClientRect().width <= s.clientWidth + 2; })()`));
+  check('Fit brings every element into the window', await run(`(() => { const s = document.querySelector('#fireScroll').getBoundingClientRect(); return [...document.querySelectorAll('#fireGrid .fitem')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= s.left - 2 && r.right <= s.right + 2 && r.top >= s.top - 2 && r.bottom <= s.bottom + 2; }); })()`));
   await run(`(() => { __sc.S.ui.fireEdit = false; __sc.renderFire(); })()`); await sleep(200);
   check('Show mode ignores the edit zoom', Math.abs((await cell()) - c1) < 0.01, await cell());
   check('no console errors', errs.length === 0, errs);

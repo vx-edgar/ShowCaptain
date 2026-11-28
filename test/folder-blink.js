@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   await sleep(1500);
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1500, 900); win.show(); win.focus();
   const run = (js) => win.webContents.executeJavaScript(js);
-  await run(`(() => { const sc = __sc, S = sc.S; S.ui.fireEdit = true; for (let i = 0; i < 4; i++) sc.addFireItem('button'); const it = S.fire.items; it.forEach((x, i) => { x.label = 'B' + i; x.x = i * 3; x.y = 0; });
+  await run(`(() => { const sc = __sc, S = sc.S; S.ui.fireEdit = true; for (let i = 0; i < 4; i++) sc.addFireItem('button'); const it = S.fire.items; it.forEach((x, i) => { x.label = 'B' + i; x.x = 54 + i * 3; x.y = 58; });
     S.fire.folders = [{ id: 'f1', page: sc.curPage(), name: 'Group', open: false }, { id: 'f2', page: sc.curPage(), name: 'Other', open: false }]; it[1].folder = 'f1'; it[2].folder = 'f1'; it[3].folder = 'f2'; sc.renderFire(); })()`);
   await sleep(400);
   const ids = await run(`__sc.S.fire.items.map((i) => i.id)`);

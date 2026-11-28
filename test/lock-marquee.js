@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   await sleep(1500);
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1500, 900); win.show(); win.focus();
   const wc = win.webContents, run = (js) => wc.executeJavaScript(js);
-  await run(`(() => { const sc = __sc; sc.S.ui.fireEdit = true; for (let i = 0; i < 4; i++) sc.addFireItem('button'); const it = sc.S.fire.items; it.forEach((x, i) => { x.label = 'B' + i; x.x = i * 4; x.y = 2; x.w = 3; x.h = 2; }); window.T = it.map((x) => x.id); sc.fireSel = null; sc.renderFire(); })()`);
+  await run(`(() => { const sc = __sc; sc.S.ui.fireEdit = true; for (let i = 0; i < 4; i++) sc.addFireItem('button'); const it = sc.S.fire.items; it.forEach((x, i) => { x.label = 'B' + i; x.x = 55 + i * 3; x.y = 58; x.w = 2; x.h = 2; }); window.T = it.map((x) => x.id); sc.fireSel = null; sc.renderFire(); })()`);
   await sleep(300);
   const centre = (i) => run(`(() => { const r = document.querySelector('#fireGrid .fitem[data-id="' + T[${i}] + '"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; })()`);
   const mouse = async (steps) => { for (const s of steps) { wc.sendInputEvent(s); await sleep(25); } };
@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   check('an unlocked element still drags', (await run(`__sc.fireItem(T[0]).x`)) > bx);
   // 4. marquee over everything selects only the unlocked ones
   await run(`(() => { __sc.fireSel = null; __sc.fireMulti = new Set(); __sc.renderFire(); })()`); await sleep(200);
-  const g = await run(`(() => { const r = document.querySelector('#fireGrid').getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top) }; })()`);
+  const g = await run(`(() => { const r = document.querySelector('#fireScroll').getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top) }; })()`);
   const first = await centre(0);
   await drag({ x: g.l + 4, y: first.t - 20 }, { x: c3.r + 30, y: first.b + 30 }); await sleep(250);
   const sel = await run(`[...__sc.fireMulti]`);

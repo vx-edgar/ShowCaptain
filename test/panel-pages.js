@@ -37,7 +37,7 @@ app.whenReady().then(async () => {
   check('＋ Page adds a page and opens it', (await run(`__sc.S.fire.pages.length`)) === 2 && p2 === (await run(`__sc.S.fire.pages[1].id`)));
   check('new page is empty on screen', (await run(`document.querySelectorAll('#fireGrid .fitem').length`)) === 0);
   await run(`(() => { __sc.addFireItem('button'); __sc.addFireItem('slider'); __sc.S.fire.items[2].label = 'Two A'; __sc.renderFire(); })()`);
-  check('new elements land on the current page, top-left free spot', await run(`(() => { const it = __sc.S.fire.items; return it[2].page === '${p2}' && it[3].page === '${p2}' && it[2].x === 0 && it[2].y === 0; })()`));
+  check('new elements land on the current page, free spot near 0,0', await run(`(() => { const it = __sc.S.fire.items; return it[2].page === '${p2}' && it[3].page === '${p2}' && it[2].x === 52 && it[2].y === 54; })()`));
   check('only this page is drawn', (await run(`document.querySelectorAll('#fireGrid .fitem').length`)) === 2);
   check('element list shows this page only', (await run(`document.querySelectorAll('#fireList .frow').length`)) === 2);
   check('page tabs drawn', (await run(`document.querySelectorAll('#firePages .fpg').length`)) === 2);
@@ -94,7 +94,7 @@ app.whenReady().then(async () => {
 
   // remote payload
   const L = await run(`__sc.remoteLayoutPayload().layout`);
-  check('remote gets pages, page bar setting, frame and each element’s page', L.pages.length === 2 && L.nav === false && L.frame && L.frame.ratio === 'custom' && L.items.every((i) => i.page), { pages: L.pages.length, nav: L.nav, frame: L.frame });
+  check('remote gets pages, page bar setting, frame and each element’s page', L.pages.length === 2 && L.nav === false && L.pages.some((p) => p.frame && p.frame.ratio === 'custom') && L.items.every((i) => i.page), { pages: L.pages.length, nav: L.nav, frame: L.frame });
 
   // rename + delete with move
   await run(`__sc.S.fire.pages[1].name = 'Lights'; __sc.renderFire()`);
@@ -109,7 +109,7 @@ app.whenReady().then(async () => {
   // stored state round-trips through cleanFire
   await sleep(1200);
   const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8'));
-  check('pages, nav and frame saved', saved.fire && Array.isArray(saved.fire.pages) && saved.fire.nav === false && saved.fire.frame.ratio === 'custom', saved.fire && { pages: saved.fire.pages, nav: saved.fire.nav, frame: saved.fire.frame });
+  check('pages, nav and frame saved', saved.fire && Array.isArray(saved.fire.pages) && saved.fire.nav === false && saved.fire.pages.every((p) => p.frame && typeof p.frame.ratio === 'string'), saved.fire && { pages: saved.fire.pages, nav: saved.fire.nav });
 
   // TC Timeline: mini pops up again
   await run(`__sc.setPage('main')`); await sleep(100);
