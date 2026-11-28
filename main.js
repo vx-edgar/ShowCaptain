@@ -187,14 +187,18 @@ ipcMain.on('engine:cueDone', (_e, p) => {
 function openLauncher(switching) {
   if (launcher && !launcher.isDestroyed()) { launcher.focus(); return; }
   const parent = switching && win && !win.isDestroyed() ? win : null;
+  // the start screen takes 60 % of the screen it opens on (never smaller than the layout needs)
+  const wa = screen.getDisplayNearestPoint(parent ? parent.getBounds() : screen.getCursorScreenPoint()).workArea;
+  const LW = Math.max(980, Math.min(wa.width, Math.round(wa.width * 0.6))), LH = Math.max(560, Math.min(wa.height, Math.round(wa.height * 0.6)));
   launcher = new BrowserWindow({
-    width: 1180, height: 600, useContentSize: true,
+    width: LW, height: LH, useContentSize: true,
     resizable: false, maximizable: false, minimizable: !parent, fullscreenable: false,
     parent: parent || undefined, modal: !!parent, show: false,
     backgroundColor: '#0d0f12', title: 'Show Captain — choose mode', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   launcher.loadFile(path.join(__dirname, 'launcher', 'index.html'));
+  launcher.webContents.on('did-finish-load', () => { if (launcher && !launcher.isDestroyed()) launcher.webContents.setZoomFactor(Math.min(1.6, Math.max(1, LW / 1180))); });      // bigger screen: bigger text too
   launcher.once('ready-to-show', () => { if (launcher && !launcher.isDestroyed()) launcher.show(); });
   const me = launcher;
   me.on('closed', () => { if (launcher === me) launcher = null; });
