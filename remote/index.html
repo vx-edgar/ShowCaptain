@@ -229,6 +229,43 @@ html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
 html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
 html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
 @keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
+/* Stream Deck picture (Show window / remote): same look as on the PC Surface */
+.fdeck { display: flex; flex-direction: column; padding: .35rem; gap: .3rem; border-radius: 12px; background: #121418; border: 2px solid #2a2e36; box-shadow: inset 0 0 0 1px #0008; color: #e6e9ee; user-select: none; }
+.dk-head { display: flex; align-items: center; gap: .4rem; font-size: calc(.78rem * min(var(--dks, 1), 1.4)); height: calc(1.1rem * min(var(--dks, 1), 1.4)); padding: 0 .2rem; cursor: grab; }
+.dk-head .flabel { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-head small { margin-left: auto; color: #8a93a3; white-space: nowrap; }
+.dk-dot { width: .55rem; height: .55rem; border-radius: 50%; background: #555b66; flex: none; }
+.dk-dot.on { background: #3fc380; box-shadow: 0 0 6px #3fc380; }
+.dk-grid { flex: 1; display: grid; gap: calc(.3rem * min(var(--dks, 1), 1.5)); min-height: 0; }
+.dk-miss { flex: 1; display: grid; place-items: center; color: #8a93a3; font-size: .8rem; }
+.dkey { position: relative; border-radius: 8px; background: var(--fc); color: var(--on); display: flex; align-items: center; justify-content: center; text-align: center; padding: .2rem; font-size: calc(.72rem * var(--dks, 1)); font-weight: 700; line-height: 1.1; overflow: hidden; cursor: pointer; box-shadow: inset 0 -2px 0 #0005; word-break: break-word; }
+.dkey.empty { background: #1d2027; box-shadow: inset 0 0 0 1px #2c313b; }
+.dkey.toggle:not(.on) { background: color-mix(in srgb, var(--fc) 30%, #000); color: #fff; }
+.dkey.missing { background: #3a3a3a; color: #ff9a9a; }
+.dkey i { position: absolute; bottom: 2px; right: 4px; font-style: normal; font-size: calc(.58rem * var(--dks, 1)); opacity: .85; }
+.pedal .dkey { border-radius: 14px 14px 6px 6px; }
+.ddial { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; cursor: ns-resize; font-size: calc(.66rem * var(--dks, 1)); color: #b8c0cc; }
+.ddial svg.kn { flex: 1; min-height: 0; width: 100%; --fc: inherit; }
+.ddial span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ddial.missing { opacity: .5; }
+.dlcd { display: flex; background: #000; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px #2c313b; }
+.dzone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; font-size: calc(.64rem * var(--dks, 1)); color: #b8c0cc; border-right: 1px solid #ffffff18; cursor: pointer; min-width: 0; }
+.dzone:last-child { border-right: 0; }
+.dzone b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 95%; }
+.dzone span { color: #fff; font-weight: 700; font-size: calc(.8rem * var(--dks, 1)); }
+.dzone i { position: absolute; left: 8%; bottom: 10%; height: 3px; border-radius: 2px; background: var(--fc, #3fc380); max-width: 84%; }
+.dzone.tc { color: #8a93a3; font-family: var(--mono, monospace); }
+.fdeck::before { display: none; }
+.fdeck { overflow: hidden; }
+.fdeck .dk-grid > *, .fdeck .dk-head > * { min-width: 0; }
+.fdeck .ddial { overflow: hidden; }
+.fdeck .ddial span, .fdeck .dzone b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.fdeck .dzone { overflow: hidden; }
+.fdeck .dzone span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdeck .dkey { overflow: hidden; min-width: 0; min-height: 0; }
+.fdeck .dkey span, .fdeck .dkey b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.fdeck .dk-head { cursor: default; }
+.fdeck::before { display: none; }
 </style>
 </head>
 <body data-state="stopped">
@@ -452,6 +489,7 @@ html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
       }
       if (it === bgItem) return '';
       if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg${it.press ? ' fpress' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}${xfOn(it) ? ';' + imgXf(it) : ''}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
+      if (it.kind === 'deck') return String(it.html || '').replace('style="', `style="${st};`);      // Stream Deck picture (not pressable here)
       if (it.kind === 'icon') {
         const tg = it.mode === 'toggle';
         return `<div class="fitem ficonel fpress${LPC(it)}${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it) || '<i class="ficon"></i>'}${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}</div>`;

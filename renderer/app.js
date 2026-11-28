@@ -5133,7 +5133,7 @@
     const e1 = fireEl(it.id); if (e1) e1.classList.remove('busy');
     flash(ok ? 'ok' : 'bad');
     deckFx(it.id, { busy: false, flash: ok ? 'ok' : 'bad' }, 650);
-    if (it.mode === 'toggle') refreshDeckEls();
+    if (it.mode === 'toggle') { refreshDeckEls(); queueRemoteLayout(); }
     remoteEvt('busy', { id: it.id, on: false });
     remoteEvt('result', { id: it.id, ok });
     return ok;
@@ -5690,7 +5690,7 @@
       const now = deckDevs();
       for (const s of [...E.deckCache.keys()]) if (!now.some((d) => d.serial === s)) E.deckCache.delete(s);
       for (const d of now) if (!before.has(d.serial)) { E.deckCache.delete(d.serial); window.native.deckBrightness({ serial: d.serial, value: S.streamdeck.brightness }); }
-      renderDeckPanel(); refreshDeckEls();
+      renderDeckPanel(); refreshDeckEls(); queueRemoteLayout();
     });
     window.native.onDeckInput(onDeckInput);
     setInterval(() => { if (deckDevs().some((d) => { const L = deckLayout(d.model); return L && L.lcds.length && !L.encoders.length; })) deckPaint(); }, 200);   // Neo info bar: timecode
@@ -5704,7 +5704,9 @@
     return {
       layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
         media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h }])),     // picture sizes; the pictures themselves come from /media/<id>
-        items: S.fire.items.filter((it) => !it.hidden && it.kind !== 'deck').map((it) => Object.assign({ page: it.page }, it.kind === 'text'
+        items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign({ page: it.page }, it.kind === 'deck'
+        ? { id: it.id, kind: 'deck', x: it.x, y: it.y, w: it.w, h: it.h, color: it.color, html: deckHtml(it, '', false, '') }      // a picture of the Stream Deck (labels, colours, knobs) for the Show window / remote
+        : it.kind === 'text'
         ? { id: it.id, kind: 'text', x: it.x, y: it.y, w: it.w, h: it.h, text: it.text, color: it.color, size: it.size, align: it.align, valign: it.valign, bold: it.bold, italic: it.italic, font: it.font, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
         : it.kind === 'image'
         ? { id: it.id, kind: 'image', x: it.x, y: it.y, w: it.w, h: it.h, media: it.media, fit: it.fit, opacity: it.opacity, blur: it.blur || 0, bg: !!it.bg, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, color: it.color, press: !!it.btn, mode: it.btn ? it.mode : undefined, state: !!(it.btn && it.state) }
