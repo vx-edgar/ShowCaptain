@@ -123,6 +123,16 @@ ${items.map((it) => `<div class="card" id="${esc(it.name.replace(/[^\w-]/g, '_')
 ${it.home ? `<p class="mut">${esc(it.home)}</p>` : ''}${it.note ? `<p>${esc(it.note)}</p>` : ''}
 <details><summary>Licence text</summary><pre>${esc(it.text || '(missing)')}</pre></details></div>`).join('\n')}
 
+<h2>Thanks to</h2>
+<div class="card"><ul>
+<li><b>Electron, Chromium and Node.js</b>: the open-source base Show Captain runs on.</li>
+<li><b>Julian Waller and the Stream Deck library contributors</b>: @elgato-stream-deck, used for Stream Deck support (MIT).</li>
+<li><b>Bitfocus Companion and its module authors</b>: their free, open-source (MIT) modules showed how to talk to NovaStar, PixelHue, WATCHOUT 7, grandMA2, grandMA3, ChamSys MagicQ and Avolites Titan. No code from these modules is included in Show Captain; only the device facts (ports and command words) were used.</li>
+<li><b>The novastar-coex library authors</b>: details of the NovaStar COEX (MX series) API (MIT). The library itself is not included.</li>
+<li><b>Logitech</b>: the free Haptic Web Plugin, used for MX Master 4 haptics (installed separately in Logi Options+, not included).</li>
+<li><b>Device makers who publish their control protocols</b>: Dataton, Resolume, Hive, Analog Way, Barco, PixelHue, IDK, Lightware, NovaStar, MA Lighting, ChamSys, Avolites, and JBMIA for PJLink.</li>
+</ul></div>
+
 <h2>Trademarks</h2>
 <p>WATCHOUT is a trademark of Dataton; Resolume of Resolume; Hive of Hive; Stream Deck and Elgato of Corsair; Bitfocus Companion of Bitfocus;
 PJLink of JBMIA; Logitech, Logi, MX Master and Logi Options+ of Logitech; NovaStar, Analog Way, Barco, PixelHue, IDK, Lightware, MA Lighting, ChamSys, Avolites
