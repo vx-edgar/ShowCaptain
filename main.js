@@ -794,6 +794,15 @@ ipcMain.on('mini:close', () => { miniAuto = false; closeMini('user'); });
 ipcMain.on('mini:config', (_e, cfg) => { if (cfg && typeof cfg.auto === 'boolean') miniCfg.auto = cfg.auto; });
 ipcMain.on('mini:state', (_e, p) => { if (mini && !mini.isDestroyed()) mini.webContents.send('mini:state', p); });
 ipcMain.on('mini:theme', (_e, p) => { if (mini && !mini.isDestroyed()) mini.webContents.send('mini:theme', p); });
+// the mini window is moved by the page (a CSS drag region would swallow the double-click that opens the main window)
+let miniDragFrom = null;
+ipcMain.on('mini:drag', (_e, p) => {
+  if (!mini || mini.isDestroyed() || !p) return;
+  if (p.start) { miniDragFrom = mini.getPosition(); return; }
+  if (!miniDragFrom) return;
+  const dx = Math.round(Number(p.dx) || 0), dy = Math.round(Number(p.dy) || 0);
+  mini.setPosition(miniDragFrom[0] + dx, miniDragFrom[1] + dy);
+});
 ipcMain.on('mini:action', (_e, action) => {
   if (action === 'show') {
     if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }

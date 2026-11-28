@@ -26,6 +26,24 @@
   $('#stop').addEventListener('click', () => api.miniSend('stop'));
   $('#expand').addEventListener('click', () => api.miniSend('show'));
   $('#close').addEventListener('click', () => api.miniSend('close'));
+  // drag the window by its body; double-click it to go back to the main window
+  const shell = $('#shell');
+  let drag = null;
+  shell.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button') || !api.miniDrag) return;
+    drag = { x: e.screenX, y: e.screenY, id: e.pointerId, moved: false };
+    try { shell.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
+    api.miniDrag(0, 0, true);
+  });
+  shell.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    drag.moved = true; api.miniDrag(dx, dy);
+  });
+  const end = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+  shell.addEventListener('pointerup', end); shell.addEventListener('pointercancel', end);
+  shell.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) api.miniSend('show'); });
   document.addEventListener('keydown', (e) => {
     if (e.key === ' ') { e.preventDefault(); api.miniSend('toggle'); }
     else if (e.key === 'Escape') api.miniSend('stop');
