@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
   const m = mainWin(), run = (js) => m.webContents.executeJavaScript(js);
   check('Lock button hidden in Edit', await run(`getComputedStyle(document.querySelector('#fireLock')).display === 'none'`));
   await run(`document.querySelector('#fireMode [data-mode="show"]').click()`);
-  check('Lock button shown in Show', await run(`getComputedStyle(document.querySelector('#fireLock')).display !== 'none'`));
+  check('Show opens its own window; this window stays in Edit', await run(`getComputedStyle(document.querySelector('#fireLock')).display === 'none' && __sc.S.ui.fireEdit === true`));
   check('PC: page background blurred (Gaussian)', await run(`/blur\\(\\d/.test(getComputedStyle(document.querySelector('.fpgblur')).backdropFilter)`), await run(`document.querySelector('.fpgblur') && getComputedStyle(document.querySelector('.fpgblur')).backdropFilter`));
   check('PC: Graphic blurred', await run(`/blur\\(\\d/.test(getComputedStyle(document.querySelector('.fimg .fblur')).backdropFilter)`));
   check('Show opens the pop-out window', await until(() => popWin() && !popWin().webContents.isLoading()));
@@ -99,8 +99,13 @@ app.whenReady().then(async () => {
   check('kiosk: touch (tap or swipe down from the corner) shows them too', await prun(`document.querySelector('#kbar').classList.contains('show')`));
   await prun(`document.querySelector('#kExit').click()`);
   check('kiosk: leave full screen goes back to a normal window', await until(() => !p.isKiosk() && !p.isAlwaysOnTop()) && await prun(`!document.body.classList.contains('kiosk')`));
-  // closing the main window closes the pop-out too
-  p.close();
+  const pkey = (k) => { p.webContents.sendInputEvent({ type: 'keyDown', keyCode: k, modifiers: ['control'] }); p.webContents.sendInputEvent({ type: 'keyUp', keyCode: k, modifiers: ['control'] }); };
+  p.focus(); pkey('f');
+  check('kiosk: Ctrl+F goes full screen', await until(() => p.isKiosk()));
+  pkey('w'); await sleep(400);
+  check('kiosk: Ctrl+W leaves full screen but keeps the window', await until(() => !p.isKiosk()) && !p.isDestroyed());
+  pkey('w');
+  check('kiosk: a second Ctrl+W closes the Show window', await until(() => p.isDestroyed()));
   check('pop-out closes', await until(() => !popWin()));
   await run(`document.querySelector('#fireMode [data-mode="show"]').click()`);
   check('Show again reopens it, remembering Always on top off', await until(() => popWin() && !popWin().webContents.isLoading()) && !popWin().isAlwaysOnTop());

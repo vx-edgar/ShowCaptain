@@ -29,10 +29,20 @@ app.whenReady().then(async () => {
   const c3 = await cell();
   check('Ctrl − zooms out', c3 < c1, [c1, c3]);
   await key('0', { ctrlKey: true }); await sleep(150);
-  check('Ctrl+0 resets to 100%', Math.abs((await cell()) - c1) < 0.01 && await run(`/100%/.test(document.querySelector('[data-pzv]').textContent)`));
+  await run(`document.querySelector('[data-pz="reset"]').click()`); await sleep(150);
+  check('the % button resets to 100%', Math.abs((await cell()) - c1) < 0.01 && await run(`/100%/.test(document.querySelector('[data-pzv]').textContent)`));
+  await key('1', { ctrlKey: true }); await sleep(200);
+  const all = await run(`(() => { const s = document.querySelector('#fireScroll').getBoundingClientRect(); return [...document.querySelectorAll('#fireGrid .fitem')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= s.left - 2 && r.right <= s.right + 2 && r.top >= s.top - 2 && r.bottom <= s.bottom + 2; }); })()`);
+  check('Ctrl+1 (Show all) brings every element into the window', all);
+  await run(`__sc.S.fire.frame.ratio = '16:9'; __sc.renderFire()`); await sleep(200);
+  await key('0', { ctrlKey: true }); await sleep(250);
+  const fz = await run(`(() => { const s = document.querySelector('#fireScroll').getBoundingClientRect(), f = document.querySelector('#fireGrid .fframe, #fireGrid .fguide'); if (!f) return null; const r = f.getBoundingClientRect(); return { fits: r.left >= s.left - 4 && r.right <= s.right + 4 && r.top >= s.top - 4 && r.bottom <= s.bottom + 4, fill: Math.max(r.width / s.width, r.height / s.height) }; })()`);
+  check('Ctrl+0 (Fit frame) shows the whole frame, filling the window', !fz || (fz.fits && fz.fill > 0.7), fz);
+  check('Fit frame and Show all buttons exist', await run(`!!document.querySelector('[data-pz="frame"]') && !!document.querySelector('[data-pz="fit"]')`));
+  await run(`document.querySelector('[data-pz="reset"]').click()`); await sleep(150);
   await run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '+', code: 'NumpadAdd', bubbles: true, cancelable: true }))`); await sleep(150);
   check('numpad + zooms in', (await cell()) > c1);
-  await key('0', { ctrlKey: true });
+  await run(`document.querySelector('[data-pz="reset"]').click()`); await sleep(150);
   // wheel zoom around the pointer
   await run(`(() => { const s = document.querySelector('#fireScroll'); s.scrollLeft = 0; s.scrollTop = 0; })()`);
   const before = await run(`(() => { const s = document.querySelector('#fireScroll'), r = s.getBoundingClientRect(); const b = document.querySelector('#fireGrid .fitem').getBoundingClientRect(); return { px: b.left + 5, py: b.top + 5, ox: b.left - r.left + s.scrollLeft }; })()`);

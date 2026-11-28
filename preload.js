@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('native', {
   getAccent: () => ipcRenderer.invoke('look:accent'),
   onAccent: (cb) => ipcRenderer.on('look:accent', (_e, c) => cb(c)),
   // pop-out Show window
-  popOpen: () => ipcRenderer.invoke('pop:open'),
+  popOpen: (kiosk) => ipcRenderer.invoke('pop:open', !!kiosk),
   popClose: () => ipcRenderer.send('pop:close'),
   popStatus: () => ipcRenderer.invoke('pop:status'),
   onPopState: (cb) => ipcRenderer.on('pop:state', (_e, p) => cb(p)),

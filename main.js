@@ -421,7 +421,8 @@ async function openPop() {
   me.webContents.on('will-navigate', (e) => e.preventDefault());
   me.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') me.webContents.toggleDevTools();
-    if (input.type === 'keyDown' && input.key === 'F11') { e.preventDefault(); popSetKiosk(!popKiosk); }
+    if (input.type === 'keyDown' && input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'f') { e.preventDefault(); popSetKiosk(!popKiosk); }      // Ctrl+F: full screen on / off
+    if (input.type === 'keyDown' && input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'w') { e.preventDefault(); if (popKiosk) popSetKiosk(false); else me.close(); }      // Ctrl+W: leave full screen; again: close the Show window
   });
   me.loadURL(`http://127.0.0.1:${srv.port}/?pop=1&k=${srv.key}`);
   me.once('ready-to-show', () => { if (!me.isDestroyed()) { if (saved.max) me.maximize(); me.show(); } });
@@ -435,7 +436,7 @@ async function openPop() {
   return { ok: true };
 }
 function closePop() { if (popAlive()) pop.close(); }
-ipcMain.handle('pop:open', (e) => (fromWin(e) ? openPop() : { ok: false }));
+ipcMain.handle('pop:open', async (e, kiosk) => { if (!fromWin(e)) return { ok: false }; const r = await openPop(); if (r && r.ok && kiosk) popSetKiosk(true); return r; });
 ipcMain.on('pop:close', (e) => { if (fromWin(e)) closePop(); });
 ipcMain.handle('pop:status', () => ({ on: popAlive() }));
 ipcMain.on('clip:write', (_e, s) => { try { clipboard.writeText(String(s).slice(0, 60 * 1024 * 1024)); } catch (_) { /* ignore */ } });   // copy / paste between Show Captain windows and projects

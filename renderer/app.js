@@ -3925,7 +3925,7 @@
     bar.innerHTML = `${arrows('prev')}<div class="fpg-tabs" role="tablist" aria-label="Surface pages">${tabs}${edit ? '<button class="fpg-add" data-pa="add" title="Add a page">＋ Page</button>' : ''}</div>${arrows('next')}` + (edit ? `
       <span class="spacer"></span>
       <div class="fpg-tools">
-        <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100% (Ctrl+0)">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="fit" title="Fit everything in the window">Fit</button></span>
+        <span class="fzoom" title="Zoom the edit view (Ctrl + mouse wheel, Ctrl + / −, numpad + / −). Middle mouse button drags the view. Does not change the real size of anything."><button class="ibtn" data-pz="out" title="Zoom out">−</button><button class="ibtn fzv" data-pz="reset" data-pzv title="Back to 100%">${Math.round(fireZoom * 100)}%</button><button class="ibtn" data-pz="in" title="Zoom in">+</button><button class="ibtn" data-pz="frame" title="Zoom to this page's frame (Ctrl+0)">Fit frame</button><button class="ibtn" data-pz="fit" title="Zoom to show every element on this page (Ctrl+1)">Show all</button></span>
         <button class="ibtn" data-pa="left" title="Move this page left"${ix > 0 ? '' : ' disabled'}>◀</button><button class="ibtn" data-pa="right" title="Move this page right"${ix < P.length - 1 ? '' : ' disabled'}>▶</button>
         <button class="btn small" data-pa="bg" title="Background picture for this page">Background…</button>
         <button class="btn small" data-pa="rename">Rename</button><button class="btn small" data-pa="dup" title="Copy this page with all its elements"${P.length < 50 ? '' : ' disabled'}>Duplicate page</button><button class="btn small" data-pa="del"${P.length > 1 ? '' : ' disabled title="The Surface needs at least one page"'}>Delete page</button>
@@ -4080,6 +4080,15 @@
     const g = gridN(), O = ORGC(g), mine = S.fire.items.filter(onPage), fr = S.fire.frame, frOn = fr.ratio !== 'off';
     const xs = mine.flatMap((i) => [i.x, i.x + i.w]).concat(frOn ? [fr.x, fr.x + fr.w] : []), ys = mine.flatMap((i) => [i.y, i.y + i.h]).concat(frOn ? [fr.y, fr.y + fr.h] : []);
     const x1 = xs.length ? Math.min(...xs) - g : O - 8 * g, x2 = xs.length ? Math.max(...xs) + g : O + 8 * g, y1 = ys.length ? Math.min(...ys) - g : O - 4 * g, y2 = ys.length ? Math.max(...ys) + g : O + 4 * g;
+    const base = fireCell() / fireZoom;
+    fireZoomTo(Math.min((scr.clientWidth - 12) / ((x2 - x1) * base), (scr.clientHeight - 12) / ((y2 - y1) * base)));
+    const cell = fireCell();
+    scr.scrollLeft = x1 * cell - ((scr.clientWidth - (x2 - x1) * cell) / 2); scr.scrollTop = y1 * cell - ((scr.clientHeight - (y2 - y1) * cell) / 2);
+  }
+  function fireFitFrame() {              // zoom so the page's frame fills the window (no frame: same as Show all)
+    const scr = $('#fireScroll'), fr = S.fire.frame; if (!scr) return;
+    if (!fr || fr.ratio === 'off') { fireFit(); return; }
+    const g = gridN(), pad = g / 2, x1 = fr.x - pad, x2 = fr.x + fr.w + pad, y1 = fr.y - pad, y2 = fr.y + fr.h + pad;
     const base = fireCell() / fireZoom;
     fireZoomTo(Math.min((scr.clientWidth - 12) / ((x2 - x1) * base), (scr.clientHeight - 12) / ((y2 - y1) * base)));
     const cell = fireCell();
@@ -5936,7 +5945,7 @@
     pbar.addEventListener('click', (e) => {
       const z = e.target.closest('[data-pz]'); if (!z) return;
       const k = z.dataset.pz;
-      if (k === 'in') fireZoomTo(fireZoom * 1.25); else if (k === 'out') fireZoomTo(fireZoom / 1.25); else if (k === 'reset') fireZoomTo(1); else if (k === 'fit') fireFit();
+      if (k === 'in') fireZoomTo(fireZoom * 1.25); else if (k === 'out') fireZoomTo(fireZoom / 1.25); else if (k === 'reset') fireZoomTo(1); else if (k === 'fit') fireFit(); else if (k === 'frame') fireFitFrame();
     });
     pbar.addEventListener('dblclick', (e) => { if (S.ui.fireEdit && e.target.closest('[data-pg]')) firePageAct('rename'); });
     pbar.addEventListener('change', (e) => {
@@ -5946,8 +5955,9 @@
       else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Surface page” buttons still switch pages)'); }
     });
     $$('#fireMode button').forEach((b) => b.addEventListener('click', () => {
-      const edit = b.dataset.mode === 'edit'; S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon();
-      if (!edit && !ENGINE && window.native.popOpen) popOpen();       // Show: the Surface pops out in a window of its own
+      const edit = b.dataset.mode === 'edit';
+      if (!edit && !ENGINE && window.native.popOpen) { popOpen(); return; }       // Show opens in a window of its own; this window stays in Edit
+      S.ui.fireEdit = edit; if (!edit) fireSel = null; renderFire(); saveUiSoon();
     }));
     // Lock (Show mode): covers the whole window until someone slides to unlock; an optional message shows on the cover
     $('#fireLock').addEventListener('click', () => SCLock.ask((msg) => { SCLock.lock(msg); setStatus(msg ? 'Controls locked: ' + msg : 'Controls locked'); }));
@@ -6894,7 +6904,7 @@
   const KEYS_GROUPS = [
     ['Cues and transport', [['F1 – F12', 'Fire cues 1–12'], ['Shift + F1 – F12', 'Select a cue without firing it'], ['Enter', 'GO the selected cue'], ['↑ / ↓', 'Select the previous / next cue'], ['Space', 'Pause / resume'], ['Esc', 'Deselect cues (stops playback when nothing is selected)']]],
     ['Timeline', [['Drag a clip', 'Move it'], ['Drag a clip edge', 'Trim it'], ['Double-click a lane', 'Add a marker'], ['Drag a marker', 'Change its time'], ['Delete', 'Remove the selected marker'], ['Click the ruler', 'Scrub / locate'], ['Ctrl + wheel', 'Zoom'], ['Shift + wheel', 'Scroll sideways'], ['Home', 'Fit all cues'], ['Alt + drag', 'No snapping'], ['Ctrl + E', 'Select every marker right of the playhead'], ['Ctrl + 8 / numpad *', 'Jump the view to the playhead']]],
-    ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also, Ctrl 0 = 100%)'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
+    ['Surface (Edit)', [['Page Up / Page Down', 'Previous / next page'], ['Ctrl / Shift + click', 'Select several elements (the first one is the Align reference)'], ['Ctrl + wheel', 'Zoom the edit view (Ctrl + / − also)'], ['Ctrl + 0', 'Fit frame: zoom to the page\'s frame'], ['Ctrl + 1', 'Show all: zoom to every element on the page'], ['Ctrl + F', 'Go to Show mode, full screen (the Show window covers the taskbar)'], ['Ctrl + W', 'In the Show window: leave full screen; press again to close the window'], ['Middle button + drag', 'Pan the edit view'], ['Delete', 'Remove the selected elements']]],
     ['Entry fields', [['Ctrl + wheel', 'Change a timecode, number or list field (a plain wheel only scrolls; Surface knobs still turn with the plain wheel)'], ['↑ / ↓', 'Change the part of a timecode under the cursor'], ['Shift', '× 10']]],
     ['Project', [['Ctrl + S', 'Save'], ['Ctrl + O', 'Open'], ['Ctrl + N', 'New project'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y / Ctrl + Shift + Z', 'Redo']]]
   ];
@@ -8303,7 +8313,13 @@
       const ctrl = e.ctrlKey || e.metaKey, np = e.code === 'NumpadAdd' || e.code === 'NumpadSubtract';
       const zin = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd', zout = e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract';
       if ((ctrl && (zin || zout)) || (!ctrl && np)) { e.preventDefault(); fireZoomTo(fireZoom * (zin ? 1.15 : 1 / 1.15)); return; }
-      if (ctrl && e.key === '0') { e.preventDefault(); fireZoomTo(1); return; }
+      if (ctrl && !e.shiftKey && e.key === '0') { e.preventDefault(); fireFitFrame(); return; }
+      if (ctrl && !e.shiftKey && e.key === '1') { e.preventDefault(); fireFit(); return; }
+      if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'f' && !ENGINE && window.native.popOpen) {      // straight into Show mode, full screen (kiosk)
+        e.preventDefault();      // the Show window opens full screen; this window stays in Edit
+        window.native.popOpen(true).then((r) => { if (!r || !r.ok) setStatus('Could not open the Show window' + (r && r.error ? ': ' + r.error : ''), 'err'); }).catch(() => {});
+        return;
+      }
       if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'a') {      // Select all: every shown element on this page (locked ones too, so they can be copied or aligned); not hidden ones, Stream Decks or Background graphics
         e.preventDefault();
         const ids = S.fire.items.filter((i) => onPage(i) && !i.hidden && !i.sub && i.kind !== 'deck' && !(i.kind === 'image' && i.bg)).map((i) => i.id);
