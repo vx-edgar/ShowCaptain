@@ -4596,7 +4596,7 @@
     if (!ipOk(d.ip)) return { cls: 'off', text: 'No IP', r: { net: false, cmd: false, fb: false, detail: 'no IP address set (open Devices)' } };
     if (!r || r.sig !== monSig(d)) return { cls: 'wait', text: 'Checking…', r: null };
     if (!r.net) return { cls: 'off', text: 'Offline', r };
-    if (r.cmd === true) return { cls: 'ok', text: r.fb ? 'Ready' : 'Ready · no feedback', r };
+    if (r.cmd === true) return { cls: 'ok', text: 'Ready', r };
     if (r.cmd === null) return { cls: 'warn', text: 'Online · not confirmed', r };
     return { cls: 'warn', text: 'Online · not ready', r };
   }
