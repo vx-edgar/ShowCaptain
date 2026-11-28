@@ -7000,6 +7000,7 @@
       case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = S.ui.fireLOff = S.ui.fireROff = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
       case 'keys': showKeys(); break;
       case 'about': showAbout(); break;
+      case 'manual': if (window.native.openManual) window.native.openManual(); break;
       case 'haptics': showHaptics(); break;
       default: break;
     }

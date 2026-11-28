@@ -240,6 +240,25 @@ ipcMain.handle('launch:changelog', () => {     // the Version history table of t
   } catch (_) { return []; }
 });
 ipcMain.handle('launch:takeOpen', () => { const p = pendingOpen; pendingOpen = null; return p; });
+let manualWin = null;
+function openManual() {                       // the user guide (docs/manual.html) in a window of its own
+  if (manualWin && !manualWin.isDestroyed()) { if (manualWin.isMinimized()) manualWin.restore(); manualWin.focus(); return; }
+  const f = path.join(__dirname, 'docs', 'manual.html');
+  if (!fs.existsSync(f)) { dialog.showErrorBox('User guide', 'The user guide file was not found next to the app.'); return; }
+  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  manualWin = new BrowserWindow({
+    width: Math.min(1100, Math.round(wa.width * 0.7)), height: Math.round(wa.height * 0.85), minWidth: 560, minHeight: 400,
+    backgroundColor: '#ffffff', title: 'Show Captain — User guide', autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const me = manualWin;
+  me.setMenuBarVisibility(false);
+  me.loadFile(f);
+  me.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; });
+  me.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); } });
+  me.on('closed', () => { if (manualWin === me) manualWin = null; });
+}
+ipcMain.on('app:manual', () => openManual());
 ipcMain.handle('app:about', () => ({ version: require('./package.json').scLabel || require('./package.json').version }));
 ipcMain.on('app:github', () => { shell.openExternal('https://github.com/vx-edgar').catch(() => {}); });      // only this one address
 ipcMain.handle('mode:info', () => {

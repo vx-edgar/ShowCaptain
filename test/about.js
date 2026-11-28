@@ -36,6 +36,11 @@ app.whenReady().then(async () => {
   const wasOpen = await run(`document.querySelector('#devPanel').classList.contains('open')`);
   await run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))`); await sleep(400);
   check('Ctrl+K toggles the Devices panel', (await run(`document.querySelector('#devPanel').classList.contains('open')`)) !== wasOpen);
+  await run(`document.querySelector('.menu-sep') && 0`);
+  await run(`document.querySelector('#helpMenu [data-cmd="manual"]').click()`); await sleep(1500);
+  const mw = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && /manual\.html/.test(w.webContents.getURL()));
+  check('Help > User guide opens the manual in its own window', !!mw && /docs[\\/]manual\.html$/.test(mw.webContents.getURL()), mw && mw.webContents.getURL());
+  if (mw) mw.close();
   check('no errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall about checks passed');
   app.exit(failed ? 1 : 0);

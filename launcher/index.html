@@ -141,6 +141,7 @@
       <button class="sbtn primary" id="newProj">New project</button>
       <button class="sbtn" id="openProj">Open project…</button>
       <button class="sbtn" id="ghub">GitHub</button>
+      <button class="sbtn" id="guide">User guide</button>
       <h2>Start in <span id="lead"></span></h2>
   <div class="cards" role="radiogroup" aria-label="View">
     <button class="card" data-mode="panel" role="radio" aria-checked="false">
@@ -271,6 +272,7 @@
     $('#prev').addEventListener('click', () => { if (pg > 0) { pg--; paintNews(); } });
     $('#next').addEventListener('click', () => { if (pg < Math.min(PAGES.length, 8) - 1) { pg++; paintNews(); } });
     $('#dots').addEventListener('click', (e) => { const i = e.target.closest('i'); if (i) { pg = Number(i.dataset.i); paintNews(); } });
+    $('#guide').addEventListener('click', () => { if (window.native.openManual) window.native.openManual(); });
     $('#ghub').addEventListener('click', () => { if (window.native.openGithub) window.native.openGithub(); });
     Promise.all([window.native.launchChangelog(), window.native.modeInfo()]).then(([rows, info]) => {
       if (!rows || !rows.length) { $('#news').textContent = 'No changelog found.'; return; }

@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('native', {
   // pop-out Show window
   about: () => ipcRenderer.invoke('app:about'),
   openGithub: () => ipcRenderer.send('app:github'),
+  openManual: () => ipcRenderer.send('app:manual'),
   popOpen: (kiosk) => ipcRenderer.invoke('pop:open', !!kiosk),
   popClose: () => ipcRenderer.send('pop:close'),
   popStatus: () => ipcRenderer.invoke('pop:status'),
