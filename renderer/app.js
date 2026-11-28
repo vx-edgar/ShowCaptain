@@ -6564,7 +6564,15 @@
       paintSliderEl(it); sliderSend(it, true); remoteEvt('value', { id: it.id, value: it.value }); scheduleSave();
     }, { passive: false });
     grid.addEventListener('dblclick', (e) => {
-      if (S.ui.fireEdit) return;
+      if (S.ui.fireEdit) {      // Edit: double-click an element brings the Properties panel back (if hidden) with that element in it
+        const el = e.target.closest('.fitem[data-id]'); if (!el) return;
+        const sub = e.target.closest('[data-sub]'), id = sub && el.classList.contains('fdeck') ? subId(el.dataset.id, sub.dataset.sub[0], Number(sub.dataset.sub.slice(1))) : el.dataset.id;
+        if (!fireItem(id)) return;
+        if (fireSel !== id) { fireSel = id; fireMulti = new Set([id]); }
+        if (S.ui.fireROff > 0) { S.ui.fireROff = 0; applyLayout(); saveUiSoon(); }
+        renderFire();
+        return;
+      }
       const kn = e.target.closest('.fknob');
       if (kn) { const it = fireItem(kn.dataset.id), svg = $('svg.kn', kn); if (it && it.enabled && !(it.centerBtn && svg && inKnobCentre(svg, e))) { it.value = it.def; sliderSend(it, true); renderFire(); scheduleSave(); } return; }
       const el = e.target.closest('.fslider');
