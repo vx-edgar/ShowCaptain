@@ -166,6 +166,35 @@ app.whenReady().then(async () => {
     const w2 = await run(`document.querySelector('.ruler-head').getBoundingClientRect().width`);
     check('dragging the column edge makes it narrower again', w2 < w1 - 100 && (await run(`__sc.S.ui.headW`)) > 0, { w1, w2 });
   }
+  // system time display next to Time of day
+  {
+    const a = await run(`document.querySelector('#sysClockTc').textContent`);
+    await sleep(300);
+    const b = await run(`document.querySelector('#sysClockTc').textContent`);
+    const nd = new Date();
+    check('system time display shows this PC time as timecode, frames ticking', a !== b && b.slice(0, 5) === `${String(nd.getHours()).padStart(2, '0')}:${String(nd.getMinutes()).padStart(2, '0')}`, [a, b]);
+    check('…with the frame rate', (await run(`document.querySelector('#sysClockFps').textContent`)) === '25 fps');
+    await shot(CUE ? 'cue-sysclock.png' : 'tl-sysclock.png');
+  }
+  // mouse wheel: only Ctrl + wheel changes a field
+  {
+    const wheel = (sel, init) => run(`(() => { const el = document.querySelector('${sel}'); el.focus(); el.dispatchEvent(new WheelEvent('wheel', Object.assign({ bubbles: true, cancelable: true, deltaY: -100 }, ${JSON.stringify(init)}))); return el.value; })()`);
+    await run(`document.querySelector('[data-bind="out.offset.tc"]').value = '00:00:05:00'`);
+    const v0 = await wheel('[data-bind="out.offset.tc"]', {});
+    check('plain wheel over a timecode field changes nothing', v0 === '00:00:05:00', v0);
+    const v1 = await wheel('[data-bind="out.offset.tc"]', { ctrlKey: true });
+    check('Ctrl + wheel changes it', v1 !== '00:00:05:00', v1);
+    const n0 = await run(`document.querySelector('[data-bind="out.ltc.offsetFrames"]').value`);
+    const n1 = await wheel('[data-bind="out.ltc.offsetFrames"]', {});
+    check('plain wheel over a number box changes nothing', n1 === n0, [n0, n1]);
+    const n2 = await wheel('[data-bind="out.ltc.offsetFrames"]', { ctrlKey: true });
+    check('Ctrl + wheel steps it', Number(n2) === Number(n0) + 1, [n0, n2]);
+    const s0 = await run(`document.querySelector('[data-bind="out.ltc.channel"]').value`);
+    const s1 = await wheel('[data-bind="out.ltc.channel"]', { deltaY: 100 });
+    check('plain wheel over a list changes nothing', s1 === s0, [s0, s1]);
+    const s2 = await wheel('[data-bind="out.ltc.channel"]', { deltaY: 100, ctrlKey: true });
+    check('Ctrl + wheel picks the next entry', s2 !== s0, [s0, s2]);
+  }
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? '\nFAILED' : '\nall tc-edit checks passed');
   app.exit(failed ? 1 : 0);

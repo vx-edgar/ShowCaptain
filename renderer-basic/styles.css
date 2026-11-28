@@ -283,3 +283,8 @@ body.tod #metaSource { color: var(--accent); font-weight: 700; letter-spacing: .
 body.tod #tcDisplay { color: var(--accent); }
 /* Send offset tag under the clock */
 .offtag { color: var(--go, #fa0); font-weight: 600; }
+/* system time next to the Time of day button */
+.sysclock { display: inline-flex; align-items: baseline; gap: .4rem; padding: .15rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2, transparent); }
+.sysclock b { font: 600 .95rem var(--mono); letter-spacing: .03em; color: var(--tc, var(--text)); }
+.sysclock small { font-size: .72rem; color: var(--muted); }
+body.tod .sysclock { border-color: var(--accent); }

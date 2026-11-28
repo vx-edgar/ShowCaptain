@@ -74,6 +74,12 @@ ol li,ul li{margin:3px 0}
 <li><b>Always on top</b> button on the Surface keeps the window above all others.</li>
 <li>Softer glow on buttons and faders, no glow under menus and pop-ups or round the Show pop-out.</li>
 <li><b>Rename folders</b> in the Elements list.</li>
+<li><b>Undo / redo everywhere</b>: <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>).</li>
+<li><b>Surface Edit</b>: Align and Distribute like Microsoft Office, lock elements, drag-box selection, guide lines (cyan = Screen frame), duplicate a page, rotate and flip Graphics and Icons. See <a href="#pages">Pages, frame and grid</a>.</li>
+<li><b>Lighting consoles</b> in Devices: grandMA2, grandMA3, ChamSys MagicQ and Avolites Titan, with ready-made presets (not yet tried on a real console).</li>
+<li><b>Resolume fades</b>: a Resolume value step can fade over a set time (ms), optionally from a start value.</li>
+<li><b>TC Timeline / TC Cue</b>: wider cue-name column (drag, or double-click to fit) with long names scrolling, <kbd>Ctrl</kbd>+<kbd>E</kbd> markers, <kbd>Ctrl</kbd>+<kbd>8</kbd> / numpad <kbd>*</kbd> to the playhead, <kbd>Esc</kbd> deselects, Time of day toggle.</li>
+<li><b>Help ▸ Keyboard shortcuts</b> is a tidy grouped list.</li>
 </ul>
 <p>The full list of changes for every version is in <b>Version history</b> in the README.</p>
 </section>
@@ -146,7 +152,7 @@ ol li,ul li{margin:3px 0}
 <h2>TC Cue</h2>
 <p>A cue is a piece of timecode with a <b>Start TC</b> and an <b>End TC</b> (or a length), and optionally an <b>audio file</b> that plays with it.</p>
 <ul>
-<li><b>Add cue</b> to make one; double-click a value to change it. Timecode fields change with the mouse wheel or <kbd>↑</kbd>/<kbd>↓</kbd> (<kbd>Shift</kbd> = 10 at a time).</li>
+<li><b>Add cue</b> to make one; double-click a value to change it. Timecode and number fields change with <kbd>Ctrl</kbd>+mouse wheel or <kbd>↑</kbd>/<kbd>↓</kbd> (<kbd>Shift</kbd> = 10 at a time). A plain wheel never changes a value, it only scrolls.</li>
 <li><b>At end</b> sets what happens when a cue finishes (stop, hold, go on to the next).</li>
 <li>Press <kbd>F1</kbd>–<kbd>F12</kbd> to fire cues 1–12, or select a cue and press <kbd>Enter</kbd> (GO).</li>
 <li><kbd>Space</kbd> pauses and resumes, <kbd>Esc</kbd> stops.</li>
@@ -343,6 +349,7 @@ ol li,ul li{margin:3px 0}
 <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo the last change, in every view (Surface, TC Cue, TC Timeline, Schedule, Devices). Inside a text box it undoes your typing.</td></tr>
 <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo</td></tr>
 <tr><td><kbd>Ctrl</kbd>+wheel, <kbd>Shift</kbd>+wheel</td><td>Zoom, scroll the timeline</td></tr>
+<tr><td><kbd>Ctrl</kbd>+wheel over a timecode, number or list field</td><td>Change its value (<kbd>Shift</kbd> = ×10); a plain wheel only scrolls. Surface knobs still turn with the plain wheel.</td></tr>
 <tr><td>Surface Edit: <kbd>Ctrl</kbd>+wheel, middle button drag</td><td>Zoom and pan the edit view (<kbd>Ctrl</kbd> + / − also, <kbd>Ctrl</kbd>+<kbd>0</kbd> = 100%)</td></tr>
 </table></div>
 <p>The same list is in the app under <b>Help ▸ Keyboard shortcuts</b>.</p>

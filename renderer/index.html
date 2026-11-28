@@ -129,15 +129,16 @@
 
             <div id="paneNative" class="tabpane">
               <div class="row">
-                <label>Start at <input class="tcin" data-tc data-bind="manual.start" spellcheck="false" title="Arrow keys or mouse wheel change the HH / MM / SS / FF part under the cursor (Shift = ×10)"></label>
+                <label>Start at <input class="tcin" data-tc data-bind="manual.start" spellcheck="false" title="Arrow keys or Ctrl + mouse wheel change the HH / MM / SS / FF part under the cursor (Shift = ×10)"></label>
                 <button id="btnTod" class="btn small" aria-pressed="false" title="Toggle. While on, the timecode is this PC’s time of day and it overrides every cue (GO does nothing until you turn it off).">◷ Time of day</button>
+                <span class="sysclock" title="This PC’s time right now (atomic-clock corrected once checked), as timecode at the project frame rate"><b id="sysClockTc" class="mono">--:--:--:--</b><small id="sysClockFps">-- fps</small></span>
                 <button id="btnNtp" class="btn small" title="Measure this PC's clock against an atomic-clock NTP server chosen from your time zone">⏱ Sync atomic clock</button>
                 <span class="spacer"></span>
-                <label>Locate to <input id="jumpTo" class="tcin" data-tc-plain value="01:00:00:00" spellcheck="false" title="Arrow keys or mouse wheel change the part under the cursor (Shift = ×10)"></label>
+                <label>Locate to <input id="jumpTo" class="tcin" data-tc-plain value="01:00:00:00" spellcheck="false" title="Arrow keys or Ctrl + mouse wheel change the part under the cursor (Shift = ×10)"></label>
                 <button id="btnJump" class="btn small">Locate</button>
               </div>
               <div id="ntpRow" class="ntp muted"><span id="ntpMsg">Clock not checked yet.</span> <button id="btnNtpSys" class="btn small hidden" title="Windows only — needs Administrator">Set Windows clock</button></div>
-              <p class="hint">Free-runs from the start time. Click a timecode field and use <kbd>↑</kbd>/<kbd>↓</kbd>, or scroll the mouse wheel over HH, MM, SS or FF to change it (<kbd>Shift</kbd> = ×10).</p>
+              <p class="hint">Free-runs from the start time. Click a timecode field and use <kbd>↑</kbd>/<kbd>↓</kbd>, or hold <kbd>Ctrl</kbd> and scroll the mouse wheel over HH, MM, SS or FF to change it (<kbd>Shift</kbd> = ×10).</p>
             </div>
 
             <div id="paneFile" class="tabpane hidden">
@@ -186,7 +187,7 @@
                 <option value="-">− behind (earlier)</option>
               </select>
             </label>
-            <label>Offset <input class="tcin" data-tc data-bind="out.offset.tc" spellcheck="false" title="Arrow keys or mouse wheel change the part under the cursor (Shift = ×10)"></label>
+            <label>Offset <input class="tcin" data-tc data-bind="out.offset.tc" spellcheck="false" title="Arrow keys or Ctrl + mouse wheel change the part under the cursor (Shift = ×10)"></label>
           </div>
           <p class="hint">Shifts the time sent on LTC, MTC, Art-Net, OSC and UDP. 00:00:00:00 sends the time as it is. The clock on screen keeps showing the cue time.</p>
         </div>
