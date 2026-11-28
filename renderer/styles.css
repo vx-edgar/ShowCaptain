@@ -1184,3 +1184,6 @@ html .toolbar-bar .fh-right .seg button, html[data-ui] .toolbar-bar .fh-right .s
 /* No empty band between the title bar (state badge) and the button row below it */
 html body .toolbar-bar, html[data-ui] body .toolbar-bar { padding-top: 0; }
 html body .menubar, html[data-ui] body .menubar { height: 2.6rem; }
+
+/* The collapsed Elements / Properties side tabs: 1.5 times bigger */
+html .fire-tab { font-size: 1.2rem; padding: .75rem .52rem; }
