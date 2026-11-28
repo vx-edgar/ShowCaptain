@@ -525,7 +525,9 @@ ipcMain.on('win:tbo', (e, p) => {      // the page tells us its top bar's height
   const hex = (v, d) => (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(v)) ? v : d);
   try { win.setTitleBarOverlay({ color: hex(p.color, '#00000000'), symbolColor: hex(p.sym, '#e6e9ee'), height: Math.max(28, Math.min(64, Math.round(Number(p.h) || 40))) }); } catch (_) { /* older Windows */ }
 });
-ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) win.setAlwaysOnTop(!!on, 'floating'); });   // Surface window stays above other windows
+let winTopPref = null;      // AOT: null until set in this run; kept across mode switches (TC Cue / TC Timeline / Surface)
+ipcMain.on('win:top', (e, on) => { if (win && !win.isDestroyed() && e.sender === win.webContents) { winTopPref = !!on; win.setAlwaysOnTop(!!on, 'floating'); } });
+ipcMain.handle('win:top?', () => winTopPref);   // Surface window stays above other windows
 ipcMain.on('pop:top', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetTop(on); });
 ipcMain.on('pop:kiosk', (e, on) => { if (popAlive() && e.sender === pop.webContents) popSetKiosk(on); });
 ipcMain.on('pop:winctl', (e, act) => {      // the corner buttons of the full-screen Show window

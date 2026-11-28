@@ -1901,5 +1901,12 @@
     worker.postMessage('start');
     E.loading = false;
     setStatus('Ready');
+    // AOT (always on top) next to Minimize: one setting for the window, shared with the Surface and TC Timeline
+    { const b = $('#aotBtn');
+      const show = (on) => { if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } };
+      if (b && window.native.winTop) {
+        Promise.resolve(window.native.winTopGet ? window.native.winTopGet() : null).then((v) => show(!!v)).catch(() => {});
+        b.addEventListener('click', () => { const on = !b.classList.contains('on'); window.native.winTop(on); show(on); setStatus(on ? 'Window stays on top of other windows' : 'Window no longer stays on top'); });
+      } }
   })();
 })();
