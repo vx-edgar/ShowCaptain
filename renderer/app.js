@@ -7044,7 +7044,7 @@
       <p>A hobby project, and free to use for now.</p>
       <p class="about-disc">Provided as is, without warranty or guarantee. Use at your own risk. The author is not responsible for any malfunction, loss or damage that comes from using it.</p>
       <p><a href="#" class="about-link">github.com/vx-edgar</a></p>
-      <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a></p>
+      <p>Found a bug? Please email <a href="#" class="about-mail">ednalla.92988@gmail.com</a> and tell me which version you are running (it is shown at the top of this window: “Version ${esc(String(info.version || ''))}”). The link fills it in for you.</p>
       <div class="modal-actions"><button class="btn small primary">Close</button></div></div>`;
     const done = () => wrap.remove();
     wrap.querySelector('.modal-actions button').addEventListener('click', done);
