@@ -1156,3 +1156,9 @@ body[data-page="fire"] .menubar-right .fh-right { display: flex; }
 body:has(.firepage.editing) .menubar-right .show-only { display: none; }
 body:not(:has(.firepage.editing)) .menubar-right .edit-only { display: none; }
 .menubar-right { margin-left: auto; }
+
+/* Surface tools: on the right of the Save / Mini window / Devices row (replaces the top-bar placement above) */
+.menubar-right .fh-right, body[data-page="fire"] .menubar-right .fh-right { display: none; }
+.toolbar-bar .fh-right { display: none; flex-wrap: nowrap; align-items: center; gap: .45rem; white-space: nowrap; }
+body[data-page="fire"] .toolbar-bar .fh-right { display: flex; }
+body:has(.firepage.editing) .toolbar-bar .fh-right .show-only { display: none; }
