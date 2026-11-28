@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
   await run(`__sc.setFrameRatio('16:9')`); await sleep(200);
   const f = await run(`(() => { const f = __sc.S.fire.frame; return { cx: f.x + f.w / 2, cy: f.y + f.h / 2 }; })()`);
   check('the Screen frame sits on 0,0', f.cx === 60 && f.cy === 60, f);
-  // remote: no frame -> 0,0 in the middle, scale adapts to the furthest element
+  // remote: no frame -> zoom to fit all elements
   await run(`(() => { __sc.S.fire.frame.ratio = 'off'; __sc.S.fire.items.length = 0; __sc.S.fire.items.push(${JSON.stringify(base('r1', 58, 58, 4, 4))}, ${JSON.stringify(base('r2', 100, 58, 4, 4))}); __sc.renderFire(); })()`); await sleep(800);
   const rw = new BrowserWindow({ show: false, width: 1200, height: 700 });
   await rw.loadURL('http://127.0.0.1:' + PORT + '/'); await sleep(3000);
@@ -38,7 +38,8 @@ app.whenReady().then(async () => {
   const a = await rw.webContents.executeJavaScript(probe);
   const mid1 = (a.gl + a.gr) / 2, c1 = (a.items[0][0] + a.items[0][1]) / 2;
   check('remote: a far element on the right still fits on screen', a.items.length === 2 && a.items.every((q) => q[0] >= a.gl - 1 && q[1] <= a.gr + 1) && a.gr <= a.vw + 1, a);
-  check('remote: 0,0 stays in the middle of the view', Math.abs(c1 - mid1) < 3, [c1, mid1]);
+  // since 1.7.10+ (Edgar): no frame = zoom to fit all elements, centred on them (not on 0,0)
+  { const L = Math.min(...a.items.map((q) => q[0])), R = Math.max(...a.items.map((q) => q[1])); check('remote: no frame fits the elements and centres them', Math.abs((L + R) / 2 - mid1) < 3 && (R - L) / (a.gr - a.gl) > 0.85, [L, R, a.gl, a.gr]); }
   console.log(failed ? '\nFAILED' : '\nall centre-coords checks passed');
   app.exit(failed ? 1 : 0);
 });
