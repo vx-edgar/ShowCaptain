@@ -64,10 +64,21 @@ ol li,ul li{margin:3px 0}
 </nav>
 <main>
 <h1>Show Captain Manual</h1>
-<p class="ver">For version <b>1.7.7sch</b> (Windows, portable .exe). This manual is updated with every build.</p>
+<p class="ver">For version <b>1.7.8</b> (Windows, portable .exe). This manual is updated with every build.</p>
 
 <section id="new">
-<h2>What's new in 1.7.7sch</h2>
+<h2>What's new in 1.7.8</h2>
+<ul>
+<li><b>External TC</b> (TC Timeline): pick <b>External TC</b> as the source and the timeline follows incoming LTC, MIDI Timecode or Art-Net timecode. It plays the cue under the incoming time and fires its markers. Set an <b>input offset</b> (with Reset), and a <b>follow mode</b> for weak or dropped signals: <b>Lock</b> (follow exactly, hold on dropout), <b>Smooth</b> (ride out small jumps) or <b>Continue</b> (keep running on its own if the signal drops).</li>
+<li><b>Paused timecode is amber</b> in TC Cue, TC Timeline, the mini window and on the iPad, so you can see at a glance it's paused.</li>
+<li>The timecode <b>glow</b> now works in the Windows 11 look.</li>
+<li>The <b>playhead stays</b> where a cue ended or was stopped, instead of jumping back.</li>
+<li><b>Send offset</b> has a <b>Reset</b> button.</li>
+<li>No flash of the old look when Show Captain starts.</li>
+<li><b>Mouse wheel</b>: hold <kbd>Ctrl</kbd> to change timecode, number boxes and lists with the wheel; the plain wheel just scrolls. Surface knobs and Stream Deck dials still turn with the plain wheel.</li>
+<!--CENTRED-->
+</ul>
+<h2>Earlier: 1.7.7sch</h2>
 <ul>
 <li><b>Schedule</b>: press Surface buttons, or play TC Cue / TC Timeline cues, at set times. See <a href="#schedule">Schedule</a>.</li>
 <li><b>Schedule tab</b> next to Surface, TC Cue and TC Timeline at the top.</li>
@@ -173,7 +184,8 @@ ol li,ul li{margin:3px 0}
 <li>Select several markers with <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+click to edit what they share at once.</li>
 <li>Each marker has its own colour. Its <b>Properties</b> hold the list of commands it sends (see <a href="#commands">Commands</a>).</li>
 </ul>
-<p><b>Sync / offset</b>: <b>Send offset</b> shifts the time sent on all outputs. <b>NTP</b> checks this PC's clock against an atomic clock for your time zone, and can set the Windows clock (needs Administrator).</p>
+<p><b>External TC</b> (TC Timeline): choose <b>External TC</b> as the source (instead of Generator or Audio file) and pick LTC, MIDI Timecode or Art-Net in. The timeline chases the incoming time, plays the cue under it and fires its markers. <b>Input offset</b> shifts the incoming time (<b>Reset</b> sets it back to 0). <b>Follow</b>: <b>Lock</b> follows exactly and holds if the signal drops, <b>Smooth</b> rides out small jumps, <b>Continue</b> keeps running on its own when the signal drops.</p>
+<p><b>Sync / offset</b>: <b>Send offset</b> shifts the time sent on all outputs (<b>Reset</b> sets it back to 0). <b>NTP</b> checks this PC's clock against an atomic clock for your time zone, and can set the Windows clock (needs Administrator).</p>
 </section>
 
 <section id="surface">

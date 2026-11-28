@@ -1,8 +1,8 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.7",
-  "scLabel": "1.7.7sch",
+  "version": "1.7.8",
+  "scLabel": "1.7.8",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
   "author": "Show Captain",
@@ -60,7 +60,7 @@
       "artifactName": "Show-Captain-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "Show-Captain-1.7.7sch-portable.${ext}"
+      "artifactName": "Show-Captain-${version}-portable.${ext}"
     },
     "mac": {
       "target": [
