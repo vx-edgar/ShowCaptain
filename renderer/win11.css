@@ -362,3 +362,6 @@ html[data-ui="win11"] .transport .btn { min-height: 42px; padding: 0 20px; font-
 /* no drop-shadow halo under flyouts, drawers and dialogs */
 html[data-ui="win11"] .menu, html[data-ui="win11"] .remote-pop, html[data-ui="win11"] .drawer, html[data-ui="win11"] .modal,
 html[data-ui="win11"] .devwin, html[data-ui="win11"] .fontpop, html[data-ui="win11"] #pin form { box-shadow: none !important; }
+html[data-ui="win11"] .tl-folder { margin: 4px 4px 2px; border-radius: 4px; border: 0; position: relative; }
+html[data-ui="win11"] .tl-folder.cur::before { content: ""; position: absolute; left: 0; top: 50%; height: 16px; margin-top: -8px; width: 3px; border-radius: 2px; background: var(--accent); }
+html[data-ui="win11"] .tl-cues .cue-item { margin-left: 14px; }
