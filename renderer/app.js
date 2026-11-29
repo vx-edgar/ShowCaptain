@@ -6461,7 +6461,8 @@
         const cell = fireCell(), x0 = e.clientX, y0 = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
         let moved = false;
         const mv = (ev) => {
-          const dx = Math.round((ev.clientX - x0) / cell), dy = Math.round((ev.clientY - y0) / cell);
+          let dx = Math.round((ev.clientX - x0) / cell), dy = Math.round((ev.clientY - y0) / cell);
+          if (!resize && ev.shiftKey) { if (Math.abs(ev.clientX - x0) >= Math.abs(ev.clientY - y0)) dy = 0; else dx = 0; }      // moving with Shift held: only across or only up / down, whichever way the mouse went further
           const v0 = it.kind === 'slider' && isVert(it);
           // while resizing: Shift keeps the shape (aspect ratio), Alt resizes from the centre, Shift + Alt (or Shift + Ctrl) does both
           const keepAR = ev.shiftKey, centre = ev.altKey || (ev.ctrlKey && ev.shiftKey);
