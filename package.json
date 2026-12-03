@@ -1,8 +1,8 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.14",
-  "scLabel": "1.7.14",
+  "version": "1.7.15",
+  "scLabel": "1.7.15",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
   "author": "Edgar Pulido",
