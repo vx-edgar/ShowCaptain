@@ -9385,7 +9385,19 @@
       e.stopPropagation();
       const wasHidden = menu.classList.contains('hidden');
       closeMenus();
+      menu.style.position = menu.style.left = menu.style.top = '';      // back under File in the title bar
       if (wasHidden) { menu.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true'); }
+    });
+    // the project bar in the toolbar (same as TC Cue) opens the same menu, just below it
+    const pick = $('#projPick');
+    if (pick) pick.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasHidden = menu.classList.contains('hidden') || menu.style.position !== 'fixed';
+      closeMenus(); pick.setAttribute('aria-expanded', 'false');
+      if (!wasHidden) { menu.style.position = menu.style.left = menu.style.top = ''; return; }
+      const r = pick.getBoundingClientRect();
+      Object.assign(menu.style, { position: 'fixed', left: Math.round(r.left) + 'px', top: Math.round(r.bottom + 6) + 'px' });
+      menu.classList.remove('hidden'); pick.setAttribute('aria-expanded', 'true');
     });
     menu.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-p]');

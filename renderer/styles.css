@@ -1248,3 +1248,10 @@ html .toolbar-bar .tbtn.go small, html[data-ui] .toolbar-bar .tbtn.go small { fo
 .frow-head { grid-template-columns: 2rem 1.6rem 1.6rem 1fr; }
 .frow { grid-template-columns: 2rem 1.6rem 1.6rem .7rem minmax(0, 1fr) auto; }
 .frow .lk { justify-self: center; }
+/* Project bar at the start of the toolbar, the same as TC Cue: Project · name · unsaved dot · ▾ (opens the File menu), then Save */
+.toolbar-bar .tb-proj { display: flex; align-items: center; gap: .5rem; flex: none; }
+.toolbar-bar .proj-btn { display: flex; align-items: center; gap: .5rem; max-width: 22rem; }
+.toolbar-bar .proj-btn .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.toolbar-bar .proj-btn .dirty { color: var(--go); font-size: .8rem; margin-left: -.15rem; }
+.toolbar-bar .proj-btn .dirty.hidden { display: none; }
+body.notc .toolbar-bar .tb-proj + .tsep { display: none; }

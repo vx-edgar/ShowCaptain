@@ -11,7 +11,7 @@
 <body data-state="stopped">
   <!-- ============ menu bar ============ -->
   <header class="menubar">
-    <div class="brand"><span class="brand-mark"></span>Show Captain</div><i id="projDirty" class="tbdot hidden" role="img" aria-label="Unsaved changes" title="Unsaved changes"></i>
+    <div class="brand"><span class="brand-mark"></span>Show Captain</div>
 
     <div class="menu-wrap project">
       <button id="projBtn" class="mbtn" aria-haspopup="true" aria-expanded="false">File</button>
@@ -70,7 +70,6 @@
       </div>
     </div>
 
-    <div class="doc-title"><span id="projName">Untitled</span></div>
     <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
       <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Surface</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
     </div>
@@ -79,13 +78,19 @@
 
   <!-- ============ toolbar ============ -->
   <div class="toolbar-bar" role="toolbar">
+    <div class="tb-proj">      <!-- the same project bar as TC Cue: name, unsaved dot, ▾ opens the File menu; Save -->
+      <button id="projPick" class="tbtn proj-btn" aria-haspopup="true" aria-expanded="false" title="Project: open, save, recent projects">
+        <span class="muted">Project</span> <span id="projName" class="pname">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span> <span class="muted">▾</span>
+      </button>
+      <button id="projSave" class="tbtn" title="Ctrl+S">Save</button>
+    </div>
+    <i class="tsep tport"></i>
     <button id="btnPlay" class="tbtn play tport" title="Play / resume (Space)">▶ Play</button>
     <button id="btnPause" class="tbtn tport" title="Pause (Space)">❚❚ Pause</button>
     <button id="btnStop" class="tbtn stop tport" title="Stop (Esc)">■ Stop</button>
     <i class="tsep tport"></i>
     <button id="btnGo" class="tbtn go tport" title="Start the selected cue (Enter)">GO <small>selected cue</small></button>
     <i class="tsep tport"></i>
-    <button id="projSave" class="tbtn" title="Ctrl+S">Save</button>
     <button id="miniBtn" class="tbtn" title="Floating always-on-top window with the timecode and Play / Pause / Stop">Mini window</button>
     <button id="devBtn" class="tbtn" title="WATCHOUT directors, Resolume PCs, PJLink projectors and the Hive queen: set them once, use them in every command">Devices</button>
     <span class="spacer"></span>
