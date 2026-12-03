@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
     S.devices.wo.directors = [{ id: 'd1', name: 'Dir', ip: '10.0.0.5', on: true }];
     sc.addFireItem('button'); const b = S.fire.items[S.fire.items.length - 1];
     b.actions = [{ type: 'watchout', act: 'run', tl: 'Intro', on: true }]; b.label = 'Intro'; sc.addDeckItem('plus', '');
-    const d = S.fire.items.find((i) => i.kind === 'deck'); d.keys[0].link = b.id;
+    const d = S.fire.items.find((i) => i.kind === 'deck'); d.dpages[0].keys[0].link = b.id;
     sc.WO.links['10.0.0.5'] = { ok: true, show: { tls: [{ id: '7', name: 'Main Timeline' }, { id: '9', name: 'Intro' }] }, state: { '9': { st: 'run', time: 0, at: 0 } } };
   })()`);
   // the live link is overwritten by the real watcher (no director here), so set the state and read the status in one go

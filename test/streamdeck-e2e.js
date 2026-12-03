@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
 
   // ---- add a Stream Deck + and look at the picture
   await run('window.__sc.addDeckItem("plus", "")');
-  const deck = await run('(() => { const d = window.__sc.S.fire.items.find(i => i.kind === "deck"); return { id: d.id, keys: d.keys.length, dials: d.dials.length, w: d.w, h: d.h }; })()');
+  const deck = await run('(() => { const d = window.__sc.S.fire.items.find(i => i.kind === "deck"); return { id: d.id, keys: d.dpages[0].keys.length, dials: d.dpages[0].dials.length, w: d.w, h: d.h }; })()');
   check('deck item: 8 keys, 4 knobs', deck.keys === 8 && deck.dials === 4, JSON.stringify(deck));
   check('picture: 8 keys, 4 knobs, 1 touch strip with 4 zones', await run(`(() => { const b = document.querySelector('.fdeck[data-id="${deck.id}"]'); return b && b.querySelectorAll('.dkey').length === 8 && b.querySelectorAll('.ddial').length === 4 && b.querySelectorAll('.dlcd').length === 1 && b.querySelectorAll('.dzone').length === 4; })()`));
   check('inspector shows the deck', await run('/Stream Deck/.test(document.querySelector("#fireInsp .ihead").textContent)'));
@@ -65,11 +65,11 @@ app.whenReady().then(async () => {
   // ---- programme key 1 (OSC), knob 1 (OSC float), knob 2 push action; add a Surface button and link key 2 to it
   await run(`(() => {
     const S = window.__sc.S, d = S.fire.items.find(i => i.kind === 'deck');
-    Object.assign(d.keys[0], { label: 'GO', color: '#f2555a', actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/key1', args: 'i:1' }] });
-    Object.assign(d.dials[0], { label: 'Level', host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob1', min: 0, max: 1, value: 0.5, def: 0.2, ticks: 10 });
-    d.dials[1].actions = [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/push2', args: '' }];
+    Object.assign(d.dpages[0].keys[0], { label: 'GO', color: '#f2555a', actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/key1', args: 'i:1' }] });
+    Object.assign(d.dpages[0].dials[0], { label: 'Level', host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob1', min: 0, max: 1, value: 0.5, def: 0.2, ticks: 10 });
+    d.dpages[0].dials[1].actions = [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/push2', args: '' }];
     S.fire.items.push({ id: 'pbtn1', kind: 'button', label: 'Blackout', color: '#3b8eea', x: 0, y: 8, w: 2, h: 2, mode: 'toggle', tOn: '1', tOff: '0', state: false, actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/panel/blackout', args: '1' }] });
-    d.keys[1].link = 'pbtn1';
+    d.dpages[0].keys[1].link = 'pbtn1';
     window.__sc.renderFire();
   })()`);
   check('linked key shows the Surface button label', await run(`document.querySelector('.fdeck [data-sub="k1"] span').textContent === 'Blackout'`));
@@ -126,7 +126,7 @@ app.whenReady().then(async () => {
 
   // ---- acceleration: slow clicks move 1 step, fast clicks up to 10×
   const acc = await run(`(async () => {
-    const d = window.__sc.S.fire.items.find(i => i.kind === 'deck').dials[2];
+    const d = window.__sc.S.fire.items.find(i => i.kind === 'deck').dpages[0].dials[2];
     Object.assign(d, { min: 0, max: 1000, value: 500, def: 500, ticks: 1000, type: 'i', accel: 10, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob3' });
     const turn = (a) => window.__sc.onDeckInput({ serial: 'FAKE1', type: 'rotate', ctl: 'encoder', index: 2, amount: a });
     const out = [];
@@ -177,14 +177,14 @@ app.whenReady().then(async () => {
   fs.writeFileSync(path.join(__dirname, 'streamdeck-screenshot.png'), shot1.toPNG());
 
   // ---- every model can be added and drawn
-  const all = await run(`(() => { const out = []; for (const m of window.__sc.DECK_MODELS.values()) { window.__sc.addDeckItem(m.id, ''); const d = window.__sc.S.fire.items[window.__sc.S.fire.items.length - 1]; const b = document.querySelector('.fdeck[data-id="' + d.id + '"]'); out.push(m.id + ':' + (b ? b.querySelectorAll('.dkey').length + '/' + b.querySelectorAll('.ddial').length : 'none') + (d.keys.length === m.keys.length && d.dials.length === m.encoders.length ? '' : '!')); } return out; })()`);
+  const all = await run(`(() => { const out = []; for (const m of window.__sc.DECK_MODELS.values()) { window.__sc.addDeckItem(m.id, ''); const d = window.__sc.S.fire.items[window.__sc.S.fire.items.length - 1]; const b = document.querySelector('.fdeck[data-id="' + d.id + '"]'); out.push(m.id + ':' + (b ? b.querySelectorAll('.dkey').length + '/' + b.querySelectorAll('.ddial').length : 'none') + (d.dpages[0].keys.length === m.keys.length && d.dpages[0].dials.length === m.encoders.length ? '' : '!')); } return out; })()`);
   check('all models render', all.every((x) => !/none|!/.test(x)), all.join(' '));
 
   // ---- the deck is saved with the session
   await sleep(900);
   win.webContents.reload();
   await sleep(2500);
-  const kept = await run(`(() => { const d = window.__sc.S.fire.items.find(i => i.kind === 'deck' && i.model === 'plus'); return d && d.keys[0].label === 'GO' && d.keys[1].link === 'pbtn1' && d.dials[0].ticks === 10 && d.dials[1].actions.length === 1 && d.scale === 1.5 && d.w === 6; })()`);
+  const kept = await run(`(() => { const d = window.__sc.S.fire.items.find(i => i.kind === 'deck' && i.model === 'plus'); return d && d.dpages[0].keys[0].label === 'GO' && d.dpages[0].keys[1].link === 'pbtn1' && d.dpages[0].dials[0].ticks === 10 && d.dpages[0].dials[1].actions.length === 1 && d.scale === 1.5 && d.w === 6; })()`);
   check('deck programming survives a reload', kept);
 
   await run(`document.getElementById('deckBtn').click()`);

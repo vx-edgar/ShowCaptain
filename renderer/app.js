@@ -192,6 +192,7 @@
 
   const E = {
     rate: RATES['25'],
+    deckPg: new Map(),  // Stream Deck id -> page showing now (live, not saved)
     clock: { running: false, p0: 0, t0: 0 },
     active: null,
     paused: false,
@@ -361,8 +362,11 @@
         if (!now) continue;
         if ('state' in now) it.state = now.state;
         if (typeof now.value === 'number' && 'min' in it) it.value = clamp(now.value, it.min, it.max);
-        if (Array.isArray(it.keys) && Array.isArray(now.keys)) it.keys.forEach((k, n) => { if (now.keys[n] && 'state' in now.keys[n]) k.state = now.keys[n].state; });
-        if (Array.isArray(it.dials) && Array.isArray(now.dials)) it.dials.forEach((d, n) => { const o = now.dials[n]; if (o && typeof o.value === 'number' && 'min' in d) d.value = clamp(o.value, d.min, d.max); });
+        if (Array.isArray(it.dpages) && Array.isArray(now.dpages)) it.dpages.forEach((pg, pi) => {
+          const np = now.dpages[pi]; if (!np) return;
+          pg.keys.forEach((k, n) => { if (np.keys[n] && 'state' in np.keys[n]) k.state = np.keys[n].state; });
+          pg.dials.forEach((d, n) => { const o = np.dials[n]; if (o && typeof o.value === 'number' && 'min' in d) d.value = clamp(o.value, d.min, d.max); });
+        });
       }
       for (const it of f.items || []) {                              // a slider brought back from deletion starts at its default
         if ('min' in it && 'max' in it && typeof it.value !== 'number') it.value = clamp(Number(it.def) || 0, it.min, it.max);
@@ -3762,7 +3766,7 @@
     const k = id.indexOf(SUBSEP);
     if (k < 0) return S.fire.items.find((i) => i.id === id);
     const d = S.fire.items.find((i) => i.id === id.slice(0, k) && i.kind === 'deck');
-    return d ? d.keys.find((x) => x.id === id) || d.dials.find((x) => x.id === id) : undefined;
+    return d ? dkeys(d).find((x) => x.id === id) || ddials(d).find((x) => x.id === id) : undefined;
   };
   const fnum = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
   // ---- pages and screen frame
@@ -4488,7 +4492,7 @@
     const it = fireItem(id);
     if (it && it.sub) {                     // a Stream Deck key / knob: clear it, the deck stays
       const deck = deckOf(it), n = subIndex(it);
-      if (deck) { if (it.sub === 'key') deck.keys[n] = blankKey(deck.id, n); else deck.dials[n] = blankDial(deck.id, n); }
+      if (deck) { if (it.sub === 'key') dkeys(deck)[n] = blankKey(deck.id, n); else ddials(deck)[n] = blankDial(deck.id, n); }
       renderFire(); scheduleSave(); return;
     }
     S.fire.items = S.fire.items.filter((i) => i.id !== id);
@@ -4860,7 +4864,7 @@
   const isTlStep = (a) => !!a && a.type === 'watchout' && WO_TL_ACTS.includes(a.act);
   function woNeededForDeck() {       // watch the director when a Stream Deck shows the status of a timeline
     const its = S.fire.items;
-    return its.some((i) => i.kind === 'deck') && its.some((i) => (i.kind === 'button' && i.actions.some(isTlStep)) || (i.kind === 'deck' && (i.keys || []).some((k) => k && !k.link && (k.actions || []).some(isTlStep))));
+    return its.some((i) => i.kind === 'deck') && its.some((i) => (i.kind === 'button' && i.actions.some(isTlStep)) || (i.kind === 'deck' && deckAllKeys(i).some((k) => k && !k.link && (k.actions || []).some(isTlStep))));
   }
   function tlStatus(actions) {       // 'run' | 'pause' | 'stop' for the timeline this button controls, '' when unknown
     const a = (actions || []).find(isTlStep); if (!a) return '';
@@ -4913,7 +4917,7 @@
     for (const it of S.fire.items) {
       if (it.kind !== 'deck') continue;
       const el = fireEl(it.id); if (!el) continue;
-      (it.keys || []).forEach((_, i) => {
+      dkeys(it).forEach((_, i) => {
         const kel = $(`.dkey[data-sub="k${i}"]`, el), v = keyView(it, i); if (!kel || !v) return;
         kel.classList.toggle('tl', !!v.tl);
         if (v.tl) kel.style.setProperty('--tl', TL_COL[v.tl]); else kel.style.removeProperty('--tl');
@@ -5331,6 +5335,7 @@
     const sw = FIRE_COLORS.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
     const deck = it.sub ? deckOf(it) : null;
     if (deck && it.link) { el.innerHTML = subHeadHtml(it, deck) + linkedSubHtml(it, deck); return; }
+    if (deck && it.nav) { el.innerHTML = subHeadHtml(it, deck) + navKeyHtml(it, deck, sw); return; }
     const common = deck ? subHeadHtml(it, deck) + `
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"${it.sub === 'key' ? ' placeholder="text on the key"' : ''}></label>
       <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>` : `
@@ -5651,54 +5656,80 @@
     return { w: Math.max(1, Math.round(b.w * scale * g)), h: Math.max(2, Math.round(b.h * scale * g)) };
   };
   const deckShape = (L) => (L ? `${L.cols}x${L.rows}:${L.keys.length}:${L.encoders.length}:${L.lcds.length}` : '');
-  function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false }; }
+  function blankKey(deckId, i) { return { id: subId(deckId, 'k', i), sub: 'key', kind: 'button', link: '', label: '', color: FIRE_COLORS[0], actions: [], mode: 'momentary', tOn: '1', tOff: '0', state: false, nav: '', navTo: 1 }; }
   function blankDial(deckId, i) {
     return { id: subId(deckId, 'd', i), sub: 'dial', kind: 'knob', link: '', label: `Knob ${i + 1}`, color: '#3fc380', host: '127.0.0.1', port: 8000, address: `/knob/${i + 1}`, min: 0, max: 1, def: 0, value: 0, type: 'f', orient: 'auto', onRelease: false, showValue: true,
       target: 'osc', woKey: '', woFade: 0, resAct: 'layopacity', resLayer: 1, resClip: 1, resGroup: 1, hiveAct: 'intensity', hiveLayer: 1, hiveDev: '*', vmixAct: 'mastervol', vmixInput: '', milAct: 'opacity', milLayer: '', wrap: false, centerBtn: false, ticks: 100, accel: 1, actions: [] };
   }
-  function cleanDeck(it, id) {
-    const model = typeof it.model === 'string' && it.model ? it.model.slice(0, 40) : 'original-mk2';
-    const L = deckLayout(model);
-    const kin = Array.isArray(it.keys) ? it.keys : [], din = Array.isArray(it.dials) ? it.dials : [];
+  // A deck has one or more pages (like Companion): each page has its own keys and knobs. Which page is showing is a live state
+  // (E.deckPg), not saved: a deck always starts on page 1. Key ids are the same on every page, they resolve on the showing page.
+  const DECK_MAX_PAGES = 50;
+  const NAV_KINDS = ['up', 'down', 'jump', 'num'];
+  function cleanDeckPage(src, id, L) {
+    const kin = Array.isArray(src && src.keys) ? src.keys : [], din = Array.isArray(src && src.dials) ? src.dials : [];
     const nk = L ? L.keys.length : Math.min(64, kin.length), nd = L ? L.encoders.length : Math.min(8, din.length);
     const keys = [], dials = [];
     for (let i = 0; i < nk; i++) {
-      const src = isObj(kin[i]) ? kin[i] : null, k = blankKey(id, i);
-      if (src) {
-        const c = cleanFire({ items: [Object.assign({}, src, { kind: 'button', id: 'x' })] }).items[0];
+      const s = isObj(kin[i]) ? kin[i] : null, k = blankKey(id, i);
+      if (s) {
+        const c = cleanFire({ items: [Object.assign({}, s, { kind: 'button', id: 'x' })] }).items[0];
         for (const f of ['label', 'color', 'actions', 'mode', 'tOn', 'tOff', 'state', 'split', 'offActions']) k[f] = c[f];
-        k.link = typeof src.link === 'string' ? src.link.slice(0, 24) : '';
+        k.link = typeof s.link === 'string' ? s.link.slice(0, 24) : '';
+        k.nav = NAV_KINDS.includes(s.nav) ? s.nav : '';
+        k.navTo = clamp(Math.round(fnum(s.navTo, 1)), 1, DECK_MAX_PAGES);
+        if (k.nav) { k.link = ''; k.actions = []; k.split = false; k.offActions = []; k.mode = 'momentary'; }
       }
       keys.push(k);
     }
     for (let i = 0; i < nd; i++) {
-      const src = isObj(din[i]) ? din[i] : null, d = blankDial(id, i);
-      if (src) {
-        const c = cleanFire({ items: [Object.assign({}, src, { kind: 'knob', id: 'x' })] }).items[0];
+      const s = isObj(din[i]) ? din[i] : null, d = blankDial(id, i);
+      if (s) {
+        const c = cleanFire({ items: [Object.assign({}, s, { kind: 'knob', id: 'x' })] }).items[0];
         for (const f of Object.keys(d)) if (!['id', 'sub', 'kind', 'link', 'ticks', 'accel', 'actions', 'centerBtn'].includes(f) && f in c) d[f] = c[f];
-        d.link = typeof src.link === 'string' ? src.link.slice(0, 24) : '';
-        d.ticks = clamp(Math.round(fnum(src.ticks, 100)), 4, 2000);
-        d.accel = DECK_ACCEL.includes(Number(src.accel)) ? Number(src.accel) : 1;
-        d.actions = (Array.isArray(src.actions) ? src.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
+        d.link = typeof s.link === 'string' ? s.link.slice(0, 24) : '';
+        d.ticks = clamp(Math.round(fnum(s.ticks, 100)), 4, 2000);
+        d.accel = DECK_ACCEL.includes(Number(s.accel)) ? Number(s.accel) : 1;
+        d.actions = (Array.isArray(s.actions) ? s.actions : []).slice(0, 60).map(cleanStep).filter(Boolean);
       }
       dials.push(d);
     }
+    return { name: src && typeof src.name === 'string' ? src.name.slice(0, 40) : '', keys, dials };
+  }
+  function cleanDeck(it, id) {
+    const model = typeof it.model === 'string' && it.model ? it.model.slice(0, 40) : 'original-mk2';
+    const L = deckLayout(model);
+    // older files keep the keys and knobs straight on the deck: that is page 1
+    const pin = Array.isArray(it.dpages) && it.dpages.length ? it.dpages.filter(isObj).slice(0, DECK_MAX_PAGES) : [{ keys: it.keys, dials: it.dials }];
+    const dpages = (pin.length ? pin : [{}]).map((p) => cleanDeckPage(p, id, L));
     const scale = deckScale(it.scale), g = gridN(), sz = deckSize(L, scale, g);
     return {
       id, kind: 'deck', scale, label: String(it.label ?? (L ? L.name : 'Stream Deck')).slice(0, 60), color: HEX.test(it.color) ? it.color.toLowerCase() : '#8a8a96',
       x: clamp(Math.round(fnum(it.x, 0)), 0, 120 * g), y: clamp(Math.round(fnum(it.y, 0)), 0, 120 * g), w: sz.w, h: sz.h,
-      model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, keys, dials,
+      model, serial: String(it.serial ?? '').slice(0, 80), tcStrip: it.tcStrip !== false, dpages,
       hidden: !!it.hidden, enabled: it.enabled !== false
     };
   }
+  // the page showing now (live, not saved) and its keys / knobs
+  const dpgOf = (it) => clamp(Math.round(fnum(E.deckPg.get(it.id), 0)), 0, Math.max(0, it.dpages.length - 1));
+  const dkeys = (it) => it.dpages[dpgOf(it)].keys;
+  const ddials = (it) => it.dpages[dpgOf(it)].dials;
+  const deckAllKeys = (it) => it.dpages.flatMap((p) => p.keys);
+  const deckAllDials = (it) => it.dpages.flatMap((p) => p.dials);
   const deckOf = (sub) => (sub && sub.sub ? S.fire.items.find((i) => i.kind === 'deck' && sub.id.startsWith(i.id + SUBSEP)) : null);
   const subIndex = (sub) => Number(sub.id.slice(sub.id.lastIndexOf(SUBSEP) + 2));
+  const deckPageName = (it, i) => (it.dpages[i] && it.dpages[i].name) || `Page ${i + 1}`;
   const deckTarget = (s) => (s.link ? fireItem(s.link) : s);
 
   // What a key / knob shows: its own settings, or those of the Surface item it points to
   function keyView(deck, i) {
-    const k = deck.keys[i];
+    const k = dkeys(deck)[i];
     if (!k) return null;
+    if (k.nav) {                              // a page key: ▲ / ▼ / jump / page number
+      const cur = dpgOf(deck), n = deck.dpages.length, to = clamp(k.navTo, 1, n);
+      const auto = k.nav === 'up' ? '▲ Page' : k.nav === 'down' ? '▼ Page' : k.nav === 'jump' ? `Page ${k.navTo}` : `${cur + 1} / ${n}`;
+      const lit = k.nav === 'jump' && cur === to - 1;
+      return { k, t: k, tl: '', label: (k.nav !== 'num' && k.label) || auto, color: k.color, empty: false, missing: false, toggle: false, on: false, dim: k.nav === 'jump' && !lit, nav: true };
+    }
     const t = k.link ? fireItem(k.link) : k;
     if (k.link && (!t || t.kind !== 'button')) return { k, t: null, label: k.label || 'missing', color: '#3a3a3a', empty: false, missing: true, toggle: false, on: false };
     const empty = !k.link && !k.actions.length;
@@ -5706,7 +5737,7 @@
     return { k, t, tl, label: (k.label || (k.link ? t.label : '')) || (empty ? '' : `Key ${i + 1}`), color: k.link ? t.color : k.color, empty, missing: false, toggle: t.mode === 'toggle', on: t.mode === 'toggle' && !!t.state };
   }
   function dialView(deck, i) {
-    const d = deck.dials[i];
+    const d = ddials(deck)[i];
     if (!d) return null;
     const t = d.link ? fireItem(d.link) : d;
     if (d.link && (!t || (t.kind !== 'knob' && t.kind !== 'slider'))) return { d, t: null, label: d.label || 'missing', color: '#3a3a3a', text: '—', frac: 0, knob: { min: 0, max: 1, value: 0, wrap: false, centerBtn: false } };
@@ -5731,7 +5762,7 @@
     const pos = `grid-row:${k.row + 1};grid-column:${k.col + 1}`;
     if (v.empty) return `<div class="dkey empty${sel}" data-sub="k${i}" style="${pos}" title="Key ${i + 1}${edit ? ' · click to programme' : ''}"></div>`;
     const badge = v.missing ? 'LINK?' : v.toggle ? (v.on ? 'ON' : 'OFF') : v.k.link ? '⇢' : '';
-    return `<div class="dkey${v.toggle ? ' toggle' : ''}${v.on ? ' on' : ''}${v.missing ? ' missing' : ''}${v.tl ? ' tl' : ''}${sel}" data-sub="k${i}" style="${pos};--fc:${v.color};--on:${contrastOn(v.color)}${v.tl ? ';--tl:' + TL_COL[v.tl] : ''}" title="Key ${i + 1}${v.k.link && v.t ? ' · same as “' + esc(v.t.label) + '”' : ''}"><span>${esc(v.label)}</span>${badge ? `<i>${badge}</i>` : ''}</div>`;
+    return `<div class="dkey${v.toggle ? ' toggle' : ''}${v.on ? ' on' : ''}${v.dim ? ' dim' : ''}${v.nav ? ' nav' : ''}${v.missing ? ' missing' : ''}${v.tl ? ' tl' : ''}${sel}" data-sub="k${i}" style="${pos};--fc:${v.color};--on:${contrastOn(v.color)}${v.tl ? ';--tl:' + TL_COL[v.tl] : ''}" title="Key ${i + 1}${v.k.link && v.t ? ' · same as “' + esc(v.t.label) + '”' : ''}"><span>${esc(v.label)}</span>${badge ? `<i>${badge}</i>` : ''}</div>`;
   }
   function deckDialHtml(it, i, edit) {
     const L = deckLayout(it.model), e = L.encoders[i], v = dialView(it, i), sel = edit && fireSel === subId(it.id, 'd', i) ? ' sel' : '';
@@ -5752,7 +5783,7 @@
       L.encoders.forEach((_, i) => cells.push(deckDialHtml(it, i, edit)));
       body = `<div class="dk-grid${L.pedal ? ' pedal' : ''}" style="grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr)">${cells.join('')}</div>`;
     }
-    return `<div class="fitem fdeck${sel}" data-id="${it.id}" style="${st};--dks:${Math.max(0.7, it.scale)}"><div class="dk-head"><span class="flabel">${esc(it.label || 'Stream Deck')}</span><i class="dk-dot${dev ? ' on' : ''}"></i><small>${esc(status)}</small></div>${body}${edit ? '<i class="rz" title="Drag to scale the Stream Deck"></i>' : ''}</div>`;
+    return `<div class="fitem fdeck${sel}" data-id="${it.id}" style="${st};--dks:${Math.max(0.7, it.scale)}"><div class="dk-head"><span class="flabel">${esc(it.label || 'Stream Deck')}</span><i class="dk-dot${dev ? ' on' : ''}"></i><small>${esc(status)}</small>${it.dpages.length > 1 ? `<span class="dk-pg" title="${esc(deckPageName(it, dpgOf(it)))}">${edit ? '<button data-dpgn="-1" title="Previous page">◀</button>' : ''}Page ${dpgOf(it) + 1}/${it.dpages.length}${edit ? '<button data-dpgn="1" title="Next page">▶</button>' : ''}</span>` : ''}</div>${body}${edit ? '<i class="rz" title="Drag to scale the Stream Deck"></i>' : ''}</div>`;
   }
   function refreshDeckEls() {             // redraw only the deck pictures (keeps the inspector and its focus)
     const grid = $('#fireGrid');
@@ -5771,7 +5802,7 @@
   function paintDeckDials(t) {           // a knob / fader value moved: update every Stream Deck knob that shows it
     for (const it of S.fire.items) {
       if (it.kind !== 'deck') continue;
-      it.dials.forEach((d, i) => {
+      ddials(it).forEach((d, i) => {
         if (d !== t && d.link !== t.id) return;
         const box = fireEl(it.id); if (!box) return;
         const v = dialView(it, i), el = $(`.ddial[data-sub="d${i}"]`, box), z = $(`.dzone[data-zone="${i}"]`, box);
@@ -5808,7 +5839,7 @@
     const opts = [`<option value="">Any connected ${esc(L ? L.name : 'Stream Deck')}</option>`]
       .concat(units.map((d) => `<option value="${esc(d.serial)}"${it.serial === d.serial ? ' selected' : ''}>${esc(d.name)} · ${esc(d.serial)}${binds.get(d.serial) && binds.get(d.serial) !== it ? ' (used by another deck)' : ''}</option>`));
     if (it.serial && !units.some((d) => d.serial === it.serial)) opts.push(`<option value="${esc(it.serial)}" selected>${esc(it.serial)} (not connected)</option>`);
-    const progKeys = it.keys.filter((k) => k.link || k.actions.length).length, progDials = it.dials.filter((d) => d.link || d.actions.length || d.address !== blankDial('', 0).address).length;
+    const progKeys = dkeys(it).filter((k) => k.link || k.nav || k.actions.length).length, progDials = ddials(it).filter((d) => d.link || d.actions.length || d.address !== blankDial('', 0).address).length;
     return `
       <div class="ihead">Stream Deck</div>
       <label>Label <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
@@ -5820,8 +5851,9 @@
       <label>Scale <input type="range" min="0.5" max="4" step="0.25" data-ff="scale" value="${it.scale}"></label>
       <p class="hint">Or drag the corner of the picture in ✎ Edit mode.</p>
       <div class="sdev${dev ? '' : ' bad'}"><span>${dev ? `Live on ${esc(dev.name)} · ${esc(dev.serial)}` : !S.streamdeck.on ? 'USB is off (Stream Deck button above)' : 'Not connected: you can still programme it'}</span><button class="linkbtn" data-fa="deckpop">Stream Deck…</button></div>
+      ${deckPagesHtml(it)}
       ${L && L.lcds.length && !L.encoders.length ? `<label class="check"><input type="checkbox" data-ff="tcStrip"${it.tcStrip ? ' checked' : ''}> Show the timecode on the info bar</label>` : ''}
-      <p class="hint">Click a key${L && L.encoders.length ? ' or a knob' : ''} in the picture to programme it. A key can run its own commands or do the same as a button already on the Surface; a knob can drive its own target or follow a Surface knob / fader. ${progKeys} of ${it.keys.length} keys${L && L.encoders.length ? ` and ${progDials} of ${it.dials.length} knobs` : ''} programmed.</p>
+      <p class="hint">Click a key${L && L.encoders.length ? ' or a knob' : ''} in the picture to programme it. A key can run its own commands or do the same as a button already on the Surface; a knob can drive its own target or follow a Surface knob / fader. ${progKeys} of ${dkeys(it).length} keys${L && L.encoders.length ? ` and ${progDials} of ${ddials(it).length} knobs` : ''} programmed on this page.</p>
       <p class="hint">In ▶ Show mode the picture works too: click keys, scroll or drag knobs.</p>
       <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
   }
@@ -5830,10 +5862,29 @@
     const pool = S.fire.items.filter((i) => (isKey ? i.kind === 'button' : i.kind === 'knob' || i.kind === 'slider'));
     return `
       <div class="ihead">${esc(deck.label)} · ${isKey ? 'key' : 'knob'} ${n + 1} <button class="linkbtn" data-fa="deckback">← whole deck</button></div>
-      <label>${isKey ? 'This key' : 'This knob'} <select data-ff="link">
+      ${isKey ? `<label title="A page key changes the page of this Stream Deck instead of running commands">Key type <select data-ff="knav">${[['', 'Button (runs commands)'], ['up', 'Page up (next page)'], ['down', 'Page down (previous page)'], ['jump', 'Jump to a page'], ['num', 'Page number (shows the page)']].map(([v, t]) => `<option value="${v}"${(it.nav || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      ${it.nav ? '' : `<label>${isKey ? 'This key' : 'This knob'} <select data-ff="link">
         <option value="">${isKey ? 'Runs its own commands (below)' : 'Drives its own target (below)'}</option>
         ${pool.length ? `<optgroup label="${isKey ? 'Does the same as Surface button' : 'Turns Surface knob / fader'}">${pool.map((p) => `<option value="${esc(p.id)}"${it.link === p.id ? ' selected' : ''}>${esc(p.label || p.kind)}</option>`).join('')}</optgroup>` : ''}
-      </select></label>`;
+      </select></label>`}`;
+  }
+  function navKeyHtml(it, deck, sw) {
+    const n = deck.dpages.length;
+    const what = it.nav === 'up' ? 'Pressing it shows the next page. After the last page it goes back to page 1.' : it.nav === 'down' ? 'Pressing it shows the previous page. On page 1 it goes to the last page.' : it.nav === 'jump' ? 'Pressing it shows the page below. It is lit while that page is showing.' : 'It shows which page is showing, like “2 / 3”. Pressing it does nothing.';
+    return `
+      ${it.nav === 'jump' ? `<label>Jump to page <select data-ff="knavTo">${deck.dpages.map((_, i) => `<option value="${i + 1}"${clamp(it.navTo, 1, n) === i + 1 ? ' selected' : ''}>${i + 1} · ${esc(deckPageName(deck, i))}</option>`).join('')}</select></label>` : ''}
+      ${it.nav === 'num' ? '' : `<label>Label on the key <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false" placeholder="${it.nav === 'up' ? '▲ Page' : it.nav === 'down' ? '▼ Page' : 'Page ' + it.navTo}"></label>`}
+      <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
+      <p class="hint">${what} The page you are on is not saved: a Stream Deck always starts on page 1. Put the same page keys at the same place on each page (a new page copies them for you).</p>
+      <div class="acts"><button class="btn" data-fa="deckback">← whole deck</button><button class="btn" data-fa="del">✕ Clear this key</button></div>`;
+  }
+  function deckPagesHtml(it) {
+    const n = it.dpages.length, cur = dpgOf(it);
+    return `<div class="mk-head"><h2>Pages</h2><span class="muted">${cur + 1} of ${n} showing</span></div>
+      <div class="presets">${it.dpages.map((_, i) => `<button class="btn small${i === cur ? ' on' : ''}" data-dpgset="${i}" title="${esc(deckPageName(it, i))}">${i + 1}</button>`).join('')}</div>
+      <label>This page's name <input type="text" data-ff="dpgname" value="${esc(it.dpages[cur].name)}" placeholder="Page ${cur + 1}" spellcheck="false" maxlength="40"></label>
+      <div class="acts"><button class="btn" data-fa="dpgadd"${n >= DECK_MAX_PAGES ? ' disabled' : ''}>＋ Add page</button><button class="btn" data-fa="dpgdup"${n >= DECK_MAX_PAGES ? ' disabled' : ''}>⧉ Copy this page</button><button class="btn" data-fa="dpgdel"${n < 2 ? ' disabled' : ''}>✕ Delete this page</button></div>
+      <p class="hint">Each page has its own keys and knobs, like Companion. Add <b>Page up / Page down / Jump</b> keys (click a key, then <b>Key type</b>) to move between pages on the Stream Deck, the Show window and the iPad. In ✎ Edit mode use ◀ ▶ in the title bar of the picture.</p>`;
   }
   function linkedSubHtml(it, deck) {
     const t = fireItem(it.link), isKey = it.sub === 'key';
@@ -5901,7 +5952,7 @@
   function drawKey(w, h, v, fx, down, playing) {
     const g = deckCtx(w, h);
     if (v.empty) return deckRgb(g, w, h);
-    const bg = v.toggle && !v.on ? mixHex(v.color, '#000000', 0.7) : v.color;
+    const bg = (v.toggle && !v.on) || v.dim ? mixHex(v.color, '#000000', 0.7) : v.color;
     const r = Math.round(w * 0.12);
     g.fillStyle = bg; g.beginPath(); g.roundRect(1, 1, w - 2, h - 2, r); g.fill();
     if (v.tl) {                                     // timeline status: a stripe across the top 15% of the key
@@ -5970,9 +6021,9 @@
         const fx = (v && v.t && DECKFX.get(v.t.id)) || {};
         const down = E.deckDown.has(dev.serial + ':' + i);
         const playing = !!(v && v.t && cid && v.t.actions.some((a) => a.type === 'cue' && a.cueId === cid));
-        const sig = v ? JSON.stringify([v.label, v.color, v.empty, v.on, v.toggle, v.missing, !!fx.busy, fx.flash || '', down, playing, v.tl]) : '-';
+        const sig = v ? JSON.stringify([v.label, v.color, v.empty, v.on, v.toggle, v.dim, v.missing, !!fx.busy, fx.flash || '', down, playing, v.tl]) : '-';
         put('k' + i, sig, () => {
-          if (k.fb === 'rgb') { const c = v && !v.empty ? hexRgb(v.toggle && !v.on ? mixHex(v.color, '#000000', 0.75) : v.color) : [0, 0, 0]; return { t: 'color', i: k.i, r: c[0], g: c[1], b: c[2] }; }
+          if (k.fb === 'rgb') { const c = v && !v.empty ? hexRgb((v.toggle && !v.on) || v.dim ? mixHex(v.color, '#000000', 0.75) : v.color) : [0, 0, 0]; return { t: 'color', i: k.i, r: c[0], g: c[1], b: c[2] }; }
           return v && !v.empty ? { t: 'key', i: k.i, rgb: drawKey(k.w, k.h, v, fx, down, playing) } : { t: 'clearkey', i: k.i };
         });
       }
@@ -5998,7 +6049,53 @@
   }
 
   // ---- input: hardware keys / knobs / touch strip (and the picture on screen in Show mode)
+  // Show a different page of a deck (live: not saved, not an undo step). Keys, knobs, the picture, the real unit and the remote all follow.
+  function deckGoPage(deck, to) {
+    const n = deck.dpages.length, cur = dpgOf(deck), next = ((Math.round(to) % n) + n) % n;       // past the last page wraps to the first, and back
+    if (next === cur) return;
+    E.deckPg.set(deck.id, next);
+    for (const dev of deckDevs()) E.deckCache.delete(dev.serial);          // every key / knob / ring is drawn again
+    if (fireSel && fireSel.startsWith(deck.id + SUBSEP) && !fireItem(fireSel)) fireSel = deck.id;
+    refreshDeckEls();
+    if (S.ui.fireEdit && fireSel && (fireSel === deck.id || fireSel.startsWith(deck.id + SUBSEP))) renderFireInsp();
+    queueRemoteLayout();
+    setStatus(`${deck.label}: ${deckPageName(deck, next)} (${next + 1} of ${n})`);
+  }
+  function deckNavPress(key, phase) {
+    if (phase !== 'down') return;
+    const deck = deckOf(key); if (!deck) return;
+    const cur = dpgOf(deck);
+    deckGoPage(deck, key.nav === 'up' ? cur + 1 : key.nav === 'down' ? cur - 1 : key.nav === 'jump' ? key.navTo - 1 : cur);
+  }
+  function deckPageOp(deck, op) {
+    const n = deck.dpages.length, cur = dpgOf(deck);
+    if (op === 'dpgdel') {
+      if (n < 2) return;
+      fireSnap();
+      deck.dpages.splice(cur, 1);
+      E.deckPg.set(deck.id, Math.min(cur, n - 2));
+      setStatus(`Page ${cur + 1} deleted · Ctrl+Z to undo`);
+    } else {
+      if (n >= DECK_MAX_PAGES) { setStatus(`${DECK_MAX_PAGES} pages is the most a Stream Deck can have`, 'warn'); return; }
+      fireSnap();
+      const L = deckLayout(deck.model);
+      let np;
+      if (op === 'dpgdup') {
+        np = cleanDeckPage(JSON.parse(JSON.stringify(deck.dpages[cur])), deck.id, L);
+        np.name = np.name ? `${np.name} copy`.slice(0, 40) : '';
+      } else {          // a new page starts empty, but keeps the page keys where they are on this page
+        np = cleanDeckPage({}, deck.id, L);
+        deck.dpages[cur].keys.forEach((k, i) => { if (k.nav && np.keys[i]) np.keys[i] = Object.assign(blankKey(deck.id, i), { nav: k.nav, navTo: k.navTo, label: k.label, color: k.color }); });
+      }
+      deck.dpages.splice(cur + 1, 0, np);
+      E.deckPg.set(deck.id, cur + 1);
+      setStatus(`Page ${cur + 2} added · Ctrl+Z to undo`);
+    }
+    for (const dev of deckDevs()) E.deckCache.delete(dev.serial);
+    renderFire(); scheduleSave();
+  }
   function deckKeyPress(key, phase) {
+    if (key.nav) { deckNavPress(key, phase); return; }
     const t = deckTarget(key);
     if (!t || t.kind !== 'button') { if (phase === 'down') setStatus(`Stream Deck key ${subIndex(key) + 1}: the Surface button it points to no longer exists`, 'warn'); return; }
     if (!key.link && !t.actions.length && !(t.offActions || []).length) return;                  // empty key: nothing to do
@@ -6044,7 +6141,7 @@
     const L = deckLayout(it.model);
     if (!L) return;
     if (p.ctl === 'button') {
-      const ki = L.keys.findIndex((k) => k.i === p.index), key = it.keys[ki];
+      const ki = L.keys.findIndex((k) => k.i === p.index), key = dkeys(it)[ki];
       if (!key) return;
       const dk = p.serial + ':' + ki;
       if (p.type === 'down') E.deckDown.add(dk); else E.deckDown.delete(dk);
@@ -6054,13 +6151,13 @@
       deckKeyPress(key, p.type === 'up' ? 'up' : 'down');
       queueRemoteLayout();          // keep the iPad / Show window picture in step with the real deck
     } else if (p.ctl === 'encoder') {
-      const ei = L.encoders.findIndex((e) => e.i === p.index), d = it.dials[ei];
+      const ei = L.encoders.findIndex((e) => e.i === p.index), d = ddials(it)[ei];
       if (!d) return;
       if (p.type === 'rotate') deckTurn(d, Number(p.amount) || 0);
       else if (p.type === 'down') deckPush(d);
     } else if (p.ctl === 'lcd' && p.type === 'tap' && L.encoders.length) {
       const l = L.lcds.find((x) => x.i === p.index) || L.lcds[0];
-      const d = it.dials[clamp(Math.floor((Number(p.x) || 0) / (l.w / L.encoders.length)), 0, L.encoders.length - 1)];
+      const d = ddials(it)[clamp(Math.floor((Number(p.x) || 0) / (l.w / L.encoders.length)), 0, L.encoders.length - 1)];
       if (d) deckPush(d);
     }
   }
@@ -6070,7 +6167,7 @@
     if (!subEl) return;
     const sb = subEl.dataset.sub, n = Number(sb.slice(1));
     if (sb[0] === 'k') {
-      const key = it.keys[n];
+      const key = dkeys(it)[n];
       if (!key) return;
       subEl.classList.add('down');
       deckKeyPress(key, 'down');
@@ -6078,7 +6175,7 @@
       window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
       return;
     }
-    const d = it.dials[n];
+    const d = ddials(it)[n];
     if (!d) return;
     let lastY = e.clientY, acc = 0, moved = 0;
     const mv = (ev) => { const dy = lastY - ev.clientY; lastY = ev.clientY; acc += dy; moved += Math.abs(dy); const k = Math.trunc(acc / 6); if (k) { acc -= k * 6; deckTurn(d, k); } };
@@ -6511,6 +6608,8 @@
       if (!it) return;
       e.preventDefault();
       if (S.ui.fireEdit) {                                   // ---- edit: select, move, resize
+        const pgBtn = it.kind === 'deck' && e.target.closest('[data-dpgn]');
+        if (pgBtn) { deckGoPage(it, dpgOf(it) + Number(pgBtn.dataset.dpgn)); return; }          // ◀ ▶ in the deck's title bar
         const subEl = it.kind === 'deck' && e.target.closest('[data-sub]');
         if (subEl) { const sb = subEl.dataset.sub; fireSel = subId(it.id, sb[0], Number(sb.slice(1))); renderFire(); return; }   // a Stream Deck key / knob
         if ((e.ctrlKey || e.metaKey || e.shiftKey) && it.kind !== 'deck') {      // add to / remove from the selection
@@ -6633,7 +6732,7 @@
     grid.addEventListener('wheel', (e) => {                // scroll a knob to turn it (knobs keep the plain wheel; only entry fields need Ctrl)
       if (S.ui.fireEdit) return;
       const dd = e.target.closest('.fdeck [data-sub^="d"]');
-      if (dd) { const dk = fireItem(dd.closest('.fdeck').dataset.id), d = dk && dk.dials[Number(dd.dataset.sub.slice(1))]; if (d) { e.preventDefault(); deckTurn(d, e.deltaY < 0 ? 1 : -1); } return; }
+      if (dd) { const dk = fireItem(dd.closest('.fdeck').dataset.id), d = dk && ddials(dk)[Number(dd.dataset.sub.slice(1))]; if (d) { e.preventDefault(); deckTurn(d, e.deltaY < 0 ? 1 : -1); } return; }
       const el = e.target.closest('.fknob'), it = el && fireItem(el.dataset.id);
       if (!it || !it.enabled) return;
       e.preventDefault();
@@ -6835,6 +6934,9 @@
       else if (f === 'hiveLayer') it.hiveLayer = t.value === '2' ? 2 : 1;
       else if (f === 'hiveDev') { it.hiveDev = t.value || '*'; sliderWarned = false; }
       else if (f === 'link') it.link = t.value;                                       // Stream Deck key / knob
+      else if (f === 'knav' && it.sub === 'key') { it.nav = NAV_KINDS.includes(t.value) ? t.value : ''; if (it.nav) { it.link = ''; it.actions = []; it.split = false; it.offActions = []; it.mode = 'momentary'; } }
+      else if (f === 'knavTo' && it.sub === 'key') it.navTo = clamp(Math.round(Number(t.value) || 1), 1, DECK_MAX_PAGES);
+      else if (f === 'dpgname' && it.kind === 'deck') { it.dpages[dpgOf(it)].name = String(t.value).slice(0, 40); }
       else if (f === 'ticks') it.ticks = clamp(Math.round(Number(t.value) || 100), 4, 2000);
       else if (f === 'accel') it.accel = DECK_ACCEL.includes(Number(t.value)) ? Number(t.value) : 1;
       else if (f === 'model' && it.kind === 'deck' && deckLayout(t.value)) {
@@ -6880,6 +6982,8 @@
         else { const k = mt.dataset.mt === 'up' ? n - 1 : n + 1; if (k < 0 || k >= T.length) return; [T[n], T[k]] = [T[k], T[n]]; }
         renderFire(); scheduleSave(); return;
       }
+      const dps = e.target.closest('[data-dpgset]');
+      if (dps && it.kind === 'deck') { deckGoPage(it, Number(dps.dataset.dpgset)); return; }
       const ds = e.target.closest('[data-dscale]');
       if (ds && it.kind === 'deck') { it.scale = deckScale(ds.dataset.dscale); Object.assign(it, deckSize(deckLayout(it.model), it.scale)); renderFire(); scheduleSave(); return; }
       const sz = e.target.closest('[data-size]');
@@ -6898,6 +7002,7 @@
         return;
       }
       if (a === 'mpick') { it.devs = fa.dataset.v === 'none' ? [] : monDevices().map((d) => d.key); renderFire(); scheduleSave(); monCheckNow(); return; }
+      if (it.kind === 'deck' && (a === 'dpgadd' || a === 'dpgdup' || a === 'dpgdel')) { deckPageOp(it, a); return; }
       if (a === 'deckback') { const d = deckOf(it); if (d) { fireSel = d.id; renderFire(); } return; }
       if (a === 'deckpop') { e.stopPropagation(); $('#deckBtn').click(); return; }
       if (a === 'goto') { fireSel = fa.dataset.id; renderFire(); return; }
@@ -8803,9 +8908,11 @@
     const deck = deckOf(sub); if (!deck) return true;
     fireSnap();
     const n = subIndex(sub), src = JSON.parse(JSON.stringify(c.data));
-    const fresh = cleanDeck(Object.assign(JSON.parse(JSON.stringify(deck)), sub.sub === 'key' ? { keys: deck.keys.map((k, i) => (i === n ? src : k)) } : { dials: deck.dials.map((d, i) => (i === n ? src : d)) }), deck.id);
-    if (sub.sub === 'key') deck.keys[n] = fresh.keys[n]; else deck.dials[n] = fresh.dials[n];
-    if ((sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link === sub.id) (sub.sub === 'key' ? deck.keys[n] : deck.dials[n]).link = '';
+    const pi = dpgOf(deck), cp = JSON.parse(JSON.stringify(deck));
+    cp.dpages[pi] = sub.sub === 'key' ? { keys: cp.dpages[pi].keys.map((k, i) => (i === n ? src : k)), dials: cp.dpages[pi].dials } : { keys: cp.dpages[pi].keys, dials: cp.dpages[pi].dials.map((d, i) => (i === n ? src : d)) };
+    const fresh = cleanDeck(cp, deck.id).dpages[pi], list = sub.sub === 'key' ? dkeys(deck) : ddials(deck);
+    list[n] = (sub.sub === 'key' ? fresh.keys : fresh.dials)[n];
+    if (list[n].link === sub.id) list[n].link = '';
     renderFire(); scheduleSave();
     setStatus(`Pasted onto ${sub.sub === 'key' ? 'key' : 'knob'} ${n + 1} · Ctrl+Z to undo`);
     return true;
@@ -8853,14 +8960,17 @@
       if (it.kind === 'deck') {                     // a Stream Deck: its keys and knobs get new ids, and it waits to be given a unit
         const keep = { page: it.page, folder: it.folder, added: it.added, x: it.x, y: it.y };
         const d = Object.assign(cleanDeck(Object.assign(it, { serial: '' }), it.id), keep);
-        (src.keys || []).forEach((k, i) => { if (isObj(k) && d.keys[i]) map[k.id] = d.keys[i].id; });
-        (src.dials || []).forEach((k, i) => { if (isObj(k) && d.dials[i]) map[k.id] = d.dials[i].id; });
+        const sp = Array.isArray(src.dpages) && src.dpages.length ? src.dpages : [src];
+        sp.forEach((pg, pi) => {
+          ((pg && pg.keys) || []).forEach((k, i) => { if (isObj(k) && d.dpages[pi] && d.dpages[pi].keys[i]) map[k.id] = d.dpages[pi].keys[i].id; });
+          ((pg && pg.dials) || []).forEach((k, i) => { if (isObj(k) && d.dpages[pi] && d.dpages[pi].dials[i]) map[k.id] = d.dpages[pi].dials[i].id; });
+        });
         return d;
       }
       return it;
     });
     for (const it of made) if (it.kind === 'macro' && Array.isArray(it.targets)) it.targets = it.targets.map((t) => (map[t.id] ? Object.assign({}, t, { id: map[t.id] }) : t));
-    for (const it of made) if (it.kind === 'deck') for (const s of [...it.keys, ...it.dials]) if (s.link && map[s.link]) s.link = map[s.link];
+    for (const it of made) if (it.kind === 'deck') for (const s of [...deckAllKeys(it), ...deckAllDials(it)]) if (s.link && map[s.link]) s.link = map[s.link];
     fireSnap(); S.fire.items.push(...made);
     fireMulti = new Set(newIds); fireSel = newIds[newIds.length - 1];
     renderFire(); scheduleSave();
@@ -9598,7 +9708,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

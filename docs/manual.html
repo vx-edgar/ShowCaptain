@@ -83,6 +83,13 @@ ol li,ul li{margin:3px 0}
 <li><b>Find devices</b> (Devices ▸ Find devices ▸ Scan network): sends an Art-Net poll, so lighting nodes and consoles answer with their names, and checks the control ports of WATCHOUT (directors and nodes), vMix, Analog Way Aquilon / LivePremier, Barco Event Master, Lightware and NovaStar on this computer's networks. <b>＋ Add</b> puts a found device in the right Devices list. A port that answers is shown as “probably” that device, so use Test connection afterwards. Nothing that changes a device is sent. Projectors keep their own scan under Projectors. Millumin and the NovaStar H series (UDP only) cannot be found this way; Blackmagic is not included.</li>
 <li><b>Separate WATCHOUT 6 and WATCHOUT 7 presets.</b> Insert preset now has one group for WO6 commands (timelines by name) and one for the WO7 HTTP API (timelines by ID number). Each carries its own protocol, so both kinds work in the same button whatever is ticked in Devices. A WATCHOUT command also has a Protocol choice (“As set in Devices” keeps older projects as they were). Test connection checks both when both are ticked.</li>
 </ul>
+<h2>Stream Deck pages</h2>
+<ul>
+<li><b>Several pages per Stream Deck</b>, like Bitfocus Companion. Each page has its own keys and knobs. Click a Stream Deck on the Surface in Edit mode and use <b>Pages</b> in Properties: <b>＋ Add page</b>, <b>⧉ Copy this page</b>, <b>✕ Delete this page</b>, and a name for each page. The row of numbers shows the pages; click one to see it. ◀ ▶ in the picture's title bar do the same.</li>
+<li><b>Page keys.</b> Click a key and set <b>Key type</b> to <b>Page up</b> (next page; after the last page it goes back to page 1), <b>Page down</b> (previous page), <b>Jump to a page</b> (lit while that page is showing) or <b>Page number</b> (shows “2 / 3”). A new page copies the page keys from the page you were on, so they stay in the same place.</li>
+<li>Works the same on the real Stream Deck, on the Surface in Show mode, in the Show window and on the iPad / browser remote.</li>
+<li>The page you are on is not saved: a Stream Deck always starts on page 1. Projects from older versions open with their keys on page 1.</li>
+</ul>
 <h2>Earlier: 1.7.13</h2>
 <ul>
 <li>Surface Edit: hold <kbd>Shift</kbd> while moving an element (or several) and it moves only across or only up / down, whichever way the mouse has gone further.</li>
@@ -418,6 +425,7 @@ ol li,ul li{margin:3px 0}
 <li>Press <b>Stream Deck</b> on the Surface, then <b>＋ Add to Surface</b>. You can also add a model's layout without the device and programme it ahead of time.</li>
 <li>In Edit mode click a key or knob in the picture. A <b>key</b> runs its own commands or does the same as a Surface button. A <b>knob</b> drives its own target or turns a Surface fader / knob; <b>Acceleration</b> makes fast turns take bigger steps.</li>
 <li>Show Captain draws the keys itself: label, colour, ON / OFF, a green or red flash for the result.</li>
+<li><b>Pages:</b> a deck can have several pages (Properties ▸ Pages). Give a key the type <b>Page up</b>, <b>Page down</b>, <b>Jump</b> or <b>Page number</b> to move between them. A deck always starts on page 1.</li>
 </ul>
 <div class="warn">Close the Elgato Stream Deck app while Show Captain drives a deck. A deck held by another app shows as <i>in use</i> with <b>Retry</b>.</div>
 </section>

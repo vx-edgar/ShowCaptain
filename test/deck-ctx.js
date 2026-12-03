@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
   // a button and a Stream Deck MK.2, Edit mode
   await run(`(() => { const sc = __sc; sc.addFireItem('button'); const b = sc.S.fire.items[0]; b.label = 'Lights'; b.x = 56; b.y = 61;
     sc.addDeckItem('original-mk2', ''); const d = sc.S.fire.items.find((i) => i.kind === 'deck'); d.x = 56; d.y = 56; d.serial = 'ABC123';
-    d.keys[0].label = 'Go'; d.keys[0].color = '#e04848'; d.keys[1].link = b.id; sc.S.ui.fireEdit = true; sc.fireSel = null; sc.renderFire(); })()`);
+    d.dpages[0].keys[0].label = 'Go'; d.dpages[0].keys[0].color = '#e04848'; d.dpages[0].keys[1].link = b.id; sc.S.ui.fireEdit = true; sc.fireSel = null; sc.renderFire(); })()`);
   await sleep(400);
   const deckId = await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').id`);
 
@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
   check('right-click Delete removes the Stream Deck', (await decks()) === 0);
   await press('Z', ['control']);
   check('Ctrl+Z brings it back', (await decks()) === 1);
-  check('…with its keys and unit', await run(`(() => { const d = __sc.S.fire.items.find((i) => i.kind === 'deck'); return d.keys[0].label === 'Go' && d.serial === 'ABC123' && d.page === __sc.curPage(); })()`));
+  check('…with its keys and unit', await run(`(() => { const d = __sc.S.fire.items.find((i) => i.kind === 'deck'); return d.dpages[0].keys[0].label === 'Go' && d.serial === 'ABC123' && d.page === __sc.curPage(); })()`));
   check('…and it is drawn again', !!(await rect(`#fireGrid .fitem[data-id="${deckId}"]`)));
 
   // ---- 2. right-click a key
@@ -87,27 +87,27 @@ app.whenReady().then(async () => {
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"] .dkey[data-sub="k5"]`);
   await mouse(r.cx, r.cy, 'right');
   await pick('Paste onto this key'); await sleep(300);
-  check('Paste onto another key copies it', await run(`(() => { const d = __sc.S.fire.items.find((i) => i.kind === 'deck'); return d.keys[5].label === 'Go' && d.keys[5].color === '#e04848' && d.keys[5].id === d.id + '~k5'; })()`));
+  check('Paste onto another key copies it', await run(`(() => { const d = __sc.S.fire.items.find((i) => i.kind === 'deck'); return d.dpages[0].keys[5].label === 'Go' && d.dpages[0].keys[5].color === '#e04848' && d.dpages[0].keys[5].id === d.id + '~k5'; })()`));
   await press('Z', ['control']);
-  check('Ctrl+Z undoes the paste', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[5].label`)) === '');
+  check('Ctrl+Z undoes the paste', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[5].label`)) === '');
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"] .dkey[data-sub="k0"]`);
   await mouse(r.cx, r.cy, 'right');
   await pick('Clear key');
-  check('Clear key empties the key, the deck stays', (await decks()) === 1 && (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[0].label`)) === '');
+  check('Clear key empties the key, the deck stays', (await decks()) === 1 && (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[0].label`)) === '');
   await press('Z', ['control']);
-  check('Ctrl+Z restores the key', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[0].label`)) === 'Go');
+  check('Ctrl+Z restores the key', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[0].label`)) === 'Go');
   // keyboard on a selected key
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"] .dkey[data-sub="k0"]`);
   await mouse(r.cx, r.cy, 'left');
   check('left-click selects the key', (await run(`__sc.fireSel`)) === deckId + '~k0');
   await press('Delete');
-  check('Delete key on the keyboard clears the selected key', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[0].label`)) === '' && (await decks()) === 1);
+  check('Delete key on the keyboard clears the selected key', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[0].label`)) === '' && (await decks()) === 1);
   await press('Z', ['control']);
-  check('Ctrl+Z restores it', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[0].label`)) === 'Go');
+  check('Ctrl+Z restores it', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[0].label`)) === 'Go');
   await press('C', ['control']);
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"] .dkey[data-sub="k7"]`); await mouse(r.cx, r.cy, 'left');
   await press('V', ['control']); await sleep(300);
-  check('Ctrl+C / Ctrl+V work key to key', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[7].label`)) === 'Go');
+  check('Ctrl+C / Ctrl+V work key to key', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[7].label`)) === 'Go');
   // Delete Stream Deck from the key menu
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"] .dkey[data-sub="k3"]`);
   await mouse(r.cx, r.cy, 'right');
@@ -123,7 +123,7 @@ app.whenReady().then(async () => {
   await run(`(() => { const i = document.querySelector('.modal-back input'); i.select(); })()`);
   win.webContents.insertText('Blackout'); await sleep(100);
   await press('Return');
-  check('Rename key sets the key name', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').keys[2].label`)) === 'Blackout');
+  check('Rename key sets the key name', (await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').dpages[0].keys[2].label`)) === 'Blackout');
 
   // ---- 4. keyboard Delete on the whole deck, copy / paste / duplicate the deck
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"]`);
@@ -136,7 +136,7 @@ app.whenReady().then(async () => {
   r = await rect(`#fireGrid .fitem[data-id="${deckId}"]`);
   await mouse(r.x - 4, r.y - 4, 'right');
   await pick('Duplicate'); await sleep(300);
-  const dup = await run(`(() => { const D = __sc.S.fire.items.filter((i) => i.kind === 'deck'); const a = D[0], b = D[1]; if (!b) return null; return { two: D.length, newId: a.id !== b.id, keyIds: b.keys.every((k, i) => k.id === b.id + '~k' + i), keys: b.keys[0].label, serial: b.serial, page: b.page === __sc.curPage(), shown: !!document.querySelector('#fireGrid .fitem[data-id="' + b.id + '"]'), link: b.keys[1].link === a.keys[1].link }; })()`);
+  const dup = await run(`(() => { const D = __sc.S.fire.items.filter((i) => i.kind === 'deck'); const a = D[0], b = D[1]; if (!b) return null; return { two: D.length, newId: a.id !== b.id, keyIds: b.dpages[0].keys.every((k, i) => k.id === b.id + '~k' + i), keys: b.dpages[0].keys[0].label, serial: b.serial, page: b.page === __sc.curPage(), shown: !!document.querySelector('#fireGrid .fitem[data-id="' + b.id + '"]'), link: b.dpages[0].keys[1].link === a.dpages[0].keys[1].link }; })()`);
   check('Duplicate makes a second Stream Deck with new key ids', dup && dup.two === 2 && dup.newId && dup.keyIds && dup.keys === 'Go', dup);
   check('…not tied to the same unit, on this page and drawn', dup && dup.serial === '' && dup.page && dup.shown, dup);
   check('…keys that follow a Surface button still follow it', dup && dup.link, dup);

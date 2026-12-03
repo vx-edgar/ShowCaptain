@@ -65,3 +65,8 @@ Rules:
 - Look: native Windows 11 theme (Dark / Light, accent colour), no "AI" styling. New screens follow the active theme and Windows scaling.
 - Device commands only from makers' documents; mark anything unverified (see DEVICE_INTEGRATIONS).
 - Tests: `--sc-test` exposes `window.__sc` hooks in the views. Tests use their own temporary user-data folder.
+
+## Stream Deck pages
+- A deck item stores `dpages: [{ name, keys, dials }]` (older files with `keys` / `dials` straight on the deck load as page 1, see `cleanDeck`). Never read `deck.keys` / `deck.dials`: use `dkeys(deck)` / `ddials(deck)` (the page showing) or `deckAllKeys` / `deckAllDials`.
+- The page showing is live state in `E.deckPg` (deck id to index), not saved and not an undo step. `deckGoPage` changes it, clears the USB drawing cache, redraws the Surface picture and queues the remote layout.
+- Key ids (`<deck id>~k3`) are the same on every page and resolve on the showing page, so the remote, Companion / HTTP and the picture need no page logic. Page keys are keys with `nav` = `up | down | jump | num` (handled first in `deckKeyPress`).
