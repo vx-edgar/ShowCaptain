@@ -4586,10 +4586,11 @@
     const row = (it) => `
       <div class="frow${fireSel === it.id || inMulti(it.id) ? ' sel' : ''}${it.hidden ? ' hid' : ''}${it.enabled ? '' : ' off'}${inF(it) ? ' infold' : ''}" data-id="${it.id}" draggable="${dg}">
         <button class="ibtn eye${it.hidden ? '' : ' on'}" data-fl="eye" title="${it.hidden ? 'Hidden — click to show' : 'Visible — click to hide'}" aria-pressed="${!it.hidden}">${it.hidden ? EYE_OFF : EYE}</button>
+        <button class="ibtn lk${it.locked ? ' on' : ''}" data-fl="lock" title="${it.locked ? 'Locked — click to unlock' : 'Unlocked — click to lock (cannot be dragged by accident)'}" aria-pressed="${!!it.locked}">${it.locked ? LOCK_SVG : UNLOCK_SVG}</button>
         <label class="check" title="${it.enabled ? 'Enabled — untick to disable' : 'Disabled — tick to enable'}"><input type="checkbox" data-fl="en"${it.enabled ? ' checked' : ''} aria-label="Enabled"></label>
         <i class="fdot" style="background:${it.color}"></i>
         <span class="fname${it.label || it.kind === 'text' ? '' : ' noname'}" title="${it.label || it.kind === 'text' ? '' : 'No label: nothing is written on this element'}">${esc(itemName(it))}</span>
-        <span class="fend"><button class="ibtn lk${it.locked ? ' on' : ''}" data-fl="lock" title="${it.locked ? 'Locked — click to unlock' : 'Unlocked — click to lock (cannot be dragged by accident)'}" aria-pressed="${!!it.locked}">${it.locked ? LOCK_SVG : UNLOCK_SVG}</button><small class="fkind">${KIND_NAME[it.kind]}</small></span>
+        <span class="fend"><small class="fkind">${KIND_NAME[it.kind]}</small></span>
       </div>`;
     const folderRow = (f, shownMem) => {
       const mem = shownMem || items.filter((i) => i.folder === f.id).reverse(), allHid = mem.length > 0 && mem.every((i) => i.hidden);
