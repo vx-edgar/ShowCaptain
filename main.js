@@ -6,6 +6,10 @@ const os = require('os');
 const dgram = require('dgram');
 const { pathToFileURL } = require('url');
 
+// Only one Show Captain at a time (two would both send timecode and commands, and both write the same session).
+// Starting it again while it runs opens nothing new: the running one comes to the front instead.
+if (!app.requestSingleInstanceLock()) { app.quit(); return; }      // eslint-disable-line no-unreachable
+
 // Timecode must keep running with the window hidden/minimised and without a user gesture.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -101,6 +105,59 @@ function readSettingsSafe() {
 try { SF.keepGoodCopy(settingsPath()); } catch (_) { /* first start */ }
 function writeSettings(obj) { SF.writeSafe(settingsPath(), typeof obj === 'string' ? obj : JSON.stringify(obj)); }
 
+// Errors in the main process go to the log instead of a pop-up box in the middle of a show.
+process.on('uncaughtException', (err) => warnUser('error', 'Internal error (written to the log): ' + ((err && err.stack) || err)));
+process.on('unhandledRejection', (err) => logLine('error', 'Unhandled: ' + ((err && err.stack) || err)));
+
+// ---------------------------------------------------------------- show safety: second start, sleep, crashed windows
+app.on('second-instance', () => {
+  const w = [win, launcher].find((x) => x && !x.isDestroyed());
+  if (!w) return;
+  if (w.isMinimized()) w.restore();
+  w.show(); w.focus();
+  logLine('start', 'A second start was ignored (Show Captain is already running)');
+});
+
+// Windows must not sleep or turn the screen off while timecode runs or the network remote is on.
+const runStates = new Map();                       // webContents id -> 'running' | 'paused' | 'stopped'
+let sleepBlock = null;
+function updateSleepBlock() {
+  const busy = [...runStates.values()].includes('running') || !!(remote && remote.server);
+  const { powerSaveBlocker } = require('electron');
+  if (busy && sleepBlock === null) { sleepBlock = powerSaveBlocker.start('prevent-display-sleep'); logLine('power', 'Sleep blocked while the show runs'); }
+  else if (!busy && sleepBlock !== null) { powerSaveBlocker.stop(sleepBlock); sleepBlock = null; logLine('power', 'Sleep allowed again'); }
+}
+ipcMain.on('app:runState', (e, st) => {
+  const id = e.sender.id;
+  if (!runStates.has(id)) e.sender.once('destroyed', () => { runStates.delete(id); updateSleepBlock(); });
+  runStates.set(id, String(st));
+  updateSleepBlock();
+});
+app.whenReady().then(() => setInterval(updateSleepBlock, 5000));        // also follows the remote being switched on / off
+const sleepBlocked = () => sleepBlock !== null;
+
+// A window whose page crashes (out of memory, graphics driver, a bug) reloads itself and says so, instead of staying blank.
+// The session is saved continuously, so it comes back as it was; timecode is stopped and has to be started again.
+// After 3 crashes in a minute it stops trying, so a page that cannot start does not loop.
+function guardWindow(bw, name, reloadFn) {
+  const hits = [];
+  bw.webContents.on('render-process-gone', (_e, d) => {
+    const reason = d && d.reason;
+    if (reason === 'clean-exit') return;
+    logLine('crash', `${name} window stopped (${reason}, exit code ${d && d.exitCode})`);
+    runStates.delete(bw.webContents.id); updateSleepBlock();
+    const now = Date.now(); hits.push(now); while (hits.length && now - hits[0] > 60000) hits.shift();
+    if (hits.length > 3) { warnUser('crash', `The ${name} window keeps stopping (${reason}); restart Show Captain`); return; }
+    setTimeout(() => {
+      if (bw.isDestroyed()) return;
+      bw.webContents.once('did-finish-load', () => setTimeout(() => { if (!bw.isDestroyed()) bw.webContents.send('app:warn', `The ${name} window stopped unexpectedly and was reopened. Timecode was stopped: start it again if needed.`); }, 1500));
+      try { reloadFn ? reloadFn() : bw.webContents.reload(); } catch (err) { logLine('crash', 'Reload failed: ' + err.message); }
+    }, 500);
+  });
+  bw.webContents.on('unresponsive', () => logLine('hang', `${name} window not responding`));
+  bw.webContents.on('responsive', () => logLine('hang', `${name} window responding again`));
+}
+
 function showHeld(w) { if (w && !w.isDestroyed() && w.__held) { w.__held = false; clearTimeout(w.__showTimer); w.show(); } }
 // The main window keeps its state (maximized, size, position) across view switches and restarts
 const winStatePath = () => path.join(app.getPath('userData'), 'window.json');
@@ -137,6 +194,7 @@ function createWindow(m) {
   if (process.argv.includes('--sc-test')) query.test = '1';
   if (ONLY) query.only = ONLY;
   win.loadFile(path.join(__dirname, MODES[mode].dir, 'index.html'), { query });
+  guardWindow(win, 'main');
   win.webContents.setVisualZoomLevelLimits(1, 1);          // Ctrl +/- and pinch zoom the timeline, never the whole window
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
@@ -190,6 +248,7 @@ function startEngine() {
   engine.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: Object.assign({ view: 'panel', engine: '1' }, process.argv.includes('--sc-test') ? { test: '1' } : {}) });
   const me = engine;
   me.on('closed', () => { if (engine === me) engine = null; });
+  guardWindow(me, 'Surface engine', () => { if (engine === me) startEngine(); });
 }
 // The engine also runs the Surface's Schedule in TC Cue, so scheduled Surface buttons still fire there.
 function schedNeeded(st) {
@@ -526,6 +585,7 @@ async function openPop() {
     minWidth: 360, minHeight: 260, backgroundColor: '#0d0f12', title: 'Show Captain — Show', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'pop-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   }));
+  guardWindow(pop, 'Show');
   const me = pop;
   me.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   me.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -904,6 +964,7 @@ function openMini() {
       contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false
     }
   });
+  guardWindow(mini, 'mini');
   mini.setAlwaysOnTop(true, 'screen-saver');          // stays above other windows, incl. full-screen apps
   if (process.platform === 'darwin') mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });   // macOS Spaces
   mini.loadFile(path.join(__dirname, 'renderer', 'mini.html'));

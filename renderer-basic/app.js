@@ -855,6 +855,7 @@
   function refreshState() {
     const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
     document.body.dataset.state = state;
+    if (window.native.runState && state !== refreshState.last) { refreshState.last = state; window.native.runState(state); }   // main keeps Windows awake while running
     $('#statePill').textContent = E.tod && E.active && E.active.tod ? 'TIME OF DAY' : state.toUpperCase();
     $('#rate').disabled = state !== 'stopped';
     $('#btnPlay').textContent = state === 'paused' ? '▶ Resume' : '▶ Play';
