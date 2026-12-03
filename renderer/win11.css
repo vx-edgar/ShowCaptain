@@ -321,12 +321,12 @@ html[data-ui="win11"] ::-webkit-scrollbar-thumb:hover { border-width: 3px; }
 html[data-ui="win11"] ::-webkit-scrollbar-track, html[data-ui="win11"] ::-webkit-scrollbar-corner { background: transparent; }
 
 /* ---------- Surface elements: Fluent tiles (user colours kept) ---------- */
-html[data-ui="win11"] .fitem::before { border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.16), inset 0 0 0 1px rgba(255,255,255,.08); }
+html[data-ui="win11"] .fitem::before { border-radius: var(--rr, 8px); box-shadow: 0 1px 2px rgba(0,0,0,.16), inset 0 0 0 1px rgba(255,255,255,.08); }
 html[data-ui="win11"] .fbtn .flabel { font-family: "Segoe UI Variable Display", var(--sans); font-weight: 600; }
 html[data-ui="win11"] .fslider::before, html[data-ui="win11"] .fmon::before, html[data-ui="win11"] .fknob::before { background: var(--w-card); border: 1px solid var(--w-cardline); box-shadow: none; }
 html[data-ui="win11"][data-scheme="dark"] .fslider::before, html[data-ui="win11"][data-scheme="dark"] .fmon::before, html[data-ui="win11"][data-scheme="dark"] .fknob::before { border-color: rgba(255,255,255,.0578); }
-html[data-ui="win11"] .fitem.sel::after { border: 2px solid var(--accent); border-radius: 10px; }
-html[data-ui="win11"] .fbtn.playing::after { border-radius: 10px; border-color: var(--w-text); }
+html[data-ui="win11"] .fitem.sel::after { border: 2px solid var(--accent); border-radius: calc(var(--rr, 8px) + 2px); }
+html[data-ui="win11"] .fbtn.playing::after { border-radius: calc(var(--rr, 8px) + 2px); border-color: var(--w-text); }
 html[data-ui="win11"] .mrow { border-radius: 4px; background: var(--w-card2); }
 html[data-ui="win11"] .swatch { border-radius: 4px; }
 html[data-ui="win11"] .swatch.on { border-color: var(--w-text); }

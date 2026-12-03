@@ -3901,14 +3901,16 @@
 
   // AV icon on a Surface element (see icons.js). Colour comes from CSS: a soft version of the element's text colour.
   let icoOpen = false;                 // the icon picker stays open while you try icons
-  const DEF0 = { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2, lposO: '', col: '', trans: 0, bmode: 'momentary', fw: 5, fh: 1, kw: 2, kh: 2, iw: 2, ih: 2, tw: 4, th: 1, tsz: 28, tbold: false, talign: 'center', sv: true };
+  const DEF0 = { round: 20, lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2, lposO: '', col: '', trans: 0, bmode: 'momentary', fw: 5, fh: 1, kw: 2, kh: 2, iw: 2, ih: 2, tw: 4, th: 1, tsz: 28, tbold: false, talign: 'center', sv: true };
   const cleanDefaults = (d) => { d = d && typeof d === 'object' ? d : {}; const n = (v, lo, hi, f) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : f; };
     const lp = (v) => (v === 'top' || v === 'bottom' ? v : '');
-    return { lpos: lp(d.lpos), lsz: n(d.lsz, 5, 40, 15), isz: n(d.isz, 20, 100, 60), lpd: n(d.lpd, 0, 15, 3), bw: n(d.bw, 1, 20, 2), bh: n(d.bh, 1, 20, 2),
+    return { round: n(d.round, 0, 100, 20), lpos: lp(d.lpos), lsz: n(d.lsz, 5, 40, 15), isz: n(d.isz, 20, 100, 60), lpd: n(d.lpd, 0, 15, 3), bw: n(d.bw, 1, 20, 2), bh: n(d.bh, 1, 20, 2),
       lposO: lp(d.lposO), col: HEX.test(d.col) ? String(d.col).toLowerCase() : '', trans: clamp(Math.round(n(d.trans, 0, 100, 0) / 25) * 25, 0, 100),
       bmode: ['momentary', 'release', 'toggle'].includes(d.bmode) ? d.bmode : 'momentary',
       fw: n(d.fw, 1, 40, 5), fh: n(d.fh, 1, 40, 1), kw: n(d.kw, 1, 20, 2), kh: n(d.kh, 1, 20, 2), iw: n(d.iw, 1, 20, 2), ih: n(d.ih, 1, 20, 2), tw: n(d.tw, 1, 40, 4), th: n(d.th, 1, 40, 1),
       tsz: n(d.tsz, 6, 400, 28), tbold: d.tbold === true || d.tbold === 'true', talign: ['left', 'center', 'right'].includes(d.talign) ? d.talign : 'center', sv: !(d.sv === false || d.sv === 'false') }; };
+  // Roundness (Edit > Defaults): 0 = square 90° corners, 100 = fully round ends. Corner radius in px for an element of this size (its face is inset 4px).
+  const roundPx = (w, h) => Math.round(Math.max(0, Math.min(w, h) - 8) / 2 * clamp(cleanDefaults(S.defaults).round, 0, 100) / 100 * 10) / 10;
   const LV5 = ['button', 'macro', 'slider', 'knob', 'icon'];
   const lvars = (it) => (LV5.includes(it.kind) ? `${(it.kind === 'button' || it.kind === 'macro') && it.lsz ? ';--lsz:' + it.lsz : ''}${(it.kind === 'button' || it.kind === 'macro') && it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined ? ';--lpd:' + it.lpd : ''}` : '');
   const bdef = (D) => ({ ...(D.lpos ? { lpos: D.lpos } : {}), lsz: D.lsz, isz: D.isz, lpd: D.lpd });
@@ -4262,7 +4264,7 @@
     const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
       + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
     grid.innerHTML = bgHtml + shown.map((it) => {
-      const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${lvars(it)}`;
+      const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${roundPx(it.w * cell, it.h * cell)}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${lvars(it)}`;
       const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
       const dis = it.enabled ? '' : '<i class="fdis">DISABLED</i>';
       if (it.kind === 'deck') return deckHtml(it, st, edit, sel);
@@ -6261,7 +6263,7 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
+      layout: { round: cleanDefaults(S.defaults).round, pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
         media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h }])),     // picture sizes; the pictures themselves come from /media/<id>
         items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign({ page: it.page }, it.kind === 'deck'
         ? { id: it.id, kind: 'deck', x: it.x, y: it.y, w: it.w, h: it.h, color: it.color, html: deckHtml(it, '', false, '') }      // a picture of the Stream Deck (labels, colours, knobs) for the Show window / remote
@@ -7626,10 +7628,18 @@
       <label>Align <select data-d="talign">${['left', 'center', 'right'].map((k) => `<option value="${k}"${D.talign === k ? ' selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select></label>${sz('tw', 'th', 'Size')}</div>
       <h4>Look (buttons, macros, faders, knobs, icons)</h4>
       <div class="grid2"><label class="check"><input type="checkbox" data-dcol-auto${D.col ? '' : ' checked'}> Cycle through the colour palette</label><label>Colour <input type="color" data-d="col" value="${D.col || '#3b8eea'}"></label>
+      <label class="rnd" title="0 = square corners (90°), 100 = fully round ends. Applies to every element on the Surface, the Show window and the remote">Roundness <span class="grid2" style="gap:6px;grid-template-columns:1fr 4.5rem"><input type="range" min="0" max="100" step="1" data-d="round" value="${D.round}" aria-label="Roundness"><input type="number" min="0" max="100" data-dr value="${D.round}" aria-label="Roundness number"></span></label>
       <label title="0 = solid, 100 = invisible">Transparency <select data-d="trans">${[0, 25, 50, 75, 100].map((v) => `<option value="${v}"${D.trans === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label></div>
       </div></div>`;
     const save = () => { const o = {}; wrap.querySelectorAll('[data-d]').forEach((e) => { o[e.dataset.d] = e.type === 'checkbox' ? e.checked : e.value; }); if (wrap.querySelector('[data-dcol-auto]').checked) o.col = ''; S.defaults = cleanDefaults(o); saveUiSoon(); };
-    wrap.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.d === 'col') wrap.querySelector('[data-dcol-auto]').checked = false; });
+    wrap.addEventListener('input', (e) => {
+      if (e.target.dataset && e.target.dataset.d === 'col') wrap.querySelector('[data-dcol-auto]').checked = false;
+      if (e.target.dataset && (e.target.dataset.d === 'round' || e.target.hasAttribute('data-dr'))) {      // slider and number field move together; the Surface follows at once
+        const v = clamp(Math.round(Number(e.target.value)) || 0, 0, 100), sl = wrap.querySelector('[data-d=round]'), nf = wrap.querySelector('[data-dr]');
+        if (e.target === sl) nf.value = v; else sl.value = v;
+        S.defaults = cleanDefaults(Object.assign({}, S.defaults, { round: v })); saveUiSoon(); renderFire(); queueRemoteLayout();
+      }
+    });
     wrap.addEventListener('change', save);
     wrap.addEventListener('click', (e) => { const b = e.target.closest('[data-x]');
       if (b && b.dataset.x === 'reset') { S.defaults = cleanDefaults(DEF0); saveUiSoon(); wrap.remove(); openDefaults(); }
@@ -9726,7 +9736,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

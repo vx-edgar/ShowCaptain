@@ -29,7 +29,7 @@ html[data-ui="win11"] .dot { width: 8px; height: 8px; }
 html[data-ui="win11"] body.live .dot { box-shadow: none; }
 
 /* tiles: flat Fluent cards, no 3D edge, no glow */
-html[data-ui="win11"] .fitem::before { border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.10); border-bottom-color: rgba(0,0,0,.22); transition: opacity 83ms linear, filter 83ms linear; }
+html[data-ui="win11"] .fitem::before { border-radius: var(--rr, 8px); box-shadow: 0 1px 2px rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.10); border-bottom-color: rgba(0,0,0,.22); transition: opacity 83ms linear, filter 83ms linear; }
 html[data-ui="win11"][data-scheme="light"] .fitem::before { border-color: rgba(255,255,255,.35); border-bottom-color: rgba(0,0,0,.18); }
 html[data-ui="win11"] .fbtn { font-family: var(--sans); }
 html[data-ui="win11"] .fbtn .flabel { font-weight: 600; }
