@@ -357,3 +357,19 @@ html[data-ui="win11"] .toolbar2 { background: transparent; border-bottom: 1px so
 /* GO selected cue: the same size as Pause / Stop (no extra width), GO bold, SELECTED CUE in capitals and a little smaller */
 html .transport .btn.go, html[data-ui] .transport .btn.go { min-width: 6.4rem; padding: 0 1.3rem; font-weight: 700; letter-spacing: .04em; }
 html .transport .btn.go small, html[data-ui] .transport .btn.go small { font-size: .72em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; margin-left: .35rem; }
+
+/* Audio file playlist (TC Cue) */
+.playlist { border: 1px solid var(--line); border-radius: 6px; max-height: 13.5rem; overflow: auto; margin: .2rem 0 .5rem; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.pl-empty { padding: .7rem .8rem; color: var(--muted); font-size: .9rem; }
+.pl-row { display: grid; grid-template-columns: auto 1.6rem 1fr auto auto auto auto auto; align-items: center; gap: .5rem; padding: .3rem .5rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); cursor: default; }
+.pl-row:last-child { border-bottom: 0; }
+.pl-row:hover { background: var(--hover, color-mix(in srgb, var(--text) 6%, transparent)); }
+.pl-row.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.pl-row.playing .pl-n { color: var(--ok, #3ddc84); }
+.pl-row.off .pl-name, .pl-row.off .pl-tc, .pl-row.off .pl-dur { opacity: .45; text-decoration: line-through; }
+.pl-n { color: var(--muted); text-align: center; font-size: .85rem; }
+.pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-tc, .pl-dur { color: var(--muted); font-size: .85rem; }
+.pl-b { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px; width: 1.6rem; height: 1.5rem; cursor: pointer; padding: 0; }
+.pl-b:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
+.pl-b:disabled { opacity: .3; cursor: default; }

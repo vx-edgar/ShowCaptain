@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('native', {
   onChaseTc: (cb) => ipcRenderer.on('chase:tc', (_e, t) => cb(t)),
   onChaseError: (cb) => ipcRenderer.on('chase:error', (_e, m) => cb(m)),
   openAudio: () => ipcRenderer.invoke('file:openAudio'),
+  openAudios: () => ipcRenderer.invoke('file:openAudios'),
   remoteStart: (o) => ipcRenderer.invoke('remote:start', o),
   remoteStop: () => ipcRenderer.invoke('remote:stop'),
   remoteStatus: () => ipcRenderer.invoke('remote:status'),

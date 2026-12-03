@@ -91,14 +91,17 @@
 
         <div id="paneFile" class="tabpane hidden">
           <div class="row">
-            <button id="btnPick" class="btn small">Choose audio file…</button>
-            <span id="fileName" class="filename muted">No file selected</span>
+            <button id="btnPlAdd" class="btn small" title="Pick one or more audio files (MP3, WAV, FLAC, OGG, M4A…)">＋ Add audio files…</button>
+            <span id="plCount" class="muted"></span>
+            <span class="spacer"></span>
+            <label class="check small" title="When a file ends, play the next ticked file in the list"><input type="checkbox" data-bind="manual.plAuto"> Play the next ticked file</label>
           </div>
+          <div id="playlist" class="playlist" aria-label="Playlist"></div>
           <div class="row">
-            <label>File starts at <input class="tcin" data-tc data-bind="manual.fileStart" spellcheck="false"></label>
+            <label title="Timecode at the start of the selected file">Selected file starts at <input class="tcin" data-tc data-bind="manual.fileStart" spellcheck="false"></label>
             <label>Sync trim <input type="number" step="1" data-bind="fileTrimMs" class="num"> ms</label>
           </div>
-          <p class="hint">Timecode follows the playhead of the audio file (MP3, WAV, FLAC, OGG, M4A…). Seeking the file re-locates the timecode.</p>
+          <p class="hint">Tick the files to play. Click a file to select it, double-click to play it. Play starts the selected file and goes on through the ticked ones. Timecode follows the playhead of the file; each file has its own start time.</p>
         </div>
 
         <div class="row monitor" id="fileOutRow">

@@ -790,6 +790,16 @@ ipcMain.handle('file:openAudio', async () => {
   return { path: p, name: path.basename(p), url: pathToFileURL(p).href };
 });
 
+ipcMain.handle('file:openAudios', async () => {      // TC Cue playlist: several files at once
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Add audio files to the playlist',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Audio', extensions: AUDIO_EXT }, { name: 'All files', extensions: ['*'] }]
+  });
+  if (r.canceled || !r.filePaths.length) return [];
+  return r.filePaths.slice(0, 200).map((p) => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
+});
+
 ipcMain.handle('file:info', (_e, p) => {
   try {
     if (!p || !fs.existsSync(p)) return { exists: false };

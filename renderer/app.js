@@ -146,7 +146,7 @@
   // ------------------------------------------------------------------ state
   const DEFAULTS = () => ({
     rateKey: '25',
-    manual: { mode: 'native', start: '01:00:00:00', fileStart: '00:00:00:00', file: null, dur: 0 },
+    manual: { mode: 'native', start: '01:00:00:00', fileStart: '00:00:00:00', file: null, dur: 0, playlist: [], plIdx: 0, plPos: 0, plAuto: true },   // playlist: TC Cue ▸ Audio file (file / fileStart = the selected one)
     fileDeviceId: '', fileDeviceLabel: '',
     fileVolume: 1,
     fileTrimMs: 0,

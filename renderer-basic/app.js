@@ -141,7 +141,7 @@
   // ------------------------------------------------------------------ state
   const DEFAULTS = () => ({
     rateKey: '25',
-    manual: { mode: 'native', start: '01:00:00:00', fileStart: '00:00:00:00', file: null, dur: 0 },
+    manual: { mode: 'native', start: '01:00:00:00', fileStart: '00:00:00:00', file: null, dur: 0, playlist: [], plIdx: 0, plPos: 0, plAuto: true },   // playlist: TC Cue ▸ Audio file (file / fileStart = the selected one)
     fileDeviceId: '', fileDeviceLabel: '',
     fileVolume: 1,
     fileTrimMs: 0,
@@ -238,6 +238,25 @@
     return fr == null ? str : TC.framesToString(fr, r);
   }
 
+  // ---- Audio file playlist: the files to play, in order; only ticked ones play. Older projects: their one file becomes the list.
+  function plClean(m, r) {
+    const list = (Array.isArray(m.playlist) ? m.playlist : []).filter((x) => isObj(x) && typeof x.path === 'string' && x.path).slice(0, 500)
+      .map((x) => ({ path: x.path, name: String(x.name || x.path.split(/[\\/]/).pop()), dur: Number(x.dur) > 0 ? Number(x.dur) : 0, on: x.on !== false, start: softFormat(String(x.start || m.fileStart || '00:00:00:00'), r) }));
+    if (!list.length && m.file && m.file.path) list.push({ path: m.file.path, name: String(m.file.name || m.file.path), dur: Number(m.dur) || 0, on: true, start: softFormat(String(m.fileStart || '00:00:00:00'), r) });
+    m.playlist = list;
+    m.plIdx = clamp(Math.round(Number(m.plIdx) || 0), 0, Math.max(0, list.length - 1));
+    m.plPos = Math.max(0, Number(m.plPos) || 0);
+    m.plAuto = m.plAuto !== false;
+    plMirror(m);
+  }
+  // file / dur / fileStart always describe the selected playlist file (TC Timeline's Audio file source reads them)
+  function plMirror(m) {
+    const cur = m.playlist[m.plIdx];
+    m.file = cur ? { path: cur.path, name: cur.name } : null;
+    m.dur = cur ? cur.dur : 0;
+    if (cur) m.fileStart = cur.start;
+  }
+
   function cleanCue(c, r) {
     r = r || E.rate;
     return {
@@ -282,14 +301,15 @@
   // ------------------------------------------------------------------ undo / redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z) — renderer/undo.js
   // TC Cue: the cue list (names, times, at-end, files, order, added / deleted cues) and the frame rate. Output settings are left out on purpose.
   const HIST = window.SCUndo ? SCUndo.create({
-    capture: () => ({ cues: JSON.stringify(S.cues), rate: S.rateKey }),
+    capture: () => ({ cues: JSON.stringify(S.cues), rate: S.rateKey, pl: JSON.stringify(S.manual.playlist) }),
     restore: (snap) => {
       S.cues.splice(0, S.cues.length, ...JSON.parse(snap.cues));
+      if (snap.pl && snap.pl !== JSON.stringify(S.manual.playlist)) { S.manual.playlist = JSON.parse(snap.pl); S.manual.plIdx = clamp(S.manual.plIdx, 0, Math.max(0, S.manual.playlist.length - 1)); plMirror(S.manual); writeEl($('[data-bind="manual.fileStart"]'), S.manual.fileStart); renderPlaylist(); if (!E.active) showIdle(); }
       if (RATES[snap.rate] && snap.rate !== S.rateKey) setRate(snap.rate);   // the cue times above already match it
       selected = Math.max(0, Math.min(selected, S.cues.length - 1));
       renderCues(); scheduleSave();
     },
-    names: { cues: 'Cue list', rate: 'Frame rate' }
+    names: { cues: 'Cue list', rate: 'Frame rate', pl: 'Playlist' }
   }) : null;
   function undoLabel(l) { if (HIST) HIST.label(l); }
   function doUndo(redo) {
@@ -326,6 +346,7 @@
     const r = RATES[fresh.rateKey] || RATES['25'];
     fresh.rateKey = r.key;
     if (Array.isArray(obj.cues)) fresh.cues = obj.cues.map((c) => cleanCue(c, r));
+    plClean(fresh.manual, r);
     fresh.theme = sanitizeTheme(obj.theme);
     fresh.layouts = SCLayouts.clean(obj.layouts);
     if (isObj(obj.fire)) fresh.fire = obj.fire;          // Advanced Fire page, kept as-is
@@ -582,10 +603,15 @@
       if (sf == null) throw new Error('Start timecode is not valid for ' + r.label);
       return { kind: 'manual', mode: 'native', startFrame: sf, endFrame: null, label: 'Manual · Native generator' };
     }
-    if (!m.file) throw new Error('Choose an audio file first');
-    const sf = TC.parseToFrames(m.fileStart, r);
+    if (!m.playlist.length) throw new Error('Add an audio file to the playlist first');
+    let k = m.plIdx;
+    if (!m.playlist[k] || !m.playlist[k].on) { k = plNext(k - 1); if (k < 0) throw new Error('Tick at least one file in the playlist'); plSelect(k); }
+    const cur = m.playlist[k];
+    const sf = TC.parseToFrames(cur.start, r);
     if (sf == null) throw new Error('File start timecode is not valid for ' + r.label);
-    return { kind: 'manual', mode: 'file', startFrame: sf, endFrame: null, file: m.file, label: 'Manual · ' + m.file.name };
+    const from = cur.dur && m.plPos >= cur.dur - 0.05 ? 0 : m.plPos;            // stopped at the very end: start again
+    const n = m.playlist.filter((x) => x.on).length, pos = m.playlist.slice(0, k + 1).filter((x) => x.on).length;
+    return { kind: 'manual', mode: 'file', startFrame: sf, endFrame: null, file: { path: cur.path, name: cur.name }, plIdx: k, from, label: `Manual · ${cur.name}${n > 1 ? ` (${pos} of ${n})` : ''}` };
   }
   function cueSpec(i) {
     const c = S.cues[i], r = E.rate;
@@ -625,6 +651,8 @@
         const fileEnd = spec.startPos + a.duration;
         if (!isFinite(spec.endPos) || spec.endPos > fileEnd) spec.endPos = fileEnd;
         spec.fileDur = a.duration;
+        if (spec.from > 0 && spec.from < a.duration) { try { a.currentTime = spec.from; } catch (_) { /* ignore */ } }   // playlist: continue where it stopped
+        if (spec.plIdx != null) { const it = S.manual.playlist[spec.plIdx]; if (it && isFinite(a.duration) && Math.abs((it.dur || 0) - a.duration) > 0.05) { it.dur = a.duration; plMirror(S.manual); } }
         await a.play();
         clockSet(spec.startPos + a.currentTime + S.fileTrimMs / 1000, true);
       } else {
@@ -646,7 +674,11 @@
 
   function stopNow() {
     if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
-    if (E.active && !E.active.tod) {             // the playhead stays where it stopped (cue end, or where Stop was pressed) instead of jumping back
+    if (E.active && E.active.plIdx != null) {   // playlist: remember where in the file it stopped, so Play goes on from there
+      const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
+      S.manual.plPos = a.plIdx === S.manual.plIdx ? Math.max(0, p - a.startPos - S.fileTrimMs / 1000) : 0;
+      scheduleSave();
+    } else if (E.active && !E.active.tod) {             // the playhead stays where it stopped (cue end, or where Stop was pressed) instead of jumping back
       const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
       const key = S.manual.mode === 'file' ? 'fileStart' : 'start';
       S.manual[key] = TC.framesToString(Math.round(p * E.rate.fps), E.rate);
@@ -761,6 +793,8 @@
       if (a.kind === 'cue' && a.onEnd === 'loop') await begin(cueSpec(a.index));
       else if (a.kind === 'cue' && a.onEnd === 'next' && a.index + 1 < S.cues.length) { await begin(cueSpec(a.index + 1)); }
       else if (a.kind === 'cue' && a.onEnd === 'goto' && a.gotoCue >= 1 && a.gotoCue <= S.cues.length) { await begin(cueSpec(a.gotoCue - 1)); }
+      else if (a.plIdx != null && S.manual.plAuto && plNext(a.plIdx) > a.plIdx) { plSelect(plNext(a.plIdx)); await begin(manualSpec()); }   // playlist: the next ticked file
+      else if (a.plIdx != null) { stopNow(); const f = plNext(-1); if (f >= 0) plSelect(f); setStatus(S.manual.plAuto ? 'Playlist finished' : a.label + ' finished'); }
       else { stopNow(); setStatus(a.label + ' finished'); }
     } catch (err) { setStatus(err.message, 'err'); stopNow(); }
     finally { ending = false; highlightCues(); }
@@ -804,7 +838,7 @@
   function showIdle() {
     const r = E.rate;
     const m = S.manual;
-    const fr = TC.parseToFrames(m.mode === 'native' ? m.start : m.fileStart, r) || 0;
+    const fr = (TC.parseToFrames(m.mode === 'native' ? m.start : m.fileStart, r) || 0) + (m.mode === 'file' ? Math.round((m.plPos || 0) * r.fps) : 0);
     E.shownFrame = -2;
     $('#tcDisplay').textContent = TC.framesToString(fr, r);
     $('#seek').disabled = true;
@@ -855,6 +889,7 @@
   function refreshState() {
     const state = E.active ? (E.paused || !E.clock.running ? 'paused' : 'running') : 'stopped';
     document.body.dataset.state = state;
+    { const pk = E.active && E.active.plIdx != null ? E.active.plIdx : -1; if (pk !== refreshState.pk) { refreshState.pk = pk; renderPlaylist(); } }   // playlist: mark the file that plays
     if (window.native.runState && state !== refreshState.last) { refreshState.last = state; window.native.runState(state); }   // main keeps Windows awake while running
     $('#statePill').textContent = E.tod && E.active && E.active.tod ? 'TIME OF DAY' : state.toUpperCase();
     $('#rate').disabled = state !== 'stopped';
@@ -1155,7 +1190,8 @@
       case 'out.artnet.local': window.native.udpReset(); break;
       case 'fileDeviceId': S.fileDeviceLabel = labelOf($('#fileDevice')); if (E.audio && E.audio.setSinkId) E.audio.setSinkId(S.fileDeviceId || '').catch(() => {}); break;
       case 'fileVolume': if (E.audio) E.audio.volume = S.fileVolume; break;
-      case 'manual.start': case 'manual.fileStart': if (!E.active) showIdle(); break;
+      case 'manual.fileStart': { const cur = S.manual.playlist[S.manual.plIdx]; if (cur) { cur.start = S.manual.fileStart; renderPlaylist(); } if (!E.active) showIdle(); break; }   // the selected file's start time
+      case 'manual.start': if (!E.active) showIdle(); break;
       case 'ui.floatAuto': window.native.miniConfig({ auto: S.ui.floatAuto }); break;
       default: break;
     }
@@ -1169,6 +1205,7 @@
     const r = E.rate;
     S.manual.start = softFormat(S.manual.start, r);
     S.manual.fileStart = softFormat(S.manual.fileStart, r);
+    for (const it of S.manual.playlist) it.start = softFormat(it.start, r);
     S.out.offset.tc = softFormat(S.out.offset.tc, r);
     for (const c of S.cues) { c.start = softFormat(c.start, r); if (c.end) c.end = softFormat(c.end, r); }
     for (const el of $$('[data-tc]')) writeEl(el, getPath(S, el.dataset.bind));
@@ -1188,11 +1225,69 @@
     scheduleSave();
   }
 
-  function showManualFile() {
-    const f = S.manual.file;
-    const el = $('#fileName');
-    el.textContent = f ? `${f.name}${S.manual.dur ? '  ·  ' + fmtDur(S.manual.dur) : ''}` : 'No file selected';
-    el.classList.toggle('set', !!f);
+  function showManualFile() { renderPlaylist(); }
+  const plNext = (k) => S.manual.playlist.findIndex((x, n) => n > k && x.on);       // next ticked file after k (-1: none)
+  function plSelect(k) {
+    const m = S.manual;
+    if (k !== m.plIdx) m.plPos = 0;
+    m.plIdx = clamp(k, 0, Math.max(0, m.playlist.length - 1));
+    plMirror(m);
+    writeEl($('[data-bind="manual.fileStart"]'), m.fileStart);
+    renderPlaylist();
+    if (!E.active) showIdle();
+  }
+  function renderPlaylist() {
+    const el = $('#playlist'); if (!el) return;
+    const m = S.manual, playing = E.active && E.active.plIdx != null ? E.active.plIdx : -1;
+    const n = m.playlist.filter((x) => x.on).length;
+    $('#plCount').textContent = m.playlist.length ? `${n} of ${m.playlist.length} ticked to play` : '';
+    if (!m.playlist.length) { el.innerHTML = '<div class="pl-empty">No files yet. Click <b>＋ Add audio files…</b> (you can pick several at once).</div>'; return; }
+    el.innerHTML = m.playlist.map((x, k) => `<div class="pl-row${k === m.plIdx ? ' sel' : ''}${k === playing ? ' playing' : ''}${x.on ? '' : ' off'}" data-k="${k}" title="${esc(x.path)}">
+        <input type="checkbox" data-pa="on"${x.on ? ' checked' : ''} title="Tick to play this file">
+        <span class="pl-n">${k === playing ? '▶' : k + 1}</span>
+        <span class="pl-name">${esc(x.name)}</span>
+        <span class="pl-tc mono" title="Timecode at the start of this file">${esc(x.start)}</span>
+        <span class="pl-dur mono">${x.dur ? fmtDur(x.dur) : '—'}</span>
+        <button class="pl-b" data-pa="up" title="Move up"${k === 0 ? ' disabled' : ''}>↑</button><button class="pl-b" data-pa="down" title="Move down"${k === m.playlist.length - 1 ? ' disabled' : ''}>↓</button><button class="pl-b" data-pa="del" title="Remove from the playlist">✕</button>
+      </div>`).join('');
+  }
+  async function plAddFiles() {
+    const files = await window.native.openAudios();
+    if (!files || !files.length) return;
+    const m = S.manual, wasEmpty = !m.playlist.length;
+    for (const f of files) {
+      if (m.playlist.length >= 500) { setStatus('A playlist can hold 500 files', 'warn'); break; }
+      const info = await window.native.fileInfo(f.path);
+      const dur = info.exists ? await probeDuration(info.url) : 0;
+      m.playlist.push({ path: f.path, name: f.name, dur, on: true, start: m.fileStart || '00:00:00:00' });
+    }
+    if (wasEmpty) { m.plIdx = 0; m.plPos = 0; }
+    plMirror(m); writeEl($('[data-bind="manual.fileStart"]'), m.fileStart);
+    renderPlaylist(); if (!E.active) showIdle();
+    undoLabel(files.length === 1 ? 'Add file to playlist' : `Add ${files.length} files to playlist`); scheduleSave();
+    setStatus(`Added ${files.length} file${files.length === 1 ? '' : 's'} to the playlist`);
+  }
+  function plAction(k, act, el) {
+    const m = S.manual, list = m.playlist, it = list[k]; if (!it) return;
+    const playing = E.active && E.active.plIdx != null;
+    if (act === 'on') { it.on = !!el.checked; undoLabel(it.on ? 'Tick playlist file' : 'Untick playlist file'); }
+    else if (act === 'del') {
+      if (playing && E.active.plIdx === k) { setStatus('Stop first: this file is playing', 'warn'); renderPlaylist(); return; }
+      list.splice(k, 1);
+      if (playing && E.active.plIdx > k) E.active.plIdx--;
+      if (m.plIdx > k || m.plIdx >= list.length) { m.plIdx = Math.max(0, m.plIdx - 1); }
+      else if (m.plIdx === k) m.plPos = 0;
+      undoLabel('Remove file from playlist');
+    } else if (act === 'up' || act === 'down') {
+      const j = act === 'up' ? k - 1 : k + 1; if (j < 0 || j >= list.length) return;
+      [list[k], list[j]] = [list[j], list[k]];
+      const fix = (x) => (x === k ? j : x === j ? k : x);
+      m.plIdx = fix(m.plIdx); if (playing) E.active.plIdx = fix(E.active.plIdx);
+      undoLabel('Move playlist file');
+    }
+    plMirror(m); writeEl($('[data-bind="manual.fileStart"]'), m.fileStart);
+    renderPlaylist(); if (!E.active) showIdle();
+    scheduleSave();
   }
 
   // Push the whole state object into every control (used at start-up, New and Open).
@@ -1245,7 +1340,24 @@
       else { S.manual.start = TC.framesToString(fr, E.rate); writeEl($('[data-bind="manual.start"]'), S.manual.start); showIdle(); scheduleSave(); }
     });
     $('#jumpTo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnJump').click(); });
-    $('#btnPick').addEventListener('click', () => pickFileFor((file, dur) => { S.manual.file = file; S.manual.dur = dur; showManualFile(); if (!E.active) showIdle(); }));
+    $('#btnPlAdd').addEventListener('click', plAddFiles);
+    $('#playlist').addEventListener('click', (e) => {
+      const row = e.target.closest('.pl-row'); if (!row) return;
+      const k = Number(row.dataset.k), b = e.target.closest('[data-pa]');
+      if (b && b.dataset.pa !== 'on') { plAction(k, b.dataset.pa, b); return; }
+      if (b) return;                                                 // the tick box: handled on change
+      if (E.active && E.active.plIdx != null) { setStatus('Stop first to pick another file (or let the playlist go on)', 'warn'); return; }
+      plSelect(k); scheduleSave();
+    });
+    $('#playlist').addEventListener('change', (e) => { const b = e.target.closest('[data-pa="on"]'); if (b) plAction(Number(b.closest('.pl-row').dataset.k), 'on', b); });
+    $('#playlist').addEventListener('dblclick', async (e) => {      // double-click a file: play it from the start
+      const row = e.target.closest('.pl-row'); if (!row || e.target.closest('[data-pa]') || E.busy || todBlock()) return;
+      const k = Number(row.dataset.k);
+      if (E.active) stopNow();
+      if (!S.manual.playlist[k].on) { S.manual.playlist[k].on = true; }
+      plSelect(k); S.manual.plPos = 0; showIdle();
+      try { await begin(manualSpec()); } catch (err) { setStatus(err.message, 'err'); }
+    });
     $('#artAuto').addEventListener('click', () => {
       const n = E.nets.find((x) => x.address === S.out.artnet.local);
       S.out.artnet.host = n ? n.broadcast : '255.255.255.255';
