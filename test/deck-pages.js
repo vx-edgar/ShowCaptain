@@ -66,6 +66,8 @@ app.whenReady().then(async () => {
   check('Copy this page makes page 3 a copy', (await run(`${D}.dpages.length`)) === 4 && (await run(`__sc.dpgOf(${D})`)) === 2);
   await run(`__sc.deckPageOp(${D}, 'dpgdel')`);
   check('Delete page removes it', (await run(`${D}.dpages.length`)) === 3);
+  await run(`(() => { const sc = __sc; sc.addDeckItem('original-mk2', ''); window.__d2 = sc.S.fire.items.filter((i) => i.kind === 'deck').pop(); window.__d2.dpages[0].keys[14].label = 'Mine'; window.__d2.dpages[0].keys[14].actions = [{ type: 'udp', on: true, host: '127.0.0.1', port: 9, payload: 'A', fmt: 'text', eol: 'none' }]; sc.deckPageOp(window.__d2, 'dpgkeys'); })()`);
+  check('Add page keys: makes a 2nd page, Page down / Page up on empty last keys, leaves a used key alone', await run(`(() => { const d = window.__d2; const a = d.dpages[0].keys, b = d.dpages[1].keys; return d.dpages.length === 2 && a[13].nav === 'down' && a[14].label === 'Mine' && !a[14].nav && b[13].nav === 'down' && b[14].nav === 'up'; })()`));
   check('no errors in the console', errs.length === 0, errs.slice(0, 3));
   console.log(failed ? '\nFAILED' : '\nall deck-pages checks passed');
   app.exit(failed ? 1 : 0);

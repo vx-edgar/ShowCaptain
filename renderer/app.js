@@ -5871,6 +5871,7 @@
     return `
       <div class="ihead">${esc(deck.label)} · ${isKey ? 'key' : 'knob'} ${n + 1} <button class="linkbtn" data-fa="deckback">← whole deck</button></div>
       ${isKey ? `<label title="A page key changes the page of this Stream Deck instead of running commands">Key type <select data-ff="knav">${[['', 'Button (runs commands)'], ['up', 'Page up (next page)'], ['down', 'Page down (previous page)'], ['jump', 'Jump to a page'], ['num', 'Page number (shows the page)']].map(([v, t]) => `<option value="${v}"${(it.nav || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      ${isKey && !it.nav && deck.dpages.length < 2 ? `<p class="hint">To move between pages, this deck needs a second page first. <button class="linkbtn" data-fa="dpgadd2">＋ Add a page</button>, then set <b>Key type</b> above to <b>Page up</b> or <b>Page down</b>.</p>` : ''}
       ${it.nav ? '' : `<label>${isKey ? 'This key' : 'This knob'} <select data-ff="link">
         <option value="">${isKey ? 'Runs its own commands (below)' : 'Drives its own target (below)'}</option>
         ${pool.length ? `<optgroup label="${isKey ? 'Does the same as Surface button' : 'Turns Surface knob / fader'}">${pool.map((p) => `<option value="${esc(p.id)}"${it.link === p.id ? ' selected' : ''}>${esc(p.label || p.kind)}</option>`).join('')}</optgroup>` : ''}
@@ -5892,6 +5893,7 @@
       <div class="presets">${it.dpages.map((_, i) => `<button class="btn small${i === cur ? ' on' : ''}" data-dpgset="${i}" title="${esc(deckPageName(it, i))}">${i + 1}</button>`).join('')}</div>
       <label>This page's name <input type="text" data-ff="dpgname" value="${esc(it.dpages[cur].name)}" placeholder="Page ${cur + 1}" spellcheck="false" maxlength="40"></label>
       <div class="acts"><button class="btn" data-fa="dpgadd"${n >= DECK_MAX_PAGES ? ' disabled' : ''}>＋ Add page</button><button class="btn" data-fa="dpgdup"${n >= DECK_MAX_PAGES ? ' disabled' : ''}>⧉ Copy this page</button><button class="btn" data-fa="dpgdel"${n < 2 ? ' disabled' : ''}>✕ Delete this page</button></div>
+      <div class="acts"><button class="btn" data-fa="dpgkeys" title="Puts Page down and Page up on the last two keys of every page (only keys that are still empty)">⇅ Add Page down / Page up keys to every page</button></div>
       <p class="hint">Each page has its own keys and knobs, like Companion. Add <b>Page up / Page down / Jump</b> keys (click a key, then <b>Key type</b>) to move between pages on the Stream Deck, the Show window and the iPad. In ✎ Edit mode use ◀ ▶ in the title bar of the picture.</p>`;
   }
   function linkedSubHtml(it, deck) {
@@ -6077,6 +6079,25 @@
   }
   function deckPageOp(deck, op) {
     const n = deck.dpages.length, cur = dpgOf(deck);
+    if (op === 'dpgkeys') {
+      const L = deckLayout(deck.model), nk = L ? L.keys.length : 0;
+      if (nk < 2) return;
+      fireSnap();
+      let done = 0, skipped = 0;
+      if (n < 2) deck.dpages.push(cleanDeckPage({}, deck.id, L));
+      for (const pg of deck.dpages) {
+        for (const [i, nav] of [[nk - 2, 'down'], [nk - 1, 'up']]) {
+          const k = pg.keys[i];
+          if (k.nav === nav) continue;
+          if (k.link || k.actions.length || k.nav) { skipped++; continue; }
+          Object.assign(k, { nav, label: '', color: '#5b6472' }); done++;
+        }
+      }
+      for (const dev of deckDevs()) E.deckCache.delete(dev.serial);
+      renderFire(); scheduleSave(); queueRemoteLayout();
+      setStatus(done || !skipped ? `Page down / Page up keys put on the last two keys of every page${skipped ? ` (${skipped} keys already in use were left alone)` : ''}` : 'The last two keys are already used: set a key\'s Key type to Page up / Page down yourself', skipped ? 'warn' : undefined);
+      return;
+    }
     if (op === 'dpgdel') {
       if (n < 2) return;
       fireSnap();
@@ -7010,7 +7031,8 @@
         return;
       }
       if (a === 'mpick') { it.devs = fa.dataset.v === 'none' ? [] : monDevices().map((d) => d.key); renderFire(); scheduleSave(); monCheckNow(); return; }
-      if (it.kind === 'deck' && (a === 'dpgadd' || a === 'dpgdup' || a === 'dpgdel')) { deckPageOp(it, a); return; }
+      if (it.kind === 'deck' && (a === 'dpgadd' || a === 'dpgdup' || a === 'dpgdel' || a === 'dpgkeys')) { deckPageOp(it, a); return; }
+      if (a === 'dpgadd2') { const d = deckOf(it); if (d) { deckPageOp(d, 'dpgadd'); fireSel = it.id; renderFire(); } return; }
       if (a === 'deckback') { const d = deckOf(it); if (d) { fireSel = d.id; renderFire(); } return; }
       if (a === 'deckpop') { e.stopPropagation(); $('#deckBtn').click(); return; }
       if (a === 'goto') { fireSel = fa.dataset.id; renderFire(); return; }
