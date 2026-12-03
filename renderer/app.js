@@ -2749,8 +2749,8 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', schedule: 'Pause / resume the schedule' };
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule' };
   const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
@@ -2770,10 +2770,12 @@
     cue: { cueId: '' },
     transport: { op: 'toggle' },
     page: { op: 'goto', pageId: '' },
+    deckpage: { op: 'next', n: 1 },
     schedule: { op: 'toggle' }
   };
   const STEP_FIELDS = {
     schedule: [['op', 'Schedule', 'sel', { pause: 'Pause it', resume: 'Resume it', toggle: 'Pause / resume (each press)' }]],
+    deckpage: [['op', 'Stream Deck page', 'sel', { next: 'Next page (after the last: page 1)', prev: 'Previous page (before page 1: the last)', goto: 'Go to page number' }], ['n', 'Page number', 'number', null, (s) => s.op === 'goto']],
     page: [['op', 'Go to', 'sel', { goto: 'A page', next: 'Next page', prev: 'Previous page' }],
       ['pageId', 'Page', 'sel', () => Object.assign({ '': '— choose a page —' }, ...S.fire.pages.map((p) => ({ [p.id]: p.name }))), (s) => s.op === 'goto']],
     udp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area']],
@@ -3107,6 +3109,12 @@
     try {
       const lanes = expandDeviceStep(s, !!(opts && opts.verify));
       if (lanes) return await runLanes(lanes);
+      if (s.type === 'deckpage') {            // Stream Deck page: the deck this key / knob belongs to
+        const deck = opts && opts.deck ? S.fire.items.find((i) => i.id === opts.deck && i.kind === 'deck') : null;
+        if (!deck) return { ok: false, info: 'this step only works on a Stream Deck key or knob' };
+        deckGoPage(deck, s.op === 'next' ? dpgOf(deck) + 1 : s.op === 'prev' ? dpgOf(deck) - 1 : clamp(Math.round(fnum(s.n, 1)), 1, deck.dpages.length) - 1);
+        return { ok: true, info: `deck page ${dpgOf(deck) + 1} of ${deck.dpages.length}` };
+      }
       if (s.type === 'page') {                // Surface page: this window and every remote switch to it
         if (s.op !== 'goto') { stepPage(s.op === 'next' ? 1 : -1, 'action'); remoteEvt('page', { id: curPage() }); return { ok: true, info: 'page: ' + pageName(curPage()) }; }
         return goPage(s.pageId, 'action') ? { ok: true, info: 'page: ' + pageName(s.pageId) } : { ok: false, info: 'page not found (was it deleted?)' };
@@ -3145,6 +3153,7 @@
     const out = Object.assign({}, STEP_DEFAULTS[type]);
     if (type === 'transport' && !['toggle','play','pause','stop','go','next','prev'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
     if (type === 'page' && !['goto', 'next', 'prev'].includes(s.op)) s = Object.assign({}, s, { op: 'goto' });
+    if (type === 'deckpage' && !['goto', 'next', 'prev'].includes(s.op)) s = Object.assign({}, s, { op: 'next' });
     if (type === 'schedule' && !['pause', 'resume', 'toggle'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
     for (const k of Object.keys(out)) if (s[k] !== undefined && typeof s[k] === typeof out[k]) out[k] = s[k];
     if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
@@ -3216,7 +3225,7 @@
         if (!s.on) continue;
         if (fireOnly(s) && !m.fire) { cmdLog(false, '   skipped: “Restart WATCHOUT services” only runs from Fire buttons'); continue; }
         if (s.type === 'wait') { if (!only) { cmdLog(true, `   wait ${s.ms} ms`); await sleep(Math.max(0, Number(s.ms) || 0)); } continue; }
-        const res = await execStep(s);
+        const res = await execStep(s, m.deck ? { deck: m.deck } : undefined);
         cmdLog(res.ok, `   ${TYPE_LABEL[s.type]} ${res.ok ? '✓' : '✗'} ${res.info}`);
         if (!res.ok) { allOk = false; setStatus(`${tag}: ${TYPE_LABEL[s.type]} failed — ${res.info}`, 'err'); }
         if (only) return res;
@@ -3381,7 +3390,7 @@
           <div class="sres muted"></div>
         </div>`).join('') : `<div class="muted pad">${emptyText || 'No commands yet. Add a step below, or insert a preset.'}</div>`}</div>
       <div class="addrow">
-        <select data-role="addType" aria-label="Step type"><option value="" disabled${E.addType ? '' : ' selected'}>Choose command…</option>${Object.keys(TYPE_LABEL).filter((t) => (t !== 'page' && t !== 'schedule') || (ctx && ctx.fire)).map((t) => `<option value="${t}"${E.addType === t ? ' selected' : ''}>${STEP_MENU[t]}</option>`).join('')}</select>
+        <select data-role="addType" aria-label="Step type"><option value="" disabled${E.addType ? '' : ' selected'}>Choose command…</option>${Object.keys(TYPE_LABEL).filter((t) => t === 'deckpage' ? !!(ctx && ctx.deck) : (t !== 'page' && t !== 'schedule') || (ctx && ctx.fire)).map((t) => `<option value="${t}"${E.addType === t ? ' selected' : ''}>${STEP_MENU[t]}</option>`).join('')}</select>
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
       <div class="addrow ppick-wrap">
@@ -3520,7 +3529,7 @@
         const stepEl = sa.closest('.step'), n = Number(stepEl.dataset.n), s = steps[n], act = sa.dataset.sa;
         if (act === 'test') {
           const out = $('.sres', stepEl); out.textContent = 'running…'; out.classList.remove('bad');
-          const res = await execStep(s, { verify: true });
+          const selDeck = fireSel && fireItem(fireSel) && deckOf(fireItem(fireSel)), res = await execStep(s, { verify: true, deck: selDeck ? selDeck.id : undefined });
           out.textContent = res.info; out.classList.toggle('bad', !res.ok);
           cmdLog(res.ok, `   test ${TYPE_LABEL[s.type]} ${res.ok ? '✓' : '✗'} ${res.info}`);
           return;
@@ -4176,6 +4185,7 @@
       if (a.type === 'cue') { const c = S.cues.find((x) => x.id === a.cueId); return 'GO ' + (c ? c.name || 'cue' : '?'); }
       if (a.type === 'transport') return a.op;
       if (a.type === 'page') return a.op === 'goto' ? '→ ' + (pageName(a.pageId) || 'page?') : a.op + ' page';
+      if (a.type === 'deckpage') return a.op === 'goto' ? 'deck page ' + a.n : a.op === 'next' ? 'deck page +' : 'deck page −';
       if (a.type === 'schedule') return a.op === 'toggle' ? 'schedule on / off' : a.op + ' schedule';
       return TYPE_LABEL[a.type];
     }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
@@ -5034,9 +5044,9 @@
         ${it.mode === 'toggle' && it.split ? '' : `<div class="mk-head"><h2>${it.mode === 'release' ? 'When released' : 'When pressed'}</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>`}
         <label>Quick link to a cue <select data-role="quickcue"><option value="">— choose a cue —</option>${S.cues.map((c, i) => `<option value="${esc(c.id)}">${i + 1}. ${esc(c.name || 'Untitled')}</option>`).join('')}</select></label>
         ${it.mode === 'toggle' && it.split ? `<div class="mk-head"><h2>When switched ON</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
-        ${stepsSectionHtml(it.actions, 'No commands yet. Add the commands that switch it ON (for example Freeze), or insert a preset.', { fire: true })}
+        ${stepsSectionHtml(it.actions, 'No commands yet. Add the commands that switch it ON (for example Freeze), or insert a preset.', { fire: true, deck: !!deck })}
         <div class="mk-head"><h2>When switched OFF</h2><span class="muted">${(it.offActions || []).length} action${(it.offActions || []).length === 1 ? '' : 's'}</span></div>
-        ${stepsSectionHtml(it.offActions || [], 'No commands yet. Add the commands that switch it OFF (for example Unfreeze), or insert a preset.', { fire: true, off: true })}` : stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle' })}
+        ${stepsSectionHtml(it.offActions || [], 'No commands yet. Add the commands that switch it OFF (for example Unfreeze), or insert a preset.', { fire: true, off: true, deck: !!deck })}` : stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle', deck: !!deck })}
         <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
   }
@@ -5460,7 +5470,7 @@
         <label>Acceleration <select data-ff="accel">${DECK_ACCEL.map((a) => `<option value="${a}"${it.accel === a ? ' selected' : ''}>${a === 1 ? 'Off (every click = 1 step)' : 'Up to ' + a + '× when turned fast'}</option>`).join('')}</select></label>
         <p class="hint">Each click of the Stream Deck knob moves the value by 1/${it.ticks} of the range. Pushing the knob (or tapping the touch strip above it) runs the commands below, or jumps back to the reset value when there are none.</p>
         <div class="mk-head"><h2>When pushed</h2><span class="muted">${it.actions.length} action${it.actions.length === 1 ? '' : 's'}</span></div>
-        ${stepsSectionHtml(it.actions, 'No commands: pushing the knob jumps back to the reset value.', { fire: true })}` : `<label class="check"><input type="checkbox" data-ff="centerBtn"${it.centerBtn ? ' checked' : ''}> Centre button (shows ↻ circular / ↔ min–max; press it to switch)</label>
+        ${stepsSectionHtml(it.actions, 'No commands: pushing the knob jumps back to the reset value.', { fire: true, deck: !!it.sub })}` : `<label class="check"><input type="checkbox" data-ff="centerBtn"${it.centerBtn ? ' checked' : ''}> Centre button (shows ↻ circular / ↔ min–max; press it to switch)</label>
         <label class="check"><input type="checkbox" data-ff="showValue"${it.showValue ? ' checked' : ''}> Show the value</label>
         <p class="hint">Drag up / down (or scroll) to turn it; hold Shift for fine steps. Double-click to jump back to the reset value.</p>`}` : `<div class="grid2">
           <label>Orientation <select data-ff="orient"><option value="auto"${it.orient === 'auto' ? ' selected' : ''}>Auto (follows size)</option><option value="h"${it.orient === 'h' ? ' selected' : ''}>Always horizontal</option><option value="v"${it.orient === 'v' ? ' selected' : ''}>Always vertical</option></select></label>
@@ -5597,7 +5607,7 @@
       if (S.ui.fireEdit && fireSel === it.id) renderFireInsp();
       queueRemoteLayout(); scheduleSave();
     }
-    const ok = await runMarker({ name, steps, delay: 0, fire: true }, 'Fire');
+    const ok = await runMarker({ name, steps, delay: 0, fire: true, deck: it.sub ? (deckOf(it) || {}).id : undefined }, 'Fire');
     const e1 = fireEl(it.id); if (e1) e1.classList.remove('busy');
     flash(ok ? 'ok' : 'bad');
     deckFx(it.id, { busy: false, flash: ok ? 'ok' : 'bad' }, 650);
@@ -6160,7 +6170,7 @@
   }
   async function deckPush(d) {
     const t = deckTarget(d);
-    if (!d.link && d.actions.some((a) => a.on)) { await runMarker({ name: d.label, steps: d.actions, delay: 0, fire: true }, 'Stream Deck'); return; }
+    if (!d.link && d.actions.some((a) => a.on)) { await runMarker({ name: d.label, steps: d.actions, delay: 0, fire: true, deck: (deckOf(d) || {}).id }, 'Stream Deck'); return; }
     if (!t || (t.kind !== 'knob' && t.kind !== 'slider')) return;
     t.value = t.def; paintSliderEl(t); sliderSend(t, true); remoteEvt('value', { id: t.id, value: t.value }); scheduleSave();
   }

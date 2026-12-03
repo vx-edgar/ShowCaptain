@@ -68,6 +68,20 @@ app.whenReady().then(async () => {
   check('Delete page removes it', (await run(`${D}.dpages.length`)) === 3);
   await run(`(() => { const sc = __sc; sc.addDeckItem('original-mk2', ''); window.__d2 = sc.S.fire.items.filter((i) => i.kind === 'deck').pop(); window.__d2.dpages[0].keys[14].label = 'Mine'; window.__d2.dpages[0].keys[14].actions = [{ type: 'udp', on: true, host: '127.0.0.1', port: 9, payload: 'A', fmt: 'text', eol: 'none' }]; sc.deckPageOp(window.__d2, 'dpgkeys'); })()`);
   check('Add page keys: makes a 2nd page, Page down / Page up on empty last keys, leaves a used key alone', await run(`(() => { const d = window.__d2; const a = d.dpages[0].keys, b = d.dpages[1].keys; return d.dpages.length === 2 && a[13].nav === 'down' && a[14].label === 'Mine' && !a[14].nav && b[13].nav === 'down' && b[14].nav === 'up'; })()`));
+  // Deck page actions in a key's command list (next / previous / go to page N), also from the remote
+  await run(`(() => { const d = window.__d2; const mk = (i, st) => { const k = d.dpages[0].keys[i]; k.actions = [Object.assign({ type: 'deckpage', on: true }, st)]; k.nav = ''; }; mk(0, { op: 'next', n: 1 }); mk(1, { op: 'prev', n: 1 }); mk(2, { op: 'goto', n: 2 }); d.dpages[1].keys[1].actions = [{ type: 'deckpage', on: true, op: 'goto', n: 1 }]; __sc.renderFire(); })()`);
+  const kp = async (i) => { await run(`(async () => { const d = window.__d2; await __sc.fireButton(__sc.dkeys(d)[${i}]); })()`); return run(`__sc.dpgOf(window.__d2)`); };
+  await run(`window.__d2 && (() => { window.__d2 && 0; })()`);
+  await run(`__sc.deckGoPage(window.__d2, 0)`);
+  check('Key action "Next page" goes to page 2', (await kp(0)) === 1);
+  await run(`(() => { const d = window.__d2; d.dpages[1].keys[0].actions = [{ type: 'deckpage', on: true, op: 'next', n: 1 }]; })()`);
+  check('Next page after the last wraps to page 1', (await kp(0)) === 0);
+  check('Previous page on page 1 wraps to the last', (await kp(1)) === 1);
+  check('Go to page number 1', (await run(`(async () => { await __sc.fireButton(__sc.dkeys(window.__d2)[1]); return __sc.dpgOf(window.__d2); })()`)) === 0);
+  await run(`__sc.deckGoPage(window.__d2, 0)`);
+  check('Go to page number 2', (await kp(2)) === 1);
+  check('the add-command menu offers Deck page only for a deck key', await run(`(() => { try { const sc = __sc; sc.S.ui.fireEdit = true; sc.fireSel = window.__d2.id + '~k0'; sc.renderFire(); const on = /Stream Deck page \\(next/.test(document.querySelector('#fireInsp').innerHTML); const b = sc.S.fire.items.find((i) => i.kind === 'button'); if (!b) { sc.addFireItem('button'); } const bb = sc.S.fire.items.find((i) => i.kind === 'button'); sc.fireSel = bb.id; sc.renderFire(); const off = !/Stream Deck page \\(next/.test(document.querySelector('#fireInsp').innerHTML); return on && off; } catch (e) { return String(e.stack); } })()`));
+  check('on a plain button the step says it only works on a deck key', await run(`(async () => { const r = await __sc.execStep({ type: 'deckpage', on: true, op: 'next', n: 1 }); return r.ok === false; })()`));
   check('no errors in the console', errs.length === 0, errs.slice(0, 3));
   console.log(failed ? '\nFAILED' : '\nall deck-pages checks passed');
   app.exit(failed ? 1 : 0);
