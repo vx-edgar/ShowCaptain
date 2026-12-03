@@ -3909,8 +3909,8 @@
       bmode: ['momentary', 'release', 'toggle'].includes(d.bmode) ? d.bmode : 'momentary',
       fw: n(d.fw, 1, 40, 5), fh: n(d.fh, 1, 40, 1), kw: n(d.kw, 1, 20, 2), kh: n(d.kh, 1, 20, 2), iw: n(d.iw, 1, 20, 2), ih: n(d.ih, 1, 20, 2), tw: n(d.tw, 1, 40, 4), th: n(d.th, 1, 40, 1),
       tsz: n(d.tsz, 6, 400, 28), tbold: d.tbold === true || d.tbold === 'true', talign: ['left', 'center', 'right'].includes(d.talign) ? d.talign : 'center', sv: !(d.sv === false || d.sv === 'false') }; };
-  // Roundness (Edit > Defaults): corner radius in pixels for a 60 px cell (0 = square 90° corners); it scales with the grid and the zoom like text sizes do, and never goes past a half circle.
-  const roundPx = (w, h, cell) => Math.round(Math.min(cleanDefaults(S.defaults).rpx * cell * gridN() / PX_CELL, Math.max(0, Math.min(w, h) - 8) / 2) * 10) / 10;
+  // Roundness (Edit > Defaults): corner radius in pixels for a 60 px cell (0 = square 90° corners); it scales with the grid and the zoom like text sizes do, and the same for every element whatever its size (the CSS only stops it at a half circle); corners are squircles (smooth, continuous curve).
+  const roundPx = (w, h, cell) => Math.round(cleanDefaults(S.defaults).rpx * cell * gridN() / PX_CELL * 10) / 10;
   const LV5 = ['button', 'macro', 'slider', 'knob', 'icon'];
   const lvars = (it) => (LV5.includes(it.kind) ? `${(it.kind === 'button' || it.kind === 'macro') && it.lsz ? ';--lsz:' + it.lsz : ''}${(it.kind === 'button' || it.kind === 'macro') && it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined ? ';--lpd:' + it.lpd : ''}` : '');
   const bdef = (D) => ({ ...(D.lpos ? { lpos: D.lpos } : {}), lsz: D.lsz, isz: D.isz, lpd: D.lpd });

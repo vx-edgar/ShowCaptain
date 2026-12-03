@@ -78,3 +78,4 @@ html[data-ui="win11"] #pin input:focus { outline: 0; border-bottom-color: var(--
 html[data-ui="win11"] #pin button { border-radius: 4px; background: var(--accent); color: var(--w-on-accent); font-weight: 600; }
 html[data-ui="win11"] #msg { color: var(--w-text2); }
 html[data-ui="win11"] #pin form { box-shadow: none; }
+html[data-ui="win11"] .fitem::before { corner-shape: squircle; }

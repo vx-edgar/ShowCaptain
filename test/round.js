@@ -30,9 +30,11 @@ app.whenReady().then(async () => {
   check('0 = square 90° corners at once, number field follows', parseFloat(await rad()) === 0 && await run(`document.querySelector('.dflback [data-dr]').value === '0'`));
   check('the remote layout carries it', await run(`__sc.remoteLayoutPayload().layout.rpx === 0`));
   await run(`(() => { const n = document.querySelector('.dflback [data-dr]'); n.value = 60; n.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(200);
-  const full = parseFloat(await rad()), box = Math.min(cellPx.w, cellPx.h) - 8;
-  check('a big value stops at a half circle', full <= box / 2 + 0.5, { full, box });
-  check('saved in the defaults', await run(`__sc.S.defaults.rpx === 60`));
+  await run(`(() => { const n = document.querySelector('.dflback [data-dr]'); n.value = 14; n.dispatchEvent(new Event('input', { bubbles: true })); const it = __sc.fireItem(__sc.fireSel); __sc.addFireItem('button'); const b = __sc.fireItem(__sc.fireSel); b.w = 6; b.h = 4; b.x = it.x + 4; __sc.renderFire(); })()`); await sleep(300);
+  const two = await run(`[...document.querySelectorAll('.fitem')].slice(-2).map((e) => ({ w: Math.round(e.getBoundingClientRect().width), r: getComputedStyle(e, '::before').borderTopLeftRadius, cs: getComputedStyle(e, '::before').cornerShape }))`);
+  check('a small and a big element get the same corner in pixels', two.length === 2 && two[0].w !== two[1].w && two[0].r === two[1].r && parseFloat(two[0].r) > 0, two);
+  check('corners are squircles', two.every((x) => /squircle|superellipse\(2\)/.test(x.cs)), two);
+  check('saved in the defaults', await run(`__sc.S.defaults.rpx === 14`));
   console.log(failed ? '\nFAILED' : '\ndone');
   app.exit(failed ? 1 : 0);
 });

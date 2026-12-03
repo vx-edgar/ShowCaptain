@@ -1259,3 +1259,5 @@ body.notc .toolbar-bar .tb-proj + .tsep { display: none; }
 .bug-btn { flex: none; height: 1.5rem; padding: 0 .7rem; margin-left: auto; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .8rem var(--sans, inherit); line-height: 1; cursor: pointer; white-space: nowrap; }
 .bug-btn:hover { color: var(--text); border-color: var(--muted); }
 .statusbar .hint-ticker { margin-right: 0; }
+/* Squircle corners (smooth, continuous curve like iOS / Windows 11 icons) on every element face and its outlines; browsers without corner-shape show the plain arc */
+.fitem::before, .fitem.sel::after, .fitem.ghost::after, .fitem.mref::before, .fbtn.playing::after { corner-shape: squircle; }
