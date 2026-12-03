@@ -7,7 +7,7 @@ From the development audit of 2026-11-29 (approved by Edgar: Stage A, six thread
 | | Item | Status |
 |---|---|---|
 | H1 | All app tests run before every build; out-of-date tests fixed | Done (1.7.14) |
-| H2 | Main code copy holds the full history; known-good builds marked | Needs Edgar: one GitHub setting |
+| H2 | Main code copy holds the full history; known-good builds marked | Main updated to 1.7.14 work (2026-12-03). Protection against rewrite / delete: Edgar sets it in GitHub Settings > Branches |
 | H3 | Crash-safe saving, `(backup).edg`, AutoSave like SketchUp, damaged session restored | Done (1.7.14) |
 | H4 | One copy only, Windows kept awake, crashed windows reopen, error log | Done (1.7.14) |
 | H5 | Timecode steady while saving (measured: 274 ms worst gap -> 44 ms) | Done for TC Timeline / Surface; TC Cue + iPad not measured yet |
