@@ -424,7 +424,7 @@ html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-
   let ox = 0, oy = 0, fitTop = 0;
   function setLayout(L) {
     S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
-    S.round = Number.isFinite(Number(L.round)) ? Math.max(0, Math.min(100, Number(L.round))) : 20;
+    S.rpx = Number.isFinite(Number(L.rpx)) ? Math.max(0, Math.min(60, Number(L.rpx))) : 10;
     S.nav = L.nav !== false; S.legacyFrame = L.frame || null; S.org = Number(L.org) > 0 ? Number(L.org) : 0; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
     S.media = L.media && typeof L.media === 'object' ? L.media : {};
     pickItems();
@@ -524,7 +524,7 @@ html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
     g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.slice().sort((a, b) => (b.kind === 'image' && b.bg ? 1 : 0) - (a.kind === 'image' && a.bg ? 1 : 0)).map((it) => {
-      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${Math.round(Math.max(0, Math.min(it.w, it.h) * cell - 8) / 2 * (S.round === undefined ? 20 : S.round) / 100 * 10) / 10}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined && it.lpd !== '' ? ';--lpd:' + it.lpd : ''}`;
+      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${Math.round(Math.min((S.rpx === undefined ? 10 : S.rpx) * cell * S.grid / 60, Math.max(0, Math.min(it.w, it.h) * cell - 8) / 2) * 10) / 10}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined && it.lpd !== '' ? ';--lpd:' + it.lpd : ''}`;
       if (it.kind === 'text') {
         const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';
         return `<div class="fitem ftext${it.press ? ' fpress' : ''}${it.press && !it.disabled ? '' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
