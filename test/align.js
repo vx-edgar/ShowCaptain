@@ -15,11 +15,12 @@ app.whenReady().then(async () => {
   await sleep(1500);
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1400, 860);
   const run = (js) => win.webContents.executeJavaScript(js);
+  for (let i = 0; i < 40 && !(await run(`!!(window.__sc && __sc.addFireItem && __sc.S && __sc.S.fire)`).catch(() => false)); i++) await sleep(250);   // a cold machine can take a few seconds to start the page
   await run(`(() => { __sc.addFireItem('button'); __sc.addFireItem('button'); __sc.addFireItem('button'); window.T = __sc.S.fire.items.slice(-3).map((i) => i.id);
     const S = __sc.S; S.ui.fireEdit = true; const f = (id) => __sc.fireItem(id);
     [[10, 10], [3, 20], [20, 5]].forEach(([x, y], k) => { const it = f(T[k]); it.x = x; it.y = y; it.w = 2; it.h = 2; });
     __sc.fireMulti = new Set(T); __sc.fireSel = T[2]; __sc.renderFire(); })()`);
-  await sleep(900);
+  await sleep(1500);
   const pos = () => run(`!T.every((id) => __sc.fireItem(id)) ? 'GONE:' + __sc.S.fire.items.length : T.map((id) => { const i = __sc.fireItem(id); return [i.x, i.y]; })`);
   const click = (k, gap) => run(`(() => { __sc.fireMulti = new Set(T); __sc.fireSel = T[2]; __sc.renderFire(); const sl = document.querySelector('[data-algto]'); if (sl && window.TO) sl.value = window.TO; const v = document.querySelector('[data-algv]'); v.value = '${gap === undefined ? '' : gap}'; document.querySelector('[data-alg="${k}"]').click(); })()`).then(() => sleep(700));
   const eq = (name, want) => async () => {};
