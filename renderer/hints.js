@@ -109,6 +109,10 @@
     const bar = document.querySelector('.statusbar'); if (!bar) return;
     box = document.createElement('span'); box.id = 'hintTicker'; box.className = 'hint-ticker empty'; box.setAttribute('aria-live', 'off');
     txt = document.createElement('span'); txt.className = 'hint-text'; box.appendChild(txt); bar.appendChild(box);
+    if (window.native && window.native.openMail && !document.getElementById('bugBtn')) {      // Report a bug: opens an e-mail with the version filled in (same as the link in About)
+      const g = document.createElement('button'); g.id = 'bugBtn'; g.className = 'bug-btn'; g.type = 'button'; g.textContent = 'Report a bug'; g.title = 'Report a bug: opens an e-mail with this version of Show Captain filled in'; g.setAttribute('aria-label', 'Report a bug');
+      g.addEventListener('click', () => window.native.openMail()); bar.appendChild(g);
+    }
     if (window.native && window.native.openManual && !document.getElementById('helpBtn')) {      // ? at the end of the bar: opens the user guide
       const q = document.createElement('button'); q.id = 'helpBtn'; q.className = 'help-q'; q.type = 'button'; q.textContent = '?'; q.title = 'User guide'; q.setAttribute('aria-label', 'User guide');
       q.addEventListener('click', () => window.native.openManual()); bar.appendChild(q);

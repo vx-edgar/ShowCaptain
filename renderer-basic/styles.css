@@ -373,3 +373,7 @@ html .transport .btn.go small, html[data-ui] .transport .btn.go small { font-siz
 .pl-b { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px; width: 1.6rem; height: 1.5rem; cursor: pointer; padding: 0; }
 .pl-b:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
 .pl-b:disabled { opacity: .3; cursor: default; }
+/* Report a bug: bottom right of the status bar, just left of the ? */
+.bug-btn { flex: none; height: 1.5rem; padding: 0 .7rem; margin-left: auto; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .8rem var(--sans, inherit); line-height: 1; cursor: pointer; white-space: nowrap; }
+.bug-btn:hover { color: var(--text); border-color: var(--muted); }
+.statusbar .hint-ticker { margin-right: 0; }

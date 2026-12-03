@@ -3381,7 +3381,7 @@
           <div class="sres muted"></div>
         </div>`).join('') : `<div class="muted pad">${emptyText || 'No commands yet. Add a step below, or insert a preset.'}</div>`}</div>
       <div class="addrow">
-        <select data-role="addType" aria-label="Step type">${Object.keys(TYPE_LABEL).filter((t) => (t !== 'page' && t !== 'schedule') || (ctx && ctx.fire)).map((t) => `<option value="${t}">${STEP_MENU[t]}</option>`).join('')}</select>
+        <select data-role="addType" aria-label="Step type"><option value="" disabled${E.addType ? '' : ' selected'}>Choose command…</option>${Object.keys(TYPE_LABEL).filter((t) => (t !== 'page' && t !== 'schedule') || (ctx && ctx.fire)).map((t) => `<option value="${t}"${E.addType === t ? ' selected' : ''}>${STEP_MENU[t]}</option>`).join('')}</select>
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
       <div class="addrow ppick-wrap">
@@ -3498,6 +3498,7 @@
     });
     root.addEventListener('change', (e) => {
       const t = e.target, steps = ctx.steps(e);
+      if (t.dataset && t.dataset.role === 'addType') { E.addType = t.value; return; }      // the command picked here stays picked when the list is drawn again (Toggle, Different commands…)
       if (!steps) return;
       if (t.dataset.sk === 'on') { const s = steps[Number(t.closest('.step').dataset.n)]; s.on = t.checked; t.closest('.step').classList.toggle('off', !s.on); if (ctx.edited) ctx.edited(e, s); ctx.touch(); }
       else if (t.dataset.sf && t.tagName === 'SELECT') {
@@ -3541,7 +3542,9 @@
       const act = ma.dataset.ma;
       if (act === 'devices') { openDevices(); return; }
       if (act === 'addstep') {
-        const type = $('[data-role=addType]', sec).value;
+        const pick = $('[data-role=addType]', sec), type = pick.value;
+        if (!type || !TYPE_LABEL[type]) { setStatus('Choose a command first, then press Add step', 'warn'); pick.focus(); if (pick.showPicker) try { pick.showPicker(); } catch (er) { /* needs a user gesture */ } return; }
+        E.addType = type;
         steps.push(newStep(type));
         ctx.rerender(); ctx.touch();
         const all = $$('.step', sec); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });

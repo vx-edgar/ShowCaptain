@@ -1255,3 +1255,7 @@ html .toolbar-bar .tbtn.go small, html[data-ui] .toolbar-bar .tbtn.go small { fo
 .toolbar-bar .proj-btn .dirty { color: var(--go); font-size: .8rem; margin-left: -.15rem; }
 .toolbar-bar .proj-btn .dirty.hidden { display: none; }
 body.notc .toolbar-bar .tb-proj + .tsep { display: none; }
+/* Report a bug: bottom right of the status bar, just left of the ? */
+.bug-btn { flex: none; height: 1.5rem; padding: 0 .7rem; margin-left: auto; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .8rem var(--sans, inherit); line-height: 1; cursor: pointer; white-space: nowrap; }
+.bug-btn:hover { color: var(--text); border-color: var(--muted); }
+.statusbar .hint-ticker { margin-right: 0; }
