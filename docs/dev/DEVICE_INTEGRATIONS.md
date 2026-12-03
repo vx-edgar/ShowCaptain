@@ -5,13 +5,14 @@ equipment. Rule: commands come only from makers' documents (or a published Bitfo
 is marked here and in the code. When something is confirmed on real gear, change "No" to the date and who checked it.
 
 Code: presets and step building in `renderer/app.js` "devices (WATCHOUT · Resolume · …)"; sending in `commands.js`
-(TCP, UDP, OSC, HTTP, PJLink, AWJ, PixelHue, NovaStar COEX, grandMA2 Telnet); status checks in `monitor.js`;
+(TCP, UDP, OSC, HTTP, PJLink, AWJ, PixelHue, NovaStar COEX, grandMA2 Telnet); status checks in `monitor.js`; device search in `devscan.js` (IPC `dev:scan`, must stay in package.json build files);
 WATCHOUT 7 API links in `wo7.js`. Every TCP / UDP / HTTP command has a timeout and reports its reply as success or failure.
 
 | Device | Protocol, port | Source | Real gear tested | Test with fake device |
 |---|---|---|---|---|
-| WATCHOUT 7 commands | WO6 text TCP 3040 (timelines by name) or WO7 HTTP API 3019 (by ID) | Dataton docs | No | `devices-wo.js` |
+| WATCHOUT 6 / 7 commands | WO6 text TCP 3040 (timelines by name) or WO7 HTTP API 3019 (by ID). Each step has `proto` ('' = as ticked in Devices, 'wo6', 'http'); separate WATCHOUT 6 and WATCHOUT 7 preset groups set it | Dataton docs | No | `devices-wo.js` |
 | WATCHOUT 7 timelines monitor | HTTP 3019 `/v0/show`, `/v0/state`, SSE `/v2/sse`, `/v0/jump-to-time` | Companion WO7 module, a real 7.8.6 export for names; JSON fields not documented by Dataton | No (export file only) | `wo-timelines.js`, `wo7-parse.js`, `wo-hw.js` |
+| Find devices (scan) | Art-Net ArtPoll UDP 6454 (we bind 6454, nodes answer by unicast); TCP port check 3019 / 3040 / 3017 WATCHOUT, 8099 vMix, 10606 AWJ, 9999 Event Master, 6107 LW3, 8001 COEX, 5200 NovaStar | Art-Net 4 spec rev 1.4 (ArtPoll layout, port, unicast replies read); ArtPollReply field positions NOT re-read; WATCHOUT ports from Dataton WO7 firewall page (3019, 3017) and WO6 article (3040). Not scanned: Millumin (OSC UDP only, docs name no TCP port / Bonjour name), NovaStar H (UDP 6000), Blackmagic (excluded by Edgar). A port answering = "probably", never proof | No | `devscan.js` |
 | Resolume Arena / Avenue | OSC 7000 | Resolume OSC docs | No | `resolume-fade.js` |
 | Hive (several queens) | OSC 8084 to the queen | Hive OSC command list | No | `hive-queens.js` |
 | vMix | TCP API 8099, `FUNCTION ...` | vMix function reference, Companion module | No | `media-servers.js` |

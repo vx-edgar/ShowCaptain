@@ -1653,6 +1653,8 @@
       default: return null;
     }
   }
+  // Each WATCHOUT step may carry its own protocol (the separate WATCHOUT 6 / WATCHOUT 7 presets do); empty = as ticked in Devices.
+  const woProtoOf = (s) => (s && (s.proto === 'wo6' || s.proto === 'http') ? s.proto : S.devices.wo.proto);
   function expandWatchout(s, verify) {
     const W = S.devices.wo;
     if (s.act === 'restart') {
@@ -1669,7 +1671,7 @@
       const path = v ? `/v0/cue-group-state/by-name/${encodeURIComponent(g)}/${encodeURIComponent(v)}` : '/v0/cue-group-state/by-name';
       return dirs.map((h) => ({ host: hostName(h), steps: [{ type: 'http', method: 'POST', url: `http://${h.ip}:3019${path}`, headers: v ? '' : 'Content-Type: application/json', body: v ? '' : '{}' }] }));
     }
-    if (W.proto === 'http') {
+    if (woProtoOf(s) === 'http') {
       const path = woHttpPath(s);
       return dirs.map((h) => ({ host: hostName(h), steps: [{ type: 'http', method: 'POST', url: `http://${h.ip}:3019${path}`, headers: '', body: '' }] }));
     }
@@ -2326,7 +2328,7 @@
       if (s.type === 'pjlink' && !s.dev) return '';
       const lanes = expandDeviceStep(s, false);
       if (!lanes) return '';
-      const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || S.devices.wo.proto === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
+      const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || woProtoOf(s) === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
         : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
         : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
@@ -2367,6 +2369,41 @@
     try { PJSCAN.res = await window.native.pjScan(Object.assign({ password: PJSCAN.pw }, E.pjScanTest || {})); }
     catch (err) { PJSCAN.err = String(err.message || err); PJSCAN.res = null; }
     PJSCAN.busy = false; renderDevices();
+  }
+  // ---- Devices ▸ Find devices: Art-Net (ArtPoll) and port-check scan for media servers / switchers (devscan.js)
+  const DSCAN = { busy: false, res: null, err: '' };
+  const dsList = (f) => (f.kind === 'wodir' ? S.devices.wo.directors : f.kind === 'wonode' ? S.devices.wo.nodes : f.kind === 'vmix' ? S.devices.vmix.pcs : S.devices.sw);
+  const dsKnown = (f) => dsList(f).some((h) => h.ip === f.ip && (f.kind !== 'sw' || h.model === f.model));
+  function dsAdd(f) {
+    if (dsKnown(f)) return;
+    const list = dsList(f), base = f.kind === 'wodir' ? 'Director' : f.kind === 'wonode' ? 'Node' : f.kind === 'vmix' ? 'vMix' : (SW_MODELS[f.model] || {}).short || 'Switcher';
+    const h = { id: mkid(), name: (list.length ? `${base} ${list.length + 1}` : base).slice(0, 40), ip: f.ip, on: true };
+    if (f.kind === 'sw') Object.assign(h, { model: f.model, port: SW_MODELS[f.model].port });
+    list.push(h);
+  }
+  function dsScanHtml() {
+    if (DSCAN.busy) return '<div class="devres muted">Searching this computer\'s networks (Art-Net poll + port check)… this can take up to a minute on a large network.</div>';
+    if (DSCAN.err) return `<div class="devres bad">✗ ${esc(DSCAN.err)}</div>`;
+    const R = DSCAN.res;
+    if (!R) return '';
+    const where = R.nets.map((n) => `${n.address} (${n.count} addresses)`).join(', ') || 'no network found';
+    const rows = R.found.map((f, n) => `<div class="pjfound" data-sn="${n}">
+          <span class="pjf-main"><b>${esc(f.label)}</b><small>${esc(f.ip)} · probably · ${esc(f.note)}</small></span>
+          ${dsKnown(f) ? '<span class="muted small">Added</span>' : '<button class="btn small" data-dva="dsadd">＋ Add</button>'}
+        </div>`).join('');
+    const art = R.artnet.map((a) => `<div class="pjfound">
+          <span class="pjf-main"><b>${esc(a.longName || a.name || 'Art-Net node')}</b><small>${esc(a.ip)} · Art-Net${a.name && a.longName && a.name !== a.longName ? ' · ' + esc(a.name) : ''}${a.mac ? ' · ' + esc(a.mac) : ''} · maker code ${esc(a.oem)}${a.report ? ' · ' + esc(a.report) : ''}</small></span>
+        </div>`).join('');
+    return `<div class="devres muted">Searched ${esc(where)}. Port check: ${R.found.length ? R.found.length + ' found' : 'nothing found'}. Art-Net: ${R.artnet.length ? R.artnet.length + ' found' : 'nothing answered'}.${R.found.length || R.artnet.length ? '' : ' Check that the devices are on, on the same network, and not blocked by a firewall.'}</div>
+      ${rows || art ? `<div class="pjlist">${rows}${art}</div>` : ''}
+      ${R.found.length ? '<p class="hint">“Probably” = the maker\'s control port answered, which does not prove it is that device. After adding, use Test connection in its group.</p>' : ''}`;
+  }
+  async function devScan() {
+    if (DSCAN.busy) return;
+    DSCAN.busy = true; DSCAN.err = ''; renderDevices();
+    try { DSCAN.res = await window.native.devScan(Object.assign({}, E.devScanTest || {})); }
+    catch (err) { DSCAN.err = String(err.message || err); DSCAN.res = null; }
+    DSCAN.busy = false; renderDevices();
   }
   const devOpen = {};                  // which Devices groups are folded closed (all open by default)
   const CUSTOM_HINT = {
@@ -2456,7 +2493,7 @@
         <div class="devsub">Other nodes <span class="muted">· also get “Restart WATCHOUT services” (port 3017)</span></div>
         ${rows('wonode', D.wo.nodes)}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="wonode">＋ Add node</button></div>
-        <p class="hint">${[D.wo.wo6 ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : '', D.wo.http ? 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.' : '', D.wo.wo6 && D.wo.http ? 'With both ticked, commands use WO6 (timelines by name); the timeline monitor and “Set cue set variant” use the HTTP API.' : ''].filter(Boolean).join(' ')}</p>
+        <p class="hint">${[D.wo.wo6 ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : '', D.wo.http ? 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.' : '', D.wo.wo6 && D.wo.http ? 'With both ticked, commands that have no protocol of their own use WO6 (timelines by name); the timeline monitor and “Set cue set variant” use the HTTP API. Test connection checks both.' : '', 'The WATCHOUT 6 and WATCHOUT 7 presets (Insert preset) each carry their own protocol, so they work whatever is ticked here, as long as that protocol is switched on at the director.'].filter(Boolean).join(' ')}</p>
         <div class="devres muted" data-res="wo"></div>
       </section>
       <section>
@@ -2537,6 +2574,15 @@
         </div>
       </section>
 `)
+      + grp('find', 'Find devices', 'Art-Net · media servers · switchers', `
+      <section>
+        <div class="devacts">
+          <button class="btn small" data-dva="dscan"${DSCAN.busy ? ' disabled' : ''}>${DSCAN.busy ? 'Searching…' : '⌕ Scan network'}</button>
+          ${DSCAN.res && DSCAN.res.found.some((f) => !dsKnown(f)) ? '<button class="btn small" data-dva="dsaddall">＋ Add all new</button>' : ''}
+        </div>
+        <p class="hint">Sends an <b>Art-Net poll</b> (lighting nodes and consoles answer by name) and checks the control ports of <b>WATCHOUT</b> (directors / nodes), <b>vMix</b>, <b>Analog Way Aquilon</b>, <b>Barco Event Master</b>, <b>Lightware</b> and <b>NovaStar</b> on this computer's networks. Nothing is sent that changes a device. Projectors have their own scan under Projectors. Millumin and NovaStar H series (UDP only) can't be found this way, and Blackmagic is not included.</p>
+        ${dsScanHtml()}
+      </section>`)
       + grp('custom', 'Custom', count(D.custom.length, 'device', 'devices'), `
       <section>
         ${customHtml}
@@ -2558,9 +2604,10 @@
       if (kind === 'wo') {
         const dirs = liveHosts(S.devices.wo.directors);
         if (!dirs.length) throw new Error('Add a director first');
-        lanes = dirs.map((h) => ({ host: hostName(h), steps: [S.devices.wo.proto === 'http'
-          ? { type: 'http', method: 'GET', url: `http://${h.ip}:3019/info`, headers: '', body: '' }
-          : { type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }));
+        const Wd = S.devices.wo, both = Wd.wo6 && Wd.http, tag = (h, t) => hostName(h) + (both ? ' · ' + t : '');      // both ticked: test each protocol
+        lanes = dirs.flatMap((h) => [
+          ...(Wd.wo6 ? [{ host: tag(h, 'WO6'), steps: [{ type: 'tcp', raw: true, wo6: true, host: h.ip, port: 3040, payload: 'authenticate 1\r\nping\r\n', readMs: 500, timeout: 2500 }] }] : []),
+          ...(Wd.http ? [{ host: tag(h, 'WO7'), steps: [{ type: 'http', method: 'GET', url: `http://${h.ip}:3019/info`, headers: '', body: '' }] }] : [])]);
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
       } else if (kind === 'sw' || kind === 'lx' || kind === 'vmix') {
@@ -2667,6 +2714,12 @@
       const act = b.dataset.dva;
       if (act === 'test') { testDevices(b.dataset.kind); return; }
       if (act === 'scan') { pjScan(); return; }
+      if (act === 'dscan') { devScan(); return; }
+      if (act === 'dsadd' || act === 'dsaddall') {
+        const R = DSCAN.res; if (!R) return;
+        if (act === 'dsadd') dsAdd(R.found[Number(b.closest('.pjfound').dataset.sn)]); else R.found.forEach(dsAdd);
+        renderDevices(); devChanged(); return;
+      }
       if (act === 'scanadd' || act === 'scanaddall') {
         const R = PJSCAN.res; if (!R) return;
         if (act === 'scanadd') pjAddFound(R.found[Number(b.closest('.pjfound').dataset.sn)]); else R.found.forEach(pjAddFound);
@@ -2698,7 +2751,7 @@
     osc: { host: '127.0.0.1', port: 8000, address: '/cue/go', args: '' },
     http: { method: 'GET', url: 'http://127.0.0.1/', headers: '', body: '' },
     pjlink: { dev: '', host: '192.168.1.50', port: 4352, password: '', cls: '1', command: 'POWR 1' },
-    watchout: { act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
+    watchout: { proto: '', act: 'run', tl: '', time: '', state: 'pause', cue: '', key: '', value: 1, fade: 0, group: '', variant: '', path: '' },
     resolume: { act: 'clip', layer: 1, clip: 1, column: 1, group: 1, deck: 1, value: 1, fade: 0, from: '', toggle: '1', dir: '2', address: '/composition/', args: '' },
     hive: { dev: '*', act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     vmix: { act: 'cut', input: '', ms: 1000, num: 1, ovl: 1, value: '', name: '', fn: '', params: '' },
@@ -2722,7 +2775,8 @@
     http: [['method', 'Method', 'sel', { GET: 'GET', POST: 'POST', PUT: 'PUT', PATCH: 'PATCH', DELETE: 'DELETE' }], ['url', 'URL', 'text'], ['headers', 'Headers (one “Name: value” per line)', 'area'], ['body', 'Body', 'area']],
     pjlink: [['dev', 'Send to', 'sel', () => Object.assign({ '': 'This IP (type it below)', '*': `All PJLink devices (${liveHosts(S.devices.pj).length})` }, Object.fromEntries(S.devices.pj.map((p) => [p.id, p.name || p.ip || 'Projector'])))],
       ['host', 'Projector IP', 'text', null, (s) => !s.dev], ['port', 'Port', 'number', null, (s) => !s.dev], ['cls', 'Class', 'sel', { 1: 'Class 1', 2: 'Class 2' }], ['password', 'Password (if set)', 'text', null, (s) => !s.dev], ['command', 'Command', 'text']],
-    watchout: [['act', 'Action', 'sel', (s, ctx) => (ctx && ctx.fire ? WO_ACTS : Object.fromEntries(Object.entries(WO_ACTS).filter(([k]) => k !== 'restart')))],
+    watchout: [['proto', 'Protocol', 'sel', { '': 'As set in Devices', wo6: 'WATCHOUT 6 · WO6 commands (timelines by name)', http: 'WATCHOUT 7 · HTTP API (timelines by ID number)' }],
+      ['act', 'Action', 'sel', (s, ctx) => Object.fromEntries(Object.entries(WO_ACTS).filter(([k]) => (ctx && ctx.fire ? true : k !== 'restart') && !(woProtoOf(s) === 'http' && (k === 'reset' || k === 'load'))))],
       ['tl', 'Timeline: pick one from WATCHOUT or type its name (empty = Main Timeline; ID number for HTTP API)', 'text', null, (s) => WO_TL_ACTS.includes(s.act)],
       ['time', 'Time (ms or HH:MM:SS.mmm)', 'text', null, (s) => s.act === 'gototime'],
       ['cue', 'Control cue name (cue ID for HTTP API)', 'text', null, (s) => s.act === 'gotocue'],
@@ -2807,7 +2861,8 @@
     ...[1, 2, 3, 4, 5].flatMap((g) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `INPT ${g}${n}`)), 'INPT ?', 'INST ?', 'LAMP ?', 'ERST ?', 'NAME ?', 'INF1 ?', 'INF2 ?', 'INFO ?', 'CLSS ?',
     'FREZ 1', 'FREZ 0', 'FREZ ?', 'SVOL 1', 'SVOL 0', 'MVOL 1', 'MVOL 0', 'INNM ?31', 'IRES ?', 'RRES ?', 'SNUM ?', 'SVER ?', 'FILT ?', 'RLMP ?', 'RFIL ?'];
   const pj = (name, command, cls) => ({ name, step: { type: 'pjlink', ...STEP_DEFAULTS.pjlink, dev: '*', command, ...(cls ? { cls } : {}) } });
-  const wo = (name, o, fire) => ({ name, fire: !!fire, step: { type: 'watchout', ...STEP_DEFAULTS.watchout, ...o } });
+  const woP = (proto) => (name, o, fire) => ({ name, fire: !!fire, step: { type: 'watchout', ...STEP_DEFAULTS.watchout, proto, ...o } });
+  const wo6 = woP('wo6'), wo7 = woP('http');
   const rs = (name, o) => ({ name, step: { type: 'resolume', ...STEP_DEFAULTS.resolume, ...o } });
   const hv = (name, o) => ({ name, step: { type: 'hive', ...STEP_DEFAULTS.hive, ...o } });
   const vm = (name, o) => ({ name, step: { type: 'vmix', ...STEP_DEFAULTS.vmix, ...o } });
@@ -2914,12 +2969,18 @@
         tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] }
   ];
   const BUILTIN_PRESETS = [
-    { group: 'WATCHOUT (uses Devices)', items: [
-      wo('Run Timeline', { act: 'run' }), wo('Halt Timeline', { act: 'halt' }), wo('Kill Timeline (stop + reset)', { act: 'kill' }),
-      wo('Go to start, halted', { act: 'gototime', time: '0', state: 'pause' }), wo('Go to start and run', { act: 'gototime', time: '0', state: 'play' }),
-      wo('Go to control cue', { act: 'gotocue', cue: 'Cue 1' }), wo('Set variable · fade over 2 s', { act: 'setinput', key: 'Variable1', value: 1, fade: 2000 }),
-      wo('Set variable · instant', { act: 'setinput', key: 'Variable1', value: 0, fade: 0 }), wo('Set cue set variant', { act: 'cueset', group: 'Language', variant: 'English' }),
-      wo('Reset all timelines', { act: 'reset' }), wo('Restart WATCHOUT services (Fire buttons only)', { act: 'restart' }, true) ] },
+    { group: 'WATCHOUT 6 · WO6 commands (uses Devices)', note: 'WO6 protocol on the director, TCP 3040. Timelines and control cues by name. Works whatever is ticked in Devices.', items: [
+      wo6('Run Timeline', { act: 'run' }), wo6('Halt Timeline', { act: 'halt' }), wo6('Kill Timeline (stop + reset)', { act: 'kill' }),
+      wo6('Go to start, halted', { act: 'gototime', time: '0', state: 'pause' }), wo6('Go to start and run', { act: 'gototime', time: '0', state: 'play' }),
+      wo6('Go to control cue', { act: 'gotocue', cue: 'Cue 1' }), wo6('Set variable · fade over 2 s', { act: 'setinput', key: 'Variable1', value: 1, fade: 2000 }),
+      wo6('Set variable · instant', { act: 'setinput', key: 'Variable1', value: 0, fade: 0 }),
+      wo6('Reset all timelines', { act: 'reset' }), wo6('Load show file', { act: 'load', path: 'C:\\Shows\\show.watch' }) ] },
+    { group: 'WATCHOUT 7 · HTTP API (uses Devices)', note: 'HTTP API on the director, port 3019. Timelines and cues by ID number: fill them in (Producer: right-click ▸ Copy ID). Works whatever is ticked in Devices.', items: [
+      wo7('Run Timeline (ID)', { act: 'run' }), wo7('Halt Timeline (ID)', { act: 'halt' }), wo7('Kill Timeline (stop + reset, ID)', { act: 'kill' }),
+      wo7('Go to start, halted (ID)', { act: 'gototime', time: '0', state: 'pause' }), wo7('Go to start and run (ID)', { act: 'gototime', time: '0', state: 'play' }),
+      wo7('Go to control cue (timeline ID + cue ID)', { act: 'gotocue', cue: '' }), wo7('Set variable · fade over 2 s', { act: 'setinput', key: 'Variable1', value: 1, fade: 2000 }),
+      wo7('Set variable · instant', { act: 'setinput', key: 'Variable1', value: 0, fade: 0 }), wo7('Set cue set variant', { act: 'cueset', group: 'Language', variant: 'English' }),
+      wo7('Restart WATCHOUT services (Fire buttons only)', { act: 'restart' }, true) ] },
     { group: 'Resolume (uses Devices)', items: [
       rs('Trigger clip (layer 1, clip 1)', { act: 'clip' }), rs('Trigger column 1', { act: 'column' }), rs('Next column', { act: 'nextcol' }), rs('Previous column', { act: 'prevcol' }),
       rs('Clear layer 1', { act: 'layclear' }), rs('Clear all layers (stop all)', { act: 'clearall' }), rs('Pause clip (layer 1, clip 1)', { act: 'clipdir', dir: '1' }),

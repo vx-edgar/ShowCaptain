@@ -730,6 +730,8 @@ app.on('before-quit', () => wo.stopAll());
 ipcMain.handle('mon:check', (_e, o) => checkDevices(o && o.devices, o && o.timeout));   // Surface ▸ Monitor pane
 const { scanPjlink } = require('./pjscan.js');
 ipcMain.handle('pj:scan', (_e, o) => scanPjlink({ password: o && typeof o.password === 'string' ? o.password.slice(0, 64) : '', timeout: o && o.timeout, hosts: o && Array.isArray(o.hosts) && process.argv.includes('--sc-test') ? o.hosts : undefined, port: o && process.argv.includes('--sc-test') ? o.port : undefined }));   // Devices ▸ Projectors ▸ Scan
+const { scanDevices } = require('./devscan.js');
+ipcMain.handle('dev:scan', (_e, o) => { const t = process.argv.includes('--sc-test') && o; return scanDevices({ timeout: o && o.timeout, hosts: t && Array.isArray(o.hosts) ? o.hosts : undefined, ports: t ? o.ports : undefined, artPort: t ? o.artPort : undefined, artTo: t ? o.artTo : undefined }); });   // Devices ▸ Find devices
 ipcMain.handle('file:read', (_e, p) => {
   const st = fs.statSync(p);
   if (!st.isFile() || st.size > 200 * 1024 * 1024) throw new Error('file too large to analyse');

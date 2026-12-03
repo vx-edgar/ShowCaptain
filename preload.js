@@ -107,6 +107,7 @@ contextBridge.exposeInMainWorld('native', {
   onWoShow: (cb) => ipcRenderer.on('wo:show', (_e, s) => cb(s)),
   onWoState: (cb) => ipcRenderer.on('wo:state', (_e, s) => cb(s)),
   pjScan: (o) => ipcRenderer.invoke('pj:scan', o),
+  devScan: (o) => ipcRenderer.invoke('dev:scan', o),
   fileRead: (p) => ipcRenderer.invoke('file:read', p),
   fileInfo: (p) => ipcRenderer.invoke('file:info', p),
   readSource: (rel) => ipcRenderer.invoke('src:read', rel),
