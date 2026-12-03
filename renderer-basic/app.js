@@ -1878,6 +1878,7 @@
     E.rate = RATES[S.rateKey];
     applyTheme(S.theme);
     window.native.onUdpError((m) => setStatus(m, 'err'));
+    if (window.native.onAppWarn) window.native.onAppWarn((m) => setStatus(m, 'err'));
 
     initControls();
     initTcInputs();

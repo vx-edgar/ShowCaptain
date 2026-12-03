@@ -9457,6 +9457,7 @@
       window.native.onAccent(useAccent);
     }
     window.native.onUdpError((m) => setStatus(m, 'err'));
+    if (window.native.onAppWarn) window.native.onAppWarn((m) => setStatus(m, 'err'));
     window.native.onChaseTc((t) => chaseIn(t, 0, ART_FPS[t.type & 3]));
     window.native.onChaseError((m) => { setStatus(m, 'err'); chaseShow(m); });
 

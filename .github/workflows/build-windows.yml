@@ -2,6 +2,7 @@
 # Edgar's build words: "build panel" / "build tc cue" / "build tc timeline" = a test build with only that view in it;
 # "build all" = the full app. Start one by hand: Actions tab > "Build Windows .exe" > Run workflow > pick panel, cue,
 # timeline or full. Builds only run when started by hand (saving changes never starts or cancels one).
+# Before the .exe is made, every app test runs (job app-tests); a failing test stops the build.
 # The finished .exe and manual go on the Releases page as "build-<version>-<type>-<run number>".
 name: Build Windows .exe
 
@@ -22,7 +23,33 @@ permissions:
   contents: write
 
 jobs:
+  # Every app test (~100 tests that start the real app with fake devices) runs first, in 4 parts side by side.
+  # If any of them fails, no .exe is made, so a broken build never reaches the Releases page.
+  app-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+          npm ci
+
+      - name: App tests (part ${{ matrix.part }})
+        run: node test/run-all.js ${{ matrix.part }}
+
   build:
+    needs: app-tests
     runs-on: windows-latest
     timeout-minutes: 30
     env:

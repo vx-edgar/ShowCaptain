@@ -69,6 +69,38 @@ try {
   if (fs.existsSync(b) && !fs.existsSync(path.join(ud, 'settings.json'))) fs.copyFileSync(b, path.join(ud, 'settings.json'));
 } catch (_) { /* nothing to migrate */ }
 
+// ---------------------------------------------------------------- safe files, error log, warnings
+// settings.json and projects are written crash-safe (safefile.js). settings.json.bak is the last copy that could be read,
+// refreshed once at start-up; if settings.json is ever damaged, the session comes back from it.
+const SF = require('./safefile.js');
+const logDir = () => path.join(app.getPath('userData'), 'logs');
+const logFile = () => path.join(logDir(), 'show-captain.log');
+// One line per event in <userData>/logs/show-captain.log (kept under ~1 MB: the older half moves to show-captain.old.log).
+function logLine(kind, msg) {
+  try {
+    fs.mkdirSync(logDir(), { recursive: true });
+    try { if (fs.statSync(logFile()).size > 1024 * 1024) fs.renameSync(logFile(), path.join(logDir(), 'show-captain.old.log')); } catch (_) { /* no log yet */ }
+    const v = (() => { try { const pk = require('./package.json'); return pk.scLabel || pk.version; } catch (_) { return '?'; } })();
+    fs.appendFileSync(logFile(), `${new Date().toISOString()} [${v}] ${kind}: ${String(msg).replace(/\s+/g, ' ').slice(0, 2000)}\n`);
+  } catch (_) { /* logging must never break the app */ }
+}
+// A problem the operator should know about: logged, and shown in the status bar of the open view (at most every 30 s per kind).
+const warnedAt = new Map();
+function warnUser(kind, msg) {
+  logLine(kind, msg);
+  const now = Date.now();
+  if (now - (warnedAt.get(kind) || 0) < 30000) return;
+  warnedAt.set(kind, now);
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('app:warn', msg);
+}
+function readSettingsSafe() {
+  const r = SF.readJsonSafe(settingsPath());
+  if (r.from === 'backup') warnUser('settings', 'The saved session was damaged; Show Captain restored the last good copy');
+  return r.data;
+}
+try { SF.keepGoodCopy(settingsPath()); } catch (_) { /* first start */ }
+function writeSettings(obj) { SF.writeSafe(settingsPath(), typeof obj === 'string' ? obj : JSON.stringify(obj)); }
+
 function showHeld(w) { if (w && !w.isDestroyed() && w.__held) { w.__held = false; clearTimeout(w.__showTimer); w.show(); } }
 // The main window keeps its state (maximized, size, position) across view switches and restarts
 const winStatePath = () => path.join(app.getPath('userData'), 'window.json');
@@ -138,7 +170,7 @@ let engineKnown = new Set();           // Surface states TC Cue may still hold: 
 let engineDevices = null;
 const engineCalls = new Map();
 let engineCallId = 0;
-function readSettings() { try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { return null; } }
+function readSettings() { return readSettingsSafe(); }
 function stopEngine() {
   const e = engine; engine = null; engineFire = null; engineKnown = new Set(); engineDevices = null;
   for (const done of engineCalls.values()) done({ ok: false, info: 'TC Cue closed' });
@@ -183,8 +215,8 @@ ipcMain.on('engine:fire', (e, json) => {
   while (engineKnown.size > 20) engineKnown.delete(engineKnown.values().next().value);   // Panels can carry pictures: keep only recent states
   try {
     const cur = readSettings();
-    if (cur && typeof cur === 'object') { cur.fire = JSON.parse(json); fs.writeFileSync(settingsPath(), JSON.stringify(cur), 'utf8'); }
-  } catch (_) { /* ignore */ }
+    if (cur && typeof cur === 'object') { cur.fire = JSON.parse(json); writeSettings(cur); }
+  } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
   if (win && !win.isDestroyed()) win.webContents.send('fire:sync', json);
 });
 // GO cue / transport actions on a Fire button: TC Cue plays the show, so it runs them.
@@ -687,15 +719,13 @@ ipcMain.handle('cues:import', async () => {
   return fs.readFileSync(r.filePaths[0], 'utf8');
 });
 
-ipcMain.handle('settings:load', () => {
-  try { return JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { return null; }
-});
+ipcMain.handle('settings:load', () => readSettingsSafe());
 
 ipcMain.on('settings:save', (e, json) => {
   try {
     // TC Cue only knows part of the session: keep whatever it does not send (Fire page settings, presets, remote, layout …)
     let cur = null, inc = null;
-    try { cur = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) { /* first save */ }
+    cur = SF.readJsonSafe(settingsPath()).data;      // damaged file: merge onto the last good copy
     try { inc = JSON.parse(json); } catch (_) { return; }
     const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
     let reloadEngine = false;
@@ -707,16 +737,44 @@ ipcMain.on('settings:save', (e, json) => {
       else reloadEngine = true;
       if ('devices' in inc && d !== engineDevices) reloadEngine = true;
     }
+    let ses = inc;
     if (obj(cur) && obj(inc)) {
-      const merged = Object.assign({}, cur, inc);
-      if (obj(cur.ui) && obj(inc.ui)) merged.ui = Object.assign({}, cur.ui, inc.ui);
-      json = JSON.stringify(merged);
+      ses = Object.assign({}, cur, inc);
+      if (obj(cur.ui) && obj(inc.ui)) ses.ui = Object.assign({}, cur.ui, inc.ui);
     }
-    else json = JSON.stringify(inc);
-    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-    fs.writeFileSync(settingsPath(), json, 'utf8');
+    json = JSON.stringify(ses);
+    writeSettings(json);
+    autosaveNote(ses);
     if (reloadEngine) startEngine();
-  } catch (_) { /* ignore */ }
+  } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
+});
+
+// AutoSave (like SketchUp): while the project has unsaved changes, a copy goes to AutoSave_<name>.edg next to it
+// (a project never saved: Documents\Show Captain) every few minutes. It is removed when the project is saved,
+// or when Show Captain closes with nothing unsaved.
+const AUTOSAVE_MS = process.argv.includes('--sc-test') && Number(process.env.SC_AUTOSAVE_MS) > 0 ? Number(process.env.SC_AUTOSAVE_MS) : 3 * 60 * 1000;   // tests may shorten it
+let autosaveTimer = null, autosaveSes = null, autosaveLast = '';
+function autosaveNote(ses) {
+  const pr = ses && ses.project;
+  if (!pr || !pr.dirty) { autosaveSes = null; clearTimeout(autosaveTimer); autosaveTimer = null; return; }
+  autosaveSes = ses;
+  if (!autosaveTimer) autosaveTimer = setTimeout(autosaveNow, AUTOSAVE_MS);
+}
+function autosaveNow() {
+  autosaveTimer = null;
+  const ses = autosaveSes; if (!ses || !ses.project) return;
+  const target = SF.autosavePath(ses.project.path, ses.project.name, projectsDir());
+  try { SF.writeSafe(target, JSON.stringify(SF.projectFromSession(ses))); autosaveLast = target; logLine('autosave', target); }
+  catch (err) { warnUser('autosave', 'AutoSave failed: ' + err.message); }
+}
+function autosaveDrop(...files) {
+  clearTimeout(autosaveTimer); autosaveTimer = null; autosaveSes = null;
+  for (const f of new Set([...files, autosaveLast].filter(Boolean))) { try { fs.unlinkSync(f); } catch (_) { /* not there */ } }
+  autosaveLast = '';
+}
+app.on('before-quit', () => {
+  const st = SF.readJsonSafe(settingsPath()).data;
+  if (st && st.project && !st.project.dirty) autosaveDrop(SF.autosavePath(st.project.path, st.project.name, projectsDir()));
 });
 
 // ---------------------------------------------------------------- MX Master 4 haptics (through the Haptic Web Plugin in Logi Options+)
@@ -724,14 +782,13 @@ ipcMain.on('settings:save', (e, json) => {
 // the Surface and the Show window all follow it. Taps come from every Show Captain window on this PC (not from the web remote:
 // whoever holds the iPad isn't holding the mouse).
 const mxh = require('./mxhaptic');
-function mxhSaved() { try { const j = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); return !(j && j.mxHaptic === false); } catch (_) { return true; } }
+function mxhSaved() { const j = SF.readJsonSafe(settingsPath()).data; return !(j && j.mxHaptic === false); }
 function mxhSave(on) {
   try {
-    let j = {}; try { j = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')) || {}; } catch (_) { /* first save */ }
+    const j = SF.readJsonSafe(settingsPath()).data || {};
     j.mxHaptic = !!on;
-    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-    fs.writeFileSync(settingsPath(), JSON.stringify(j), 'utf8');
-  } catch (_) { /* ignore */ }
+    writeSettings(j);
+  } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
 }
 mxh.onStatus(() => { const st = mxh.status(); for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('mxh:status', st); });
 ipcMain.on('mxh:tap', (_e, kind) => { mxh.tap(String(kind || 'tap').slice(0, 12)); });
@@ -758,7 +815,7 @@ ipcMain.handle('project:save', async (_e, { path: p, json, name, saveAs, copy })
     });
     if (r.canceled || !r.filePath) return null;
     const out = /\.edg$/i.test(r.filePath) ? r.filePath : r.filePath.replace(/\.(tcproj|json)$/i, '') + PROJ_EXT;
-    fs.writeFileSync(out, json, 'utf8');
+    SF.writeSafe(out, json);
     return { path: out, name: stripExt(out), copy: true };
   }
   // projects are saved as .edg; an older .tcproj / .json project is saved next to it as <name>.edg
@@ -774,7 +831,9 @@ ipcMain.handle('project:save', async (_e, { path: p, json, name, saveAs, copy })
     if (r.canceled || !r.filePath) return null;
     target = /\.edg$/i.test(r.filePath) ? r.filePath : r.filePath.replace(/\.(tcproj|json)$/i, '') + PROJ_EXT;
   }
-  fs.writeFileSync(target, json, 'utf8');
+  SF.writeSafe(target, json, { backup: SF.backupPath(target) });      // the version it replaces stays as "<name> (backup).edg"
+  autosaveDrop(SF.autosavePath(target, name, projectsDir()), p ? SF.autosavePath(p, name, projectsDir()) : SF.autosavePath('', name, projectsDir()));
+  logLine('save', target);
   return { path: target, name: stripExt(target) };
 });
 
