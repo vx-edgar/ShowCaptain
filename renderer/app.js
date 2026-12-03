@@ -731,7 +731,7 @@
       if (ef <= sf) throw new Error(`Cue ${i + 1}: end must be after start`);
     }
     if (c.mode === 'file' && !c.file) throw new Error(`Cue ${i + 1}: choose an audio file`);
-    return { kind: 'cue', index: i, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, gotoCue: c.gotoCue, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
+    return { kind: 'cue', index: i, cueId: c.id, mode: c.mode, startFrame: sf, endFrame: ef, file: c.file, onEnd: c.onEnd, gotoCue: c.gotoCue, label: `Cue ${i + 1} · ${c.name || 'untitled'}` };
   }
 
   async function begin(spec) {
@@ -958,7 +958,10 @@
     if (now - (E.chaseCueAt || 0) > 40) {
       E.chaseCueAt = now;
       const a = E.active;
-      if (pos < a.startPos - 1e-6 || pos >= a.endPos || a.kind !== 'cue') {
+      // the cue list changed under us (another timeline opened, a cue moved / deleted / pasted): look again at what is under the playhead
+      const stale = a.kind === 'cue' && (!S.cues[a.index] || S.cues[a.index].id !== a.cueId);
+      if (stale) { const ns = chaseSpecAt(pos); if (ns.kind !== 'cue') ns.startPos = pos; E.active = ns; E.mkPrev = pos - 1e-6; highlightCues(); }
+      else if (pos < a.startPos - 1e-6 || pos >= a.endPos || a.kind !== 'cue') {
         const ns = chaseSpecAt(pos);
         if (ns.kind !== a.kind || ns.index !== a.index) { ns.startPos = ns.kind === 'cue' ? ns.startPos : a.kind === 'cue' ? pos : a.startPos; E.active = ns; highlightCues(); }
       }
