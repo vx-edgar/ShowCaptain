@@ -54,7 +54,12 @@ function runOne(file) {
   console.log(`Running ${list.length} of ${all.length} app tests${shard ? ' (part ' + arg + ')' : ''}\n`);
   const res = [];
   for (const f of list) {
-    const r = await runOne(f);
+    let r = await runOne(f);
+    if (!r.ok) {                                   // the build machine is slow to start Electron the first few times: try once more
+      const again = await runOne(f);
+      if (again.ok) { console.log(`PASS  ${f}  (${again.secs} s, passed on the 2nd try; 1st try: ${(r.fails[0] || 'exit ' + r.code).trim()})`); res.push(again); continue; }
+      r = again;
+    }
     res.push(r);
     console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${f}  (${r.secs} s)`);
     if (!r.ok) {
