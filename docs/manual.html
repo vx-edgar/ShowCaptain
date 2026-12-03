@@ -78,6 +78,7 @@ ol li,ul li{margin:3px 0}
 <li><b>One Show Captain at a time.</b> Starting it again while it runs opens nothing new; the running one comes to the front. (Two copies would both send timecode.)</li>
 <li><b>Windows stays awake</b> (no sleep, no screen off) while timecode runs or the iPad remote is on.</li>
 <li><b>A window that crashes reopens itself</b> and says so; timecode stops and needs starting again. Problems are written to a log file for bug reports: <code>%APPDATA%\Show Captain\logs\show-captain.log</code>.</li>
+<li><b>Start with Windows.</b> The first time you use the Schedule (add a time, or tick <b>Schedule running</b>), Show Captain asks whether to open itself when Windows starts, so the schedule works again after a restart or power cut. Answer <b>Start with Windows</b>, <b>Not now</b> (asks again next time) or <b>Don’t ask again</b>. You can change it any time with the <b>Start with Windows</b> tick box at the top right of the Schedule. It is only offered in the Windows version. Windows will start the .exe from the folder it is in now: keep it in a fixed place. If you move it, start it once from the new place and it fixes itself.</li>
 <li><b>Steadier timecode in big shows.</b> Pressing a Surface button in a show with large pictures used to pause Art-Net / OSC timecode for a moment (about a quarter of a second with a 20 MB picture). Now it does not.</li>
 </ul>
 <h2>Earlier: 1.7.13</h2>
@@ -360,6 +361,7 @@ ol li,ul li{margin:3px 0}
 <li><b>●</b> = one time only, <b>↻</b> = repeats (every day, weekdays, weekends or chosen days), from a start date until an end date or forever. You can delete just one day of a repeating time.</li>
 <li><b>Late</b>: if the PC was asleep or Show Captain was closed at that time, it still fires when it comes back within that many minutes.</li>
 <li><b>▶ Fire now</b> tests a time straight away. The <b>ⓘ</b> next to the title explains it all.</li>
+<li><b>Start with Windows</b> (tick box, top right): opens Show Captain when this PC starts. You are asked the first time you use the Schedule. Keep the .exe in a fixed folder; if you move it, start it once from the new place and the entry updates itself.</li>
 </ul>
 <div class="warn">The schedule only runs while Show Captain is open (any view, popped out or minimised is fine). Turn Windows sleep off on a show PC. Times follow this PC's clock, corrected by the atomic clock if NTP was checked.</div>
 </section>

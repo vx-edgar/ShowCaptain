@@ -9,7 +9,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js",
+    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js && node test/test-autostart.js",
     "dist": "electron-builder --win portable --x64",
     "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
     "dist:cue": "electron-builder --config build-cue.js --win portable --x64",
@@ -37,6 +37,7 @@
       "wo7.js",
       "pjscan.js",
       "safefile.js",
+      "autostart.js",
       "streamdeck.js",
       "mxhaptic.js",
       "ntp.js",

@@ -926,6 +926,16 @@ ipcMain.on('mxh:help', () => { shell.openExternal('https://marketplace.logi.com/
 ipcMain.handle('mxh:set', (_e, on) => { mxhSave(!!on); mxh.setEnabled(!!on); if (on) setTimeout(() => mxh.tap('test'), 400); return mxh.status(); });
 app.whenReady().then(() => mxh.setEnabled(mxhSaved()));
 
+// Start with Windows (offered when the Schedule is used). Logic and notes in autostart.js; the choice is kept in the session.
+const autoTest = process.argv.includes('--sc-test') && !!process.env.SC_AUTOSTART_TEST;      // tests: a pretend Windows entry kept in a file, the real one is never touched
+const fakeRun = path.join(app.getPath('userData'), 'fake-login-items.json');
+const fakeApp = { isPackaged: true, getLoginItemSettings: ({ path: p }) => { try { return { openAtLogin: JSON.parse(fs.readFileSync(fakeRun, 'utf8')).includes(p) }; } catch (_) { return { openAtLogin: false }; } }, setLoginItemSettings: ({ openAtLogin, path: p }) => fs.writeFileSync(fakeRun, JSON.stringify(openAtLogin ? [p] : [])) };
+const autoStart = require('./autostart.js')({ app: autoTest ? fakeApp : app, platform: autoTest ? 'win32' : process.platform, getSession, setSession: (j) => { try { storeSession(j); } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); } }, exists: (p) => fs.existsSync(p) });
+ipcMain.handle('autostart:state', () => autoStart.state());
+ipcMain.handle('autostart:set', (_e, on) => autoStart.set(!!on));
+ipcMain.handle('autostart:never', () => autoStart.neverAsk());
+app.whenReady().then(() => { try { if (autoStart.heal()) logLine('startup', 'Start with Windows: the entry was pointing at an old place and now points at ' + autoStart.exe()); } catch (_) { /* never stops the app */ } });
+
 // ---------------------------------------------------------------- projects (.edg; older .tcproj still open) and generic JSON files
 const projectsDir = () => path.join(app.getPath('documents'), 'Show Captain');
 const stripExt = (p) => path.basename(p).replace(/\.(edg|tcproj|json)$/i, '');

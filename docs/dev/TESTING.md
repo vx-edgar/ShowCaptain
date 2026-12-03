@@ -25,6 +25,7 @@ Important ones:
 | `smoke.js` | TC Cue: Art-Net, OSC and UDP timecode on the wire, no skipped frames, pause / resume, cue GO |
 | `timing-save.js` | Art-Net frame spacing while saving a show with a 20 MB picture (fails if a frame is 2 frames late) |
 | `safe-save.js` | damaged session recovery, `(backup).edg`, AutoSave, save errors reported |
+| `autostart-ui.js` (+ `test-autostart.js` in `npm test`) | Start with Windows question, tick box, moved .exe repair (pretend Windows entry) |
 | `show-safety.js` | one copy only, Windows kept awake, crashed window reopens, errors logged |
 | `remote-*.js`, `monitor-remote.js` | the iPad / browser remote matches the Surface |
 | `switchers.js`, `lighting.js`, `novastar.js`, `media-servers.js`, `devices-wo.js`, `wo-*.js` | exact bytes and replies with fake devices |

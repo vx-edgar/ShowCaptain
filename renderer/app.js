@@ -7847,7 +7847,8 @@
       <label class="slate" title="Size of one grid step">Every <select data-sx="res">${RES.map((r) => `<option value="${r}"${r === svRes() ? ' selected' : ''}>${r === 60 ? '1 hour' : r + ' min'}</option>`).join('')}</select></label>
       <button class="btn small szoom" data-sx="zin" title="Zoom in: smaller grid steps (+ key, Ctrl +)">+</button>` : ''}
       <button class="btn small" data-sx="new" title="Add a time (or double-click the calendar)">＋ New</button>
-      <label class="check"><input type="checkbox" data-sh="on"${S.fire.schedule.on ? ' checked' : ''}> Schedule running</label>`;
+      <label class="check"><input type="checkbox" data-sh="on"${S.fire.schedule.on ? ' checked' : ''}> Schedule running</label>
+      ${E.autoState && E.autoState.supported ? `<label class="check" title="${esc(autoTip())}"><input type="checkbox" data-sh="auto"${E.autoState.on ? ' checked' : ''}> Start with Windows</label>` : ''}`;
   }
   function renderSchedInfo() {
     const info = $('#schedPanel [data-role=info]'); if (!info) return;
@@ -8090,6 +8091,7 @@
     document.body.dataset.page = 'sched'; applyTcVis();
     $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === 'schedule'));
     markSchedTab(true);
+    autoRefresh();
     renderSchedule(); scrollToNow();
     requestAnimationFrame(() => W11.refresh());
   }
@@ -8106,6 +8108,42 @@
     if (sc2 && mid != null) { const v = Math.max(0, mid * svPxMin() - span / 2); if (col) sc2.scrollTop = v; else sc2.scrollLeft = v; }
     setStatus(`Schedule grid: every ${RES[j] === 60 ? 'hour' : RES[j] + ' min'}`);
   }
+  // Start with Windows: a schedule only runs while Show Captain is open, so the first time the Schedule is used we offer to start the app
+  // with Windows (once per run; "Don't ask again" is remembered). The same choice stays in the Schedule header as a tick box.
+  const autoTip = () => `Opens Show Captain when this PC starts (Windows login), so the schedule runs after a restart or power cut. Uses: ${E.autoState && E.autoState.path || ''}${E.autoState && E.autoState.portable ? ' (if you move this .exe, start it once from its new place: it then updates itself)' : ''}`;
+  async function autoRefresh() {
+    const n = window.native;
+    if (ENGINE || !n || !n.autoStartState) return null;
+    try { E.autoState = await n.autoStartState(); } catch (_) { E.autoState = null; }
+    if (E.schedView) renderSchedHead();
+    return E.autoState;
+  }
+  function askAutoStart(st) {
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'modal-back';
+      wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="asT"><h3 id="asT">Start Show Captain with Windows?</h3>
+        <p>The schedule only runs while Show Captain is open. If this PC restarts (for example after a power cut), the schedule would stay silent until someone opens the app. Start Show Captain automatically when Windows starts?</p>
+        <p class="small">It starts from: <b>${esc(st.path)}</b>. Keep the .exe in a fixed folder. If you move it, start it once from the new place and it updates itself. You can change this any time with “Start with Windows” in the Schedule.</p>
+        <div class="modal-actions"><button class="btn small" data-v="never">Don’t ask again</button><button class="btn small" data-v="later">Not now</button><button class="btn small primary" data-v="yes">Start with Windows</button></div></div>`;
+      const done = (v) => { wrap.remove(); resolve(v); };
+      wrap.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) done(b.dataset.v); });
+      wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('later'); } });
+      document.body.appendChild(wrap);
+      $('button[data-v="yes"]', wrap).focus();
+    });
+  }
+  async function offerAutoStart() {
+    if (E.autoOffered) return;
+    const st = await autoRefresh();
+    if (!st || !st.supported || st.on || st.asked) return;
+    E.autoOffered = true;
+    const v = await askAutoStart(st);
+    const n = window.native;
+    if (v === 'yes') { E.autoState = await n.autoStartSet(true).catch(() => st); setStatus(E.autoState.on ? 'Show Captain will start with Windows' : 'Could not set Start with Windows', E.autoState.on ? undefined : 'warn'); }
+    else if (v === 'never') E.autoState = await n.autoStartNever().catch(() => st);
+    if (E.schedView) renderSchedHead();
+  }
   function schedNew(min, onDay) {                    // a new line on the day shown (or onDay), at min (minutes) or the next whole grid step
     if (onDay != null) SV.day = onDay;
     const res = svRes(), d0 = svDay(), now = schedNow();
@@ -8113,8 +8151,10 @@
     min = Math.min(1439, Math.max(0, Math.round(min)));
     const dd = new Date(d0);           // starts as "New" with nothing chosen: pick a button, a cue or its own commands on the right
     const e = SCSched.newEntry({ name: 'New', time: `${p2(Math.floor(min / 60))}:${p2(min % 60)}:00`, date: ymd(dd), target: '', kind: 'press' });
+    const first = !S.fire.schedule.items.length;
     S.fire.schedule.items.push(e);
     SV.sel = e.id; scheduleSave(); renderSchedBtn(); renderSchedule();
+    if (first) offerAutoStart();
     return e;
   }
   function initSchedule() {
@@ -8131,7 +8171,8 @@
     sp.addEventListener('change', (ev) => {
       const t = ev.target;
       if (t.closest('.step')) return;                // a command's own fields: the steps editor handles them
-      if (t.dataset.sh === 'on') { schedSetOn(t.checked); renderSchedSide(); return; }
+      if (t.dataset.sh === 'on') { schedSetOn(t.checked); renderSchedSide(); if (t.checked) offerAutoStart(); return; }
+      if (t.dataset.sh === 'auto') { window.native.autoStartSet(t.checked).then((st) => { E.autoState = st; setStatus(st.on ? 'Show Captain will start with Windows' : 'Show Captain will not start with Windows'); renderSchedHead(); }).catch(() => renderSchedHead()); return; }
       if (t.dataset.sx === 'res') { S.ui.schedRes = Number(t.value); saveUiSoon(); renderDayGrid(); scrollToNow(); return; }
       if (t.dataset.sx === 'day') { if (SCSched.parseDate(t.value)) { const p = SCSched.parseDate(t.value); SV.day = new Date(p.y, p.mo, p.da).getTime(); renderSchedHead(); renderDayGrid(); scrollToNow(); } return; }
       const f = t.dataset.se, list = selEntries(); if (!list.length || !f) return;

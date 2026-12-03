@@ -50,6 +50,7 @@ Rules:
 ## Safety nets (main.js "show safety")
 
 - Single instance: a second start brings the running one to the front and quits.
+- Start with Windows (`autostart.js`, wired in `main.js`): offered by the Schedule view (first entry added or "Schedule running" ticked; `askAutoStart` in `renderer/app.js`) and kept as a tick box in the Schedule header. Registers `PORTABLE_EXECUTABLE_FILE` (the real portable .exe, not the temp copy `process.execPath`) with `app.setLoginItemSettings`. Session keys `autoStart`, `autoStartAsked`, `autoStartPath`. `heal()` at every start rewrites the Windows entry when the .exe was moved; it never switches the option on by itself. Windows only, packaged only.
 - While timecode runs (views report `app:runState`) or the network remote is on, Windows is kept awake (`powerSaveBlocker`).
 - A crashed window (`render-process-gone`) reloads itself and shows a status message; after 3 crashes in a minute it stops trying.
 - Main-process errors go to `%APPDATA%\Show Captain\logs\show-captain.log` (no pop-up). Save problems are logged and shown in the
