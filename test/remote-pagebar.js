@@ -31,6 +31,13 @@ app.whenReady().then(async () => {
   check('back to no frame: still the same height and place', c.h === a.h && c.b === c.vh, c);
   const ov = await rrun(`(() => { const p = document.querySelector('#pages').getBoundingClientRect(); return [...document.querySelectorAll('#grid .fitem')].every((e) => e.getBoundingClientRect().bottom <= p.top + 1); })()`);
   check('no element sits under the bar', ov);
+  const gl = () => rrun(`(() => { const f = document.querySelector('#pgfx'), p = document.querySelector('#pages'), cs = getComputedStyle(f), pr = f.getBoundingClientRect(), br = p.getBoundingClientRect(); return { shown: cs.display !== 'none', blur: cs.backdropFilter, mask: /gradient/.test(cs.maskImage || cs.webkitMaskImage), bar: getComputedStyle(p).backgroundColor, above: Math.round(br.top - pr.top), alpha: cs.backgroundColor }; })()`);
+  const g0 = await gl();
+  check('page bar: frosted glass layer, semi-transparent, blurs, with a feathered (masked) top that reaches above the bar', g0.shown && /blur/.test(g0.blur) && g0.mask && g0.above > 10 && /rgba|\//.test(g0.alpha) && /0, 0, 0, 0|transparent/.test(g0.bar), g0);
+  await rrun(`document.body.classList.add('bgblurred')`);
+  const g1 = await gl();
+  check('background already blurred: no extra blur on the bar', g1.blur === 'none' || g1.blur === '', g1);
+  if (process.env.SHOT) { await rrun(`document.body.classList.remove('bgblurred')`); require('fs').writeFileSync(process.env.SHOT, (await rw.webContents.capturePage({ x: 0, y: 560, width: 1024, height: 208 })).toPNG()); }
   console.log(failed ? '\nFAILED' : '\nall remote-pagebar checks passed');
   app.exit(failed ? 1 : 0);
 });

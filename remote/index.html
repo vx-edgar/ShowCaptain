@@ -284,11 +284,17 @@ html body.fbar #pages.show { position:fixed; left:0; right:0; bottom:0; top:auto
    (the iPad home-indicator area is part of the bar), always the same height (4.8 % of the screen) */
 html body #pages.show, html body.fbar #pages.show { display:flex; position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; height:var(--hh); margin:0; box-sizing:content-box; padding:0 .7rem env(safe-area-inset-bottom); align-items:center; justify-content:center; gap:calc(var(--hh) * .2); z-index:6; }
 html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-inset-bottom)); }
+/* Page bar: semi-transparent frosted glass with a feathered top edge. The glass is its own layer under the buttons, taller than the bar so the top fades out softly; it blurs what is behind it unless the background already has a blur. */
+#pgfx { display:none; position:fixed; left:0; right:0; bottom:0; height:calc(var(--hh, 40px) * 1.9 + env(safe-area-inset-bottom)); z-index:5; pointer-events:none; background:color-mix(in srgb, var(--panel) 56%, transparent); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); -webkit-mask-image:linear-gradient(to bottom, transparent 0, rgba(0,0,0,.55) 38%, #000 70%); mask-image:linear-gradient(to bottom, transparent 0, rgba(0,0,0,.55) 38%, #000 70%); }
+body.navon #pgfx { display:block; }
+body.bgblurred #pgfx { -webkit-backdrop-filter:none; backdrop-filter:none; }
+html body #pages, html body.hasbg #pages, html body #pages.show { background:transparent; border-top:0; -webkit-backdrop-filter:none; backdrop-filter:none; }
 </style>
 </head>
 <body data-state="stopped">
 <div id="bgl"></div>
 <div id="bgblur"></div>
+<div id="pgfx" aria-hidden="true"></div>
 <header>
   <span class="brand">Show Captain</span>
   <span class="tc" id="tc">--:--:--:--</span>
@@ -519,6 +525,7 @@ html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-
     let mb = $('#mblur'); if (!mb) { mb = document.createElement('i'); mb.id = 'mblur'; mb.className = 'bgblur'; $('#main').prepend(mb); }
     const onMain = !!(bm && !full && !S.frame);
     mb.style.webkitBackdropFilter = mb.style.backdropFilter = onMain ? bpx(bg.blur) : '';
+    document.body.classList.toggle('bgblurred', (bgSrc && (full ? bg.blur : bgItem ? bgItem.blur : 0) > 0) || (onMain && bg.blur > 0));      // the page bar frosts the picture only when the picture is not already blurred
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
     Object.assign(bgOn.style, bm && !full
       ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
