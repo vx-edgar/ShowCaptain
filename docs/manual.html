@@ -69,7 +69,18 @@ ol li,ul li{margin:3px 0}
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
-<h2>What's new in 1.7.13</h2>
+<h2>What's new in the next build (1.7.14)</h2>
+<p>Safety for live shows. Most of this works in the background; you only notice it when something goes wrong.</p>
+<ul>
+<li><b>Saving can no longer damage a file.</b> A crash or power cut while saving leaves the previous version whole. Each time you save, the version it replaces is kept next to it as <code>&lt;name&gt; (backup).edg</code>.</li>
+<li><b>AutoSave, like SketchUp.</b> While a project has unsaved changes, a copy is written next to it every 3 minutes as <code>AutoSave_&lt;name&gt;.edg</code> (a project never saved: in <code>Documents\Show Captain</code>). It is removed when you save. Open it with <b>File ▸ Open</b> if you ever need it.</li>
+<li><b>Damaged session restored.</b> If the saved session is ever damaged, Show Captain opens the last good copy and says so in the status bar. A save that fails is shown in the status bar instead of being silently lost.</li>
+<li><b>One Show Captain at a time.</b> Starting it again while it runs opens nothing new; the running one comes to the front. (Two copies would both send timecode.)</li>
+<li><b>Windows stays awake</b> (no sleep, no screen off) while timecode runs or the iPad remote is on.</li>
+<li><b>A window that crashes reopens itself</b> and says so; timecode stops and needs starting again. Problems are written to a log file for bug reports: <code>%APPDATA%\Show Captain\logs\show-captain.log</code>.</li>
+<li><b>Steadier timecode in big shows.</b> Pressing a Surface button in a show with large pictures used to pause Art-Net / OSC timecode for a moment (about a quarter of a second with a 20 MB picture). Now it does not.</li>
+</ul>
+<h2>Earlier: 1.7.13</h2>
 <ul>
 <li>Surface Edit: hold <kbd>Shift</kbd> while moving an element (or several) and it moves only across or only up / down, whichever way the mouse has gone further.</li>
 </ul>
@@ -455,6 +466,9 @@ ol li,ul li{margin:3px 0}
 <li><b>File</b> menu: New project, Open, Recent projects, Save, Save as, Save a copy. <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>.</li>
 <li>A project is one <b>.edg</b> file: cues, markers, Surface pages, pictures, Devices, schedule. Copy it to another PC and everything comes with it.</li>
 <li>A dot in the title means there are unsaved changes.</li>
+<li><b>Backup and AutoSave:</b> saving keeps the version it replaces as <code>&lt;name&gt; (backup).edg</code>. While there are unsaved changes, <code>AutoSave_&lt;name&gt;.edg</code> is written next to the project every 3 minutes and removed when you save. Both open like any project.</li>
+<li>Only one Show Captain runs at a time. Starting it again brings the running one to the front.</li>
+<li>Something went wrong? The log is at <code>%APPDATA%\Show Captain\logs\show-captain.log</code>. Send it with a bug report.</li>
 </ul>
 </section>
 
