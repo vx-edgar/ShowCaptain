@@ -192,7 +192,9 @@ app.whenReady().then(async () => {
 
   // ---- saved with the session / project, unused pictures dropped
   await sleep(1200);
-  let saved = JSON.parse(fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8'));
+  // the session keeps its pictures in settings-media.json (since 1.7.14)
+  const readSaved = () => { const j = JSON.parse(fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8')); if (j.fire && j.fire.mediaFile) j.fire.media = JSON.parse(fs.readFileSync(path.join(tmp, 'settings-media.json'), 'utf8')); return j; };
+  let saved = readSaved();
   check('pictures saved inside the session (portable project)', saved.fire.media && saved.fire.media[G.media] && saved.fire.media[G.media].data.startsWith('data:image/webp;base64,') && saved.fire.pages[0].bg.media);
   check('pictures nothing uses are not kept', !saved.fire.media[ids.webp] && !saved.fire.media[ids.png], Object.keys(saved.fire.media));
   await run(`(() => { __sc.S.fire.items.filter((i) => i.kind === 'image').forEach((i) => { document.querySelector('#fireMode [data-mode=edit]'); }); })()`);

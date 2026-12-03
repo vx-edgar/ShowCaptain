@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld('native', {
   importCues: () => ipcRenderer.invoke('cues:import'),
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (json) => ipcRenderer.send('settings:save', json),
+  onSettingsResend: (cb) => ipcRenderer.on('settings:resend', () => cb()),     // main lacks the pictures: send them again
   projectSave: (o) => ipcRenderer.invoke('project:save', o),
   projectOpen: (p) => ipcRenderer.invoke('project:open', p),
   jsonSave: (o) => ipcRenderer.invoke('json:save', o),

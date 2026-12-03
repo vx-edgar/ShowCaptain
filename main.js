@@ -97,13 +97,66 @@ function warnUser(kind, msg) {
   warnedAt.set(kind, now);
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('app:warn', msg);
 }
-function readSettingsSafe() {
+// The session is kept in memory and written in the background, so saving never holds up timecode or device commands.
+// Surface pictures go in settings-media.json, written only when the pictures change: pressing a toggle in a show with
+// big pictures writes a small settings.json. (Up to 1.7.13 the pictures were inside settings.json; that still loads.)
+const mediaPath = () => path.join(app.getPath('userData'), 'settings-media.json');
+const mediaKey = (m) => (m && typeof m === 'object' ? Object.keys(m).sort().map((k) => k + ':' + String((m[k] && m[k].data) || '').length).join('|') : '');
+let SES;                                   // the whole session, pictures included (undefined = not read yet)
+let mediaOnDisk = null;                    // mediaKey() of what settings-media.json holds
+function loadSession() {
   const r = SF.readJsonSafe(settingsPath());
   if (r.from === 'backup') warnUser('settings', 'The saved session was damaged; Show Captain restored the last good copy');
-  return r.data;
+  const ses = r.data;
+  if (ses && ses.fire && typeof ses.fire === 'object' && ses.fire.mediaFile) {
+    delete ses.fire.mediaFile;
+    ses.fire.media = SF.readJsonSafe(mediaPath()).data || {};
+    mediaOnDisk = mediaKey(ses.fire.media);
+  }
+  return ses;
 }
-try { SF.keepGoodCopy(settingsPath()); } catch (_) { /* first start */ }
-function writeSettings(obj) { SF.writeSafe(settingsPath(), typeof obj === 'string' ? obj : JSON.stringify(obj)); }
+function getSession() { if (SES === undefined || SES === null) SES = loadSession(); return SES; }
+function readSettingsSafe() { return getSession(); }
+try { SF.keepGoodCopy(settingsPath()); SF.keepGoodCopy(mediaPath()); } catch (_) { /* first start */ }
+
+let latestJob = null, pendingJob = null, writing = false;
+function sessionJob(ses) {
+  const fire = ses && ses.fire && typeof ses.fire === 'object' && !Array.isArray(ses.fire) ? ses.fire : null;
+  if (!fire) return { settings: JSON.stringify(ses), media: null, mk: null };
+  const mk = mediaKey(fire.media);
+  return {
+    settings: JSON.stringify(Object.assign({}, ses, { fire: Object.assign({}, fire, { media: undefined, mediaFile: true }) })),
+    media: mk !== mediaOnDisk ? JSON.stringify(fire.media || {}) : null, mk
+  };
+}
+function storeSession(ses) {
+  SES = ses;
+  const job = sessionJob(ses);
+  if (!job.media && pendingJob && pendingJob.media && pendingJob.mk === job.mk) { job.media = pendingJob.media; }
+  latestJob = pendingJob = job;
+  if (!writing) pumpWrites();
+}
+async function pumpWrites() {
+  writing = true;
+  while (pendingJob) {
+    const j = pendingJob; pendingJob = null;
+    try {
+      if (j.media !== null && j.mk !== mediaOnDisk) { await SF.writeSafeAsync(mediaPath(), j.media); mediaOnDisk = j.mk; }
+      await SF.writeSafeAsync(settingsPath(), j.settings);
+    } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
+  }
+  writing = false;
+}
+// On the way out, whatever is not on the disk yet is written straight away.
+function flushSession() {
+  const j = latestJob; if (!j || (!writing && !pendingJob)) return;
+  pendingJob = null;
+  try {
+    if (j.mk !== null && j.mk !== mediaOnDisk && SES && SES.fire) { SF.writeSafe(mediaPath(), JSON.stringify(SES.fire.media || {})); mediaOnDisk = j.mk; }
+    SF.writeSafe(settingsPath(), j.settings);
+  } catch (err) { logLine('save', 'Could not save the session on exit: ' + err.message); }
+}
+app.on('will-quit', flushSession);
 
 // Errors in the main process go to the log instead of a pop-up box in the middle of a show.
 process.on('uncaughtException', (err) => warnUser('error', 'Internal error (written to the log): ' + ((err && err.stack) || err)));
@@ -273,8 +326,8 @@ ipcMain.on('engine:fire', (e, json) => {
   engineFire = json; engineKnown.add(json);
   while (engineKnown.size > 20) engineKnown.delete(engineKnown.values().next().value);   // Panels can carry pictures: keep only recent states
   try {
-    const cur = readSettings();
-    if (cur && typeof cur === 'object') { cur.fire = JSON.parse(json); writeSettings(cur); }
+    const cur = getSession();
+    if (cur && typeof cur === 'object') { cur.fire = JSON.parse(json); storeSession(cur); }
   } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
   if (win && !win.isDestroyed()) win.webContents.send('fire:sync', json);
 });
@@ -785,9 +838,16 @@ ipcMain.on('settings:save', (e, json) => {
   try {
     // TC Cue only knows part of the session: keep whatever it does not send (Fire page settings, presets, remote, layout …)
     let cur = null, inc = null;
-    cur = SF.readJsonSafe(settingsPath()).data;      // damaged file: merge onto the last good copy
+    cur = getSession();
     try { inc = JSON.parse(json); } catch (_) { return; }
     const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    // The Surface view leaves the pictures out when they have not changed since its last save ("mediaRef"): use ours.
+    if (obj(inc) && obj(inc.fire) && inc.fire.mediaRef !== undefined) {
+      const have = obj(cur) && obj(cur.fire) ? cur.fire.media : null;
+      if (have && mediaKey(have) === inc.fire.mediaRef) inc.fire.media = have;
+      else { e.sender.send('settings:resend'); return; }       // we do not have those pictures: ask for a full save
+      delete inc.fire.mediaRef;
+    }
     let reloadEngine = false;
     if (engineAlive() && obj(inc) && win && !win.isDestroyed() && e.sender === win.webContents) {
       // TC Cue saving while the Surface engine runs: a Surface it already knows keeps the engine's latest state;
@@ -802,8 +862,7 @@ ipcMain.on('settings:save', (e, json) => {
       ses = Object.assign({}, cur, inc);
       if (obj(cur.ui) && obj(inc.ui)) ses.ui = Object.assign({}, cur.ui, inc.ui);
     }
-    json = JSON.stringify(ses);
-    writeSettings(json);
+    storeSession(ses);
     autosaveNote(ses);
     if (reloadEngine) startEngine();
   } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
@@ -833,7 +892,7 @@ function autosaveDrop(...files) {
   autosaveLast = '';
 }
 app.on('before-quit', () => {
-  const st = SF.readJsonSafe(settingsPath()).data;
+  const st = getSession();
   if (st && st.project && !st.project.dirty) autosaveDrop(SF.autosavePath(st.project.path, st.project.name, projectsDir()));
 });
 
@@ -842,12 +901,12 @@ app.on('before-quit', () => {
 // the Surface and the Show window all follow it. Taps come from every Show Captain window on this PC (not from the web remote:
 // whoever holds the iPad isn't holding the mouse).
 const mxh = require('./mxhaptic');
-function mxhSaved() { const j = SF.readJsonSafe(settingsPath()).data; return !(j && j.mxHaptic === false); }
+function mxhSaved() { const j = getSession(); return !(j && j.mxHaptic === false); }
 function mxhSave(on) {
   try {
-    const j = SF.readJsonSafe(settingsPath()).data || {};
+    const j = getSession() || {};
     j.mxHaptic = !!on;
-    writeSettings(j);
+    storeSession(j);
   } catch (err) { warnUser('save', 'Could not save the session: ' + err.message); }
 }
 mxh.onStatus(() => { const st = mxh.status(); for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('mxh:status', st); });

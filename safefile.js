@@ -26,7 +26,7 @@ function writeSafe(target, data, opts = {}) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = target + '.saving-' + process.pid;
   // a temporary file left by a save that was cut off (crash, power cut) is no longer needed
-  try { const base = path.basename(target) + '.saving-'; for (const n of fs.readdirSync(path.dirname(target))) if (n.startsWith(base)) fs.unlinkSync(path.join(path.dirname(target), n)); } catch (_) { /* */ }
+  try { const base = path.basename(target) + '.saving-'; for (const n of fs.readdirSync(path.dirname(target))) if (n.startsWith(base) && !n.startsWith(base + process.pid)) fs.unlinkSync(path.join(path.dirname(target), n)); } catch (_) { /* */ }
   const fd = fs.openSync(tmp, 'w');
   try {
     fs.writeSync(fd, typeof data === 'string' ? Buffer.from(data, 'utf8') : data);
@@ -41,6 +41,24 @@ function writeSafe(target, data, opts = {}) {
     try { fs.unlinkSync(tmp); } catch (_) { /* */ }
     throw err;
   }
+}
+
+// The same, without holding up the program while the disk works (the writing happens in the background).
+async function writeSafeAsync(target, data) {
+  const fsp = fs.promises;
+  await fsp.mkdir(path.dirname(target), { recursive: true });
+  const tmp = target + '.saving-' + process.pid + 'b';         // not the same temporary file as a writeSafe() at the same time
+  const fh = await fsp.open(tmp, 'w');
+  try {
+    await fh.writeFile(typeof data === 'string' ? Buffer.from(data, 'utf8') : data);
+    try { await fh.sync(); } catch (_) { /* see writeSafe */ }
+  } finally { await fh.close(); }
+  let last = null;
+  for (let i = 0; i < 6; i++) {
+    try { await fsp.rename(tmp, target); return; } catch (err) { last = err; if (!['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) break; await new Promise((r) => setTimeout(r, 40 * (i + 1))); }
+  }
+  try { await fsp.unlink(tmp); } catch (_) { /* */ }
+  throw last;
 }
 
 // Read and parse a JSON file; if it is missing or damaged, use "<file>.bak" (the last good copy) instead.
@@ -75,4 +93,4 @@ function projectFromSession(session) {
   return p;
 }
 
-module.exports = { writeSafe, readJsonSafe, keepGoodCopy, backupPath, autosavePath, projectFromSession, PROJECT_KEYS };
+module.exports = { writeSafe, writeSafeAsync, readJsonSafe, keepGoodCopy, backupPath, autosavePath, projectFromSession, PROJECT_KEYS };

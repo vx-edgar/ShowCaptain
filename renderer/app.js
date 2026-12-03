@@ -313,10 +313,18 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
   }
+  // Pictures that have not changed since the last save are left out ("mediaRef"): main keeps them. So a toggle press in a
+  // show with big pictures sends and writes a few kB instead of megabytes (that used to hold up timecode for a moment).
+  const mediaKeyOf = (m) => (m && typeof m === 'object' ? Object.keys(m).sort().map((k) => k + ':' + String((m[k] && m[k].data) || '').length).join('|') : '');
+  let sentMediaKey = null;
   function saveNow() {
     if (ENGINE) { window.native.engineFire(JSON.stringify(S.fire)); return; }
-    window.native.saveSettings(JSON.stringify(sessionPayload()));
+    const p = sessionPayload(), mk = mediaKeyOf(S.fire && S.fire.media);
+    if (mk && mk === sentMediaKey) p.fire = Object.assign({}, p.fire, { media: undefined, mediaRef: mk });
+    else sentMediaKey = mk;
+    window.native.saveSettings(JSON.stringify(p));
   }
+  if (window.native.onSettingsResend) window.native.onSettingsResend(() => { sentMediaKey = null; saveNow(); });
   window.addEventListener('beforeunload', saveNow);
 
   // ------------------------------------------------------------------ undo / redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z) — renderer/undo.js
