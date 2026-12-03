@@ -60,13 +60,26 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Show Captain",
+      "uninstallDisplayName": "Show Captain ${version}",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
       "artifactName": "Show-Captain-Setup-${version}.${ext}"
     },
     "portable": {

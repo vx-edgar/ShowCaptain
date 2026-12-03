@@ -85,9 +85,9 @@ jobs:
         if: env.BUILD_TYPE != 'full'
         run: npx electron-builder --config build-${{ env.BUILD_TYPE }}.js --win portable --x64 --publish never
 
-      - name: Build portable .exe (full app)
+      - name: Build portable .exe and installer (full app)
         if: env.BUILD_TYPE == 'full'
-        run: npx electron-builder --win portable --x64 --publish never
+        run: npx electron-builder --win portable nsis --x64 --publish never
 
       - name: Put the manual and licences next to the .exe
         shell: bash
@@ -111,5 +111,5 @@ jobs:
             "dist/Show Captain Licenses.html" dist/LICENSE.txt dist/LICENSES.chromium.html \
             --target "${{ github.sha }}" --prerelease \
             --title "Show Captain $V ($BUILD_TYPE build ${{ github.run_number }})" \
-            --notes "Built from ${{ github.ref_name }}. Download the .exe and Show Captain Manual.html below. The licence files are there too: they go along with the .exe whenever it is shared."
+            --notes "Built from ${{ github.ref_name }}. Show-Captain-Setup is the installer (Start menu and desktop shortcuts, uninstall from Windows Settings); the -portable .exe runs without installing. Show Captain Manual.html is below. The licence files are there too: they go along with the .exe whenever it is shared."
           echo "Download page: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
