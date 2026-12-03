@@ -39,7 +39,8 @@ const TBO = process.platform === 'win32' || process.env.SC_TBO === '1';      // 
 const MODES = {
   cue: { dir: 'renderer-basic', view: '', title: 'Show Captain — TC Cue' },
   timeline: { dir: 'renderer', view: 'timeline', title: 'Show Captain — TC Timeline' },
-  panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Surface' }
+  panel: { dir: 'renderer', view: 'panel', title: 'Show Captain — Surface' },
+  schedule: { dir: 'renderer', view: 'schedule', title: 'Show Captain — Schedule' }      // opens the Schedule view of the Surface renderer
 };
 const OLD_MODE = { basic: 'cue', advanced: 'timeline' };     // names used by 1.5 / 1.6
 // One-view test builds (build-panel.js / build-cue.js / build-timeline.js stamp "scBuild": "panel" | "cue" | "timeline"
@@ -63,7 +64,7 @@ function writeModePref(p) {
 function cliMode() {
   const a = process.argv.slice(1).map((x) => String(x).toLowerCase());
   if (a.includes('--choose')) return 'choose';
-  for (const k of ['cue', 'timeline', 'panel', 'basic', 'advanced']) if (a.includes('--' + k)) return normMode(k);
+  for (const k of ['cue', 'timeline', 'panel', 'schedule', 'basic', 'advanced']) if (a.includes('--' + k)) return normMode(k);
   return null;
 }
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');

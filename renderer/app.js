@@ -8597,7 +8597,7 @@
   }
   function initMenus() {
     $$('#viewSw [data-v]').forEach((b) => b.addEventListener('click', () => goView(b.dataset.v)));
-    window.native.onModeView((v) => setPage(v === 'panel' ? 'fire' : 'main'));
+    window.native.onModeView((v) => { if (v === 'schedule') openSchedule(); else setPage(v === 'panel' ? 'fire' : 'main'); });
     window.native.onModeSave(() => saveNow());
     const tbTc = $('#tbTc');      // small timecode readout in the toolbar (visible in Surface, where the big clock is hidden)
     new MutationObserver(() => { tbTc.textContent = $('#tcDisplay').textContent; }).observe($('#tcDisplay'), { childList: true, characterData: true, subtree: true });
@@ -9772,6 +9772,7 @@
     if (!ENGINE) worker.postMessage('start');
     fitTimeline();
     setPage(VIEW === 'panel' ? 'fire' : VIEW === 'timeline' ? 'main' : S.ui.page);
+    if (VIEW === 'schedule' && !ENGINE) openSchedule();      // "Start in" Schedule
     if (ENGINE) { E.remote = { ok: true, urls: [] }; window.native.remoteLayout(remoteLayoutPayload()); monKick(); }   // main already serves the remote
     else if (S.remote.on) await applyRemote(); else renderRemotePanel();
     E.loading = false;
