@@ -11,7 +11,7 @@ let failed = false;
 const check = (n, ok, x) => { console.log((ok ? '  ok  ' : 'FAIL  ') + n + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!ok) failed = true; };
 process.on('unhandledRejection', (e) => { console.log('FAIL  exception: ' + (e && e.message)); app.exit(1); });
 app.whenReady().then(async () => {
-  await sleep(1500);
+  await sleep(3000);
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1400, 860);
   const run = (js) => win.webContents.executeJavaScript(js);
   await run(`(() => { const sc = __sc; sc.setPage && sc.setPage('fire'); sc.S.ui.fireEdit = true; sc.addFireItem('button'); sc.renderFire(); })()`);
