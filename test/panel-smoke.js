@@ -67,7 +67,7 @@ app.whenReady().then(async () => {
   check('disabled button does nothing', r === false && got.length === 0);
 
   // show mode: hidden element is not drawn, disabled one is greyed out
-  await run(`document.querySelector('#fireMode [data-mode=show]').click()`);
+  await run(`__sc.S.ui.fireEdit = false; __sc.renderFire()`);
   await sleep(100);
   check('Show mode: hidden element not drawn', (await run(`document.querySelectorAll('#fireGrid .fitem').length`)) === 3);
   check('Show mode: disabled element greyed', (await run(`document.querySelectorAll('#fireGrid .fitem.disabled').length`)) === 1);

@@ -42,7 +42,8 @@ app.whenReady().then(async () => {
   check('element list shows this page only', (await run(`document.querySelectorAll('#fireList .frow').length`)) === 2);
   check('page tabs drawn', (await run(`document.querySelectorAll('#firePages .fpg').length`)) === 2);
 
-  // frame
+  // frame (wide window: the floating Properties panel must not cover the frame's corner handle)
+  win.setSize(2000, 1000); await sleep(600);
   await run(`__sc.setFrameRatio('16:9')`);
   check('16:9 frame drawn', (await run(`document.querySelectorAll('#fireGrid .fframe').length`)) === 1);
   check('16:9 keeps the ratio', await run(`Math.abs(__sc.S.fire.frame.w / __sc.S.fire.frame.h - 16 / 9) < 1e-9`));
@@ -69,11 +70,11 @@ app.whenReady().then(async () => {
   await shot('panel-pages-edit-custom.png');
 
   // page bar hidden in Show mode
-  await run(`(() => { document.querySelector('#fireMode [data-mode=show]').click(); })()`);
+  await run(`(() => { __sc.S.ui.fireEdit = false; __sc.renderFire(); })()`);
   check('Show mode: page bar shown (2 pages, nav on)', await run(`!document.getElementById('firePages').classList.contains('hidden')`));
   check('Show mode: frame not drawn', (await run(`document.querySelectorAll('#fireGrid .fframe').length`)) === 0);
   await shot('panel-pages-show.png');
-  await run(`(() => { document.querySelector('#fireMode [data-mode=edit]').click(); const c = document.querySelector('#firePages input[data-pa=nav]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#fireMode [data-mode=show]').click(); })()`);
+  await run(`(() => { document.querySelector('#fireMode [data-mode=edit]').click(); const c = document.querySelector('#firePages input[data-pa=nav]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); __sc.S.ui.fireEdit = false; __sc.renderFire(); })()`);
   check('page bar can be hidden for Show mode', await run(`__sc.S.fire.nav === false && document.getElementById('firePages').classList.contains('hidden')`));
   await run(`document.querySelector('#fireMode [data-mode=edit]').click()`);
   check('…but stays in Edit mode', await run(`!document.getElementById('firePages').classList.contains('hidden') && document.getElementById('firePages').classList.contains('navoff')`));

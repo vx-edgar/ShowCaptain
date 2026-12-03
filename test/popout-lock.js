@@ -22,7 +22,7 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
     { id: 'b1', page: 'p1', kind: 'button', label: 'Hit', color: '#3b8eea', x: 0, y: 0, w: 2, h: 2, mode: 'momentary', actions: [{ type: 'udp', on: true, host: '127.0.0.1', port: UDP, payload: 'HIT', fmt: 'text', eol: 'none' }] }
   ] }
 }));
-process.argv.push('--panel');
+process.argv.push('--panel', '--sc-test');   // __sc test hooks are used below
 const got = [];
 const sock = dgram.createSocket('udp4');
 sock.on('message', (m) => got.push(m.toString()));

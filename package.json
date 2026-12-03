@@ -16,7 +16,8 @@
     "dist:timeline": "electron-builder --config build-timeline.js --win portable --x64",
     "pack": "electron-builder --win dir --x64",
     "dist:mac": "electron-builder --mac zip --arm64 --x64",
-    "test:deck": "electron test/streamdeck-e2e.js --panel --sc-test"
+    "test:deck": "electron test/streamdeck-e2e.js --panel --sc-test",
+    "test:app": "node test/run-all.js"
   },
   "build": {
     "appId": "com.showcaptain.app",

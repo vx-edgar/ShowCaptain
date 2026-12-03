@@ -46,8 +46,9 @@ app.whenReady().then(async () => {
   const b = await rw.webContents.executeJavaScript(probe);
   check('remote: picture and icon drawn turned and mirrored', b.img && b.img !== 'none' && b.icon && b.icon !== 'none', b);
   check('remote: quarter-turned picture fills its box', b.fill, b);
-  // a big Stretch graphic is drawn by the remote as the page background: it must turn / mirror too
-  await run(`(() => { const it = __sc.S.fire.items[0]; it.x = 20; it.y = 20; it.w = 80; it.h = 80; it.fit = 'stretch'; it.rot = 0; it.flipH = true; delete it.flipV; __sc.renderFire(); })()`); await sleep(800);
+  // a Stretch graphic over the whole screen frame is drawn by the remote as the page background: it must turn / mirror too
+  // (without a frame the remote view is the elements plus a screen margin, so a graphic never covers it: see KNOWN_ISSUES)
+  await run(`(() => { __sc.setFrameRatio('16:9'); const it = __sc.S.fire.items[0], f = __sc.S.fire.frame; it.x = f.x; it.y = f.y; it.w = f.w; it.h = f.h; it.fit = 'stretch'; it.rot = 0; it.flipH = true; delete it.flipV; __sc.renderFire(); })()`); await sleep(800);
   await rw.loadURL('http://127.0.0.1:' + PORT + '/'); await sleep(3000);
   const bg = await rw.webContents.executeJavaScript(`(() => { const e = document.querySelector('#bgl'); return { on: document.body.classList.contains('hasbg'), t: getComputedStyle(e).transform }; })()`);
   check('remote: Stretch background graphic honours flip', bg.on && bg.t && bg.t !== 'none', bg);

@@ -54,8 +54,8 @@ app.whenReady().then(async () => {
   check('Surface shown', ready);
 
   // a button and a Stream Deck MK.2, Edit mode
-  await run(`(() => { const sc = __sc; sc.addFireItem('button'); const b = sc.S.fire.items[0]; b.label = 'Lights'; b.x = 0; b.y = 0;
-    sc.addDeckItem('original-mk2', ''); const d = sc.S.fire.items.find((i) => i.kind === 'deck'); d.x = 4; d.y = 0; d.serial = 'ABC123';
+  await run(`(() => { const sc = __sc; sc.addFireItem('button'); const b = sc.S.fire.items[0]; b.label = 'Lights'; b.x = 56; b.y = 61;
+    sc.addDeckItem('original-mk2', ''); const d = sc.S.fire.items.find((i) => i.kind === 'deck'); d.x = 56; d.y = 56; d.serial = 'ABC123';
     d.keys[0].label = 'Go'; d.keys[0].color = '#e04848'; d.keys[1].link = b.id; sc.S.ui.fireEdit = true; sc.fireSel = null; sc.renderFire(); })()`);
   await sleep(400);
   const deckId = await run(`__sc.S.fire.items.find((i) => i.kind === 'deck').id`);

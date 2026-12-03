@@ -140,7 +140,7 @@ app.whenReady().then(async () => {
   await shot('panel-graphics-edit.png');
 
   // ---- Show mode: text and graphics never catch presses
-  await run(`document.querySelector('#fireMode [data-mode=show]').click()`); await sleep(100);
+  await run(`__sc.S.ui.fireEdit = false; __sc.renderFire()`); await sleep(100);
   await run(`(() => { const it = __sc.fireItem('${G.id}'), b = __sc.fireItem('b1'); it.x = b.x; it.y = b.y; it.w = b.w; it.h = b.h; const t = __sc.fireItem('${tid}'); t.w = 12; t.h = 2; t.x = 2; t.y = 4; __sc.renderFire(); })()`);
   check('Show mode: a graphic over a button lets the press through', await run(`(() => { const r = document.querySelector('#fireGrid .fbtn[data-id=b1]').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el.closest('.fbtn'); })()`));
   await shot('panel-graphics-show.png');

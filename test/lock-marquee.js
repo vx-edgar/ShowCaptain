@@ -34,7 +34,8 @@ app.whenReady().then(async () => {
   check('an unlocked element still drags', (await run(`__sc.fireItem(T[0]).x`)) > bx);
   // 4. marquee over everything selects only the unlocked ones
   await run(`(() => { __sc.fireSel = null; __sc.fireMulti = new Set(); __sc.renderFire(); })()`); await sleep(200);
-  const g = await run(`(() => { const r = document.querySelector('#fireScroll').getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top) }; })()`);
+  // start the box right of the floating Elements panel, which lies over the Surface's left edge
+  const g = await run(`(() => { const r = document.querySelector('#fireScroll').getBoundingClientRect(), fl = document.querySelector('#fireList').closest('.fire-list'), lr = fl && fl.offsetParent ? fl.getBoundingClientRect().right + 8 : 0; return { l: Math.round(Math.max(r.left, lr)), t: Math.round(r.top) }; })()`);
   const first = await centre(0);
   await drag({ x: g.l + 4, y: first.t - 20 }, { x: c3.r + 30, y: first.b + 30 }); await sleep(250);
   const sel = await run(`[...__sc.fireMulti]`);
