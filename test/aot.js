@@ -25,7 +25,7 @@ app.whenReady().then(async () => {
   check('the page knows it is the title bar (no native one)', await run(`document.documentElement.classList.contains('tbo')`));
   check('the top bar can be dragged to move the window', (await run(`getComputedStyle(document.querySelector('.menubar')).webkitAppRegion || getComputedStyle(document.querySelector('.menubar')).getPropertyValue('-webkit-app-region')`)) === 'drag');
   const a = await run(`(() => { const b = document.querySelector('#aotBtn'), m = document.querySelector('.menubar'); const r = b.getBoundingClientRect(), mr = m.getBoundingClientRect(); return { vis: r.width > 0, text: b.textContent, right: Math.round(mr.right - r.right), last: b === m.querySelector('.menubar-right').lastElementChild, nodrag: getComputedStyle(b).webkitAppRegion }; })()`);
-  check('AOT shows on the Surface, at the right end of the top bar (room left for min / max / close)', a.vis && a.text === 'AOT' && a.last && a.right >= 138 && a.right < 200, a);
+  check('AOT shows on the Surface, at the right end of the top bar (room left for min / max / close)', a.vis && a.text === 'AOT' && a.last && a.right >= 138 && a.right <= 300, a);   // room comes from the OS caption-button area (env titlebar-area), which differs per machine
   check('AOT can be clicked (not part of the drag area)', a.nodrag === 'no-drag', a);
   check('the old Always on top button in the toolbar is gone', await run(`!document.querySelector('#fireTop') || document.querySelector('#fireTop').getBoundingClientRect().width === 0`));
   await run(`document.querySelector('#aotBtn').click()`); await sleep(200);
