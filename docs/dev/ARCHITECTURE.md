@@ -70,3 +70,15 @@ Rules:
 - A deck item stores `dpages: [{ name, keys, dials }]` (older files with `keys` / `dials` straight on the deck load as page 1, see `cleanDeck`). Never read `deck.keys` / `deck.dials`: use `dkeys(deck)` / `ddials(deck)` (the page showing) or `deckAllKeys` / `deckAllDials`.
 - The page showing is live state in `E.deckPg` (deck id to index), not saved and not an undo step. `deckGoPage` changes it, clears the USB drawing cache, redraws the Surface picture and queues the remote layout.
 - Key ids (`<deck id>~k3`) are the same on every page and resolve on the showing page, so the remote, Companion / HTTP and the picture need no page logic. Page keys are keys with `nav` = `up | down | jump | num` (handled first in `deckKeyPress`).
+
+## Device map
+
+A view (tab next to Schedule, page element `#devMapPage` built like the Schedule page) that draws the machines in Devices plus a few inputs (timecode source,
+Stream Decks, the web remote). It adds **no new checks**: it uses the Monitor pane's `monDevices()` / `monState()` and the same poller (`monRun`), which now also
+runs while the map is open (`dmWatching()`, every 5 s) or while an iPad has it open (the iPad posts `__devmap` through `/api/press` every 30 s; the PC keeps checking for 70 s).
+
+- `renderer/devmap.js` draws from a plain model (`DM.html(model)`), no state, no events. The Surface window and `remote/index.html` both use it; keep the model in `dmModel()` the only place that knows about Show Captain.
+- The side pane's **Settings** tab is not a new form: `renderDevicesInto(target)` renders the Devices drawer into a detached element and the pane takes that device's own rows. The Devices handlers are bound to both `#devBody` and the pane (`for (const body of [...])` in `initDevices`), so one set of editing code serves both.
+- The iPad is view only. The latest model is sent as a sticky `devmap` event (`main.js`), so an iPad that connects later still gets it.
+- Input rows (timecode, Stream Deck, remote) have no probes and no Settings tab: their pips are hollow ("can't be known").
+- Test: `test/devmap.js`.

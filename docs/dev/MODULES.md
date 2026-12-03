@@ -17,6 +17,7 @@ headings (search for the text in quotes), not by line numbers.
 | MX Master haptics | `mxhaptic.js`, `renderer/haptic.js` | Devices and Protocols |
 | Surface (Fire page): elements, pages, frame, pictures, align, monitor pane, timeline inspector | `renderer/app.js` "Fire page (buttons + OSC sliders)" and "interaction"; `renderer/combo.js`, `renderer/wo-tl.js` | Surface and Remote |
 | Stream Deck | `renderer/app.js` "Stream Deck (USB · …)", `streamdeck.js` | Surface and Remote |
+| Device map | `renderer/devmap.js` + `devmap.css` (drawing, shared with the remote), `renderer/app.js` "Device map" (page, pane, polling), `remote/index.html` (view only) | Devices and Protocols |
 | Schedule | `renderer/app.js` "scheduling", `renderer/schedule.js`, `renderer/schedule.css` | Surface and Remote |
 | iPad / browser remote, Show window, Companion HTTP presses | `remote.js`, `remote/`, `renderer/app.js` "remote access", "pop-out Show window" | Surface and Remote |
 | Look and feel | `renderer/styles.css`, `renderer/win11.css`, `renderer/win11.js`, `renderer/icons.js`, `renderer-basic/styles.css`, `remote/win11-remote.css`, `launcher/`, `themes/` | Look and Feel |

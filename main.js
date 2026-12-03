@@ -577,7 +577,8 @@ ipcMain.on('remote:layout', (e, p) => { if (p && fromPanel(e)) remote.setLayout(
 ipcMain.on('remote:media', (e, p) => { if (p && typeof p === 'object' && fromPanel(e)) remote.setMedia(p); });   // Surface pictures for /media/<id>
 ipcMain.on('remote:run', (e, p) => { if (fromWin(e)) remote.setRun(p); });
 ipcMain.on('remote:event', (e, p) => {
-  if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
+  if (fromPanel(e) && p && p.type === 'devmap') remote.sticky('devmap', '', p.data);        // Device map: the latest picture is replayed to an iPad that connects later
+  else if (fromPanel(e) && p && ['busy', 'result', 'value', 'page', 'monitor'].includes(p.type)) remote.event(p.type, p.data);
 });
 // ---------------------------------------------------------------- Look: Windows 11 (Mica) + accent colour
 // Mica = the Windows 11 backdrop that takes a soft tint from the desktop wallpaper (Windows 11 22H2, build 22621, or newer).

@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#161618">
 <title>Show Captain</title>
 <link rel="stylesheet" href="/win11-remote.css">
+<link rel="stylesheet" href="/devmap.css">
 <style>
 :root { --bg:#161618; --panel:#232326; --panel-2:#2c2c30; --line:#38383d; --text:#d9d9de; --muted:#8b8b94; --accent:#3b8eea; --go:#f0a020; --tc:#6cb6ff; --ok:#3fc380; --danger:#f2555a;
   --sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif; --mono:"SF Mono",Consolas,Menlo,monospace; --tcfont:"SF Mono",Consolas,Menlo,monospace; }
@@ -289,6 +290,12 @@ html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-
 body.navon #pgfx { display:block; }
 body.bgblurred #pgfx { -webkit-backdrop-filter:none; backdrop-filter:none; }
 html body #pages, html body.hasbg #pages, html body #pages.show { background:transparent; border-top:0; -webkit-backdrop-filter:none; backdrop-filter:none; }
+#dmOv { position:fixed; inset:0; z-index:40; background:var(--bg); display:flex; flex-direction:column; }
+#dmOv[hidden] { display:none; }
+#dmOv .dmwrap { flex:1; min-height:0; }
+#dmClose { position:absolute; top:.5rem; right:.7rem; }
+#dmOv .dmmain, #dmOv .dmpane { -webkit-user-select:text; user-select:text; touch-action:pan-y; }
+#dmOv .dmq { font-size:16px; }
 </style>
 </head>
 <body data-state="stopped">
@@ -303,16 +310,19 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
   <label class="topsw" id="topsw" title="Keep this window above every other window"><i></i>Always on top</label>
   <button class="hbtn popbtn" id="kioskBtn" title="Full screen kiosk: covers the taskbar (Ctrl+F)">⛶ Full screen</button>
   <button class="hbtn hapbtn" id="hapBtn" title="Vibrate a little when you press a button or move a slider or knob" style="display:none">📳 Haptics</button>
+  <button class="hbtn" id="dmBtn" title="Device map: every machine Show Captain talks to, with live status (view only)">Devices</button>
   <button class="hbtn" id="lockBtn" title="Lock the controls until someone slides to unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Lock</button>
   <i class="dot" id="dot" title="Connection"></i>
 </header>
 <main id="main"><div id="grid"></div><div id="msg">Connecting to Show Captain…</div></main>
 <nav id="pages" aria-label="Pages"></nav>
+<div id="dmOv" hidden><div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane"></aside></div><button id="dmClose" class="hbtn">Close</button></div>
 <div id="kzone" aria-hidden="true"></div>
 <div id="kbar" role="toolbar" aria-label="Window"><button id="kLock" title="Lock the controls">🔒</button><button id="kMin" title="Minimise">&#8211;</button><button id="kExit" title="Leave full screen (Ctrl+F or Ctrl+W)">&#10530;</button><button id="kClose" title="Close the Show window (Ctrl+W)">&#10005;</button></div>
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
 <div id="glow"></div>
 <script src="/wo-tl.js"></script>
+<script src="/devmap.js"></script>
 <script src="/lock.js"></script>
 <script src="/icons.js"></script>
 <script src="/ticker.js"></script>
@@ -599,6 +609,36 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
   // ---------------------------------------------------------------- network
   const mediaSrc = (id) => 'media/' + encodeURIComponent(id) + (pin ? '?k=' + encodeURIComponent(pin) : '');
   const hdr = () => ({ 'x-sc': '1', 'content-type': 'application/json', 'x-pin': pin });
+  // Device map (view only): the PC sends the picture and the status; tap a device for its details
+  const DMS = { m: null, sel: '', filter: 'all', q: '', open: false, timer: 0 };
+  function dmData(m) { DMS.m = m; if (DMS.open) dmDraw(); }
+  function dmDraw() {
+    const m = DMS.m, el = $('#dmMain'); if (!el || !window.DM) return;
+    const q = $('.dmq', el), foc = q && document.activeElement === q, top = el.scrollTop;
+    el.innerHTML = m ? DM.html(Object.assign({}, m, { w: el.clientWidth - 24, narrow: !!DMS.sel, sel: DMS.sel, filter: DMS.filter, q: DMS.q })) : '<div class="dmempty">Waiting for Show Captain…</div>';
+    el.scrollTop = top; if (foc) { const n = $('.dmq', el); if (n) n.focus(); }
+    const d = m && DMS.sel ? m.devs.find((x) => x.key === DMS.sel) : null, pane = $('#dmPane');
+    pane.classList.toggle('open', !!d);
+    pane.innerHTML = d ? `<div class="dmph"><span class="dmpk">${d.side === 'in' ? 'Input' : 'Controlled gear'}</span><button class="dmx" data-dm="close">✕</button></div><h3>${DM.esc(d.name)}</h3><div class="dmps ${d.cls}">${DM.esc(d.text)}</div>
+      <div class="dmkv"><span>Address</span><span class="mono">${DM.esc(d.ip || '—')}</span><span>Protocol</span><span>${DM.esc(d.proto || '')}</span></div>
+      <div class="dmchk"><i class="dmp ${d.net === true ? 'y' : d.net === false ? 'n' : 'q'}"></i><b>Network</b></div><div class="dmchk"><i class="dmp ${d.cmd === true ? 'y' : d.cmd === false ? 'n' : 'q'}"></i><b>Commands</b></div><div class="dmchk"><i class="dmp ${d.fb === true ? 'y' : d.fb === false ? 'n' : 'q'}"></i><b>Feedback</b></div>
+      <p class="dmhint">View only. Change devices on the PC.</p>` : '';
+  }
+  function dmAsk() { post('/api/press', { id: '__devmap', phase: 'down' }); }       // asks the PC to keep checking while this map is open
+  function dmToggle(on) {
+    DMS.open = on; $('#dmOv').hidden = !on; clearInterval(DMS.timer);
+    if (on) { dmAsk(); DMS.timer = setInterval(dmAsk, 30000); dmDraw(); }
+  }
+  $('#dmBtn').addEventListener('click', () => dmToggle(true));
+  $('#dmClose').addEventListener('click', () => dmToggle(false));
+  $('#dmOv').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dm]'); if (!b) return; const a = b.dataset.dm;
+    if (a === 'sel') DMS.sel = b.dataset.key; else if (a === 'close') DMS.sel = ''; else if (a === 'filter') DMS.filter = b.dataset.v; else if (a === 'testall') dmAsk();
+    dmDraw();
+  });
+  $('#dmOv').addEventListener('input', (e) => { if (e.target.dataset.dm === 'q') { DMS.q = e.target.value; dmDraw(); } });
+  let dmRaf = 0;
+  new ResizeObserver(() => { if (DMS.open && !dmRaf) dmRaf = requestAnimationFrame(() => { dmRaf = 0; dmDraw(); }); }).observe($('#dmMain'));
   function post(path, body) { return fetch(path, { method: 'POST', headers: hdr(), body: JSON.stringify(body), keepalive: true }).then((r) => { if (r.status === 401) askPin(); return r; }).catch(() => {}); }
   function setLive(v) { S.live = v; document.body.classList.toggle('live', v); $('#msg').textContent = v ? '' : 'Connecting to Show Captain…'; }
 
@@ -611,11 +651,12 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
       S.es = es;
       es.onopen = () => setLive(true);
       es.onerror = () => { setLive(false); };
-      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.sticky) for (const v of Object.values(d.sticky)) woData(v.type, v.data); if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
+      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.sticky) for (const v of Object.values(d.sticky)) { if (v.type === 'devmap') dmData(v.data); else woData(v.type, v.data); } if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
       es.addEventListener('layout', (e) => { const d = JSON.parse(e.data); applyTheme(d.theme); const sig = JSON.stringify(d.layout); if (sig !== S.sig) { S.sig = sig; setLayout(d.layout); render(); paintRun(); } });
       es.addEventListener('page', (e) => { const d = JSON.parse(e.data); if (d && typeof d.id === 'string') goPage(d.id); });
       es.addEventListener('run', (e) => { S.run = JSON.parse(e.data); paintRun(); });
       es.addEventListener('value', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && S.dragging !== d.id) { it.value = d.value; paintSlider(it); } });
+      es.addEventListener('devmap', (e) => dmData(JSON.parse(e.data)));
       es.addEventListener('woshow', (e) => woData('woshow', JSON.parse(e.data)));
       es.addEventListener('wostate', (e) => woData('wostate', JSON.parse(e.data)));
       es.addEventListener('monitor', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && d.mon) { it.mon = d.mon; paintMon(it); } });

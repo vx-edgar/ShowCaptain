@@ -2419,8 +2419,12 @@
     osc: { ph: 'e.g. /cue/1/go 1', hint: 'OSC address first, then arguments: 1 (int) 0.5 (float) "text", or typed i:1 f:1 s:7.' },
     http: { ph: 'e.g. GET /api/play', hint: 'First line: method and path, e.g. GET /api/play or POST /api/cue (paths go to http://IP:port; a full http:// URL also works). Lines after it are the body; JSON bodies get Content-Type: application/json.' }
   };
-  function renderDevices() {
-    const D = S.devices, el = $('#devBody');
+  function renderDevices(target) {
+    renderDevicesInto(target);
+    if (!target) dmRefreshPane();
+  }
+  function renderDevicesInto(target) {
+    const D = S.devices, el = target || $('#devBody');
     if (!el) return;
     const rows = (kind, list, extra) => list.map((h, n) => `
       <div class="devrow" data-kind="${kind}" data-n="${n}">
@@ -2645,6 +2649,7 @@
     $('#devClose').addEventListener('click', closeDevices);
     $('#devPanel').addEventListener('mousedown', (e) => { if (e.target === $('#devPanel')) closeDevices(); });      // click outside the window
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#devPanel').classList.contains('open')) { e.stopPropagation(); closeDevices(); } }, true);
+    for (const body of [$('#devBody'), dmSetEl()]) {          // the same editing handlers serve the Devices drawer and the Device map's Settings tab
     body.addEventListener('input', (e) => {
       const t = e.target;
       if (t.dataset.dv && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
@@ -2746,6 +2751,7 @@
       renderDevices(); devChanged();
       if (act === 'add') { const rs = $$(`.devrow[data-kind="${b.dataset.kind}"] .dv-ip`, body); if (rs.length) rs[rs.length - 1].focus(); }
     });
+    }
   }
 
   // ================================================================== markers (command sequences)
@@ -4168,6 +4174,7 @@
     miniAutoCfg();
     applyTop();
     document.body.dataset.page = S.ui.page;
+    E.devMap = false; { const dp = $('#devMapPage'); if (dp) dp.classList.add('hidden'); }
     E.schedView = false; applyTcVis(); const spg = $('#schedPanel'); if (spg) spg.classList.add('hidden');   // leaving the Schedule view
     const stb = $('#viewSw [data-v="schedule"]'); if (stb) stb.setAttribute('aria-pressed', 'false');
     $('#pageMain').classList.toggle('hidden', S.ui.page !== 'main');
@@ -4725,7 +4732,8 @@
   const MON_SIZES = { S: ['Small', 1], M: ['Medium', 1.3], L: ['Large', 1.65], XL: ['Extra large', 2.1] };
   // checks run while Surface is on screen, or while the web remote is on (an iPad may be showing the monitor)
   const devMons = () => S.fire.items.filter((i) => i.kind === 'monitor' && i.mode !== 'wo');
-  const monLive = () => devMons().length > 0 && ((S.ui.page === 'fire' && !document.hidden) || remLive());
+  const dmWatching = () => !!E.devMap || Date.now() < (E.dmRemoteUntil || 0);          // the Device map is on screen here, or open on an iPad
+  const monLive = () => (devMons().length > 0 || dmWatching()) && ((S.ui.page === 'fire' && !document.hidden) || (!!E.devMap && !document.hidden) || remLive());
   function monDevices() {                 // every machine in Devices -> [{ key, kind, group, name, ip, …probe settings }]
     const D = S.devices, out = [];
     D.wo.directors.forEach((h) => out.push({ key: 'wodir:' + h.id, kind: 'wodir', group: 'WATCHOUT', name: h.name || 'Director', ip: h.ip, proto: D.wo.proto }));
@@ -4777,6 +4785,7 @@
       <div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
   }
   function paintMonitors() {
+    dmPaint();
     for (const it of S.fire.items) {
       if (it.kind !== 'monitor' || it.mode === 'wo') continue;
       remoteEvt('monitor', { id: it.id, mon: monData(it) });         // keep iPads / browsers in step
@@ -4819,6 +4828,7 @@
     if (MON.busy) { MON.again = true; return; }
     const seen = new Set(), devs = [];
     for (const it of mons) for (const d of monShown(it)) if (ipOk(d.ip) && !seen.has(d.key)) { seen.add(d.key); devs.push(d); }
+    if (dmWatching()) for (const d of monDevices()) if (ipOk(d.ip) && !seen.has(d.key)) { seen.add(d.key); devs.push(d); }
     MON.busy = true; paintMonitors();
     try {
       const res = await window.native.monCheck({ devices: devs.map((d) => ({ key: d.key, kind: d.kind, ip: d.ip, port: d.port, webPort: d.webPort, proto: d.proto, password: d.password, model: d.model })), timeout: 1500 });
@@ -4834,19 +4844,163 @@
     if (MON.timer || MON.busy) return;
     const mons = devMons();
     if (!monLive()) return;
-    const every = Math.min(...mons.map((i) => i.every)) * 1000;
+    const every = Math.min(...(dmWatching() ? [5] : []), ...mons.map((i) => i.every)) * 1000;
     MON.timer = setTimeout(monRun, Math.max(0, MON.last + every - Date.now()));
   }
   function monCheckNow() { monRun(); }
   let monDevT = 0;
   function monDevicesChanged() {          // Devices edited: repaint now, re-check shortly after typing stops
     woSync();
-    if (!S.fire.items.some((i) => i.kind === 'monitor')) return;
+    if (!S.fire.items.some((i) => i.kind === 'monitor') && !dmWatching()) return;
     paintMonitors(); if (S.ui.fireEdit && fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'monitor') renderFireInsp();
     clearTimeout(monDevT); monDevT = setTimeout(monRun, 1200);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) monKick(); });
 
+
+  // ---- Device map: a picture of the machines Show Captain talks to, with the Monitor's live status (renderer/devmap.js draws it;
+  // the iPad / browser remote draws the same model, read-only). Click a device: a side pane opens with Status and Settings tabs.
+  // Status comes from the same checks as the Monitor pane (monDevices / monState / monRun); Settings reuses the Devices drawer's rows and handlers.
+  const DMAP = { sel: '', filter: 'all', q: '', tab: 'status', msg: {} };
+  let dmSetNode = null;
+  const dmSetEl = () => dmSetNode || (dmSetNode = Object.assign(document.createElement('div'), { className: 'dmset' }));
+  const DM_LIST = { wodir: ['wodir', () => S.devices.wo.directors], wonode: ['wonode', () => S.devices.wo.nodes], respc: ['respc', () => S.devices.res.pcs], hive: ['hivepc', () => S.devices.hive.queens], vmix: ['vmixpc', () => S.devices.vmix.pcs], mil: ['milpc', () => S.devices.mil.pcs], pj: ['pj', () => S.devices.pj], sw: ['sw', () => S.devices.sw], lx: ['lx', () => S.devices.lx], custom: ['custom', () => S.devices.custom] };
+  function dmProto(d) {
+    const D = S.devices;
+    switch (d.kind) {
+      case 'wodir': return D.wo.proto === 'wo6' ? 'WATCHOUT 6 · TCP' : 'WATCHOUT 7 · HTTP';
+      case 'wonode': return 'WATCHOUT node';
+      case 'respc': case 'hive': case 'mil': return 'OSC';
+      case 'vmix': return 'TCP API';
+      case 'pj': return 'PJLink';
+      case 'sw': return SW_MODELS[d.model] ? SW_MODELS[d.model].short : 'Switcher';
+      case 'lx': return LX_MODELS[d.model] ? LX_MODELS[d.model].short : 'Console';
+      default: return (CUSTOM_PROTOS[d.proto] || 'Custom').toString();
+    }
+  }
+  const dmProbe = (d) => ({ key: d.key, kind: d.kind, ip: d.ip, port: d.port, webPort: d.webPort, proto: d.proto, password: d.password, model: d.model });
+  function dmModel() {
+    const devs = monDevices().map((d) => {
+      const m = monState(d), r = m.r;
+      let cls = m.cls, text = m.text;
+      if (cls === 'warn' && r && r.cmd === null) { cls = 'na'; text = 'Online · can’t confirm'; }      // OSC / UDP never answer: shown hollow, not as a fault
+      return { key: d.key, name: d.name, ip: d.ip || '', group: d.group, side: 'out', proto: dmProto(d), cls, text, net: r ? r.net : null, cmd: r ? r.cmd : null, fb: r ? r.fb : null };
+    });
+    const ins = [], ch = S.manual && S.manual.mode === 'ext';
+    ins.push({ key: 'in:tc', name: ch ? 'External TC · ' + chaseSrcName() : (S.manual && S.manual.mode === 'native' ? 'Generator' : 'Audio file'), ip: '', group: 'Timecode in', side: 'in', proto: ch ? 'LTC / MTC / Art-Net' : 'inside Show Captain', cls: ch ? (E.chaseT != null ? 'ok' : 'warn') : 'ok', text: ch ? (E.chaseT != null ? 'Locked' : 'Waiting for timecode') : 'Ready', net: null, cmd: null, fb: null });
+    deckDevs().forEach((d) => ins.push({ key: 'in:deck:' + d.serial, name: d.name || 'Stream Deck', ip: '', group: 'Control in', side: 'in', proto: 'USB', cls: 'ok', text: 'Connected', net: null, cmd: null, fb: null }));
+    if (E.remote && E.remote.ok) ins.push({ key: 'in:remote', name: 'iPad / browser remote', ip: 'port ' + S.remote.port, group: 'Control in', side: 'in', proto: 'Web', cls: 'ok', text: E.remClients ? E.remClients + ' connected' : 'On · none connected', net: null, cmd: null, fb: null });
+    const all = ins.concat(devs), ready = devs.filter((d) => d.cls === 'ok').length;
+    const when = MON.last ? new Date(MON.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    return { devs: all, tc: { text: ($('#tcDisplay') || {}).textContent || '--:--:--:--', sub: ($('#metaSource') || {}).textContent || '' },
+      sum: (devs.length ? `${ready}/${devs.length} ready` : '') + (MON.busy ? ' · checking' : when ? ' · ' + when : ''), busy: MON.busy,
+      empty: 'No devices yet. Add WATCHOUT, vMix, Millumin, PJLink, switchers and more in Devices.' };
+  }
+  function devMapPageEl() {
+    let el = $('#devMapPage');
+    if (el) return el;
+    el = document.createElement('main');
+    el.id = 'devMapPage'; el.className = 'dmpage hidden';
+    el.innerHTML = '<div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
+    const foot = $('footer.statusbar');
+    if (foot) foot.before(el); else document.body.appendChild(el);
+    let dmRaf = 0;
+    new ResizeObserver(() => { if (E.devMap && !dmRaf) dmRaf = requestAnimationFrame(() => { dmRaf = 0; dmPaint(); }); }).observe($('#dmMain', el));        // the map redraws as the side pane slides in and out
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-dm]'); if (!b) return;
+      const a = b.dataset.dm;
+      if (a === 'sel') { DMAP.sel = b.dataset.key; DMAP.tab = 'status'; dmPane(); dmPaint(); }
+      else if (a === 'close') { DMAP.sel = ''; dmPane(); dmPaint(); }
+      else if (a === 'filter') { DMAP.filter = b.dataset.v; dmPaint(); }
+      else if (a === 'testall') monCheckNow();
+      else if (a === 'tab') { DMAP.tab = b.dataset.v; dmPane(); }
+      else if (a === 'test') dmTest(b.dataset.key || DMAP.sel);
+      else if (a === 'devices') openDevices();
+    });
+    el.addEventListener('input', (e) => { if (e.target.dataset.dm === 'q') { DMAP.q = e.target.value; dmPaint(); } });
+    return el;
+  }
+  function dmPaint() {
+    if (remLive()) remoteEvt('devmap', dmModel());
+    if (!E.devMap) return;
+    const el = $('#dmMain'); if (!el) return;
+    const q = $('.dmq', el), hadFocus = q && document.activeElement === q, caret = hadFocus ? q.selectionStart : 0, top = el.scrollTop;
+    el.innerHTML = DM.html(Object.assign(dmModel(), { w: el.clientWidth - 24, narrow: !!DMAP.sel, sel: DMAP.sel, filter: DMAP.filter, q: DMAP.q }));
+    el.scrollTop = top;
+    if (hadFocus) { const n = $('.dmq', el); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (_) { /* */ } } }
+    if (DMAP.sel && DMAP.tab === 'status') dmPane();
+  }
+  const dmFind = (key) => monDevices().find((d) => d.key === key);
+  const dmIn = (key) => dmModel().devs.find((d) => d.key === key);
+  function dmPane() {                       // the side pane: header + tabs, then Status or Settings
+    const pane = $('#dmPane'); if (!pane) return;
+    const d = dmFind(DMAP.sel), inp = !d && DMAP.sel ? dmIn(DMAP.sel) : null;
+    pane.classList.toggle('open', !!(d || inp));
+    if (!d && !inp) { DMAP.sel = ''; pane.classList.remove('open'); if (dmSetNode && dmSetNode.parentNode) dmSetNode.remove(); pane.innerHTML = ''; return; }
+    const m = d ? dmState(d) : inp;
+    pane.innerHTML = `<div class="dmph"><span class="dmpk">${d ? 'Controlled gear' : 'Input'}</span><button class="dmx" data-dm="close" title="Close">✕</button></div>
+      <h3>${esc(d ? d.name : inp.name)}</h3><div class="dmps ${m.cls}">${esc(m.text)}</div>
+      ${d ? `<div class="dmtabs"><button class="${DMAP.tab === 'status' ? 'on' : ''}" data-dm="tab" data-v="status">Status</button><button class="${DMAP.tab === 'settings' ? 'on' : ''}" data-dm="tab" data-v="settings">Settings</button></div>` : '<div class="dmtabs"></div>'}
+      <div class="dmpb"></div>`;
+    if (d && DMAP.tab === 'settings') dmSettings(d); else dmPaneBody();
+  }
+  const dmState = (d) => { const x = dmModel().devs.find((v) => v.key === d.key); return x || { cls: 'wait', text: 'Checking…' }; };
+  function dmPaneBody() {
+    const body = $('#dmPane .dmpb'); if (!body || DMAP.tab === 'settings' && dmFind(DMAP.sel)) return;
+    const d = dmFind(DMAP.sel);
+    if (!d) {
+      const inp = dmIn(DMAP.sel); if (!inp) return;
+      body.innerHTML = `<div class="dmkv"><span>Kind</span><span>${esc(inp.proto)}</span>${inp.ip ? `<span>Address</span><span class="mono">${esc(inp.ip)}</span>` : ''}</div><p class="dmhint">${inp.key === 'in:tc' ? 'Change the timecode source in TC Timeline ▸ Source.' : inp.key === 'in:remote' ? 'The remote is switched on and off in the toolbar (Remote).' : 'Stream Decks are set up on the Surface page.'}</p>`;
+      return;
+    }
+    const m = monState(d), r = m.r, at = r && r.at ? new Date(r.at).toLocaleTimeString() : '—';
+    const yn = (v) => (v === true ? 'yes' : v === false ? 'no' : 'can’t tell');
+    const chk = (v, name, txt) => `<div class="dmchk"><i class="dmp ${v === true ? 'y' : v === false ? 'n' : 'q'}"></i><b>${name}</b><span>${esc(txt)}</span></div>`;
+    body.innerHTML = `<div class="dmkv"><span>Address</span><span class="mono">${esc(d.ip || 'no IP')}${d.port ? ' · ' + d.port : ''}</span><span>Protocol</span><span>${esc(dmProto(d))}</span><span>Last check</span><span>${at}${r && r.ms ? ' · ' + r.ms + ' ms' : ''}</span></div>
+      ${r ? chk(r.net, 'Network', yn(r.net)) + chk(r.cmd, 'Commands', yn(r.cmd)) + chk(r.fb, 'Feedback', yn(r.fb)) : '<p class="dmhint">Checking…</p>'}
+      ${r && r.detail ? `<p class="dmhint">${esc(r.detail)}</p>` : ''}
+      <div class="dmacts"><button class="btn primary" data-dm="test" data-key="${esc(d.key)}">${DMAP.msg[d.key] === 'busy' ? 'Testing…' : 'Test connection'}</button><button class="btn" data-dm="tab" data-v="settings">Open settings</button></div>
+      ${DMAP.msg[d.key] && DMAP.msg[d.key] !== 'busy' ? `<p class="dmhint">${esc(DMAP.msg[d.key])}</p>` : ''}`;
+  }
+  async function dmTest(key) {
+    const d = dmFind(key); if (!d) return;
+    if (!ipOk(d.ip)) { DMAP.msg[key] = 'Set an IP address first (Settings tab).'; dmPane(); return; }
+    DMAP.msg[key] = 'busy'; dmPaneBody();
+    try {
+      const res = await window.native.monCheck({ devices: [dmProbe(d)], timeout: 2500 });
+      for (const r of res || []) if (r && r.key) MON.st[r.key] = Object.assign(r, { sig: monSig(d) });
+      const r = (res || [])[0];
+      DMAP.msg[key] = r ? (r.net ? (r.cmd === true ? 'Test passed: ' : 'Test: ') : 'Test failed: ') + (r.detail || '') + ' (' + new Date().toLocaleTimeString() + ')' : 'No reply from the check.';
+    } catch (err) { DMAP.msg[key] = 'Test failed: ' + err.message; }
+    MON.last = Date.now(); dmPaint(); if (DMAP.sel === key && DMAP.tab === 'status') dmPaneBody();
+  }
+  function dmSettings(d) {                  // the device's own rows from the Devices drawer, editable in place
+    const body = $('#dmPane .dmpb'); if (!body) return;
+    const [kind, list] = DM_LIST[d.kind] || [], id = d.key.split(':')[1], n = list ? list().findIndex((h) => h.id === id) : -1;
+    const tmp = document.createElement('div'); renderDevicesInto(tmp);
+    const rows = n < 0 ? '' : d.kind === 'custom' ? ($(`.cdev[data-cn="${n}"]`, tmp) || {}).outerHTML || '' : $$(`.devrow[data-kind="${kind}"][data-n="${n}"]`, tmp).map((r) => r.outerHTML).join('');
+    const node = dmSetEl();
+    node.innerHTML = `${rows || '<p class="dmhint">This device’s settings are in Devices.</p>'}<p class="dmhint">Shared settings (ports, the WATCHOUT protocol) are in Devices.</p>
+      <div class="dmacts"><button class="btn primary" data-dm="test" data-key="${esc(d.key)}">Test connection</button><button class="btn" data-dm="tab" data-v="status">Back to status</button><button class="btn" data-dm="devices">All devices…</button></div>`;
+    body.replaceChildren(node);
+  }
+  function dmRefreshPane() {                // Devices changed (type, removed…): keep the pane in step
+    if (!E.devMap || !DMAP.sel) return;
+    const d = dmFind(DMAP.sel);
+    if (!d && !dmIn(DMAP.sel)) { DMAP.sel = ''; dmPane(); dmPaint(); return; }
+    if (d && DMAP.tab === 'settings') dmSettings(d);
+  }
+  function openDevMap() {
+    const el = devMapPageEl();
+    closeDevices();
+    E.schedView = false; { const sp = $('#schedPanel'); if (sp) sp.classList.add('hidden'); markSchedTab(false); }
+    E.devMap = true;
+    $('#pageMain').classList.add('hidden'); $('#pageFire').classList.add('hidden'); el.classList.remove('hidden');
+    document.body.dataset.page = 'map'; applyTcVis();
+    $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === 'devmap'));
+    dmPane(); dmPaint(); monRun();
+    requestAnimationFrame(() => { W11.refresh(); dmPaint(); });
+  }
 
   // ---- Monitor pane, WATCHOUT timelines mode: timeline list (folders, play / pause / stop, always on top, autorun) and
   // a live timeline view (eye icon). The main process (wo7.js) keeps one connection per WATCHOUT 7 director and sends
@@ -6388,6 +6542,7 @@
       return n ? S.fire.items.find((i) => i.kind !== 'deck' && String(i.label).trim().toLowerCase() === n) : undefined;
     };
     window.native.onRemotePress(({ id, phase, wo, turn }) => {
+      if (id === '__devmap') { E.dmRemoteUntil = Date.now() + 70000; monCheckNow(); return; }       // an iPad has the Device map open: keep checking for a minute
       const it = remoteTarget(id); if (!it || it.hidden) return;
       if (isWo(it)) {                                    // iPad: play / pause / stop / seek a WATCHOUT timeline, or an eye click for the Timeline inspector
         if (!wo || it.enabled === false) return;
@@ -6420,6 +6575,7 @@
       if (!E.remote || !E.remote.ok) return;
       const st = await window.native.remoteStatus();
       $('#remoteCount').textContent = st.clients ? `· ${st.clients}` : '';
+      E.remClients = st.clients || 0;
     }, 2500);
   }
 
@@ -8300,6 +8456,7 @@
   function openSchedule() {
     const el = schedPageEl();
     closeDevices();
+    E.devMap = false; { const dp = $('#devMapPage'); if (dp) dp.classList.add('hidden'); }
     E.schedView = true;
     $('#pageMain').classList.add('hidden'); $('#pageFire').classList.add('hidden'); el.classList.toggle('hidden', false);
     document.body.dataset.page = 'sched'; applyTcVis();
@@ -8588,6 +8745,7 @@
   function changeMode() { saveNow(); window.native.changeMode(); }      // start screen
   async function goView(v) {
     if (v === 'schedule') { openSchedule(); return; }
+    if (v === 'devmap') { if (!ONLY) openDevMap(); return; }
     if (ONLY && v !== ONLY) return;
     if (v === 'home') return changeMode();
     if (v === 'timeline' || v === 'panel') { setPage(v === 'panel' ? 'fire' : 'main'); window.native.modeGo(v); return; }

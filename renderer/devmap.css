@@ -1,0 +1,72 @@
+/* Device map (Surface window and iPad remote). Uses the active theme's colours only. */
+.dm { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dmmap { position: relative; flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; overflow: hidden; }
+.dmmap svg { position: absolute; inset: 0; pointer-events: none; }
+.dmw { fill: none; stroke: var(--line); stroke-width: 1.6; }
+.dmw.ok { stroke: color-mix(in srgb, var(--muted) 70%, var(--panel)); }
+.dmw.warn { stroke: var(--go); stroke-dasharray: 6 4; }
+.dmw.off { stroke: var(--danger); stroke-dasharray: 2 4; stroke-width: 2; }
+.dmw.na, .dmw.wait { stroke: var(--muted); stroke-dasharray: 2 4; opacity: .7; }
+.dmw.sel { stroke-width: 2.8; opacity: 1; }
+.dml { position: absolute; display: flex; align-items: center; gap: 6px; height: 18px; max-width: 190px; font-size: .85rem; color: var(--text); cursor: pointer; white-space: nowrap; }
+.dml span { overflow: hidden; text-overflow: ellipsis; }
+.dml:hover span { text-decoration: underline; }
+.dml.sel { font-weight: 600; }
+.dmhub { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-radius: 8px; text-align: center; }
+.dmhub b { font-weight: 600; }
+.dmtc { font: 600 1.45rem/1.15 var(--tcfont, var(--mono)); font-variant-numeric: tabular-nums; }
+.dmhub small { color: var(--muted); font-size: .72rem; }
+.dmd { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.dmd.ok { background: var(--ok); } .dmd.warn { background: var(--go); } .dmd.off { background: var(--danger); }
+.dmd.na { background: transparent; border: 1.5px solid var(--muted); } .dmd.wait { opacity: .5; }
+.dmp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); opacity: .5; }
+.dmp.y { background: var(--ok); opacity: 1; } .dmp.n { background: var(--danger); opacity: 1; } .dmp.q { background: transparent; border: 1.5px solid var(--muted); opacity: 1; }
+.dmtool { display: flex; align-items: center; gap: 8px; flex: none; }
+.dmq { width: 200px; min-width: 0; padding: 5px 9px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; font: inherit; }
+.dmchip { padding: 4px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; font: inherit; cursor: pointer; }
+.dmchip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.dmsum { flex: 1; text-align: right; color: var(--muted); font-size: .85rem; }
+.dmlist { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; overflow: hidden; }
+.dmrow { display: grid; grid-template-columns: 14px minmax(120px, 1.3fr) minmax(110px, 1fr) minmax(80px, .7fr) 54px minmax(90px, 1fr); align-items: center; gap: 8px; height: 26px; padding: 0 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.dmlist.narrow .dmrow { grid-template-columns: 14px minmax(110px, 1.3fr) minmax(100px, 1fr) 54px minmax(80px, 1fr); }
+.dmrow:last-child { border-bottom: 0; }
+.dmrow:hover { background: var(--hover, var(--panel-2)); }
+.dmrow.sel { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+.dmrow b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dmip { font: .85rem var(--mono); color: var(--muted); white-space: nowrap; }
+.dmprot { color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dmpips { display: flex; gap: 8px; justify-content: flex-start; }
+.dmst { font-size: .85rem; font-weight: 600; white-space: nowrap; color: var(--muted); }
+.dmst.ok { color: var(--ok); } .dmst.warn { color: var(--go); } .dmst.off { color: var(--danger); }
+.dmh { height: 24px; cursor: default; background: var(--panel-2); color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.dmh:hover { background: var(--panel-2); }
+.dmh .dmpips i { font-style: normal; width: 9px; text-align: center; }
+.dmsec { height: 22px; line-height: 22px; padding: 0 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: .8rem; font-weight: 600; color: var(--muted); }
+.dmsec i { font-style: normal; font-weight: 400; margin-left: 8px; opacity: .8; }
+.dmempty { padding: 16px; color: var(--muted); }
+
+/* the page: map + list on the left, a side pane that slides in on the right */
+.dmpage { flex: 1; min-height: 0; display: flex; }
+.dmwrap { flex: 1; min-width: 0; display: flex; }
+.dmmain { flex: 1; min-width: 0; overflow: auto; padding: 12px; }
+.dmpane { flex: none; width: 0; overflow: hidden auto; border-left: 0 solid var(--line); background: var(--bar, var(--panel)); transition: width .18s ease; padding: 0; }
+.dmpane.open { width: 380px; border-left-width: 1px; padding: 16px; }
+.dmpane h3 { margin: 4px 0 0; font-size: 1.35rem; font-weight: 600; }
+.dmph { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+.dmx { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 2px 6px; border-radius: 4px; }
+.dmx:hover { background: var(--hover, var(--panel-2)); color: var(--text); }
+.dmps { font-weight: 600; margin-top: 2px; color: var(--muted); }
+.dmps.ok { color: var(--ok); } .dmps.warn { color: var(--go); } .dmps.off { color: var(--danger); }
+.dmtabs { display: flex; gap: 18px; margin: 12px 0 4px; border-bottom: 1px solid var(--line); min-height: 1px; }
+.dmtabs button { border: 0; background: transparent; color: var(--muted); font: inherit; padding: 6px 0; cursor: pointer; }
+.dmtabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.dmkv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; margin: 14px 0; font-size: .95rem; }
+.dmkv > span:nth-child(odd) { color: var(--muted); }
+.dmkv .mono { font-family: var(--mono); }
+.dmchk { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.dmchk b { font-weight: 600; } .dmchk span { color: var(--muted); }
+.dmhint { color: var(--muted); font-size: .85rem; margin: 12px 0 0; }
+.dmacts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.dmset .devrow { flex-wrap: wrap; }
+.dmset .devrow.sub { margin-top: .3rem; }
+.dmset .cdev { margin-top: .4rem; }

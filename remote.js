@@ -14,6 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PAGE = path.join(__dirname, 'remote', 'index.html');
+const DEVMAP = path.join(__dirname, 'renderer', 'devmap.js'), DEVMAPCSS = path.join(__dirname, 'renderer', 'devmap.css');       // Device map drawing, shared with the Surface
 const WOTL = path.join(__dirname, 'renderer', 'wo-tl.js');        // WATCHOUT timeline monitor drawing, shared with the Surface
 const W11CSS = path.join(__dirname, 'remote', 'win11-remote.css');   // Windows 11 look of the remote page
 const ICONS = path.join(__dirname, 'renderer', 'icons.js');       // AV icon set shared with the Surface
@@ -129,6 +130,14 @@ class RemoteServer {
       fs.readFile(W11CSS, (err, buf) => {
         if (err) { r.writeHead(404); return r.end(); }
         r.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
+        r.end(buf);
+      });
+      return;
+    }
+    if (q.method === 'GET' && (url.pathname === '/devmap.js' || url.pathname === '/devmap.css')) {
+      fs.readFile(url.pathname === '/devmap.js' ? DEVMAP : DEVMAPCSS, (err, buf) => {
+        if (err) { r.writeHead(404); return r.end(); }
+        r.writeHead(200, { 'Content-Type': url.pathname === '/devmap.js' ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
         r.end(buf);
       });
       return;

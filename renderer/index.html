@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="win11.css">
   <link rel="stylesheet" href="schedule.css">
+  <link rel="stylesheet" href="devmap.css">
 </head>
 <body data-state="stopped">
   <!-- ============ menu bar ============ -->
@@ -71,7 +72,7 @@
     </div>
 
     <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
-      <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Surface</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
+      <button data-v="panel" role="tab" title="Buttons and faders (Fire page)">Surface</button><button data-v="cue" role="tab" title="Simple cue list (reloads the window)">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="devmap" role="tab" title="Device map: every machine Show Captain talks to, with live status">Device map</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
     </div>
     <div class="menubar-right"><span id="statePill" class="pill">STOPPED</span><button id="aotBtn" class="aot" aria-pressed="false" title="Always on top: keep the Surface window above all other windows">AOT</button></div>
   </header>
@@ -518,6 +519,7 @@
 
   <script src="../tc.js"></script>
   <script src="wo-tl.js"></script>
+  <script src="devmap.js"></script>
   <script src="layouts.js"></script>
   <script src="lock.js"></script>
   <script src="icons.js"></script>
