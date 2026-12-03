@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
   check('Properties show the ON and the OFF command lists', /When switched ON/.test(txt) && /When switched OFF/.test(txt));
   check('the two lists have their own preset menus', (await run(`document.querySelectorAll('#fireInsp .stepsec').length`)) === 2);
   // adding a step in the OFF list goes to offActions only
-  await run(`(() => { const secs = document.querySelectorAll('#fireInsp .stepsec'); secs[1].querySelector('[data-ma="addstep"]').click(); })()`);
+  await run(`(() => { const secs = document.querySelectorAll('#fireInsp .stepsec'); const p = secs[1].querySelector('[data-role=addType]'); p.value = 'watchout'; p.dispatchEvent(new Event('change', { bubbles: true })); secs[1].querySelector('[data-ma="addstep"]').click(); })()`);
   await sleep(300);
   check('adding a step in the OFF list lands in the OFF list', await run(`(() => { const b = __sc.S.fire.items.find((i) => i.kind === 'button'); return b.offActions.length === 2 && b.actions.length === 1; })()`));
   await run(`(() => { const b = __sc.S.fire.items.find((i) => i.kind === 'button'); b.offActions.pop(); __sc.renderFire(); })()`);
