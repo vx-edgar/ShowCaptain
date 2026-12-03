@@ -330,7 +330,7 @@ html[data-ui="win11"] .fbtn.playing::after { border-radius: calc(var(--rr, 8px) 
 html[data-ui="win11"] .mrow { border-radius: 4px; background: var(--w-card2); }
 html[data-ui="win11"] .swatch { border-radius: 4px; }
 html[data-ui="win11"] .swatch.on { border-color: var(--w-text); }
-html[data-ui="win11"] .fire-grid.edit { background-image: linear-gradient(to right, var(--w-divider) 1px, transparent 1px), linear-gradient(to bottom, var(--w-divider) 1px, transparent 1px); }
+/* Surface Edit grid: dots, see styles.css (dot grid) */
 
 /* keep the Surface's Edit-only / Show-only buttons hidden when an icon makes them inline-flex */
 html[data-ui="win11"] .firepage.editing .show-only, html[data-ui="win11"] .firepage:not(.editing) .edit-only { display: none; }
