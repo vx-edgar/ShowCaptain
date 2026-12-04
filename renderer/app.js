@@ -2647,6 +2647,7 @@
     const body = $('#devBody');
     $('#devBtn').addEventListener('click', () => ($('#devPanel').classList.contains('open') ? closeDevices() : openDevices()));
     $('#devClose').addEventListener('click', closeDevices);
+    $('#devMapBtn').addEventListener('click', () => { closeDevices(); goView('devmap'); });      // Device map: next to Close
     $('#devPanel').addEventListener('mousedown', (e) => { if (e.target === $('#devPanel')) closeDevices(); });      // click outside the window
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#devPanel').classList.contains('open')) { e.stopPropagation(); closeDevices(); } }, true);
     for (const body of [$('#devBody'), dmSetEl()]) {          // the same editing handlers serve the Devices drawer and the Device map's Settings tab
@@ -7931,6 +7932,7 @@
   }
   function doCmd(cmd) {
     switch (cmd) {
+      case 'devmap': goView('devmap'); break;
       case 'devices': if ($('#devPanel').classList.contains('open')) closeDevices(); else openDevices(); break;
       case 'add': addCue(); break;
       case 'dup': if (S.cues.length) cueAction(selected, 'dup'); break;

@@ -1261,16 +1261,4 @@ body.notc .toolbar-bar .tb-proj + .tsep { display: none; }
 .statusbar .hint-ticker { margin-right: 0; }
 /* Squircle corners (smooth, continuous curve like iOS / Windows 11 icons) on every element face and its outlines; browsers without corner-shape show the plain arc */
 .fitem::before, .fitem.sel::after, .fitem.ghost::after, .fitem.mref::before, .fbtn.playing::after { corner-shape: squircle; }
-/* Surface Edit: a dot grid instead of grid lines. Small faint dots sit on the grid points, in the theme's own muted colour so they show on dark and light themes. With a fine grid (2x, 3x, 4x) the main points get a slightly bigger dot. Snapping is unchanged: the dots are drawn exactly where the old lines crossed. */
-html .fire-grid.edit, html[data-ui] .fire-grid.edit, html[data-ui="win11"] .fire-grid.edit {
-  --dotc: color-mix(in srgb, var(--muted) 42%, transparent);
-  background-image: radial-gradient(circle at center, var(--dotc) 0, var(--dotc) 1.1px, transparent 1.6px);
-  background-size: var(--fcell) var(--fcell);
-  background-position: calc(var(--fcell) / -2) calc(var(--fcell) / -2);
-}
-html .fire-grid.edit.dense, html[data-ui] .fire-grid.edit.dense, html[data-ui="win11"] .fire-grid.edit.dense {
-  --dotm: color-mix(in srgb, var(--muted) 62%, transparent);
-  background-image: radial-gradient(circle at center, var(--dotm) 0, var(--dotm) 1.5px, transparent 2px), radial-gradient(circle at center, var(--dotc) 0, var(--dotc) 1px, transparent 1.5px);
-  background-size: var(--fmajor) var(--fmajor), var(--fcell) var(--fcell);
-  background-position: calc(var(--fmajor) / -2) calc(var(--fmajor) / -2), calc(var(--fcell) / -2) calc(var(--fcell) / -2);
-}
+#devPanel .devwin-head #devClose { margin-left: .5rem; }
