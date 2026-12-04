@@ -28,10 +28,9 @@ app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1700, 900);
   const errs = []; win.webContents.on('console-message', (_e, l, m) => { if (l >= 2) errs.push(m); });
   const run = (js) => win.webContents.executeJavaScript(js);
-  check('Device map tab exists', await run(`!!document.querySelector('#viewSw [data-v="devmap"]')`));
-  await run(`document.querySelector('#viewSw [data-v="devmap"]').click()`); await sleep(1800);
+  check('no Device map tab in the title bar (it opens from Devices and the View menu)', await run(`!document.querySelector('#viewSw [data-v="devmap"]')`));
+  await run(`document.querySelector('#viewMenu [data-cmd="devmap"]').click()`); await sleep(1800);
   check('page is shown, Surface and timeline are hidden', await run(`(() => { const p = document.querySelector('#devMapPage'); return !!p && !p.classList.contains('hidden') && document.querySelector('#pageMain').classList.contains('hidden') && document.querySelector('#pageFire').classList.contains('hidden') && document.body.dataset.page === 'map'; })()`));
-  check('the tab is marked on', await run(`document.querySelector('#viewSw [data-v="devmap"]').classList.contains('on')`));
   const nOut = await run(`document.querySelectorAll('#dmMain .dml.out').length`);
   check('every device from Devices is on the map (4)', nOut === 4, nOut);
   check('the list has a row per device plus the inputs', (await run(`document.querySelectorAll('#dmMain .dmrow:not(.dmh)').length`)) >= 5);
