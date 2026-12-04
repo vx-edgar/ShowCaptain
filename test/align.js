@@ -27,7 +27,8 @@ app.whenReady().then(async () => {
   const P = async (name, want) => { const g = await pos(); check(name, JSON.stringify(g) === JSON.stringify(want), g); };
   const undo = () => click('undo');
   const ctrlz = () => run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`).then(() => sleep(200));
-  check('Align buttons show for 2+ selected', await run(`document.querySelectorAll('#fireInsp [data-alg]').length >= 10 && !!document.querySelector('[data-algto]')`));
+  for (let i = 0; i < 30 && !(await run(`document.querySelectorAll('#fireInsp [data-alg]').length >= 10`).catch(() => false)); i++) await sleep(250);   // the inspector can take a moment on a slow machine
+  check('Align buttons show for 2+ selected', await run(`document.querySelectorAll('#fireInsp [data-alg]').length >= 10 && !!document.querySelector('[data-algto]')`), await run(`({ n: document.querySelectorAll('#fireInsp [data-alg]').length, multi: __sc.fireMulti && __sc.fireMulti.size, edit: __sc.S.ui.fireEdit, w: innerWidth, h: innerHeight })`));
   check('no first-element reference marker (works like Office)', await run(`document.querySelectorAll('.fitem.mref').length === 0`));
   await click('left'); await P('left: all line up to the left edge of the selection', [[3, 10], [3, 20], [3, 5]]);
   await ctrlz();

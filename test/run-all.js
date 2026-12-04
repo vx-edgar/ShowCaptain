@@ -55,11 +55,12 @@ function runOne(file) {
   const res = [];
   for (const f of list) {
     let r = await runOne(f);
-    if (!r.ok) {                                   // the build machine is slow to start Electron the first few times: try once more
+    for (let t = 2; !r.ok && t <= 3; t++) {          // the build machine is slow to start Electron the first few times: try up to 3 times
       const again = await runOne(f);
-      if (again.ok) { console.log(`PASS  ${f}  (${again.secs} s, passed on the 2nd try; 1st try: ${(r.fails[0] || 'exit ' + r.code).trim()})`); res.push(again); continue; }
+      if (again.ok) { console.log(`PASS  ${f}  (${again.secs} s, passed on try ${t}; earlier: ${(r.fails[0] || 'exit ' + r.code).trim()})`); res.push(again); r = null; break; }
       r = again;
     }
+    if (!r) continue;
     res.push(r);
     console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${f}  (${r.secs} s)`);
     if (!r.ok) {
