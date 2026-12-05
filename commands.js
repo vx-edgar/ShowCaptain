@@ -310,7 +310,7 @@ function runHttp(s) {
     req.end();
   });
 }
-const PJ_ERR = { ERR1: 'undefined command', ERR2: 'parameter out of range', ERR3: 'projector unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
+const PJ_ERR = { ERR1: 'this projector does not support that command over PJLink', ERR2: 'this projector does not accept that value (try another value for this command)', ERR3: 'projector unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
 async function runPjlink(s) {
   needHost(s); const port = needPort(s, 4352);
   const typed = /^%([12])/.exec(String(s.command || '').trim());      // "%2FREZ 1" typed in full wins over the Class box
