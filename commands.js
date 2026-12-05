@@ -313,23 +313,27 @@ function runHttp(s) {
 const PJ_ERR = { ERR1: 'undefined command', ERR2: 'parameter out of range', ERR3: 'projector unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
 async function runPjlink(s) {
   needHost(s); const port = needPort(s, 4352);
-  const cls = String(s.cls || '1') === '2' ? '2' : '1';
+  const typed = /^%([12])/.exec(String(s.command || '').trim());      // "%2FREZ 1" typed in full wins over the Class box
+  const cls = typed ? typed[1] : String(s.cls || '1') === '2' ? '2' : '1';
   const cmd = String(s.command || '').trim().replace(/^%\d/, '').replace(/\s+/, ' ');
+  const pw = String(s.password || '').trim();      // a stray space from copy/paste would make the digest wrong
   if (!/^[A-Z0-9]{4} .+$/i.test(cmd)) throw new Error('PJLink command looks like "POWR 1" or "POWR ?"');
   const text = await tcpTalk(s.host, port, Math.max(1000, Number(s.timeout) || 4000), async (sock) => {
     const greet = await readChunk(sock, 2500, (b) => /\r$/.test(b));
+    if (/^PJLINK ERRA/i.test(greet.trim())) throw new Error('projector refused the connection (PJLink ERRA: too many wrong passwords, wait a minute and check the password)');
     const m = /^PJLINK (0|1)(?: ([0-9a-f]+))?/i.exec(greet.trim());
     if (!m) throw new Error('not a PJLink device (greeting: ' + JSON.stringify(greet.trim()).slice(0, 60) + ')');
     let prefix = '';
     if (m[1] === '1') {
-      if (!s.password) throw new Error('projector requires a PJLink password');
-      prefix = crypto.createHash('md5').update(m[2] + s.password).digest('hex');
+      if (!pw) throw new Error('projector requires a PJLink password');
+      prefix = crypto.createHash('md5').update(m[2] + pw).digest('hex');
     }
     sock.write(prefix + `%${cls}${cmd.slice(0, 4).toUpperCase()} ${cmd.slice(5)}\r`);
     return readChunk(sock, 2500, (b) => /\r$/.test(b));
   });
   const reply = text.trim();
   if (!reply) throw new Error('no reply from projector');
+  if (!/^PJLINK ERRA/i.test(reply) && !new RegExp('^%[12]' + cmd.slice(0, 4) + '=', 'i').test(reply)) throw new Error('unexpected reply: ' + JSON.stringify(reply).slice(0, 60));
   if (/^PJLINK ERRA/i.test(reply)) throw new Error(PJ_ERR.ERRA);
   const body = reply.split('=').slice(1).join('=');
   if (PJ_ERR[body]) return { ok: false, info: `${cmd} → ${body} (${PJ_ERR[body]})` };
