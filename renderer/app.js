@@ -3900,12 +3900,14 @@
     });
     inp.click();
   }
+  // Lightness of a background picture: -100 (darker) .. 100 (lighter), a black / white veil over the picture (up to 85 %); 0 = as it is. Size and position lists repeat, so the veil covers exactly the picture.
+  const shadeImg = (img, v) => { v = Number(v) || 0; if (!v) return img; const c = `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})`; return `linear-gradient(${c},${c}), ${img}`; };
   // CSS for a background picture in a box; k = size factor (cell px / 60) for Center and Top left
   function bgCss(bg, k) {
     const m = bg && bg.media && S.fire.media[bg.media];
     if (!m) return null;
     const url = mediaUrl(bg.media), sz = `${Math.round(m.w * k)}px ${Math.round(m.h * k)}px`;
-    return { backgroundImage: `url('${url}')`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : sz, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' };
+    return { backgroundImage: shadeImg(`url('${url}')`, bg.shade), backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : sz, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' };
   }
   // Gaussian blur of whatever is behind (page background, or the picture in a Graphic): a see-through layer with a backdrop
   // filter keeps the edges sharp. px is for a 60 px cell, so it grows and shrinks with the Surface like the picture does.
@@ -3982,7 +3984,7 @@
       while (pseen.has(id)) id = mkid();
       pseen.add(id);
       const pg = { id, name: String(p.name ?? '').slice(0, 40).trim() || `Page ${out.pages.length + 1}` };
-      if (isObj(p.bg) && out.media[p.bg.media]) pg.bg = { media: p.bg.media, fit: BG_FITS[p.bg.fit] ? p.bg.fit : 'stretch', blur: clamp(Math.round(fnum(p.bg.blur, 0)), 0, 40) };   // background picture
+      if (isObj(p.bg) && out.media[p.bg.media]) pg.bg = { media: p.bg.media, fit: BG_FITS[p.bg.fit] ? p.bg.fit : 'stretch', blur: clamp(Math.round(fnum(p.bg.blur, 0)), 0, 40), shade: clamp(Math.round(fnum(p.bg.shade, 0)), -100, 100) };   // background picture
       if (isObj(p.frame)) pg.frame = cleanFrame(p.frame, g);
       out.pages.push(pg);
     }
@@ -5184,6 +5186,7 @@
       <div class="acts"><button class="btn small" data-pgbg="pick">${m ? 'Replace picture…' : '＋ Upload picture…'}</button>${m ? '<button class="btn small" data-pgbg="clear">✕ Remove</button>' : ''}</div>
       ${m ? `<label>Fit <select data-pgbg="fit">${Object.keys(BG_FITS).map((k) => `<option value="${k}"${bg.fit === k ? ' selected' : ''}>${BG_FITS[k]}</option>`).join('')}</select></label>
       <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-pgbg="blur" value="${bg.blur || 0}"><b>${bg.blur || 0}</b></span></label>
+      <label title="Left: darker, right: lighter, middle: as the picture is. Double-click to reset">Lightness <span class="rangev"><input type="range" min="-100" max="100" step="1" data-pgbg="shade" value="${bg.shade || 0}"><b>${bg.shade || 0}</b></span></label>
       ${S.fire.pages.length > 1 ? '<div class="acts"><button class="btn small" data-pgbg="all">Use on every page</button></div>' : ''}` : ''}
       <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Surface area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
   }
@@ -6993,8 +6996,15 @@
       const it = cur(); if (!it || it.mode !== 'toggle' || it.split !== true || !e.target.closest('.stepsec') || e.target.closest('[data-offlist]')) return;
       setTimeout(() => { if (cur() === it) renderFire(); }, 0);
     });
+    insp.addEventListener('dblclick', (e) => { if (e.target.dataset && e.target.dataset.pgbg === 'shade') { e.target.value = 0; e.target.dispatchEvent(new Event('input', { bubbles: true })); } });      // double-click the Lightness slider: back to 0
     insp.addEventListener('input', (e) => {
       const it = cur(), f = e.target.dataset.ff;
+      if (e.target.dataset.pgbg === 'shade') {         // page background lightness: live while dragging
+        const pg = S.fire.pages.find((p) => p.id === curPage()), v = clamp(Math.round(Number(e.target.value) || 0), -100, 100);
+        if (pg && pg.bg) { pg.bg.shade = v; const bi = bgCss(pg.bg, 1); if (bi) { const sc = $('#fireScroll'), fb = $('.fbg', grid); if (sc && sc.style.backgroundImage) sc.style.backgroundImage = bi.backgroundImage; if (fb) fb.style.backgroundImage = bi.backgroundImage; } queueRemoteLayout(); scheduleSave(); }
+        const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = v;
+        return;
+      }
       if (e.target.dataset.pgbg === 'blur') {         // page background blur: live while dragging
         const pg = S.fire.pages.find((p) => p.id === curPage()), v = clamp(Math.round(Number(e.target.value) || 0), 0, 40);
         if (pg && pg.bg) { pg.bg.blur = v; const l = $('.fpgblur', grid); if (l) l.style.cssText = l.style.cssText.replace(/;?\s*(-webkit-)?backdrop-filter:[^;]*/g, '') + ';' + blurCss(v * fireCell() * gridN() / PX_CELL); queueRemoteLayout(); scheduleSave(); }
@@ -7151,7 +7161,7 @@
       const pb = e.target.closest('button[data-pgbg]');
       if (pb) {
         const a = pb.dataset.pgbg;
-        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch', blur: pg.bg ? pg.bg.blur || 0 : 0 }; }); setStatus(`Background: ${m.name}`); });
+        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch', blur: pg.bg ? pg.bg.blur || 0 : 0, shade: pg.bg ? pg.bg.shade || 0 : 0 }; }); setStatus(`Background: ${m.name}`); });
         else if (a === 'clear') setPageBg((pg) => { delete pg.bg; });
         else if (a === 'all') { const pg = S.fire.pages.find((p) => p.id === curPage()); if (pg && pg.bg) { S.fire.pages.forEach((p) => { p.bg = Object.assign({}, pg.bg); }); renderFire(); scheduleSave(); setStatus('Background used on every page'); } }
         return;

@@ -521,7 +521,8 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     const bgItem = full ? null : S.items.find((it) => it.kind === 'image' && it.fit === 'stretch' && S.media[it.media] && it.x <= ox && it.y <= oy && it.x + it.w >= ox + cols && it.y + it.h >= oy + rows);
     const bgSrc = full ? bg.media : bgItem ? bgItem.media : '';
     document.body.classList.toggle('hasbg', !!bgSrc);
-    bgl.style.backgroundImage = bgSrc ? `url("${mediaSrc(bgSrc)}")` : '';
+    const shadeImg = (img, v) => { v = Number(v) || 0; if (!v) return img; const c = `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})`; return `linear-gradient(${c},${c}), ${img}`; };      // page background lightness, same as the Surface
+    bgl.style.backgroundImage = bgSrc ? shadeImg(`url("${mediaSrc(bgSrc)}")`, full ? bg.shade : 0) : '';
     bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
     // a Stretch graphic used as the background still honours Rotate / Flip (a quarter turn is laid out swapped, in window units)
     for (const p of ['inset', 'left', 'top', 'width', 'height', 'transform']) bgl.style[p] = '';
@@ -538,7 +539,7 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     document.body.classList.toggle('bgblurred', (bgSrc && (full ? bg.blur : bgItem ? bgItem.blur : 0) > 0) || (onMain && bg.blur > 0));      // the page bar frosts the picture only when the picture is not already blurred
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
     Object.assign(bgOn.style, bm && !full
-      ? { backgroundImage: `url("${mediaSrc(bg.media)}")`, backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
+      ? { backgroundImage: shadeImg(`url("${mediaSrc(bg.media)}")`, bg.shade), backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
     g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.slice().sort((a, b) => (b.kind === 'image' && b.bg ? 1 : 0) - (a.kind === 'image' && a.bg ? 1 : 0)).map((it) => {
       const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${Math.round((S.rpx === undefined ? 10 : S.rpx) * cell * S.grid / 60 * 10) / 10}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined && it.lpd !== '' ? ';--lpd:' + it.lpd : ''}`;
