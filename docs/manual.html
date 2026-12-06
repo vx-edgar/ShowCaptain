@@ -73,6 +73,12 @@ ol li,ul li{margin:3px 0}
 <ul>
 <li><b>Mac</b>: every full build now also comes as Mac .dmg files: <code>Show-Captain-…-mac-arm64.dmg</code> for Apple-silicon Macs and <code>…-mac-x64.dmg</code> for Intel Macs. Open the .dmg and drag Show Captain into Applications. The app is not signed or notarised, so the first time, <b>right-click (or Control-click) it and choose Open</b>, then Open again. <b>If macOS says "Show Captain.app is damaged and can't be opened"</b>, that is the download quarantine flag, not a broken file: open <b>Terminal</b> once and run <code>xattr -cr "/Applications/Show Captain.app"</code>, then open the app again. If macOS says it can't be opened, go to System Settings ▸ Privacy &amp; Security and press <b>Open Anyway</b>. The Mac version has not been tested on real Macs yet; Windows is unchanged from 1.7.17.</li>
 </ul>
+<h3>Added to the Mac test build of 1.7.18</h3>
+<ul>
+<li><b>Surface Edit</b>: the plain mouse wheel now zooms around the pointer (Ctrl / Cmd + wheel and a trackpad pinch still work). Knobs and Stream Deck dials in Show still turn with the wheel.</li>
+<li><b>Devices window</b>: new layout with a list of sections and their counts on the left and the chosen section as rounded cards on the right. Add device and Scan network are at the top next to Device map and Close. Same fields and settings as before.</li>
+<li><b>Mac</b>: <kbd>Cmd</kbd>+<kbd>F</kbd> enters and leaves full-screen Show, <kbd>Cmd</kbd>+<kbd>W</kbd> closes the Show window. A new <b>macOS look</b> (window glass, rounder controls, the Mac system font) is the default on a Mac; Windows stays Windows 11. Cmd shows in place of Ctrl in hints on a Mac.</li>
+</ul>
 <h2>Earlier: 1.7.17</h2>
 <ul>
 <li><b>Device map</b> is easier to find: a <b>Device map</b> button next to Close in the Devices window, and a <b>Device map</b> entry in the View menu. The separate Device map tab in the title bar is gone.</li>
