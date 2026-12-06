@@ -23,6 +23,7 @@
     "appId": "com.showcaptain.app",
     "productName": "Show Captain",
     "npmRebuild": false,
+    "afterPack": "tools/adhoc-sign.js",
     "directories": {
       "output": "dist"
     },

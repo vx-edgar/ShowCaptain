@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'panel / cue / timeline = test build with only that view, full = the whole app'
+        description: 'panel / cue / timeline = test build with only that view, full = the whole app, mac = only redo the Mac .dmg files of the latest full build'
         type: choice
-        options: [panel, cue, timeline, full]
+        options: [panel, cue, timeline, full, mac]
         default: panel
 
 concurrency:
@@ -26,6 +26,7 @@ jobs:
   # Every app test (~100 tests that start the real app with fake devices) runs first, in 4 parts side by side.
   # If any of them fails, no .exe is made, so a broken build never reaches the Releases page.
   app-tests:
+    if: inputs.build_type != 'mac'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -118,7 +119,7 @@ jobs:
   # If this job fails the Windows release is still there. The .dmg is not signed: on first launch right-click the app > Open.
   mac:
     needs: build
-    if: inputs.build_type == 'full'
+    if: ${{ !cancelled() && (inputs.build_type == 'mac' || (inputs.build_type == 'full' && needs.build.result == 'success')) }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -146,5 +147,7 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').scLabel || require('./package.json').version")
           TAG=$(gh release list --limit 5 --json tagName --jq '.[].tagName' | grep "^build-$V-full-" | head -1)
+          [ -n "$TAG" ] || { echo "No full release for $V yet"; exit 1; }
           echo "Adding to $TAG"
-          gh release upload "$TAG" dist/*.dmg
+          gh release upload "$TAG" dist/*.dmg --clobber
+          gh release edit "$TAG" --notes "Windows: Show-Captain-Setup is the installer (Start menu and desktop shortcuts, uninstall from Windows Settings); the -portable .exe runs without installing. Mac: open the .dmg for your Mac (arm64 = Apple silicon M1 and newer, x64 = Intel) and drag Show Captain into Applications. The Mac app is not notarised: the first time, right-click it and choose Open. If macOS says it is damaged, open Terminal once and run: xattr -cr \"/Applications/Show Captain.app\"  The manual and licence files are on this page too."

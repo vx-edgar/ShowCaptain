@@ -71,7 +71,7 @@ ol li,ul li{margin:3px 0}
 <section id="new">
 <h2>What's new in 1.7.18</h2>
 <ul>
-<li><b>Mac</b>: every full build now also comes as Mac .dmg files: <code>Show-Captain-…-mac-arm64.dmg</code> for Apple-silicon Macs and <code>…-mac-x64.dmg</code> for Intel Macs. Open the .dmg and drag Show Captain into Applications. The app is not signed or notarised, so the first time, <b>right-click (or Control-click) it and choose Open</b>, then Open again. If macOS says it can't be opened, go to System Settings ▸ Privacy &amp; Security and press <b>Open Anyway</b>. The Mac version has not been tested on real Macs yet; Windows is unchanged from 1.7.17.</li>
+<li><b>Mac</b>: every full build now also comes as Mac .dmg files: <code>Show-Captain-…-mac-arm64.dmg</code> for Apple-silicon Macs and <code>…-mac-x64.dmg</code> for Intel Macs. Open the .dmg and drag Show Captain into Applications. The app is not signed or notarised, so the first time, <b>right-click (or Control-click) it and choose Open</b>, then Open again. <b>If macOS says "Show Captain.app is damaged and can't be opened"</b>, that is the download quarantine flag, not a broken file: open <b>Terminal</b> once and run <code>xattr -cr "/Applications/Show Captain.app"</code>, then open the app again. If macOS says it can't be opened, go to System Settings ▸ Privacy &amp; Security and press <b>Open Anyway</b>. The Mac version has not been tested on real Macs yet; Windows is unchanged from 1.7.17.</li>
 </ul>
 <h2>Earlier: 1.7.17</h2>
 <ul>
