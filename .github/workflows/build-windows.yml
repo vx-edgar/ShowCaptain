@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'panel / cue / timeline = test build with only that view, full = the whole app, mac = only redo the Mac .dmg files of the latest full build'
+        description: 'panel / cue / timeline = test build with only that view, full = the whole app, mac = run the tests, then only redo the Mac .dmg files of the latest full build'
         type: choice
         options: [panel, cue, timeline, full, mac]
         default: panel
@@ -26,7 +26,6 @@ jobs:
   # Every app test (~100 tests that start the real app with fake devices) runs first, in 4 parts side by side.
   # If any of them fails, no .exe is made, so a broken build never reaches the Releases page.
   app-tests:
-    if: inputs.build_type != 'mac'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -51,6 +50,7 @@ jobs:
 
   build:
     needs: app-tests
+    if: inputs.build_type != 'mac'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -118,8 +118,8 @@ jobs:
   # Mac .dmg (full builds only). Runs after the Windows build has made the release, and adds the .dmg files to it.
   # If this job fails the Windows release is still there. The .dmg is not signed: on first launch right-click the app > Open.
   mac:
-    needs: build
-    if: ${{ !cancelled() && (inputs.build_type == 'mac' || (inputs.build_type == 'full' && needs.build.result == 'success')) }}
+    needs: [app-tests, build]
+    if: ${{ !cancelled() && needs.app-tests.result == 'success' && (inputs.build_type == 'mac' || (inputs.build_type == 'full' && needs.build.result == 'success')) }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
