@@ -191,7 +191,7 @@
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
     defaults: { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2 },   // Edit > Defaults: starting values for NEW buttons/macros (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false, macdefault: false, lookPicked: false },
     recent: [],                         // recent project files
     layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
     project: { name: 'Untitled', path: '', dirty: false }
@@ -9631,12 +9631,21 @@
     return c === 'discard';
   }
 
+  // A project saved on the other platform with the stock look opens in this computer's own look (Windows 11 <-> macOS),
+  // unless someone here picked a look by hand in Theme & fonts (then the project's theme is used as saved).
+  function platformTheme(t, ui) {
+    if (!t || (ui && ui.lookPicked)) return t;
+    const m = /^(Windows 11|macOS) (Light|Dark)$/.exec(t.base || ''); if (!m) return t;
+    const want = (IS_MAC ? 'macOS ' : 'Windows 11 ') + m[2];
+    return want === t.base ? t : Object.assign({ base: want }, cloneTheme(THEME_PRESETS[want]));
+  }
   function applyProjectState(obj, opts) {
     const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, cmdPresets: S.cmdPresets, remote: S.remote, streamdeck: S.streamdeck, defaults: S.defaults, layouts: S.layouts };
     const fresh = buildState(obj);
     fresh.layouts = SCLayouts.merge(keep.layouts, fresh.layouts);          // layouts saved in the project replace the same slots on this PC
     fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project; fresh.cmdPresets = keep.cmdPresets; fresh.remote = keep.remote; fresh.streamdeck = keep.streamdeck; fresh.defaults = keep.defaults;
     if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
+    else fresh.theme = platformTheme(fresh.theme, keep.ui);
     S = fresh;
   }
 
@@ -9785,7 +9794,7 @@
 
     const lk = $('#themeLook');
     lk.innerHTML = Object.keys(LOOKS).map((k) => `<option value="${k}">${esc(LOOKS[k])}</option>`).join('');
-    lk.addEventListener('change', () => { S.theme.look = LOOKS[lk.value] ? lk.value : 'classic'; themeChanged(); });
+    lk.addEventListener('change', (e) => { if (e.isTrusted) S.ui.lookPicked = true; S.theme.look = LOOKS[lk.value] ? lk.value : 'classic'; themeChanged(); });
     $('#themeBackdrop').addEventListener('change', (e) => { S.ui.backdrop = e.target.value === 'acrylic' ? 'acrylic' : 'mica'; saveUiSoon(); applyTheme(S.theme); });
     $('#themeSysAccent').addEventListener('change', (e) => { S.theme.sysAccent = e.target.checked; themeChanged(); });
 
@@ -9852,6 +9861,7 @@
 
     $('#themePreset').addEventListener('change', (e) => {
       const v = e.target.value;
+      if (e.isTrusted) S.ui.lookPicked = true;      // a look picked by hand wins over the platform default
       if (v === 'cur') return;
       const name = v.slice(2);
       const src = getPreset(name);
@@ -9988,18 +9998,6 @@
     if (saved && saved.theme && !(same && ['Producer Dark', 'Amber Night'].includes(S.theme.base))) return;
     const name = 'Windows 11 ' + (light ? 'Light' : 'Dark');
     S.theme = Object.assign({ base: name }, cloneTheme(THEME_PRESETS[name]));
-  }
-  // Mac: show Cmd (⌘) where the text says Ctrl: tooltips, menu hints, labels (keys already accept either)
-  if (IS_MAC) {
-    const fix = (t) => t.replace(/\bCtrl\s*\+\s*/g, '⌘').replace(/\bCtrl\b/g, '⌘');
-    const walk = (root) => {
-      if (root.nodeType === 1) { if (root.title && /Ctrl/.test(root.title)) root.title = fix(root.title); for (const el of root.querySelectorAll ? root.querySelectorAll('[title*="Ctrl"]') : []) el.title = fix(el.title); }
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (/Ctrl/.test(n.nodeValue) && !/^(INPUT|TEXTAREA|SCRIPT|STYLE)$/.test(n.parentNode.nodeName) ? 1 : 3) });
-      for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = fix(n.nodeValue);
-    };
-    let q = new Set(), t = 0;
-    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) q.add(n.nodeType === 3 ? n.parentNode : n); if (!t) t = requestAnimationFrame(() => { t = 0; const l = q; q = new Set(); l.forEach((n) => n.isConnected && walk(n)); }); }).observe(document.body, { childList: true, subtree: true });
-    walk(document.body);
   }
   (async function init() {
     E.loading = true;

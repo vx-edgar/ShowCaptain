@@ -58,6 +58,19 @@
       fonts: { ui: 'Segoe UI Variable Text', mono: 'Cascadia Mono', tc: 'Segoe UI Variable Display' },
       sizes: { ui: 14, tc: 88, glow: 0 }
     },
+    // macOS look: the default on a Mac (same presets as the Surface / Timeline renderer)
+    'macOS Dark': {
+      look: 'mac',
+      colors: { bg: '#1e1f22', panel: '#2a2c31', panel2: '#33353b', line: '#3d4047', text: '#ffffff', muted: '#b4b8c0', accent: '#0a84ff', go: '#ff9f0a', tc: '#ffffff', ok: '#30d158', danger: '#ff453a' },
+      fonts: { ui: 'system-ui', mono: 'ui-monospace', tc: 'ui-monospace' },
+      sizes: { ui: 14, tc: 88, glow: 0 }
+    },
+    'macOS Light': {
+      look: 'mac',
+      colors: { bg: '#ececee', panel: '#f6f6f8', panel2: '#ffffff', line: '#d8d8dc', text: '#1d1d1f', muted: '#6e6e73', accent: '#007aff', go: '#ff9500', tc: '#1d1d1f', ok: '#248a3d', danger: '#d70015' },
+      fonts: { ui: 'system-ui', mono: 'ui-monospace', tc: 'ui-monospace' },
+      sizes: { ui: 14, tc: 88, glow: 0 }
+    },
     'High Contrast': {
       colors: { bg: '#000000', panel: '#0b0b0b', panel2: '#171717', line: '#7a7a7a', text: '#ffffff', muted: '#c4c4c4', accent: '#00e5ff', go: '#ffe600', tc: '#ffe600', ok: '#00ff6a', danger: '#ff4d4d' },
       fonts: { ui: 'Segoe UI', mono: 'Consolas', tc: 'Consolas' },
@@ -65,7 +78,8 @@
     }
   };
   const DEFAULT_PRESET = 'Windows 11 Dark';
-  const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11' };
+  const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11', mac: 'macOS' };
+  const IS_MAC = /Mac/.test(navigator.platform || '');
   const SYS = { accent: '' };          // the Windows accent colour (#rrggbb), for themes with sysAccent
   const COLOR_FIELDS = [
     ['bg', 'Background'], ['panel', 'Panels'], ['panel2', 'Raised / inputs'], ['line', 'Borders'],
@@ -99,7 +113,7 @@
   }
   function themeVars(t) {
     const a = sysAccentFor(t), c = a ? Object.assign({}, t.colors, { accent: a }) : t.colors;
-    const stack = (f, fb) => `"${String(f).replace(/["\\]/g, '')}", ${fb}`;
+    const stack = (f, fb) => (/^(system-ui|ui-monospace|ui-sans-serif|monospace)$/.test(f) ? `${f}, -apple-system, ${fb}` : `"${String(f).replace(/["\\]/g, '')}", ${fb}`);
     return {
       '--bg': c.bg, '--panel': c.panel, '--panel-2': c.panel2, '--line': c.line, '--text': c.text, '--muted': c.muted,
       '--accent': c.accent, '--go': c.go, '--tc': c.tc, '--ok': c.ok, '--danger': c.danger,
@@ -128,8 +142,9 @@
   const lookOf = (t) => (LOOKS[t.look] ? t.look : 'classic');
   function applyLook(t) {
     const de = document.documentElement, look = lookOf(t), scheme = schemeOf(t);
-    de.dataset.ui = look; de.dataset.scheme = scheme;
-    if (typeof W11 === 'object') W11.set(look === 'win11');
+    de.dataset.ui = look === 'mac' ? 'win11' : look; de.dataset.scheme = scheme;
+    if (look === 'mac') de.dataset.flavor = 'mac'; else delete de.dataset.flavor;
+    if (typeof W11 === 'object') W11.set(look !== 'classic');
     const backdrop = S.ui && S.ui.backdrop === 'acrylic' ? 'acrylic' : 'mica';
     de.dataset.backdrop = backdrop;
     const key = look + '|' + scheme + '|' + t.colors.bg + '|' + backdrop;
@@ -160,7 +175,7 @@
     theme: Object.assign({ base: DEFAULT_PRESET }, cloneTheme(THEME_PRESETS[DEFAULT_PRESET])),
     // --- app-wide (never stored inside a project) ---
     themes: [],                         // saved custom themes
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false, outW: 0, clockH: 0, srcH: 0, leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0 },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, backdrop: 'mica', w11default: false, macdefault: false, lookPicked: false, outW: 0, clockH: 0, srcH: 0, leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0 },
     layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
     recent: [],                         // recent project files
     project: { name: 'Untitled', path: '', dirty: false }
@@ -1564,12 +1579,21 @@
     return c === 'discard';
   }
 
+  // A project saved on the other platform with the stock look opens in this computer's own look (Windows 11 <-> macOS),
+  // unless someone here picked a look by hand in Theme & fonts (then the project's theme is used as saved).
+  function platformTheme(t, ui) {
+    if (!t || (ui && ui.lookPicked)) return t;
+    const m = /^(Windows 11|macOS) (Light|Dark)$/.exec(t.base || ''); if (!m) return t;
+    const want = (IS_MAC ? 'macOS ' : 'Windows 11 ') + m[2];
+    return want === t.base ? t : Object.assign({ base: want }, cloneTheme(THEME_PRESETS[want]));
+  }
   function applyProjectState(obj, opts) {
     const keep = { themes: S.themes, ui: S.ui, recent: S.recent, project: S.project, theme: S.theme, layouts: S.layouts };
     const fresh = buildState(obj);
     fresh.themes = keep.themes; fresh.ui = keep.ui; fresh.recent = keep.recent; fresh.project = keep.project;
     fresh.layouts = SCLayouts.merge(keep.layouts, fresh.layouts);
     if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
+    else fresh.theme = platformTheme(fresh.theme, keep.ui);
     S = fresh;
   }
 
@@ -1801,11 +1825,12 @@
 
     const lk = $('#themeLook');
     lk.innerHTML = Object.keys(LOOKS).map((k) => `<option value="${k}">${esc(LOOKS[k])}</option>`).join('');
-    lk.addEventListener('change', () => { S.theme.look = LOOKS[lk.value] ? lk.value : 'classic'; themeChanged(); });
+    lk.addEventListener('change', (e) => { if (e.isTrusted) S.ui.lookPicked = true; S.theme.look = LOOKS[lk.value] ? lk.value : 'classic'; themeChanged(); });
     $('#themeBackdrop').addEventListener('change', (e) => { S.ui.backdrop = e.target.value === 'acrylic' ? 'acrylic' : 'mica'; scheduleSave(); applyTheme(S.theme); });
     $('#themeSysAccent').addEventListener('change', (e) => { S.theme.sysAccent = e.target.checked; themeChanged(); });
     $('#themePreset').addEventListener('change', (e) => {
       const v = e.target.value;
+      if (e.isTrusted) S.ui.lookPicked = true;      // a look picked by hand wins over the platform default
       if (v === 'cur') return;
       const name = v.slice(2);
       const src = getPreset(name);
@@ -1975,12 +2000,17 @@
   // Windows 11 is the default look: new installs, and untouched "Producer Dark" / "Amber Night" users, move to it once
   // (dark or light like Windows itself); anything the user picked or changed is left alone.
   function w11Default(saved) {
+    const light = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const ref = THEME_PRESETS[S.theme.base], same = ref && JSON.stringify(S.theme.colors) === JSON.stringify(ref.colors);
+    if (IS_MAC && !S.ui.macdefault) {           // once per Mac (shared with the Surface renderer): untouched themes move to the macOS look
+      S.ui.macdefault = true; S.ui.w11default = true;
+      if (!(saved && saved.theme) || (same && ['Producer Dark', 'Amber Night', 'Windows 11 Dark', 'Windows 11 Light'].includes(S.theme.base))) S.theme = Object.assign({ base: 'macOS ' + (light ? 'Light' : 'Dark') }, cloneTheme(THEME_PRESETS['macOS ' + (light ? 'Light' : 'Dark')]));
+      return;
+    }
     if (S.ui.w11default) return;
     S.ui.w11default = true;
-    const ref = THEME_PRESETS[S.theme.base], light = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-    const untouched = ['Producer Dark', 'Amber Night'].includes(S.theme.base) && ref && JSON.stringify(S.theme.colors) === JSON.stringify(ref.colors);
-    if (saved && saved.theme && !untouched) return;
-    const name = light ? 'Windows 11 Light' : 'Windows 11 Dark';
+    if (saved && saved.theme && !(same && ['Producer Dark', 'Amber Night'].includes(S.theme.base))) return;
+    const name = 'Windows 11 ' + (light ? 'Light' : 'Dark');
     S.theme = Object.assign({ base: name }, cloneTheme(THEME_PRESETS[name]));
   }
   (async function init() {

@@ -234,6 +234,7 @@ function createWindow(m) {
     show: false,                           // shown once the page has applied its look (look:set below), so the old UI never flashes
     title: MODES[mode].title,
     autoHideMenuBar: true,
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 12 } } : {}),      // Mac: traffic lights inside our top bar
     ...(TBO ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#e6e9ee', height: 40 } } : {}),     // our top bar is the title bar; Windows draws min / max / close on it (AOT sits left of them)
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -479,6 +480,29 @@ ipcMain.on('mode:pick', (_e, o) => {
   if (win && !win.isDestroyed()) win.focus();
 });
 
+// Mac menu bar: the app menu, then the page's own File / Cue / Edit / View / Help (sent by preload.js from the in-window menus; choosing
+// an item clicks the same button in the page), the text-editing commands, Cmd+F (Show full screen) and the Window menu with Cmd+W.
+let macMenuKeyFn = null;
+function buildMacMenu(groups) {
+  const page = (gi, ii) => () => { if (win && !win.isDestroyed()) win.webContents.send('mac:menuclick', [gi, ii]); };
+  const accel = (k) => { const m = /^((?:Ctrl|Shift|Alt)\s*\+\s*)+[A-Z0-9]$/i.exec(String(k).trim()); return m ? String(k).replace(/\s+/g, '').replace(/Ctrl/gi, 'Cmd').replace(/Alt/gi, 'Option') : undefined; };
+  const items = (g, gi) => g.items.map((it, ii) => (it.sep ? [{ type: 'separator' }].concat(it.label ? [{ label: it.label, enabled: false }] : []) : [{ label: it.label, enabled: !it.off, click: page(gi, ii), accelerator: accel(it.key), registerAccelerator: false }])).flat();
+  const byLabel = (l) => groups.findIndex((g) => g.label === l);
+  const tpl = [{ role: 'appMenu' }];
+  groups.forEach((g, gi) => {
+    if (g.label === 'Edit') tpl.push({ label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' }].concat(items(g, gi)) });
+    else if (g.label === 'View') tpl.push({ label: 'View', submenu: items(g, gi).concat([{ type: 'separator' }, { label: 'Show full screen', accelerator: 'Cmd+F', click: () => macMenuKeyFn && macMenuKeyFn('f') }]) });
+    else if (g.label === 'Help') return;
+    else tpl.push({ label: g.label, submenu: items(g, gi) });
+  });
+  if (byLabel('Edit') < 0) tpl.push({ role: 'editMenu' });
+  if (byLabel('View') < 0) tpl.push({ label: 'View', submenu: [{ label: 'Show full screen', accelerator: 'Cmd+F', click: () => macMenuKeyFn && macMenuKeyFn('f') }] });
+  tpl.push({ role: 'window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { label: 'Close Window', accelerator: 'Cmd+W', click: () => macMenuKeyFn && macMenuKeyFn('w') }, { type: 'separator' }, { role: 'front' }] });
+  const h = byLabel('Help'); if (h >= 0) tpl.push({ role: 'help', label: 'Help', submenu: items(groups[h], h) });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
+}
+ipcMain.on('mac:menu', (e, groups) => { if (process.platform === 'darwin' && win && !win.isDestroyed() && e.sender === win.webContents && Array.isArray(groups)) buildMacMenu(groups.slice(0, 12)); });
+
 app.whenReady().then(() => {
   if (process.platform === 'darwin') {
     // macOS needs an app menu for Cmd+Q / Cmd+H, and an Edit menu for Cmd+C / Cmd+V / Cmd+A in text fields
@@ -493,9 +517,7 @@ app.whenReady().then(() => {
       else if (act === 'page' && fw && !fw.isDestroyed()) fw.webContents.send('menu:key', k);       // the page does what Cmd+F did before (Surface Edit: open Show full screen)
       else if (act === 'close-focused' && fw && !fw.isDestroyed()) fw.close();
     };
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' },
-      { label: 'View', submenu: [{ label: 'Show full screen', accelerator: 'Cmd+F', click: () => macKey('f') }] },
-      { role: 'window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { label: 'Close Window', accelerator: 'Cmd+W', click: () => macKey('w') }, { type: 'separator' }, { role: 'front' }] }]));
+    macMenuKeyFn = macKey; buildMacMenu([]);
   } else {
     Menu.setApplicationMenu(null);
   }

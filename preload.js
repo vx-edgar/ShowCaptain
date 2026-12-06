@@ -22,6 +22,25 @@ try {
   }
 } catch (_) { /* not the main window */ }
 
+// Mac main window: the traffic lights sit in our top bar (hidden title bar), and File / Cue / Edit / View / Help move to the Mac menu bar
+// at the top of the screen. The in-window menus are read here and sent to main.js, which builds the Mac menu; choosing an item there
+// clicks the same button in the page, so every menu item keeps working exactly as it does on Windows.
+if (process.platform === 'darwin') {
+  window.addEventListener('DOMContentLoaded', () => {
+    document.documentElement.classList.add('macwin');
+    const bar = document.querySelector('header.menubar'); if (!bar) { if (document.querySelector('header.topbar')) ipcRenderer.send('mac:menu', []); return; }
+    const wraps = () => [...bar.querySelectorAll(':scope > .menu-wrap')];
+    const itemsOf = (menu) => [...menu.querySelectorAll(':scope > button, :scope > .menu-sep, :scope > div > button')];
+    let t = 0, last = '';
+    const send = () => { clearTimeout(t); t = setTimeout(() => {
+      const groups = wraps().map((w) => { const top = w.querySelector(':scope > button'), menu = w.querySelector('.menu'); return { label: top ? top.textContent.trim() : '', items: menu ? itemsOf(menu).map((b) => b.classList.contains('menu-sep') ? { sep: true, label: b.textContent.trim() } : { label: (b.querySelector('span') || b).textContent.trim(), key: (b.querySelector('kbd') || {}).textContent || '', off: !!b.disabled }) : [] }; });
+      const k = JSON.stringify(groups); if (k !== last) { last = k; ipcRenderer.send('mac:menu', groups); }
+    }, 150); };
+    send();
+    try { new MutationObserver(send).observe(bar, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled'] }); } catch (_) { /* */ }
+    ipcRenderer.on('mac:menuclick', (_e, [gi, ii]) => { const w = wraps()[gi], menu = w && w.querySelector('.menu'), b = menu && itemsOf(menu)[ii]; if (b && b.click) b.click(); });
+  });
+}
 contextBridge.exposeInMainWorld('native', {
   // start-up mode (Basic / Advanced)
   changeMode: () => ipcRenderer.send('mode:change'),

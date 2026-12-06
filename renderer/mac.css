@@ -1,35 +1,133 @@
 /* ==========================================================================================================
-   macOS look: the Windows 11 structure (win11.css) with Mac glass tokens, rounder corners and the system font.
-   Used when the theme's Look is "macOS" (the default on a Mac). Window vibrancy is set by main.js.
-   Surface elements use a plain top-to-bottom gradient (cheap to draw): no blur on elements.
+   macOS look (Theme ▸ Look = macOS; the default on a Mac). Built on the Windows 11 structure (win11.css) and
+   restyled to the approved mockup (show-captain/mac-glass): traffic lights in the top bar, a segmented view switcher,
+   pill transport buttons, rounded gradient Surface tiles, round knobs, thin faders with a white thumb, a floating page
+   bar, small uppercase labels in the Properties panel, the Mac system font.
+   No live blur anywhere: a blurred / transparent window made the top and bottom bars flicker on a Mac. Everything is
+   solid colours and plain gradients (cheap to draw).
    ========================================================================================================== */
+
+/* ---------- tokens ---------- */
 html[data-flavor="mac"][data-scheme="dark"] body {
-  --w-solid: #1e1f22; --w-layer: rgba(40,42,48,.35);
-  --w-card: rgba(255,255,255,.07); --w-card2: rgba(255,255,255,.045); --w-cardline: rgba(255,255,255,.10);
-  --w-ctl: rgba(255,255,255,.10); --w-ctl-h: rgba(255,255,255,.15); --w-ctl-p: rgba(255,255,255,.06); --w-ctl-line: rgba(255,255,255,.08); --w-ctl-top: rgba(255,255,255,.14);
-  --w-input: rgba(255,255,255,.08); --w-input-f: rgba(30,31,34,.80); --w-input-line: rgba(255,255,255,.14);
-  --w-flyout: rgba(44,46,52,.82); --w-flyline: rgba(255,255,255,.12); --w-dialog: #2a2c31; --w-dialog-foot: #232529;
-  --w-divider: rgba(255,255,255,.09); --w-on-accent: #ffffff;
+  --w-solid: #1c1d20; --w-layer: #222327;
+  --w-card: #2a2b30; --w-card2: #25262a; --w-cardline: rgba(255,255,255,.08);
+  --w-ctl: rgba(255,255,255,.09); --w-ctl-h: rgba(255,255,255,.14); --w-ctl-p: rgba(255,255,255,.06); --w-ctl-line: rgba(255,255,255,.07); --w-ctl-top: rgba(255,255,255,.12);
+  --w-sub-h: rgba(255,255,255,.07); --w-sub-p: rgba(255,255,255,.05); --w-sub-sel: rgba(10,132,255,.28);
+  --w-input: rgba(255,255,255,.07); --w-input-f: #1c1d20; --w-input-line: rgba(255,255,255,.10);
+  --w-flyout: #2c2d32; --w-flyline: rgba(255,255,255,.12); --w-shadow: 0 12px 32px rgba(0,0,0,.45);
+  --w-dialog: #26272b; --w-dialog-foot: #202124; --w-divider: rgba(255,255,255,.08); --w-on-accent: #ffffff;
+  --m-bar: #26272b; --m-side: #222327; --m-canvas: #1a1b1e; --m-seg: rgba(255,255,255,.07);
 }
 html[data-flavor="mac"][data-scheme="light"] body {
-  --w-solid: #ececee; --w-layer: rgba(255,255,255,.45);
-  --w-card: rgba(255,255,255,.62); --w-card2: rgba(255,255,255,.42); --w-cardline: rgba(0,0,0,.08);
-  --w-ctl: rgba(255,255,255,.75); --w-ctl-line: rgba(0,0,0,.09); --w-ctl-top: rgba(0,0,0,.05);
-  --w-input-line: rgba(0,0,0,.18); --w-flyout: rgba(250,250,252,.82); --w-flyline: rgba(0,0,0,.10);
-  --w-dialog: #f6f6f8; --w-dialog-foot: #ececee; --w-divider: rgba(0,0,0,.09);
+  --w-solid: #ececee; --w-layer: #f5f5f7;
+  --w-card: #ffffff; --w-card2: #f5f5f7; --w-cardline: rgba(0,0,0,.08);
+  --w-ctl: #ffffff; --w-ctl-h: #f2f2f4; --w-ctl-line: rgba(0,0,0,.10); --w-ctl-top: rgba(0,0,0,.05);
+  --w-sub-h: rgba(0,0,0,.05); --w-sub-sel: rgba(0,122,255,.16);
+  --w-input: #ffffff; --w-input-line: rgba(0,0,0,.14); --w-flyout: #fbfbfd; --w-flyline: rgba(0,0,0,.10);
+  --w-dialog: #f7f7f9; --w-dialog-foot: #ececee; --w-divider: rgba(0,0,0,.09); --w-on-accent: #ffffff;
+  --m-bar: #e6e6e9; --m-side: #f0f0f2; --m-canvas: #f7f7f9; --m-seg: rgba(0,0,0,.06);
 }
-html[data-flavor="mac"] body { --radius: 10px; letter-spacing: -.003em; }
-html[data-flavor="mac"] .mbtn, html[data-flavor="mac"] .btn, html[data-flavor="mac"] .ibtn, html[data-flavor="mac"] .mode-btn,
-html[data-flavor="mac"] .menu button, html[data-flavor="mac"] .cue-item, html[data-flavor="mac"] input:not([type=range]):not([type=checkbox]):not([type=radio]),
-html[data-flavor="mac"] select, html[data-flavor="mac"] textarea, html[data-flavor="mac"] .badge, html[data-flavor="mac"] .pill { border-radius: 7px; }
-html[data-flavor="mac"] .dock, html[data-flavor="mac"] .devgrp, html[data-flavor="mac"] .preview-tc, html[data-flavor="mac"] .mrow { border-radius: 10px; }
-html[data-flavor="mac"] .modal, html[data-flavor="mac"] .devwin, html[data-flavor="mac"] .menu { border-radius: 12px; }
+html[data-flavor="mac"] body { --radius: 10px; background: var(--w-solid); letter-spacing: -.003em; }
+
+/* ---------- no live blur, no see-through chrome ---------- */
+html[data-flavor="mac"] .menu, html[data-flavor="mac"] .modal, html[data-flavor="mac"] .devwin, html[data-flavor="mac"] .dock, html[data-flavor="mac"] .tl-rulerrow,
+html[data-flavor="mac"] .preview-tc, html[data-flavor="mac"] .firepage.editing > .fire-list, html[data-flavor="mac"] .firepage.editing > .fire-insp,
+html[data-flavor="mac"] .statusbar, html[data-flavor="mac"] .toolbar-bar, html[data-flavor="mac"] .devback { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-flavor="mac"] .firepage.editing > .fire-list, html[data-flavor="mac"] .firepage.editing > .fire-insp { background: var(--m-side) !important; }
+
+/* ---------- title bar: traffic lights on the left (main.js hiddenInset), segmented view switcher in the middle ---------- */
+html[data-flavor="mac"] .menubar, html[data-flavor="mac"] .topbar { background: var(--m-bar); border-bottom: 1px solid var(--w-divider); height: 52px; padding: 0 12px; }
+html.macwin .menubar, html.macwin .topbar { -webkit-app-region: drag; padding-left: 84px; }
+html.macwin .menubar button, html.macwin .menubar select, html.macwin .menubar input, html.macwin .menubar label, html.macwin .menubar .menu,
+html.macwin .topbar button, html.macwin .topbar select, html.macwin .topbar input, html.macwin .topbar label, html.macwin .topbar .menu { -webkit-app-region: no-drag; }
+html.macwin .menubar > .menu-wrap { display: none; }          /* File / Cue / Edit / View / Help are in the Mac menu bar */
+html[data-flavor="mac"] .brand { font-weight: 600; font-size: .95rem; letter-spacing: 0; }
+html[data-flavor="mac"] .brand-mark { display: none; }
+html[data-flavor="mac"] .viewsw { background: var(--m-seg); border: 1px solid var(--w-ctl-line); border-radius: 9px; padding: 2px; gap: 2px; height: 32px !important; align-items: stretch; }
+html[data-flavor="mac"] .viewsw button { padding: 0 16px !important; margin: 0; border-radius: 7px; font: 500 .95rem var(--sans) !important; color: var(--w-text2); }
+html[data-flavor="mac"] .viewsw button.on { background: var(--accent) !important; color: #fff !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+html[data-flavor="mac"] .viewsw .w11pill, html[data-flavor="mac"] #fireMode .w11pill { display: none; }
+html[data-flavor="mac"] .pill { border-radius: 99px; }
+
+/* ---------- toolbar: pill buttons, coloured transport, segmented Edit | Show ---------- */
+html[data-flavor="mac"] .toolbar-bar, html[data-flavor="mac"] .toolbar2 { background: var(--m-bar); border-bottom: 1px solid var(--w-divider); }
+html[data-flavor="mac"] .tbtn, html[data-flavor="mac"] .btn, html[data-flavor="mac"] .mbtn, html[data-flavor="mac"] .ibtn { border-radius: 8px; }
+html[data-flavor="mac"] .tbtn { background: var(--w-ctl); border: 1px solid var(--w-ctl-line); min-height: 32px; font-weight: 500; }
+html[data-flavor="mac"] .tbtn.play { background: var(--accent); border-color: transparent; color: #fff; }
+html[data-flavor="mac"] .tbtn.stop { color: var(--danger); }
+html[data-flavor="mac"] .tbtn.go { background: var(--go); border-color: transparent; color: #1d1d1f; font-weight: 700; }
+html[data-flavor="mac"] .tbtn.go small { color: inherit; opacity: .8; }
+html[data-flavor="mac"] .tbtn .fi, html[data-flavor="mac"] .btn .fi { display: none; }   /* Segoe icons are a Windows font */
+html[data-flavor="mac"] #fireMode { background: var(--m-seg); border: 1px solid var(--w-ctl-line); border-radius: 9px; padding: 2px; gap: 2px; height: 32px; }
+html[data-flavor="mac"] #fireMode button { border-radius: 7px; padding: 0 14px; margin: 0; }
+html[data-flavor="mac"] #fireMode button.on { background: var(--accent) !important; color: #fff !important; }
+html[data-flavor="mac"] .tb-tc { font-family: var(--mono); font-weight: 700; letter-spacing: .02em; }
+
+/* ---------- panels: sidebar list with coloured dots, rounded cards ---------- */
+html[data-flavor="mac"] .dock { background: var(--m-side); border: 1px solid var(--w-cardline); border-radius: 12px; }
+html[data-flavor="mac"] .dock-head { border-bottom-color: var(--w-divider); }
+html[data-flavor="mac"] .dock-head h2 { font: 700 .72rem var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--w-text2); }
+html[data-flavor="mac"] .frow { border-radius: 8px; margin: 1px 6px; }
+html[data-flavor="mac"] .frow.sel { background: var(--w-sub-sel); }
+html[data-flavor="mac"] .fdot { width: 9px; height: 9px; border-radius: 50%; }
+html[data-flavor="mac"] .cue-item, html[data-flavor="mac"] .tl-folder { border-radius: 8px; }
+html[data-flavor="mac"] .cue-item.selected, html[data-flavor="mac"] .tl-folder.cur { background: var(--w-sub-sel); }
+html[data-flavor="mac"] .cue-item.selected::before, html[data-flavor="mac"] .cue-item.active::before, html[data-flavor="mac"] .tl-folder.cur::before { display: none; }
+
+/* Properties: small uppercase section labels, rounded fields */
+html[data-flavor="mac"] .insp label:not(.check):not(.inl):not(.switch) { font: 600 .72rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--w-text2); }
+html[data-flavor="mac"] .insp label:not(.check):not(.inl):not(.switch) > * { text-transform: none; letter-spacing: normal; font-weight: 400; }
+html[data-flavor="mac"] .insp .ihead { font-size: 1.15rem; font-weight: 700; }
+html[data-flavor="mac"] input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]), html[data-flavor="mac"] select, html[data-flavor="mac"] textarea {
+  border-radius: 8px; border: 1px solid var(--w-input-line); border-bottom-color: var(--w-input-line); background: var(--w-input); }
+html[data-flavor="mac"] input:focus, html[data-flavor="mac"] select:focus, html[data-flavor="mac"] textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+
+/* ---------- Surface ---------- */
+html[data-flavor="mac"] .fire-grid { background-color: var(--m-canvas); }
+/* tiles: rounded, light-to-colour gradient with a thin top highlight */
+html[data-flavor="mac"] .fitem::before { border-radius: var(--rr, 16px); border: 0;
+  background-image: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0) 55%, rgba(0,0,0,.10)); box-shadow: 0 2px 6px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.35); }
+html[data-flavor="mac"] .fbtn .flabel { font-weight: 700; text-shadow: 0 1px 1px rgba(0,0,0,.18); }
+html[data-flavor="mac"] .fbtn .fsub { opacity: .85; }
+html[data-flavor="mac"] .fitem.sel::after { border: 2px solid var(--accent); border-radius: calc(var(--rr, 16px) + 3px); }
+/* fader, knob, monitor: frosted-looking cards (a gradient, not a blur) */
+html[data-flavor="mac"] .fslider::before, html[data-flavor="mac"] .fknob::before, html[data-flavor="mac"] .fmon::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--w-card) 92%, #fff 8%), var(--w-card)); border: 1px solid var(--w-cardline); box-shadow: 0 2px 6px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.07); }
+html[data-flavor="mac"] .fslider:not(.vert) .ftrack { min-height: 6px; max-height: 6px; border-radius: 3px; border: 0; background: color-mix(in srgb, var(--w-text) 18%, transparent); align-self: stretch; flex: none; margin: 10px 0; }
+html[data-flavor="mac"] .fslider:not(.vert) .ffill { border-radius: 3px; background: var(--accent); opacity: 1; }
+html[data-flavor="mac"] .fslider:not(.vert) .fthumb { top: -8px; bottom: auto; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+html[data-flavor="mac"] .fslider.vert .ftrack { max-width: 6px; min-width: 6px; border-radius: 3px; border: 0; background: color-mix(in srgb, var(--w-text) 18%, transparent); }
+html[data-flavor="mac"] .fslider.vert .ffill { border-radius: 3px; background: var(--accent); opacity: 1; }
+html[data-flavor="mac"] .fslider.vert .fthumb { left: -8px; right: auto; width: 22px; height: 22px; margin-bottom: -11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+html[data-flavor="mac"] .fslider.active .fthumb { transform: scale(1.08); }
+html[data-flavor="mac"] .fslider .fval { color: var(--w-text); }
+html[data-flavor="mac"] .kn .kring { fill: color-mix(in srgb, var(--w-text) 12%, transparent); }
+html[data-flavor="mac"] .kn .kface { fill: #3a3c42; stroke: rgba(255,255,255,.10); }
+html[data-flavor="mac"][data-scheme="light"] .kn .kface { fill: #ffffff; stroke: rgba(0,0,0,.12); }
+html[data-flavor="mac"] .kn .kon { fill: var(--accent); }
+html[data-flavor="mac"] .kn .kdot { fill: var(--accent); }
+html[data-flavor="mac"] .fknob .flabel { letter-spacing: 0; text-transform: none; font-size: .9rem; color: var(--w-text); }
+html[data-flavor="mac"] .fmon .flabel { font: 700 .72rem var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--w-text2); }
+/* page bar: a floating pill */
+html[data-flavor="mac"] .fire-pages { background: var(--m-bar); border-top: 1px solid var(--w-divider); }
+html[data-flavor="mac"] .fpg-tabs { background: var(--m-seg); border: 1px solid var(--w-ctl-line); border-radius: 12px; padding: 3px; gap: 3px; }
+html[data-flavor="mac"] .fpg, html[data-flavor="mac"] .fpg-add, html[data-flavor="mac"] .fpg-arrow { border: 0; background: transparent; border-radius: 9px; }
+html[data-flavor="mac"] .fpg.on { background: var(--accent); color: #fff; }
+html[data-flavor="mac"] .fpg.on small { color: rgba(255,255,255,.8); }
+html[data-flavor="mac"] .fpg-add { border: 0; }
+
+/* ---------- menus, dialogs, Devices ---------- */
+html[data-flavor="mac"] .menu { background: var(--w-flyout); border-radius: 10px; padding: 5px; box-shadow: var(--w-shadow); }
+html[data-flavor="mac"] .menu button { border-radius: 6px; height: 28px; }
+html[data-flavor="mac"] .menu button:hover { background: var(--accent); color: #fff; }
+html[data-flavor="mac"] .menu button:hover kbd { color: rgba(255,255,255,.85); }
+html[data-flavor="mac"] .modal, html[data-flavor="mac"] .devwin { border-radius: 14px; }
+html[data-flavor="mac"] .devgrp, html[data-flavor="mac"] .preview-tc, html[data-flavor="mac"] .mrow { border-radius: 10px; }
+html[data-flavor="mac"] .badge { border-radius: 6px; }
 html[data-flavor="mac"] .seg.bmode { border-radius: 9px; }
-/* no blur anywhere: live blur over the window made the top and bottom bars flicker and ghost on a Mac */
-html[data-flavor="mac"] .menu, html[data-flavor="mac"] .modal, html[data-flavor="mac"] .devwin, html[data-flavor="mac"] .dock, html[data-flavor="mac"] .tl-rulerrow, html[data-flavor="mac"] .preview-tc, html[data-flavor="mac"] .firepage.editing > .fire-list, html[data-flavor="mac"] .firepage.editing > .fire-insp, html[data-flavor="mac"] .statusbar, html[data-flavor="mac"] .toolbar-bar, html[data-flavor="mac"] .devback { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-html[data-flavor="mac"] .menu { background: var(--w-dialog); }
-/* Surface buttons: light-to-base gradient with a thin top highlight, drawn once, no blur */
-html[data-flavor="mac"] .fitem::before { border-radius: var(--rr, 10px); box-shadow: 0 1px 3px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.28); background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 60%); background-blend-mode: soft-light; }
-/* panels beside the Surface stay solid, so the page picture never shows through them */
-html[data-flavor="mac"] .firepage.editing > .fire-list, html[data-flavor="mac"] .firepage.editing > .fire-insp { background: var(--w-dialog) !important; }
-html[data-flavor="mac"] .statusbar, html[data-flavor="mac"] .toolbar-bar { background: var(--w-solid); }
+html[data-flavor="mac"] .seg.bmode button.on { background: var(--accent); color: #fff; }
+html[data-flavor="mac"] .dvnav button.on { background: var(--w-sub-sel); box-shadow: none; }
+html[data-flavor="mac"] .dvnav button { border-radius: 8px; }
+html[data-flavor="mac"] .statusbar { background: var(--m-bar); border-top: 1px solid var(--w-divider); }
+html[data-flavor="mac"] .switch span { border-radius: 99px; }
+html[data-flavor="mac"] input[type=checkbox] { border-radius: 5px; }
