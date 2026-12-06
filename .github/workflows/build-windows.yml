@@ -136,6 +136,10 @@ jobs:
       - name: Third-party licences
         run: node tools/make-licenses.js
 
+      # Puts the run number and commit into package.json so Help > About shows which build this copy is.
+      - name: Stamp the build number
+        run: node -e "const f='package.json',p=JSON.parse(require('fs').readFileSync(f));p.scBuild=process.env.GITHUB_RUN_NUMBER+' '+process.env.GITHUB_SHA.slice(0,7);require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+
       - name: Build Mac .dmg (Apple silicon and Intel)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
