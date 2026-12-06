@@ -62,6 +62,19 @@
       fonts: { ui: 'Segoe UI Variable Text', mono: 'Cascadia Mono', tc: 'Segoe UI Variable Display' },
       sizes: { ui: 14, tc: 88, glow: 0 }
     },
+    // macOS look: the Windows 11 layout with Mac glass; the default on a Mac. System font, system blue.
+    'macOS Dark': {
+      look: 'mac',
+      colors: { bg: '#1e1f22', panel: '#2a2c31', panel2: '#33353b', line: '#3d4047', text: '#ffffff', muted: '#b4b8c0', accent: '#0a84ff', go: '#ff9f0a', tc: '#ffffff', ok: '#30d158', danger: '#ff453a' },
+      fonts: { ui: 'system-ui', mono: 'ui-monospace', tc: 'ui-monospace' },
+      sizes: { ui: 14, tc: 88, glow: 0 }
+    },
+    'macOS Light': {
+      look: 'mac',
+      colors: { bg: '#ececee', panel: '#f6f6f8', panel2: '#ffffff', line: '#d8d8dc', text: '#1d1d1f', muted: '#6e6e73', accent: '#007aff', go: '#ff9500', tc: '#1d1d1f', ok: '#248a3d', danger: '#d70015' },
+      fonts: { ui: 'system-ui', mono: 'ui-monospace', tc: 'ui-monospace' },
+      sizes: { ui: 14, tc: 88, glow: 0 }
+    },
     'High Contrast': {
       colors: { bg: '#000000', panel: '#0b0b0b', panel2: '#171717', line: '#7a7a7a', text: '#ffffff', muted: '#c4c4c4', accent: '#00e5ff', go: '#ffe600', tc: '#ffe600', ok: '#00ff6a', danger: '#ff4d4d' },
       fonts: { ui: 'Segoe UI', mono: 'Consolas', tc: 'Consolas' },
@@ -69,7 +82,9 @@
     }
   };
   const DEFAULT_PRESET = 'Windows 11 Dark';
-  const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11' };
+  const LOOKS = { classic: 'Show Captain (classic)', win11: 'Windows 11', mac: 'macOS' };
+  const IS_MAC = /Mac/.test(navigator.platform || '');
+  const lookUi = (l) => (l === 'mac' ? 'win11' : l);       // the macOS look is the Windows 11 layout plus mac.css
   const SYS = { accent: '' };          // the Windows accent colour (#rrggbb), for themes with sysAccent
   const COLOR_FIELDS = [
     ['bg', 'Background'], ['panel', 'Panels'], ['panel2', 'Raised / inputs'], ['line', 'Borders'],
@@ -103,7 +118,7 @@
   }
   function themeVars(t) {
     const a = sysAccentFor(t), c = a ? Object.assign({}, t.colors, { accent: a }) : t.colors;
-    const stack = (f, fb) => `"${String(f).replace(/["\\]/g, '')}", ${fb}`;
+    const stack = (f, fb) => (/^(system-ui|ui-monospace|ui-sans-serif|monospace)$/.test(f) ? `${f}, -apple-system, ${fb}` : `"${String(f).replace(/["\\]/g, '')}", ${fb}`);
     return {
       '--bg': c.bg, '--panel': c.panel, '--panel-2': c.panel2, '--line': c.line, '--text': c.text, '--muted': c.muted,
       '--accent': c.accent, '--go': c.go, '--tc': c.tc, '--ok': c.ok, '--danger': c.danger,
@@ -133,8 +148,9 @@
   let lookKey = '';
   function applyLook(t) {
     const de = document.documentElement, look = LOOKS[t.look] ? t.look : 'classic', scheme = schemeOf(t);
-    de.dataset.ui = look; de.dataset.scheme = scheme;
-    if (typeof W11 === 'object') W11.set(look === 'win11');
+    de.dataset.ui = lookUi(look); de.dataset.scheme = scheme;
+    if (look === 'mac') de.dataset.flavor = 'mac'; else delete de.dataset.flavor;
+    if (typeof W11 === 'object') W11.set(look !== 'classic');
     const backdrop = S.ui && S.ui.backdrop === 'acrylic' ? 'acrylic' : 'mica';
     de.dataset.backdrop = backdrop;
     const key = look + '|' + scheme + '|' + t.colors.bg + '|' + backdrop;
@@ -9908,13 +9924,33 @@
   // Windows 11 is the default look: new installs, and untouched "Producer Dark" / "Amber Night" users, move to it once
   // (dark or light like Windows itself); anything the user picked or changed is left alone.
   function w11Default(saved) {
+    const light = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const ref = THEME_PRESETS[S.theme.base], same = ref && JSON.stringify(S.theme.colors) === JSON.stringify(ref.colors);
+    if (IS_MAC && !S.ui.macdefault) {           // once per Mac: untouched themes (the old default included) move to the macOS look; own themes stay
+      S.ui.macdefault = true; S.ui.w11default = true;
+      if (!(saved && saved.theme) || (same && ['Producer Dark', 'Amber Night', 'Windows 11 Dark', 'Windows 11 Light'].includes(S.theme.base))) {
+        const name = 'macOS ' + (light ? 'Light' : 'Dark');
+        S.theme = Object.assign({ base: name }, cloneTheme(THEME_PRESETS[name]));
+      }
+      return;
+    }
     if (S.ui.w11default) return;
     S.ui.w11default = true;
-    const ref = THEME_PRESETS[S.theme.base], light = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-    const untouched = ['Producer Dark', 'Amber Night'].includes(S.theme.base) && ref && JSON.stringify(S.theme.colors) === JSON.stringify(ref.colors);
-    if (saved && saved.theme && !untouched) return;
-    const name = light ? 'Windows 11 Light' : 'Windows 11 Dark';
+    if (saved && saved.theme && !(same && ['Producer Dark', 'Amber Night'].includes(S.theme.base))) return;
+    const name = 'Windows 11 ' + (light ? 'Light' : 'Dark');
     S.theme = Object.assign({ base: name }, cloneTheme(THEME_PRESETS[name]));
+  }
+  // Mac: show Cmd (⌘) where the text says Ctrl: tooltips, menu hints, labels (keys already accept either)
+  if (IS_MAC) {
+    const fix = (t) => t.replace(/\bCtrl\s*\+\s*/g, '⌘').replace(/\bCtrl\b/g, '⌘');
+    const walk = (root) => {
+      if (root.nodeType === 1) { if (root.title && /Ctrl/.test(root.title)) root.title = fix(root.title); for (const el of root.querySelectorAll ? root.querySelectorAll('[title*="Ctrl"]') : []) el.title = fix(el.title); }
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (/Ctrl/.test(n.nodeValue) && !/^(INPUT|TEXTAREA|SCRIPT|STYLE)$/.test(n.parentNode.nodeName) ? 1 : 3) });
+      for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeValue = fix(n.nodeValue);
+    };
+    let q = new Set(), t = 0;
+    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) q.add(n.nodeType === 3 ? n.parentNode : n); if (!t) t = requestAnimationFrame(() => { t = 0; const l = q; q = new Set(); l.forEach((n) => n.isConnected && walk(n)); }); }).observe(document.body, { childList: true, subtree: true });
+    walk(document.body);
   }
   (async function init() {
     E.loading = true;

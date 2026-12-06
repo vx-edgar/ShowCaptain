@@ -392,7 +392,7 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     for (const k of Object.keys(t.vars)) if (k !== '--tc-size') st.setProperty(k, t.vars[k]);
     st.colorScheme = t.scheme || 'dark';
     const de = document.documentElement;
-    de.dataset.ui = t.look === 'win11' ? 'win11' : 'classic'; de.dataset.scheme = t.scheme === 'light' ? 'light' : 'dark';
+    de.dataset.ui = t.look === 'win11' || t.look === 'mac' ? 'win11' : 'classic'; if (t.look === 'mac') de.dataset.flavor = 'mac'; else delete de.dataset.flavor; de.dataset.scheme = t.scheme === 'light' ? 'light' : 'dark';
     const m = document.querySelector('meta[name=theme-color]'); if (m && t.vars['--bg']) m.content = t.vars['--bg'];
   }
   function contrast(hex) {

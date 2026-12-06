@@ -594,12 +594,13 @@ ipcMain.on('ui:ready', (e) => { const w = BrowserWindow.fromWebContents(e.sender
 ipcMain.handle('look:set', (e, o) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   if (!w || w.isDestroyed() || !o) return { mica: false };
-  const win11 = o.look === 'win11', bg = /^#[0-9a-f]{6}$/i.test(o.bg || '') ? o.bg : '#0d0f12';
+  const win11 = o.look === 'win11' || o.look === 'mac', bg = /^#[0-9a-f]{6}$/i.test(o.bg || '') ? o.bg : '#0d0f12';
   nativeTheme.themeSource = win11 ? (o.dark ? 'dark' : 'light') : 'system';     // title bar follows the look
   const mica = win11 && micaOk() && typeof w.setBackgroundMaterial === 'function';
   try {
+    if (process.platform === 'darwin' && win11 && typeof w.setVibrancy === 'function') { w.setBackgroundColor('#00000000'); w.setVibrancy('under-window'); if (w.__held && !w.__waitUi) setTimeout(() => showHeld(w), 120); return { mica: true }; }   // macOS glass: transparent page over the window vibrancy
     if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial(o.backdrop === 'acrylic' ? 'acrylic' : 'mica'); }
-    else { if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
+    else { if (process.platform === 'darwin' && typeof w.setVibrancy === 'function') w.setVibrancy(null); if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
   } catch (_) { showHeld(w); return { mica: false }; }
   if (w.__held && !w.__waitUi) setTimeout(() => showHeld(w), 120);       // let the page paint in the new look first (Surface / Timeline wait for ui:ready: the right page must be showing)
   return { mica };
@@ -646,8 +647,9 @@ async function openPop() {
   me.webContents.on('will-navigate', (e) => e.preventDefault());
   me.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') me.webContents.toggleDevTools();
-    if (input.type === 'keyDown' && input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'f') { e.preventDefault(); popSetKiosk(!popKiosk); }      // Ctrl+F: full screen on / off
-    if (input.type === 'keyDown' && input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'w') { e.preventDefault(); if (popKiosk) popSetKiosk(false); else me.close(); }      // Ctrl+W: leave full screen; again: close the Show window
+    const pk = require('./popkeys').popKey(input, process.platform);      // Ctrl+F / Cmd+F: full screen on / off; Ctrl+W / Cmd+W: leave full screen, again: close
+    if (pk === 'fullscreen') { e.preventDefault(); popSetKiosk(!popKiosk); }
+    if (pk === 'close') { e.preventDefault(); if (popKiosk) popSetKiosk(false); else me.close(); }
   });
   me.loadURL(`http://127.0.0.1:${srv.port}/?pop=1&k=${srv.key}`);
   me.once('ready-to-show', () => { if (!me.isDestroyed()) { if (saved.max) me.maximize(); me.show(); } });
