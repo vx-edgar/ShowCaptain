@@ -363,11 +363,11 @@ app.whenReady().then(async () => {
   check('button step shows the custom device and command', await run(`(() => { const st = [...document.querySelectorAll('#fireInsp .step')].pop(); const sel = st.querySelectorAll('select[data-sf]'); return sel.length === 2 && /Lighting desk/.test(sel[0].selectedOptions[0].textContent) && sel[1].selectedOptions[0].textContent === 'Go' && /TCP ${P.tcp} · GO 1/.test(st.querySelector('.sdev').textContent); })()`));
   await shot('button-custom-step.png');
 
-  // groups fold and stay folded across re-draws
-  await run(`document.querySelector('#devBody .devgrp[data-grp=media] > summary').click()`);
+  // the section on show stays on show across re-draws (the Devices window shows one section at a time)
+  await run(`document.querySelector('[data-dvsec=custom]').click()`);
   await sleep(100);
   await run(`document.querySelector('#devBody [data-cda=add]').click()`);
-  check('a folded Devices group stays folded after a re-draw', await run(`!document.querySelector('#devBody .devgrp[data-grp=media]').open && document.querySelector('#devBody .devgrp[data-grp=custom]').open`));
+  check('the Custom section stays on show after a re-draw', await run(`document.querySelector('#devBody .devgrp.dvsel').dataset.grp === 'custom' && document.querySelector('#devBody .devgrp[data-grp=media]').offsetWidth === 0`));
 
   // PJLink scan
   check('Projectors has a Scan button with the Panasonic default password', await run(`!!document.querySelector('#devBody [data-dva=scan]') && document.querySelector('#devBody [data-role=pjscanpw]').value === 'panasonic'`));

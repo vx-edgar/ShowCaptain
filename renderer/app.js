@@ -2419,9 +2419,25 @@
     osc: { ph: 'e.g. /cue/1/go 1', hint: 'OSC address first, then arguments: 1 (int) 0.5 (float) "text", or typed i:1 f:1 s:7.' },
     http: { ph: 'e.g. GET /api/play', hint: 'First line: method and path, e.g. GET /api/play or POST /api/cue (paths go to http://IP:port; a full http:// URL also works). Lines after it are the body; JSON bodies get Content-Type: application/json.' }
   };
+  // Devices window layout: a list of sections with counts on the left, the chosen section on the right (every field, button and handler is the old one;
+  // only the arrangement changed). devSel is the section being shown; it is kept while the window is rebuilt after an edit.
+  let devSel = 'media';
+  function devLayout() {
+    const body = $('#devBody'); if (!body) return;
+    const groups = [...body.querySelectorAll(':scope > .devgrp')]; if (!groups.length) return;
+    if (!groups.some((g) => g.dataset.grp === devSel)) devSel = groups[0].dataset.grp;
+    groups.forEach((g) => { g.open = true; g.classList.toggle('dvsel', g.dataset.grp === devSel); });
+    const nav = document.createElement('nav'); nav.className = 'dvnav'; nav.setAttribute('aria-label', 'Sections');
+    nav.innerHTML = '<div class="dvnav-h">Sections</div>' + groups.map((g) => {
+      const n = /^\d+/.exec((g.querySelector(':scope > summary small') || {}).textContent || '');
+      return `<button type="button" data-dvsec="${g.dataset.grp}" class="${g.dataset.grp === devSel ? 'on' : ''}" aria-current="${g.dataset.grp === devSel}"><span>${esc(g.querySelector(':scope > summary span').textContent)}</span>${n ? `<small>${n[0]}</small>` : ''}</button>`;
+    }).join('');
+    body.prepend(nav); body.classList.add('dvlay');
+  }
   function renderDevices(target) {
+    const old = !target && $('#devBody .devgrp.dvsel'), st = old ? old.scrollTop : 0;
     renderDevicesInto(target);
-    if (!target) dmRefreshPane();
+    if (!target) { devLayout(); const g = $('#devBody .devgrp.dvsel'); if (g) g.scrollTop = st; dmRefreshPane(); }
   }
   function renderDevicesInto(target) {
     const D = S.devices, el = target || $('#devBody');
@@ -2647,6 +2663,15 @@
     const body = $('#devBody');
     $('#devBtn').addEventListener('click', () => ($('#devPanel').classList.contains('open') ? closeDevices() : openDevices()));
     $('#devClose').addEventListener('click', closeDevices);
+    $('#devPanel').addEventListener('click', (e) => {
+      const nb = e.target.closest('[data-dvsec]');
+      if (nb) { devSel = nb.dataset.dvsec; renderDevices(); const f = $(`[data-dvsec="${devSel}"]`); if (f) f.focus({ preventScroll: true }); return; }
+      if (e.target.closest('#devAddBtn')) {                 // the Add button of the section on show (Find devices: the media servers' one)
+        let b = $('#devBody .devgrp.dvsel [data-dva="add"], #devBody .devgrp.dvsel [data-cda="add"]');
+        if (!b) { devSel = 'media'; renderDevices(); b = $('#devBody .devgrp.dvsel [data-dva="add"]'); }
+        if (b) b.click();
+      } else if (e.target.closest('#devScanBtn')) { devSel = 'find'; devScan(); }
+    });
     $('#devMapBtn').addEventListener('click', () => { closeDevices(); goView('devmap'); });      // Device map: next to Close
     $('#devPanel').addEventListener('mousedown', (e) => { if (e.target === $('#devPanel')) closeDevices(); });      // click outside the window
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#devPanel').classList.contains('open')) { e.stopPropagation(); closeDevices(); } }, true);

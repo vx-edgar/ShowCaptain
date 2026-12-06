@@ -1262,3 +1262,35 @@ body.notc .toolbar-bar .tb-proj + .tsep { display: none; }
 /* Squircle corners (smooth, continuous curve like iOS / Windows 11 icons) on every element face and its outlines; browsers without corner-shape show the plain arc */
 .fitem::before, .fitem.sel::after, .fitem.ghost::after, .fitem.mref::before, .fbtn.playing::after { corner-shape: squircle; }
 #devPanel .devwin-head #devClose { margin-left: .5rem; }
+/* Devices window: sections on the left (with counts), the chosen section on the right, each device a rounded card. Colours come from the active theme. */
+#devPanel .devwin { width: min(1060px, 100%); height: min(780px, 100%); }
+#devPanel .devwin-head { gap: .5rem; justify-content: flex-start; }
+#devPanel .devwin-head .spacer { flex: 1; }
+#devBody.dvlay { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.dvnav { display: flex; flex-direction: column; gap: .15rem; padding: .9rem .6rem; border-right: 1px solid var(--line); overflow-y: auto; min-height: 0; }
+.dvnav-h { padding: .2rem .7rem .5rem; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.dvnav button { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; text-align: left; padding: .55rem .8rem; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.dvnav button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.dvnav button.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.dvnav button small { color: var(--muted); font-size: .85rem; }
+.dvnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#devBody.dvlay > .devgrp { display: none; grid-column: 2; min-height: 0; border: 0; border-radius: 0; background: transparent; overflow-y: auto; padding: 1rem 1.3rem 1.6rem; }
+#devBody.dvlay > .devgrp.dvsel { display: block; }
+#devBody.dvlay .devgrp > summary { pointer-events: none; padding: 0 0 .7rem; }
+#devBody.dvlay .devgrp > summary::before { display: none; }
+#devBody.dvlay .devgrp > summary span { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+#devBody.dvlay .devgrp-body { padding: 0; }
+#devBody.dvlay .devgrp-body > section { border-top: 0; padding: 0 0 1.2rem; }
+#devBody.dvlay .devrow:not(.sub), #devBody.dvlay .devrow.sub { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; margin-top: .5rem; }
+#devBody.dvlay .devrow:not(.sub):has(+ .devrow.sub) { border-bottom: 0; border-radius: 10px 10px 0 0; padding-bottom: .2rem; margin-bottom: 0; }
+#devBody.dvlay .devrow.sub { margin-top: 0; padding-left: .8rem; border-top: 0; border-radius: 0 0 10px 10px; padding-top: .2rem; }
+#devBody.dvlay .cdev { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .4rem .8rem .8rem; margin-top: .6rem; }
+#devBody.dvlay .cdev .devrow, #devBody.dvlay .cdev .devrow.sub { background: transparent; border: 0; border-radius: 0; padding: 0; margin-top: .4rem; }
+html[data-ui="win11"] .dvnav { border-right-color: var(--w-divider); }
+html[data-ui="win11"] .dvnav button { border-radius: 4px; }
+html[data-ui="win11"] .dvnav button:hover { background: var(--w-ctl-h); }
+html[data-ui="win11"] .dvnav button.on { background: var(--w-ctl-h); box-shadow: inset 3px 0 0 var(--accent); }
+html[data-ui="win11"] #devBody.dvlay .devrow:not(.sub), html[data-ui="win11"] #devBody.dvlay .devrow.sub, html[data-ui="win11"] #devBody.dvlay .cdev { background: var(--w-card); border-color: var(--w-cardline); border-radius: 8px; }
+html[data-ui="win11"] #devBody.dvlay .devrow:not(.sub):has(+ .devrow.sub) { border-radius: 8px 8px 0 0; }
+html[data-ui="win11"] #devBody.dvlay .devrow.sub { border-radius: 0 0 8px 8px; }
+html[data-ui="win11"] #devBody.dvlay .cdev .devrow, html[data-ui="win11"] #devBody.dvlay .cdev .devrow.sub { background: transparent; border: 0; border-radius: 0; }
