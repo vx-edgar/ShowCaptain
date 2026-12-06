@@ -260,3 +260,43 @@ html[data-flavor="mac"] #fireListDock .frow > .eye { right: 62px; }
 html[data-flavor="mac"] #fireListDock .frow:hover .fend, html[data-flavor="mac"] #fireListDock .frow:focus-within .fend,
 html[data-flavor="mac"] #fireListDock .frow.hid .fend, html[data-flavor="mac"] #fireListDock .frow.off .fend, html[data-flavor="mac"] #fireListDock .frow:has(.lk.on) .fend { visibility: hidden; }
 html[data-flavor="mac"] .fire-pages > .spacer { display: none; }
+/* knobs: a solid blue arc on a faint track, like the mockup */
+html[data-flavor="mac"] .kn .kon, html[data-flavor="mac"] .kn .koff { display: none; }
+html[data-flavor="mac"] .kn .karc, html[data-flavor="mac"] .kn .karc-t { display: inline; stroke-width: 6; }
+html[data-flavor="mac"] .kn .karc-t { stroke: rgba(255,255,255,.14); }
+html[data-flavor="mac"] .kn .karc { stroke: var(--accent); }
+html[data-flavor="mac"] .kn .kring { fill: transparent; }
+html[data-flavor="mac"] .kn .kface { fill: #34363c !important; stroke: rgba(0,0,0,.35) !important; stroke-width: 1 !important; }
+/* page tools: a pop-up panel above the page bar, opened with "Page tools" (macui.js); the pill stays alone in the middle */
+html[data-flavor="mac"] .firepage.editing .fire-pages .fpg-tools { display: none; }
+html[data-flavor="mac"] .firepage.editing .fire-pages.mac-pgt-open .fpg-tools { display: flex; position: absolute; right: 12px; bottom: calc(100% + 6px); z-index: 30; flex-wrap: wrap; justify-content: flex-start; max-width: min(560px, calc(100% - 24px));
+  gap: 8px; padding: 10px 12px; background: var(--w-flyout); border: 1px solid var(--w-flyline); border-radius: 12px; box-shadow: var(--w-shadow); opacity: 1; font-size: 13px; }
+html[data-flavor="mac"] .fire-pages > .mac-pgt { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
+html[data-flavor="mac"] .firepage:not(.editing) .fire-pages > .mac-pgt { display: none; }
+/* Devices (macOS look): device cards + the selected device's fields under it (devMacCards in app.js) */
+html[data-flavor="mac"] #devBody .devrow[data-kind] { display: none; }
+html[data-flavor="mac"] #devBody .devrow[data-kind].mdopen { display: flex; flex-wrap: wrap; position: relative; margin: 0 0 12px; padding: 30px 14px 12px; background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; }
+html[data-flavor="mac"] #devBody .devrow[data-kind].mdopen::before { content: attr(data-mdsel); position: absolute; left: 14px; top: 9px; font: 700 11px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--w-text2); }
+html[data-flavor="mac"] .mdcard { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 8px 0; background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.10); cursor: pointer; }
+html[data-flavor="mac"] .mdcard:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--w-cardline)); }
+html[data-flavor="mac"] .mdcard.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+html[data-flavor="mac"] .mdcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-flavor="mac"] .mddot { width: 9px; height: 9px; border-radius: 50%; background: #8e8e93; flex: none; }
+html[data-flavor="mac"] .mddot.on { background: #30d158; }
+html[data-flavor="mac"] .mdtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+html[data-flavor="mac"] .mdtxt b { font: 600 14px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-flavor="mac"] .mdtxt small { font-size: 13px; color: var(--w-text2); }
+html[data-flavor="mac"] details.msettings { margin: 0 0 8px; }
+html[data-flavor="mac"] details.msettings > summary { cursor: pointer; font: 500 13px var(--sans); color: var(--accent); padding: 4px 0; list-style: none; }
+html[data-flavor="mac"] details.msettings > summary::before { content: "▸ "; display: inline-block; transition: transform 120ms; }
+html[data-flavor="mac"] details.msettings[open] > summary::before { transform: rotate(90deg); }
+html[data-flavor="mac"] details.msettings[open] { padding: 6px 14px 10px; background: var(--w-card2); border-radius: 12px; border: 1px solid var(--w-cardline); }
+/* no divider lines under the title row and the toolbar; content keeps a comfortable margin from the window edges */
+html[data-flavor="mac"] .menubar, html[data-flavor="mac"] .topbar, html[data-flavor="mac"] .toolbar-bar, html[data-flavor="mac"] .toolbar2 { border-bottom: 0 !important; box-shadow: none; }
+html[data-flavor="mac"] .menubar, html[data-flavor="mac"] .toolbar-bar { background: var(--w-solid); }
+html[data-flavor="mac"] .toolbar-bar { padding: 4px 16px 10px; }
+html.macbar .menubar { padding-right: 16px; }
+html[data-flavor="mac"] .stage, html[data-flavor="mac"] .firepage { padding: 0 16px 12px; }
+html[data-flavor="mac"] .statusbar { border-top: 0; background: var(--w-solid); padding: 0 16px; }
+html[data-flavor="mac"] .viewsw button:focus-visible, html[data-flavor="mac"] #fireMode button:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+html[data-flavor="mac"] .viewsw button:focus:not(:focus-visible) { outline: none; box-shadow: none; }

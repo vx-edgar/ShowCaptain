@@ -2470,6 +2470,49 @@
     const closed = !box.classList.contains('collapsed');
     box.classList.toggle('collapsed', closed); h.setAttribute('aria-expanded', String(!closed)); devSecOpen[box.dataset.dkey] = !closed;
   }
+  // macOS look: each device is a card (status dot, name · product, IP, Edit). Edit opens the device's own fields right under it, headed
+  // "SELECTED · name". A product's settings and help (protocol, ports, set-up notes) fold into "Settings and help". The fields are the
+  // same elements, only moved inside the same Devices body, so every edit, test and save works exactly as before.
+  let devMacSel = '';
+  const devMacSet = {};
+  function devMacCards(body) {
+    body.querySelectorAll('.dsec-body').forEach((sb) => {
+      if (sb.dataset.mac) return; sb.dataset.mac = '1';
+      // settings blocks: runs of children with no device rows / add buttons in them
+      const kids = [...sb.children], blocks = []; let cur = [];
+      for (const k of kids) { if (k.classList.contains('devsub') && cur.length) { blocks.push(cur); cur = []; } cur.push(k); }
+      if (cur.length) blocks.push(cur);
+      const settings = [];
+      for (const b of blocks) {
+        const dev = b.some((k) => k.matches('.devrow[data-kind], .devacts, .pad0, .devres, .devscan, .cdev') || k.querySelector('.devrow[data-kind], .devacts, .devres'));
+        if (dev) b.filter((k) => k.matches('p.hint')).forEach((k) => settings.push(k)); else settings.push(...b);
+      }
+      if (settings.length) {
+        const key = sb.parentNode.dataset.dkey || '', d = document.createElement('details'); d.className = 'msettings'; d.open = !!devMacSet[key];
+        d.innerHTML = '<summary>Settings and help</summary>'; settings.forEach((k) => d.appendChild(k)); sb.prepend(d);
+        d.addEventListener('toggle', () => { devMacSet[key] = d.open; });
+      }
+    });
+    body.querySelectorAll('.devrow[data-kind]').forEach((row) => {
+      if (row.previousElementSibling && row.previousElementSibling.classList.contains('mdcard')) return;
+      const key = row.dataset.kind + ':' + row.dataset.n, v = (sel) => { const e = row.querySelector(sel); return e ? (e.tagName === 'SELECT' ? (e.options[e.selectedIndex] || {}).text || '' : e.value) : ''; };
+      const sec = row.closest('.dsec'), product = sec ? (sec.querySelector('.dsec-h') || {}).textContent || '' : '';
+      const on = (row.querySelector('[data-dv="on"]') || {}).checked;
+      const name = v('[data-dv="name"]') || 'Unnamed', ip = v('[data-dv="ip"]'), port = v('[data-dv="port"]'), model = v('[data-dv="model"]');
+      const card = document.createElement('div'); card.className = 'mdcard' + (key === devMacSel ? ' sel' : ''); card.dataset.mk = key; card.tabIndex = 0;
+      card.innerHTML = `<i class="mddot${on ? ' on' : ''}" title="${on ? 'Commands go to this one' : 'Switched off: no commands go to it'}"></i><div class="mdtxt"><b>${esc(name)} · ${esc(model || product.trim())}</b><small>${esc(ip || 'No IP address yet')}${port ? ' · port ' + esc(port) : ''}</small></div><button type="button" class="btn small" data-mdedit>${key === devMacSel ? 'Done' : 'Edit'}</button>`;
+      row.before(card);
+      row.classList.toggle('mdopen', key === devMacSel);
+      if (key === devMacSel) row.dataset.mdsel = 'SELECTED · ' + name;
+    });
+  }
+  function devMacPick(card) {
+    const k = card.dataset.mk; devMacSel = devMacSel === k ? '' : k;
+    const body = $('#devBody');
+    body.querySelectorAll('.mdcard').forEach((c) => { const sel = c.dataset.mk === devMacSel; c.classList.toggle('sel', sel); const b = c.querySelector('[data-mdedit]'); if (b) b.textContent = sel ? 'Done' : 'Edit';
+      const row = c.nextElementSibling; if (row && row.classList.contains('devrow')) { row.classList.toggle('mdopen', sel); if (sel) row.dataset.mdsel = 'SELECTED · ' + ((c.querySelector('b') || {}).textContent || '').split(' · ')[0]; } });
+    const r = devMacSel && body.querySelector('.devrow.mdopen [data-dv="name"]'); if (r) r.focus({ preventScroll: true });
+  }
   function devLayout() {
     const body = $('#devBody'); if (!body) return;
     const groups = [...body.querySelectorAll(':scope > .devgrp')]; if (!groups.length) return;
@@ -2482,6 +2525,7 @@
     }).join('');
     body.prepend(nav); body.classList.add('dvlay');
     devCollapse(body);
+    if (document.documentElement.dataset.flavor === 'mac') devMacCards(body);
   }
   function renderDevices(target) {
     const old = !target && $('#devBody .devgrp.dvsel'), st = old ? old.scrollTop : 0;
@@ -2773,8 +2817,8 @@
         renderDevices(); devChanged();
       }
     });
-    body.addEventListener('click', (e) => { const h = e.target.closest('.dsec-h'); if (h) devSecToggle(h); });
-    body.addEventListener('keydown', (e) => { const h = e.target.classList && e.target.classList.contains('dsec-h') ? e.target : null; if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); devSecToggle(h); } });
+    body.addEventListener('click', (e) => { const h = e.target.closest('.dsec-h'); if (h) devSecToggle(h); const mc = e.target.closest('.mdcard'); if (mc) devMacPick(mc); });
+    body.addEventListener('keydown', (e) => { const h = e.target.classList && e.target.classList.contains('dsec-h') ? e.target : null; if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); devSecToggle(h); } const mc = e.target.classList && e.target.classList.contains('mdcard') ? e.target : null; if (mc && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); devMacPick(mc); } });
     body.addEventListener('toggle', (e) => { const g = e.target; if (g.classList && g.classList.contains('devgrp')) devOpen[g.dataset.grp] = g.open; }, true);
     body.addEventListener('click', async (e) => {          // custom devices
       const b = e.target.closest('[data-cda]'); if (!b) return;
@@ -4238,6 +4282,9 @@
       dots += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${on ? 2.3 : 1.8}" class="${on ? 'kon' : 'koff'}"/>`;
     }
     const [ix, iy] = pt(a0 + t * sweep, 22);
+    // macOS look: a solid arc instead of the dots (CSS shows one or the other); track = full sweep, value = up to t
+    const arc = (f0, f1) => { if (f1 - f0 < 0.002) return ''; const [x0, y0] = pt(a0 + f0 * sweep, 44), [x1, y1] = pt(a0 + Math.min(f1, 0.9999) * sweep, 44); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A44 44 0 ${(f1 - f0) * sweep > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+    dots += `<path class="karc-t" d="${arc(0, 1)}"/><path class="karc" d="${arc(0, t)}"/>`;
     const centre = it.centerBtn
       ? `<g class="kbtn${wrap ? ' on' : ''}"><circle cx="50" cy="50" r="13"/><text x="50" y="50" dominant-baseline="central" text-anchor="middle">${wrap ? '↻' : '↔'}</text></g>`
       : '';

@@ -84,3 +84,7 @@ html[data-ui="win11"] .fitem::before { corner-shape: squircle; }
 html[data-flavor="mac"] .fitem::before { border-radius: var(--rr, 10px); box-shadow: 0 1px 3px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.28); background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 60%); }
 html[data-flavor="mac"] .pill { border-radius: 99px; }
 html[data-flavor="mac"][data-scheme="dark"] body { --w-solid: #1e1f22; --w-card: rgba(255,255,255,.07); --w-cardline: rgba(255,255,255,.10); }
+html[data-flavor="mac"] .kn .kon, html[data-flavor="mac"] .kn .koff { display: none; }
+html[data-flavor="mac"] .kn .karc, html[data-flavor="mac"] .kn .karc-t { display: inline; stroke-width: 6; }
+html[data-flavor="mac"] .kn .karc-t { stroke: rgba(255,255,255,.14); }
+html[data-flavor="mac"] .kn .karc { stroke: var(--accent); }
