@@ -88,3 +88,4 @@ html[data-flavor="mac"] .kn .kon, html[data-flavor="mac"] .kn .koff { display: n
 html[data-flavor="mac"] .kn .karc, html[data-flavor="mac"] .kn .karc-t { display: inline; stroke-width: 6; }
 html[data-flavor="mac"] .kn .karc-t { stroke: rgba(255,255,255,.14); }
 html[data-flavor="mac"] .kn .karc { stroke: var(--accent); }
+html[data-flavor="mac"] .fitem::before, html[data-flavor="mac"] .fbtn.playing::after { corner-shape: round; }

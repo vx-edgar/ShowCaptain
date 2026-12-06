@@ -83,7 +83,8 @@ html[data-flavor="mac"] input:not([type=range]):not([type=checkbox]):not([type=r
 html[data-flavor="mac"] input:focus, html[data-flavor="mac"] select:focus, html[data-flavor="mac"] textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
 
 /* ---------- Surface ---------- */
-html[data-flavor="mac"] .fire-grid { background-color: var(--m-canvas); }
+/* canvas colour on the scroll area, so a page background (set inline on it) still shows in Edit */
+html[data-flavor="mac"] .firepage.editing .fire-scroll { background-color: var(--m-canvas); }
 /* tiles: rounded, light-to-colour gradient with a thin top highlight */
 html[data-flavor="mac"] .fitem::before { border-radius: var(--rr, 16px); border: 0;
   background-image: linear-gradient(180deg, rgba(255,255,255,.26), rgba(255,255,255,0) 55%, rgba(0,0,0,.10)); box-shadow: 0 2px 6px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.35); }
@@ -205,9 +206,6 @@ html[data-flavor="mac"] .fire-dock > .dock-head { min-height: 0; padding: 6px 10
 html[data-flavor="mac"] .fire-dock > .dock-head .fh-left .btn { min-height: 24px; padding: 0 9px; font-size: 12px; border-radius: 99px; }
 html[data-flavor="mac"] #fireListDock .frow-head { display: none; }
 html[data-flavor="mac"] #fireListDock .frow { padding-top: 5px; padding-bottom: 5px; }
-html[data-flavor="mac"] #fireListDock .frow .eye.on, html[data-flavor="mac"] #fireListDock .frow .lk:not(.on), html[data-flavor="mac"] #fireListDock .frow:not(.off) .check { opacity: 0; transition: opacity 100ms; }
-html[data-flavor="mac"] #fireListDock .frow:hover .eye, html[data-flavor="mac"] #fireListDock .frow:hover .lk, html[data-flavor="mac"] #fireListDock .frow:hover .check,
-html[data-flavor="mac"] #fireListDock .frow:focus-within .eye, html[data-flavor="mac"] #fireListDock .frow:focus-within .lk, html[data-flavor="mac"] #fireListDock .frow:focus-within .check { opacity: 1; }
 html[data-flavor="mac"] #fireListDock .fname { font-size: 13px; }
 html[data-flavor="mac"] #fireListDock .fkind { font: 400 11.5px var(--sans); letter-spacing: 0; text-transform: capitalize; color: var(--w-text3, var(--w-text2)); }
 /* fader, knob, monitor, timeline inspector: a dark frosted-looking card with white text in both schemes (solid, so a picture never washes it out) */
@@ -251,14 +249,6 @@ html[data-flavor="mac"] .devgrp > summary { font: 700 11px var(--sans); letter-s
 html[data-flavor="mac"] .pwback .pgrp { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; }
 html[data-flavor="mac"] .pwback .pitem { border-radius: 7px; }
 html[data-flavor="mac"] .pwback .pitem:hover { background: var(--accent); color: #fff; }
-/* Elements list: dot, name and kind only; Show / Lock / On appear on the right when the pointer is over a row, or stay when they are not at their normal setting */
-html[data-flavor="mac"] #fireListDock .frow { grid-template-columns: .7rem minmax(0, 1fr) auto; position: relative; border-left: 0; padding-left: 10px; padding-right: 10px; }
-html[data-flavor="mac"] #fireListDock .frow > .eye, html[data-flavor="mac"] #fireListDock .frow > .lk, html[data-flavor="mac"] #fireListDock .frow > .check { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
-html[data-flavor="mac"] #fireListDock .frow > .check { right: 10px; }
-html[data-flavor="mac"] #fireListDock .frow > .lk { right: 34px; }
-html[data-flavor="mac"] #fireListDock .frow > .eye { right: 62px; }
-html[data-flavor="mac"] #fireListDock .frow:hover .fend, html[data-flavor="mac"] #fireListDock .frow:focus-within .fend,
-html[data-flavor="mac"] #fireListDock .frow.hid .fend, html[data-flavor="mac"] #fireListDock .frow.off .fend, html[data-flavor="mac"] #fireListDock .frow:has(.lk.on) .fend { visibility: hidden; }
 html[data-flavor="mac"] .fire-pages > .spacer { display: none; }
 /* knobs: a solid blue arc on a faint track, like the mockup */
 html[data-flavor="mac"] .kn .kon, html[data-flavor="mac"] .kn .koff { display: none; }
@@ -300,3 +290,8 @@ html[data-flavor="mac"] .stage, html[data-flavor="mac"] .firepage { padding: 0 1
 html[data-flavor="mac"] .statusbar { border-top: 0; background: var(--w-solid); padding: 0 16px; }
 html[data-flavor="mac"] .viewsw button:focus-visible, html[data-flavor="mac"] #fireMode button:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 html[data-flavor="mac"] .viewsw button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+/* Mac: plain arc corners on element faces (Windows keeps the squircle) */
+html[data-flavor="mac"] .fitem::before, html[data-flavor="mac"] .fitem.sel::after, html[data-flavor="mac"] .fitem.ghost::after, html[data-flavor="mac"] .fitem.mref::before, html[data-flavor="mac"] .fbtn.playing::after { corner-shape: round; }
+/* Elements list: eye and lock stay; the On tick lives in Properties ("Enabled"), so the name has room */
+html[data-flavor="mac"] #fireListDock .frow { grid-template-columns: 1.5rem 1.3rem .7rem minmax(0, 1fr) auto; gap: .25rem; }
+html[data-flavor="mac"] #fireListDock .frow > .check { display: none; }
