@@ -131,3 +131,132 @@ html[data-flavor="mac"] .dvnav button { border-radius: 8px; }
 html[data-flavor="mac"] .statusbar { background: var(--m-bar); border-top: 1px solid var(--w-divider); }
 html[data-flavor="mac"] .switch span { border-radius: 99px; }
 html[data-flavor="mac"] input[type=checkbox] { border-radius: 5px; }
+
+/* ==========================================================================================================
+   Mac controls and layout (second pass, to the approved mockup)
+   ========================================================================================================== */
+html[data-flavor="mac"] body { font-size: 13px; }
+/* push buttons: rounded bezel, light top edge, Mac size; blue default button */
+html[data-flavor="mac"] .btn, html[data-flavor="mac"] .tbtn {
+  min-height: 28px; padding: 0 12px; border-radius: 7px; font: 500 13px var(--sans); color: var(--w-text); transform: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.10)); border: .5px solid rgba(0,0,0,.35); box-shadow: 0 1px 1px rgba(0,0,0,.25), inset 0 .5px 0 rgba(255,255,255,.18); }
+html[data-flavor="mac"][data-scheme="light"] .btn, html[data-flavor="mac"][data-scheme="light"] .tbtn {
+  background: #ffffff; border: .5px solid rgba(0,0,0,.18); box-shadow: 0 .5px 1.5px rgba(0,0,0,.14); }
+html[data-flavor="mac"] .btn:hover, html[data-flavor="mac"] .tbtn:hover { filter: brightness(1.06); border-color: rgba(0,0,0,.35); }
+html[data-flavor="mac"] .btn:active, html[data-flavor="mac"] .tbtn:active { filter: brightness(.9); transform: none; }
+html[data-flavor="mac"] .btn.small { min-height: 26px; padding: 0 11px; font-size: 13px; }
+html[data-flavor="mac"] .btn.primary, html[data-flavor="mac"] .tbtn.play { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); color: #fff; border-color: rgba(0,0,0,.2); }
+html[data-flavor="mac"] .tbtn.go, html[data-flavor="mac"] .btn.go { background: linear-gradient(180deg, color-mix(in srgb, var(--go) 85%, #fff), var(--go)); color: #1d1d1f; border-color: rgba(0,0,0,.2); }
+html[data-flavor="mac"] .tbtn.stop { color: var(--danger); }
+html[data-flavor="mac"] .btn[disabled], html[data-flavor="mac"] .tbtn[disabled] { opacity: .45; filter: none; }
+html[data-flavor="mac"] .ibtn { border-radius: 6px; }
+html[data-flavor="mac"] .ibtn:hover { background: var(--w-sub-h); }
+html[data-flavor="mac"] .linkbtn { color: var(--accent); }
+/* text fields */
+html[data-flavor="mac"] input[type=text], html[data-flavor="mac"] input[type=number], html[data-flavor="mac"] input[type=password], html[data-flavor="mac"] input[type=search],
+html[data-flavor="mac"] .tcin, html[data-flavor="mac"] textarea {
+  min-height: 28px; padding: 4px 9px; border-radius: 7px; font-size: 13px; border: .5px solid var(--w-input-line); border-bottom: .5px solid var(--w-input-line); background: var(--w-input); box-shadow: inset 0 .5px 1px rgba(0,0,0,.12); }
+html[data-flavor="mac"] input[type=text]:focus, html[data-flavor="mac"] input[type=number]:focus, html[data-flavor="mac"] input[type=password]:focus,
+html[data-flavor="mac"] input[type=search]:focus, html[data-flavor="mac"] .tcin:focus, html[data-flavor="mac"] textarea:focus {
+  border: .5px solid var(--accent); padding-bottom: 4px; box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 40%, transparent); background: var(--w-input); }
+/* pop-up buttons: a push button with the up/down chevrons on the right */
+html[data-flavor="mac"] select {
+  min-height: 28px; padding: 3px 30px 3px 10px; border-radius: 7px; font-size: 13px; border: .5px solid rgba(0,0,0,.35); box-shadow: 0 1px 1px rgba(0,0,0,.25), inset 0 .5px 0 rgba(255,255,255,.18);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230a84ff'/%3E%3Cpath d='M5 6.5 8 3.8l3 2.7M5 9.5l3 2.7 3-2.7' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center, linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.10)); }
+html[data-flavor="mac"][data-scheme="light"] select { border-color: rgba(0,0,0,.18); box-shadow: 0 .5px 1.5px rgba(0,0,0,.14);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23007aff'/%3E%3Cpath d='M5 6.5 8 3.8l3 2.7M5 9.5l3 2.7 3-2.7' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center, #ffffff; }
+html[data-flavor="mac"] select:focus-visible { outline: none; box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 40%, transparent); }
+/* check boxes: 14 px, rounded, blue when ticked */
+html[data-flavor="mac"] input[type=checkbox] { width: 15px; height: 15px; border-radius: 4px; border: .5px solid rgba(0,0,0,.4); background: rgba(255,255,255,.14); box-shadow: inset 0 .5px 0 rgba(255,255,255,.2); }
+html[data-flavor="mac"][data-scheme="light"] input[type=checkbox] { background: #fff; border-color: rgba(0,0,0,.25); box-shadow: 0 .5px 1px rgba(0,0,0,.12); }
+html[data-flavor="mac"] input[type=checkbox]:checked { background: var(--accent); border-color: transparent; }
+html[data-flavor="mac"] input[type=checkbox]:checked::after { width: 10px; height: 10px; background: #fff; }
+/* sliders: thin track, blue fill up to the white round thumb */
+html[data-flavor="mac"] input[type=range] { height: 22px; }
+html[data-flavor="mac"] input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), color-mix(in srgb, var(--w-text) 20%, transparent) var(--p, 50%)); }
+html[data-flavor="mac"] input[type=range]::-webkit-slider-thumb, html[data-flavor="mac"] input[type=range]:hover::-webkit-slider-thumb, html[data-flavor="mac"] input[type=range]:active::-webkit-slider-thumb {
+  width: 18px; height: 18px; margin-top: -7px; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.35); }
+/* switches: the Mac toggle */
+html[data-flavor="mac"] .switch { width: 38px; height: 22px; }
+html[data-flavor="mac"] .switch span { border: 0; background: color-mix(in srgb, var(--w-text) 22%, transparent); }
+html[data-flavor="mac"] .switch span::after, html[data-flavor="mac"] .switch:hover span::after { width: 18px; height: 18px; top: 2px; left: 2px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+html[data-flavor="mac"] .switch input:checked + span::after, html[data-flavor="mac"] .switch:hover input:checked + span::after, html[data-flavor="mac"] .switch:active input:checked + span::after { transform: translateX(16px); }
+
+/* ---------- one title row (macui.js moves Project, Mini window, Devices, Save into it) ---------- */
+html.macbar .menubar { gap: 8px; }
+html.macbar .menubar .brand { margin-right: 4px; }
+html.macbar .menubar #projPick { background: none; border: 0; box-shadow: none; padding: 0 6px; min-height: 26px; font-size: 13px; color: var(--w-text2); }
+html.macbar .menubar #projPick > .muted:first-child { display: none; }
+html.macbar .menubar #projPick .pname { font-weight: 400; color: var(--w-text2); }
+html.macbar .menubar-right { gap: 8px; }
+html.macbar .menubar-right .pill, html.macbar .menubar-right .aot { display: none; }
+html.macbar .menubar-right .tbtn { min-height: 28px; }
+html.macbar .toolbar-bar .tsep, html.macbar .toolbar-bar .tb-proj { display: none; }
+html.macbar .toolbar-bar { padding: 8px 12px; gap: 8px; }
+html[data-flavor="mac"] .toolbar-bar .tbtn { min-height: 30px; font-size: 13px; padding: 0 14px; }
+html[data-flavor="mac"] .toolbar-bar .tbtn.tport { min-width: 0; }
+html[data-flavor="mac"] .toolbar-bar .tbtn.go { min-width: 0; }
+html[data-flavor="mac"] .toolbar-bar .tb-tc { font: 700 16px var(--mono); letter-spacing: .03em; padding: 0 6px; }
+html[data-flavor="mac"] #fireMode button { font-size: 13px; min-height: 0; }
+html[data-flavor="mac"] #fireMode button:not(.on):hover { background: var(--w-sub-h); }
+
+/* ---------- Surface: compact add strip, simple Elements list, dark element cards, page-bar pill ---------- */
+html[data-flavor="mac"] .fire-dock > .dock-head { min-height: 0; padding: 6px 10px; gap: 6px; border-bottom: 1px solid var(--w-divider); }
+html[data-flavor="mac"] .fire-dock > .dock-head .fh-left .btn { min-height: 24px; padding: 0 9px; font-size: 12px; border-radius: 99px; }
+html[data-flavor="mac"] #fireListDock .frow-head { display: none; }
+html[data-flavor="mac"] #fireListDock .frow { padding-top: 5px; padding-bottom: 5px; }
+html[data-flavor="mac"] #fireListDock .frow .eye.on, html[data-flavor="mac"] #fireListDock .frow .lk:not(.on), html[data-flavor="mac"] #fireListDock .frow:not(.off) .check { opacity: 0; transition: opacity 100ms; }
+html[data-flavor="mac"] #fireListDock .frow:hover .eye, html[data-flavor="mac"] #fireListDock .frow:hover .lk, html[data-flavor="mac"] #fireListDock .frow:hover .check,
+html[data-flavor="mac"] #fireListDock .frow:focus-within .eye, html[data-flavor="mac"] #fireListDock .frow:focus-within .lk, html[data-flavor="mac"] #fireListDock .frow:focus-within .check { opacity: 1; }
+html[data-flavor="mac"] #fireListDock .fname { font-size: 13px; }
+html[data-flavor="mac"] #fireListDock .fkind { font: 400 11.5px var(--sans); letter-spacing: 0; text-transform: capitalize; color: var(--w-text3, var(--w-text2)); }
+/* fader, knob, monitor, timeline inspector: a dark frosted-looking card with white text in both schemes (solid, so a picture never washes it out) */
+html[data-flavor="mac"] .fslider, html[data-flavor="mac"] .fknob, html[data-flavor="mac"] .fmon, html[data-flavor="mac"] .ftli { color: #fff; --w-text: #fff; --w-text2: rgba(255,255,255,.72); --muted: rgba(255,255,255,.72); --text: #fff; }
+html[data-flavor="mac"] .fslider::before, html[data-flavor="mac"] .fknob::before, html[data-flavor="mac"] .fmon::before, html[data-flavor="mac"] .ftli::before {
+  background: linear-gradient(180deg, rgba(62,64,72,.96), rgba(38,40,46,.96)) !important; border: 1px solid rgba(255,255,255,.10) !important; box-shadow: 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08) !important; opacity: 1 !important; }
+html[data-flavor="mac"] .fknob::before { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-flavor="mac"] .kn .kring { fill: rgba(255,255,255,.10); }
+html[data-flavor="mac"] .kn .kface { fill: #3b3d44 !important; stroke: rgba(255,255,255,.12) !important; }
+html[data-flavor="mac"] .kn .koff { fill: rgba(255,255,255,.22); }
+html[data-flavor="mac"] .fknob .flabel { color: var(--w-text); }
+html[data-flavor="mac"][data-scheme="light"] .fknob { color: #1d1d1f; --w-text: #1d1d1f; --text: #1d1d1f; }
+/* tiles: rounder, label bold, subtitle lighter */
+html[data-flavor="mac"] .fbtn .flabel { font-size: 1.05em; }
+html[data-flavor="mac"] .fbtn .fsub { font-size: .82em; opacity: .9; }
+/* page bar: the pages as a floating pill in the middle; page tools sit small on the right */
+html[data-flavor="mac"] .fire-pages { background: transparent; border-top: 0; padding: 8px 12px; justify-content: center; position: relative; }
+html[data-flavor="mac"] .fire-pages .fpg-tabs { margin: 0 auto; background: var(--w-flyout); border: 1px solid var(--w-flyline); border-radius: 14px; padding: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+html[data-flavor="mac"] .fire-pages .fpg-arrow { border: 0; background: transparent; }
+html[data-flavor="mac"] .fire-pages .fpg, html[data-flavor="mac"] .fire-pages .fpg-add { padding: 6px 18px; font-size: 13px; }
+html[data-flavor="mac"] .firepage.editing .fpg-tools { flex: 1 1 100%; justify-content: center; gap: 6px; font-size: 12px; opacity: .9; }
+html[data-flavor="mac"] .firepage.editing .fpg-tools .btn, html[data-flavor="mac"] .firepage.editing .fpg-tools select { min-height: 24px; font-size: 12px; }
+html[data-flavor="mac"] .fire-pages + .hint { display: none; }      /* the long help line: the help ticker in the status bar says the same */
+html[data-flavor="mac"] .statusbar { font-size: 12px; }
+
+/* ---------- Devices window: a Mac window, device rows as cards ---------- */
+html[data-flavor="mac"] .devwin { border-radius: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.45), 0 0 0 .5px rgba(0,0,0,.4); }
+html[data-flavor="mac"] .devwin-head { padding: 12px 16px; border-bottom: 1px solid var(--w-divider); background: var(--m-bar); }
+html[data-flavor="mac"] .devwin-head h2 { font: 600 15px var(--sans); }
+html[data-flavor="mac"] .dvnav { background: var(--m-side); }
+html[data-flavor="mac"] .dvnav-h { font: 700 11px var(--sans); letter-spacing: .06em; }
+html[data-flavor="mac"] .dvnav button { padding: 6px 10px; font-size: 13px; }
+html[data-flavor="mac"] .dvnav button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--w-text); }
+html[data-flavor="mac"] #devBody .devrow[data-kind], html[data-flavor="mac"] #devBody .cdev { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; padding: 10px 12px; margin: 6px 0; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+html[data-flavor="mac"] #devBody .cdev .devrow { background: none; border: 0; box-shadow: none; padding: 0; margin: 4px 0; }
+html[data-flavor="mac"] .dsec-h { font: 600 13px var(--sans); }
+html[data-flavor="mac"] .devsub { font: 700 11px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--w-text2); border-top: 0 !important; }
+html[data-flavor="mac"] .devsub .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
+html[data-flavor="mac"] .devgrp > summary { font: 700 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--w-text2); }
+/* Insert preset: the same Mac window */
+html[data-flavor="mac"] .pwback .pgrp { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; }
+html[data-flavor="mac"] .pwback .pitem { border-radius: 7px; }
+html[data-flavor="mac"] .pwback .pitem:hover { background: var(--accent); color: #fff; }
+/* Elements list: dot, name and kind only; Show / Lock / On appear on the right when the pointer is over a row, or stay when they are not at their normal setting */
+html[data-flavor="mac"] #fireListDock .frow { grid-template-columns: .7rem minmax(0, 1fr) auto; position: relative; border-left: 0; padding-left: 10px; padding-right: 10px; }
+html[data-flavor="mac"] #fireListDock .frow > .eye, html[data-flavor="mac"] #fireListDock .frow > .lk, html[data-flavor="mac"] #fireListDock .frow > .check { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
+html[data-flavor="mac"] #fireListDock .frow > .check { right: 10px; }
+html[data-flavor="mac"] #fireListDock .frow > .lk { right: 34px; }
+html[data-flavor="mac"] #fireListDock .frow > .eye { right: 62px; }
+html[data-flavor="mac"] #fireListDock .frow:hover .fend, html[data-flavor="mac"] #fireListDock .frow:focus-within .fend,
+html[data-flavor="mac"] #fireListDock .frow.hid .fend, html[data-flavor="mac"] #fireListDock .frow.off .fend, html[data-flavor="mac"] #fireListDock .frow:has(.lk.on) .fend { visibility: hidden; }
+html[data-flavor="mac"] .fire-pages > .spacer { display: none; }

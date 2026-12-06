@@ -427,7 +427,7 @@ function openDoc(kind) {
 const openManual = () => openDoc('manual');
 ipcMain.on('app:manual', () => openManual());
 ipcMain.on('app:licenses', () => openDoc('licenses'));
-ipcMain.handle('app:about', () => ({ version: require('./package.json').scLabel || require('./package.json').version }));
+ipcMain.handle('app:about', () => { const pk = require('./package.json'); return { version: (pk.scLabel || pk.version) + (pk.scBuild ? ' · build ' + String(pk.scBuild).slice(0, 40) : '') }; });      // scBuild: run number + commit, stamped by the build workflow, so a test copy can be told apart
 ipcMain.on('app:github', () => { shell.openExternal('https://github.com/vx-edgar').catch(() => {}); });      // only this one address
 ipcMain.on('app:mail', () => { const pk = require('./package.json'), v = String(pk.scLabel || pk.version).replace(/[^\w .\-]/g, '').slice(0, 40); shell.openExternal('mailto:ednalla.92988@gmail.com?subject=' + encodeURIComponent('Show Captain bug (version ' + v + ')') + '&body=' + encodeURIComponent('Show Captain version: ' + v + '\n\nWhat happened:\n')).catch(() => {}); });      // bug reports: only this one address
 ipcMain.handle('mode:info', () => {

@@ -19,6 +19,7 @@ for (const f of ['renderer/app.js', 'renderer-basic/app.js']) {
   a.ok(/dataset\.flavor = 'mac'/.test(s), f + ' sets data-flavor="mac"');
 }
 for (const f of ['renderer/index.html', 'renderer-basic/index.html']) a.ok(/mackeys\.js/.test(R(f)), f + ' loads mackeys.js (Ctrl shortcuts work with Cmd on a Mac)');
+a.ok(/macui\.js/.test(R('renderer/index.html')), 'renderer loads macui.js (one-row Mac title bar)');
 const m = R('main.js');
 a.ok(/titleBarStyle: 'hiddenInset'/.test(m), 'Mac window has the traffic lights in our top bar');
 a.ok(/setSimpleFullScreen/.test(m) && /accelerator: 'Cmd\+F'/.test(m) && /accelerator: 'Cmd\+W'/.test(m), 'Mac Cmd+F / Cmd+W menu items');

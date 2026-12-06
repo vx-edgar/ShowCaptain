@@ -63,13 +63,13 @@
       look: 'mac',
       colors: { bg: '#1e1f22', panel: '#2a2c31', panel2: '#33353b', line: '#3d4047', text: '#ffffff', muted: '#b4b8c0', accent: '#0a84ff', go: '#ff9f0a', tc: '#ffffff', ok: '#30d158', danger: '#ff453a' },
       fonts: { ui: 'system-ui', mono: 'ui-monospace', tc: 'ui-monospace' },
-      sizes: { ui: 14, tc: 88, glow: 0 }
+      sizes: { ui: 13, tc: 88, glow: 0 }
     },
     'macOS Light': {
       look: 'mac',
       colors: { bg: '#ececee', panel: '#f6f6f8', panel2: '#ffffff', line: '#d8d8dc', text: '#1d1d1f', muted: '#6e6e73', accent: '#007aff', go: '#ff9500', tc: '#1d1d1f', ok: '#248a3d', danger: '#d70015' },
       fonts: { ui: 'system-ui', mono: 'ui-monospace', tc: 'ui-monospace' },
-      sizes: { ui: 14, tc: 88, glow: 0 }
+      sizes: { ui: 13, tc: 88, glow: 0 }
     },
     'High Contrast': {
       colors: { bg: '#000000', panel: '#0b0b0b', panel2: '#171717', line: '#7a7a7a', text: '#ffffff', muted: '#c4c4c4', accent: '#00e5ff', go: '#ffe600', tc: '#ffe600', ok: '#00ff6a', danger: '#ff4d4d' },
