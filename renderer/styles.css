@@ -1309,3 +1309,20 @@ html[data-ui="win11"] #devBody.dvlay .cdev .devrow, html[data-ui="win11"] #devBo
 @media (max-width: 760px) { .pwback .pcrow { grid-template-columns: 1fr; } .pwback .pcnav { flex-direction: row; flex-wrap: wrap; border: 0; } }
 html[data-ui="win11"] .pwback .pgrp { border-radius: 8px; }
 html[data-flavor="mac"] .pwback .pgrp { border-radius: 10px; }
+
+/* Narrow window: the top toolbar wraps onto a second row instead of running under / over its neighbours (a wider font made this happen sooner) */
+.toolbar-bar { flex-wrap: wrap; row-gap: .35rem; }
+/* Elements list header: when the panel is narrow, Sort / Filter / Folder wrap under the title instead of running over it */
+html #fireListDock > .dock-head { flex-wrap: wrap; height: auto; min-height: 40px; row-gap: .15rem; padding-top: .3rem; padding-bottom: .3rem; }
+html #fireListDock > .dock-head .fl-title { flex: none; }
+html #fireListDock > .dock-head .spacer { flex: 1 1 0; min-width: 0; }
+
+/* Devices: every device block folds (arrow on its title, short count when folded); same look in the Windows 11 and macOS looks */
+.dsec-h { display: flex; align-items: center; gap: .5rem; cursor: pointer; user-select: none; border-radius: 6px; margin-left: -.3rem; padding: .15rem .3rem; }
+.dsec-h:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.dsec-h:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dsec-h::before { content: "▸"; display: inline-block; width: 1em; font-size: .8em; color: var(--muted); transition: transform 120ms; transform: rotate(90deg); }
+.dsec.collapsed > .dsec-h::before { transform: none; }
+.dsec.collapsed > .dsec-h::after { content: attr(data-sum); margin-left: auto; font-weight: 400; font-size: .85rem; color: var(--muted); }
+.dsec.collapsed > .dsec-body { display: none; }
+.cdev.dsec > .dsec-h { font-weight: 600; margin-bottom: .3rem; }

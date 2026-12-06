@@ -482,7 +482,20 @@ ipcMain.on('mode:pick', (_e, o) => {
 app.whenReady().then(() => {
   if (process.platform === 'darwin') {
     // macOS needs an app menu for Cmd+Q / Cmd+H, and an Edit menu for Cmd+C / Cmd+V / Cmd+A in text fields
-    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    // Cmd+F / Cmd+W are our own menu items: macOS hands key equivalents to the menu first, and after the Show window goes full screen
+    // (its own Space) the keyboard can stay with the main window, so a key handler on the Show window alone never sees them.
+    const macKey = (k) => {
+      const fw = BrowserWindow.getFocusedWindow();
+      const act = require('./popkeys').macMenuKey(k, { popAlive: popAlive(), popKiosk, focusedIsPop: popAlive() && fw === pop });
+      if (act === 'pop-enter') popSetKiosk(true);
+      else if (act === 'pop-exit') popSetKiosk(false);
+      else if (act === 'pop-close') { if (popKiosk) { popFull(pop, false); popKiosk = false; writePop({ kiosk: false }); } pop.close(); }
+      else if (act === 'page' && fw && !fw.isDestroyed()) fw.webContents.send('menu:key', k);       // the page does what Cmd+F did before (Surface Edit: open Show full screen)
+      else if (act === 'close-focused' && fw && !fw.isDestroyed()) fw.close();
+    };
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' },
+      { label: 'View', submenu: [{ label: 'Show full screen', accelerator: 'Cmd+F', click: () => macKey('f') }] },
+      { role: 'window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { label: 'Close Window', accelerator: 'Cmd+W', click: () => macKey('w') }, { type: 'separator' }, { role: 'front' }] }]));
   } else {
     Menu.setApplicationMenu(null);
   }
@@ -616,12 +629,19 @@ function readPop() { try { return JSON.parse(fs.readFileSync(popFile(), 'utf8'))
 function writePop(o) { try { fs.writeFileSync(popFile(), JSON.stringify(Object.assign(readPop(), o))); } catch (_) { /* ignore */ } }
 const popAlive = () => !!(pop && !pop.isDestroyed());
 function tellPanel(ch, p) { const to = engineAlive() ? engine : win; if (to && !to.isDestroyed()) to.webContents.send(ch, p); }
+const MAC = process.platform === 'darwin';
+let popKioskAt = 0;
+const popFull = (w, on) => (MAC ? w.setSimpleFullScreen(on) : w.setKiosk(on));      // Windows: kiosk covers the taskbar; Mac: simple full screen
 let popKiosk = false;                   // full-screen kiosk: covers the Windows taskbar and every other window
 function popSetKiosk(on) {
   if (!popAlive()) return;
+  if (MAC) {      // macOS: simple full screen (instant, no Space animation; a native transition ignores a second key press and can lose focus)
+    if (Date.now() - popKioskAt < 600 && !!on !== popKiosk) return;
+    popKioskAt = Date.now();
+  }
   popKiosk = !!on;
-  if (popKiosk) { pop.setKiosk(true); pop.setAlwaysOnTop(true, 'screen-saver'); pop.focus(); }
-  else { pop.setKiosk(false); pop.setAlwaysOnTop(!!readPop().top, 'floating'); }
+  if (popKiosk) { popFull(pop, true); pop.setAlwaysOnTop(true, MAC ? 'floating' : 'screen-saver'); pop.focus(); pop.webContents.focus(); }
+  else { popFull(pop, false); pop.setAlwaysOnTop(!!readPop().top, 'floating'); if (MAC) { pop.focus(); pop.webContents.focus(); } }
   writePop({ kiosk: popKiosk });
   pop.webContents.send('pop:kiosk', popKiosk);
 }
@@ -648,14 +668,14 @@ async function openPop() {
   me.webContents.on('will-navigate', (e) => e.preventDefault());
   me.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') me.webContents.toggleDevTools();
-    const pk = require('./popkeys').popKey(input, process.platform);      // Ctrl+F / Cmd+F: full screen on / off; Ctrl+W / Cmd+W: leave full screen, again: close
+    const pk = process.platform === 'darwin' ? null : require('./popkeys').popKey(input, process.platform);      // Mac: the app menu handles Cmd+F / Cmd+W (see app.whenReady)      // Ctrl+F / Cmd+F: full screen on / off; Ctrl+W / Cmd+W: leave full screen, again: close
     if (pk === 'fullscreen') { e.preventDefault(); popSetKiosk(!popKiosk); }
     if (pk === 'close') { e.preventDefault(); if (popKiosk) popSetKiosk(false); else me.close(); }
   });
   me.loadURL(`http://127.0.0.1:${srv.port}/?pop=1&k=${srv.key}`);
   me.once('ready-to-show', () => { if (!me.isDestroyed()) { if (saved.max) me.maximize(); me.show(); } });
   me.webContents.on('did-finish-load', () => { if (!me.isDestroyed()) { me.setAlwaysOnTop(!!readPop().top, 'floating'); me.webContents.send('pop:top', !!readPop().top); if (readPop().kiosk) popSetKiosk(true); else me.webContents.send('pop:kiosk', false); } });
-  me.on('restore', () => { if (popKiosk && !me.isDestroyed()) { me.setKiosk(true); me.setAlwaysOnTop(true, 'screen-saver'); } });      // back from the taskbar: full screen again
+  me.on('restore', () => { if (popKiosk && !me.isDestroyed()) { popFull(me, true); me.setAlwaysOnTop(true, 'screen-saver'); } });      // back from the taskbar: full screen again
   let t = null;
   const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!me.isDestroyed() && !me.isMinimized()) writePop(me.isMaximized() ? { max: true } : { max: false, bounds: me.getBounds() }); }, 300); };
   me.on('move', keep); me.on('resize', keep); me.on('maximize', keep); me.on('unmaximize', keep);
@@ -683,7 +703,7 @@ ipcMain.on('pop:kiosk', (e, on) => { if (popAlive() && e.sender === pop.webConte
 ipcMain.on('pop:winctl', (e, act) => {      // the corner buttons of the full-screen Show window
   if (!popAlive() || e.sender !== pop.webContents) return;
   if (act === 'close') pop.close();
-  else if (act === 'min') { pop.setAlwaysOnTop(false); pop.setKiosk(false); pop.minimize(); }       // full-screen windows will not minimise on Windows: leave full screen first (restoring from the taskbar goes back to it)
+  else if (act === 'min') { pop.setAlwaysOnTop(false); popFull(pop, false); pop.minimize(); }       // full-screen windows will not minimise on Windows: leave full screen first (restoring from the taskbar goes back to it)
 });
 // ---------------------------------------------------------------- Stream Deck (USB)
 const { DeckManager, modelList } = require('./streamdeck.js');

@@ -7,3 +7,12 @@ function popKey(input, platform) {
   return k === 'f' ? 'fullscreen' : k === 'w' ? 'close' : null;
 }
 module.exports = { popKey };
+// Mac: Cmd+F / Cmd+W are menu shortcuts (the app menu gets key equivalents first, whichever window has the keyboard).
+// While the Show window is open full screen, or has focus, they act on it even when macOS left focus on the main window.
+function macMenuKey(key, s) {
+  const onPop = s.popAlive && (s.popKiosk || s.focusedIsPop);
+  if (key === 'f') return onPop ? (s.popKiosk ? 'pop-exit' : 'pop-enter') : 'page';     // 'page': the focused page handles Cmd+F as before
+  if (key === 'w') return onPop ? 'pop-close' : 'close-focused';
+  return null;
+}
+module.exports.macMenuKey = macMenuKey;

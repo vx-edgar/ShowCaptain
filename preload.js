@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('native', {
   modeGo: (m) => ipcRenderer.send('mode:go', m),
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),
+  onMenuKey: (cb) => ipcRenderer.on('menu:key', (_e, k) => cb(k)),      // Mac: Cmd+F from the app menu, handled like the key press
   modeInfo: () => ipcRenderer.invoke('mode:info'),
   uiReady: () => ipcRenderer.send('ui:ready'),
   launchRecent: () => ipcRenderer.invoke('launch:recent'),

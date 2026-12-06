@@ -2438,6 +2438,38 @@
   // Devices window layout: a list of sections with counts on the left, the chosen section on the right (every field, button and handler is the old one;
   // only the arrangement changed). devSel is the section being shown; it is kept while the window is rebuilt after an edit.
   let devSel = 'media';
+  // Every device block in Devices folds open / closed the same way: each titled section (WATCHOUT, Resolume, Hive, PJLink… ) and every custom
+  // device card you add. A small arrow on the title (click, Enter or Space); the state is remembered while the app runs; folded, the title
+  // shows a short count. Look only: the fields inside are the same elements, just hidden, so nothing about saving or testing changes.
+  const devSecOpen = {};
+  function devCollapse(body) {
+    const finish = (box, head, key, summary) => {
+      const content = document.createElement('div'); content.className = 'dsec-body';
+      while (head.nextSibling) content.appendChild(head.nextSibling);
+      box.appendChild(content); box.classList.add('dsec'); box.dataset.dkey = key;
+      head.classList.add('dsec-h'); head.setAttribute('role', 'button'); head.tabIndex = 0;
+      head.dataset.sum = summary;      // shown by CSS when folded
+      const closed = devSecOpen[key] === false;
+      box.classList.toggle('collapsed', closed); head.setAttribute('aria-expanded', String(!closed));
+    };
+    body.querySelectorAll('.devgrp-body > section').forEach((sec) => {
+      const h = sec.firstElementChild; if (!h || h.tagName !== 'H4' || sec.classList.contains('dsec')) return;
+      const n = sec.querySelectorAll('.devrow[data-kind]').length;
+      finish(sec, h, 'sec:' + sec.closest('.devgrp').dataset.grp + ':' + h.textContent.trim(), n ? (n === 1 ? '1 device' : n + ' devices') : '');
+    });
+    body.querySelectorAll('.cdev').forEach((c) => {
+      if (c.classList.contains('dsec')) return;
+      const v = (k) => { const e = c.querySelector(`[data-cd="${k}"]`); return e ? (e.tagName === 'SELECT' ? e.options[e.selectedIndex].text : e.value) : ''; };
+      const h = document.createElement('div'); c.prepend(h);
+      h.insertAdjacentHTML('afterbegin', `<b>${esc(v('name') || 'Custom device')}</b>`);
+      finish(c, h, 'cdev:' + c.dataset.cn, [v('proto'), v('ip') ? v('ip') + (v('port') ? ':' + v('port') : '') : ''].filter(Boolean).join(' · '));
+    });
+  }
+  function devSecToggle(h) {
+    const box = h.closest('.dsec'); if (!box) return;
+    const closed = !box.classList.contains('collapsed');
+    box.classList.toggle('collapsed', closed); h.setAttribute('aria-expanded', String(!closed)); devSecOpen[box.dataset.dkey] = !closed;
+  }
   function devLayout() {
     const body = $('#devBody'); if (!body) return;
     const groups = [...body.querySelectorAll(':scope > .devgrp')]; if (!groups.length) return;
@@ -2449,6 +2481,7 @@
       return `<button type="button" data-dvsec="${g.dataset.grp}" class="${g.dataset.grp === devSel ? 'on' : ''}" aria-current="${g.dataset.grp === devSel}"><span>${esc(g.querySelector(':scope > summary span').textContent)}</span>${n ? `<small>${n[0]}</small>` : ''}</button>`;
     }).join('');
     body.prepend(nav); body.classList.add('dvlay');
+    devCollapse(body);
   }
   function renderDevices(target) {
     const old = !target && $('#devBody .devgrp.dvsel'), st = old ? old.scrollTop : 0;
@@ -2740,6 +2773,8 @@
         renderDevices(); devChanged();
       }
     });
+    body.addEventListener('click', (e) => { const h = e.target.closest('.dsec-h'); if (h) devSecToggle(h); });
+    body.addEventListener('keydown', (e) => { const h = e.target.classList && e.target.classList.contains('dsec-h') ? e.target : null; if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); devSecToggle(h); } });
     body.addEventListener('toggle', (e) => { const g = e.target; if (g.classList && g.classList.contains('devgrp')) devOpen[g.dataset.grp] = g.open; }, true);
     body.addEventListener('click', async (e) => {          // custom devices
       const b = e.target.closest('[data-cda]'); if (!b) return;
@@ -9116,6 +9151,7 @@
     });
 
     document.addEventListener('keydown', onGlobalKey);
+    if (window.native.onMenuKey) window.native.onMenuKey((k) => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: 'Key' + String(k).toUpperCase(), metaKey: true, bubbles: true, cancelable: true })));      // Mac: Cmd+F comes through the app menu
   }
 
 
