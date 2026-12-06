@@ -1,4 +1,4 @@
-# Builds the Windows app (portable .exe only; the installer is off until Edgar asks for it again) on GitHub's Windows machines.
+# Builds the Windows app (installer + portable .exe) on GitHub's Windows machines. A full build also makes the Mac .dmg files (unsigned) on a Mac machine and adds them to the same release.
 # Edgar's build words: "build panel" / "build tc cue" / "build tc timeline" = a test build with only that view in it;
 # "build all" = the full app. Start one by hand: Actions tab > "Build Windows .exe" > Run workflow > pick panel, cue,
 # timeline or full. Builds only run when started by hand (saving changes never starts or cancels one).
@@ -113,3 +113,38 @@ jobs:
             --title "Show Captain $V ($BUILD_TYPE build ${{ github.run_number }})" \
             --notes "Built from ${{ github.ref_name }}. Show-Captain-Setup is the installer (Start menu and desktop shortcuts, uninstall from Windows Settings); the -portable .exe runs without installing. Show Captain Manual.html is below. The licence files are there too: they go along with the .exe whenever it is shared."
           echo "Download page: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
+
+  # Mac .dmg (full builds only). Runs after the Windows build has made the release, and adds the .dmg files to it.
+  # If this job fails the Windows release is still there. The .dmg is not signed: on first launch right-click the app > Open.
+  mac:
+    needs: build
+    if: inputs.build_type == 'full'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Third-party licences
+        run: node tools/make-licenses.js
+
+      - name: Build Mac .dmg (Apple silicon and Intel)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --mac dmg --arm64 --x64 --publish never
+
+      - name: Add the .dmg files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').scLabel || require('./package.json').version")
+          TAG=$(gh release list --limit 5 --json tagName --jq '.[].tagName' | grep "^build-$V-full-" | head -1)
+          echo "Adding to $TAG"
+          gh release upload "$TAG" dist/*.dmg
