@@ -27,6 +27,9 @@ app.whenReady().then(async () => {
   await run(`(() => { __sc.addFireItem('button'); const b = __sc.S.fire.items[0]; __sc.S.ui.fireEdit = true; __sc.fireSel = b.id; __sc.renderFire(); })()`); await sleep(400);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`); await sleep(300);
   check('a window opens in the middle', await run(`(() => { const w = document.querySelector('.pwback .pwin'); const r = w.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 4 && Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < 40; })()`));
+  const cat = await run(`(() => { const n = [...document.querySelectorAll('.pwback .pcnav button')].map((b) => b.dataset.pcat); const vis = [...document.querySelectorAll('.pwback .pgrp')].filter((d) => getComputedStyle(d).display !== 'none').map((d) => d.dataset.cat); return { n, vis }; })()`);
+  check('categories by hardware on the left', cat.n.includes('Media servers') && cat.n.includes('Lighting consoles') && cat.n.includes('Projectors'), cat.n);
+  check('one category shown at a time', cat.vis.length > 0 && new Set(cat.vis).size === 1, cat.vis);
   check('the search box has the focus', await run(`document.activeElement === document.querySelector('.pwback [data-role=pfind]')`));
   await run(`document.querySelector('.pwback .pwin h2').focus && document.querySelector('.pwback .pwin').setAttribute('tabindex', '-1'); document.querySelector('.pwback .pwin').focus()`);
   for (const k of ['p', 'i', 'x']) { win.webContents.sendInputEvent({ type: 'keyDown', keyCode: k }); win.webContents.sendInputEvent({ type: 'char', keyCode: k }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: k }); await sleep(40); }

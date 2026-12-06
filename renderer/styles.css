@@ -1294,3 +1294,18 @@ html[data-ui="win11"] #devBody.dvlay .devrow:not(.sub), html[data-ui="win11"] #d
 html[data-ui="win11"] #devBody.dvlay .devrow:not(.sub):has(+ .devrow.sub) { border-radius: 8px 8px 0 0; }
 html[data-ui="win11"] #devBody.dvlay .devrow.sub { border-radius: 0 0 8px 8px; }
 html[data-ui="win11"] #devBody.dvlay .cdev .devrow, html[data-ui="win11"] #devBody.dvlay .cdev .devrow.sub { background: transparent; border: 0; border-radius: 0; }
+
+/* Insert preset: hardware categories on the left (same look as the Devices section list), groups as rounded cards on the right */
+.pwback .pwin { width: min(1100px, 100%); }
+.pwback .pcrow { flex: 1; min-height: 0; display: grid; grid-template-columns: 15rem 1fr; gap: .4rem; }
+.pwback .pcnav { padding: .2rem .4rem .2rem 0; }
+.pwback .pcrow > .ppick { min-width: 0; }
+.pwback .ppick-list { grid-template-columns: 1fr; }
+.pwback .pgrp.catoff { display: none; }
+.pwback .psearch .pgrp.catoff { display: block; }
+.pwback .psearch .pgrp.hidden { display: none; }
+.pwback .pgrp { border-radius: 10px; }
+.pwback .pgrp[open] > .pitem, .pwback .pgrp[open] > .psec { margin-left: .2rem; }
+@media (max-width: 760px) { .pwback .pcrow { grid-template-columns: 1fr; } .pwback .pcnav { flex-direction: row; flex-wrap: wrap; border: 0; } }
+html[data-ui="win11"] .pwback .pgrp { border-radius: 8px; }
+html[data-flavor="mac"] .pwback .pgrp { border-radius: 10px; }

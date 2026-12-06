@@ -3402,10 +3402,13 @@
       default: return false;
     }
   }
+  // Insert preset categories, by hardware type (same names as the Devices sections where they exist). Grouping only: the presets themselves are unchanged.
+  const PRESET_CATS = ['My presets', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Control and generic'];
+  const presetCat = (title) => (/^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
   function presetPickHtml(ctx) {
     const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
-      <details class="pgrp" data-pg="${esc(key)}"${presetOpen.has(key) ? ' open' : ''}>
+      <details class="pgrp" data-pg="${esc(key)}" data-cat="${esc(key === 'mine' ? 'My presets' : presetCat(title))}"${presetOpen.has(key) ? ' open' : ''}>
         <summary><span>${esc(title)}</span><small>${items.length}</small></summary>
         ${note ? `<div class="pnote">${esc(note)}</div>` : ''}
         ${items.map(([v, name, sec], i) => `${sec && sec !== (items[i - 1] || [])[2] ? `<div class="psec">${esc(sec)}</div>` : ''}<button class="pitem" data-ma="insertpreset" data-pv="${v}" title="Insert “${esc(name)}”">${esc(name)}</button>`).join('')}
@@ -3449,6 +3452,7 @@
 
   function filterPresets(pp, q) {          // search: show matching items, open the groups that have a match
     const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    pp.classList.toggle('psearch', words.length > 0);      // a search looks in every category
     E.presetFiltering = true;               // opening groups for a search does not change what is remembered as open
     $$('.pgrp', pp).forEach((d) => {
       const title = $('summary span', d).textContent.toLowerCase();
@@ -3500,7 +3504,14 @@
     wrap.innerHTML = `<div class="devwin pwin" role="dialog" aria-modal="true" aria-labelledby="pwTitle"><div class="devwin-head"><h2 id="pwTitle">Insert preset</h2><button class="btn small" data-pw="close">Close</button></div>
       <div class="devwin-body"><p class="muted">Click a preset to add its commands at the end of the list${ctx && ctx.owner ? ` for “${esc(ctx.owner())}”` : ''}. Search finds words in the name and the group.</p><div class="ppick">${src.innerHTML}</div></div></div>`;
     const pp = $('.ppick', wrap), back = document.activeElement, win = $('.pwin', wrap), list = $('.ppick-list', wrap);
-    const P = E.pw || (E.pw = { x: null, y: null, scroll: 0, last: '' });      // remembered while the app runs: window place, list scroll, last preset
+    // categories on the left (counts = presets); the chosen one shows its groups on the right. Searching looks in every category.
+    const cats = PRESET_CATS.map((c) => [c, $$('.pgrp[data-cat="' + c + '"]', pp).reduce((n, d) => n + $$('.pitem', d).length, 0)]).filter(([, n]) => n);
+    const P0 = E.pw || (E.pw = { x: null, y: null, scroll: 0, last: '' });
+    const nav = document.createElement('nav'); nav.className = 'dvnav pcnav'; nav.setAttribute('aria-label', 'Categories');
+    nav.innerHTML = '<div class="dvnav-h">Hardware</div>' + cats.map(([c, n]) => `<button data-pcat="${esc(c)}"><span>${esc(c)}</span><small>${n}</small></button>`).join('');
+    const showCat = (c) => { P0.cat = c; $$('button', nav).forEach((b) => b.classList.toggle('on', b.dataset.pcat === c)); $$('.pgrp', pp).forEach((d) => d.classList.toggle('catoff', d.dataset.cat !== c)); if (list) list.scrollTop = 0; };
+    const row = document.createElement('div'); row.className = 'pcrow'; pp.parentNode.insertBefore(row, pp); row.append(nav, pp);
+    const P = P0;      // remembered while the app runs: window place, list scroll, last preset
     $$('.pgrp', pp).forEach((d) => { d.open = presetOpen.has(d.dataset.pg); });      // groups as they were left (search starts empty)
     const close = () => { if (list) P.scroll = list.scrollTop; wrap.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); };
     // drag the window by its title bar; it opens where it was left last time
@@ -3521,6 +3532,7 @@
     });
     wrap.addEventListener('click', (e) => {
       if (e.target === wrap || e.target.closest('[data-pw="close"]')) { close(); return; }
+      const pc = e.target.closest('[data-pcat]'); if (pc) { showCat(pc.dataset.pcat); return; }
       const ma = e.target.closest('[data-ma]'); if (!ma) return;
       if (ma.dataset.ma === 'pfold') { const open = ma.dataset.open === '1'; $$('.pgrp', pp).forEach((d) => { d.open = open; }); return; }
       if (ma.dataset.ma === 'insertpreset' && insertPresetInto(steps, ma.dataset.pv)) {
@@ -3531,6 +3543,7 @@
     document.body.appendChild(wrap);
     place();
     const last = P.last && $(`.pitem[data-pv="${CSS.escape(P.last)}"]`, pp);
+    showCat(last ? last.closest('.pgrp').dataset.cat : (cats.some(([c]) => c === P.cat) ? P.cat : cats[0][0]));
     if (last) { const g = last.closest('.pgrp'); if (g) g.open = true; last.classList.add('last'); }
     if (list) { list.scrollTop = P.scroll; if (last) { const lr = last.getBoundingClientRect(), r = list.getBoundingClientRect(); if (lr.top < r.top || lr.bottom > r.bottom) last.scrollIntoView({ block: 'center' }); } }
     const f = $('[data-role=pfind]', wrap); if (f) f.focus({ preventScroll: true });
