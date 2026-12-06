@@ -1,5 +1,5 @@
 /* macOS look only: arrange the top of the window like the Mac design. One title row: traffic lights, "Show Captain", the
-   project name, the view switcher in the middle, Mini window / Devices / Save on the right. The toolbar row below keeps
+   project name, the view switcher in the middle, Save right after it, Mini window / Devices on the right. The toolbar row below keeps
    Play / Pause / Stop / GO, Edit | Show, Stream Deck, Remote, timecode and fps. The same buttons are moved (not copied),
    so every handler stays as it is; switching to another look puts them back where they were. */
 (function () {
@@ -8,7 +8,7 @@
     ['#projPick', () => document.querySelector('.menubar .brand'), 'after'],
     ['#miniBtn', () => document.querySelector('.menubar-right'), 'prepend'],
     ['#devBtn', () => document.querySelector('#miniBtn'), 'after'],
-    ['#projSave', () => document.querySelector('#devBtn'), 'after']
+    ['#projSave', () => document.querySelector('#projPick'), 'after']        // Edgar: Save sits on the left, next to the project name
   ];
   const homes = new Map();
   let on = false;
