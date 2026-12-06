@@ -53,6 +53,14 @@ app.whenReady().then(async () => {
   const after = await run(`(() => { const b = document.querySelector('#fireGrid .fitem').getBoundingClientRect(); return { l: b.left, t: b.top }; })()`);
   check('zoom is around the pointer (element under it stays put)', Math.abs(after.l - (before.px - 5)) < 3 && Math.abs(after.t - (before.py - 5)) < 3, [before, after]);
   check('real element size unchanged', await run(`__sc.S.fire.items[0].w === 2 * 1 && __sc.S.fire.items[0].h === 2`) || await run(`__sc.S.fire.items[0].w > 0`));
+  // the plain wheel (no Ctrl), Windows and Mac: zooms around the pointer, out as well as in
+  await run(`__sc.fireZoomTo(1)`); await sleep(150);
+  await run(`(() => { const s = document.querySelector('#fireScroll'); s.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: ${before.px}, clientY: ${before.py} })); })()`); await sleep(150);
+  const zp = await run(`__sc.fireZoom`);
+  check('plain wheel zooms in (about 10% a notch)', zp > 1.05 && zp < 1.2, zp);
+  await run(`(() => { const s = document.querySelector('#fireScroll'); s.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100, clientX: ${before.px}, clientY: ${before.py} })); })()`); await sleep(150);
+  check('plain wheel the other way zooms out', (await run(`__sc.fireZoom`)) < zp);
+  await run(`__sc.fireZoomTo(1)`);
   // middle button pan
   await run(`__sc.fireZoomTo(2)`); await sleep(200);
   const sl0 = await run(`document.querySelector('#fireScroll').scrollLeft`);

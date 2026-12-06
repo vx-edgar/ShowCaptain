@@ -4583,9 +4583,9 @@
   function bindFireZoom() {
     const scr = $('#fireScroll'); if (!scr) return;
     scr.addEventListener('wheel', (e) => {
-      if (!S.ui.fireEdit || !(e.ctrlKey || e.metaKey)) return;
+      if (!S.ui.fireEdit || !e.deltaY) return;      // Edit: the plain wheel zooms (Windows and Mac); Ctrl / Cmd + wheel and a trackpad pinch land here too
       e.preventDefault();
-      fireZoomTo(fireZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY);
+      fireZoomTo(fireZoom * Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0009), e.clientX, e.clientY);      // a mouse notch is about 10 %, a trackpad swipe is smooth
     }, { passive: false });
     scr.addEventListener('mousedown', (e) => { if (e.button === 1 && S.ui.fireEdit) e.preventDefault(); }, true);       // no auto-scroll cursor
     scr.addEventListener('pointerdown', (e) => {
