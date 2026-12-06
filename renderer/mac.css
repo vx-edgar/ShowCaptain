@@ -25,6 +25,11 @@ html[data-flavor="mac"] select, html[data-flavor="mac"] textarea, html[data-flav
 html[data-flavor="mac"] .dock, html[data-flavor="mac"] .devgrp, html[data-flavor="mac"] .preview-tc, html[data-flavor="mac"] .mrow { border-radius: 10px; }
 html[data-flavor="mac"] .modal, html[data-flavor="mac"] .devwin, html[data-flavor="mac"] .menu { border-radius: 12px; }
 html[data-flavor="mac"] .seg.bmode { border-radius: 9px; }
-html[data-flavor="mac"] .menu, html[data-flavor="mac"] .modal { -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); }
+/* no blur anywhere: live blur over the window made the top and bottom bars flicker and ghost on a Mac */
+html[data-flavor="mac"] .menu, html[data-flavor="mac"] .modal, html[data-flavor="mac"] .devwin, html[data-flavor="mac"] .dock, html[data-flavor="mac"] .tl-rulerrow, html[data-flavor="mac"] .preview-tc, html[data-flavor="mac"] .firepage.editing > .fire-list, html[data-flavor="mac"] .firepage.editing > .fire-insp, html[data-flavor="mac"] .statusbar, html[data-flavor="mac"] .toolbar-bar, html[data-flavor="mac"] .devback { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-flavor="mac"] .menu { background: var(--w-dialog); }
 /* Surface buttons: light-to-base gradient with a thin top highlight, drawn once, no blur */
 html[data-flavor="mac"] .fitem::before { border-radius: var(--rr, 10px); box-shadow: 0 1px 3px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.28); background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 60%); background-blend-mode: soft-light; }
+/* panels beside the Surface stay solid, so the page picture never shows through them */
+html[data-flavor="mac"] .firepage.editing > .fire-list, html[data-flavor="mac"] .firepage.editing > .fire-insp { background: var(--w-dialog) !important; }
+html[data-flavor="mac"] .statusbar, html[data-flavor="mac"] .toolbar-bar { background: var(--w-solid); }

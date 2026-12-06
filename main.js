@@ -598,7 +598,8 @@ ipcMain.handle('look:set', (e, o) => {
   nativeTheme.themeSource = win11 ? (o.dark ? 'dark' : 'light') : 'system';     // title bar follows the look
   const mica = win11 && micaOk() && typeof w.setBackgroundMaterial === 'function';
   try {
-    if (process.platform === 'darwin' && win11 && typeof w.setVibrancy === 'function') { w.setBackgroundColor('#00000000'); w.setVibrancy('under-window'); if (w.__held && !w.__waitUi) setTimeout(() => showHeld(w), 120); return { mica: true }; }   // macOS glass: transparent page over the window vibrancy
+    // macOS: no window vibrancy. A transparent window over live blur left ghost text and flicker in the top / bottom bars, so the Mac look draws solid colours.
+    if (process.platform === 'darwin') { try { w.setVibrancy(null); } catch (_) { /* ignore */ } w.setBackgroundColor(bg); if (w.__held && !w.__waitUi) setTimeout(() => showHeld(w), 120); return { mica: false }; }
     if (mica) { w.setBackgroundColor('#00000000'); w.setBackgroundMaterial(o.backdrop === 'acrylic' ? 'acrylic' : 'mica'); }
     else { if (process.platform === 'darwin' && typeof w.setVibrancy === 'function') w.setVibrancy(null); if (typeof w.setBackgroundMaterial === 'function' && process.platform === 'win32') w.setBackgroundMaterial('none'); w.setBackgroundColor(bg); }
   } catch (_) { showHeld(w); return { mica: false }; }
