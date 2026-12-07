@@ -86,6 +86,11 @@ jobs:
         if: env.BUILD_TYPE != 'full'
         run: npx electron-builder --config build-${{ env.BUILD_TYPE }}.js --win portable --x64 --publish never
 
+      # Run number into package.json so the app can tell whether a newer build of the same version exists (Help > Check for updates).
+      - name: Stamp the build number (full app)
+        if: env.BUILD_TYPE == 'full'
+        run: node -e "const f='package.json',p=JSON.parse(require('fs').readFileSync(f));p.scBuild=process.env.GITHUB_RUN_NUMBER+' '+process.env.GITHUB_SHA.slice(0,7);require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+
       - name: Build portable .exe and installer (full app)
         if: env.BUILD_TYPE == 'full'
         run: npx electron-builder --win portable nsis --x64 --publish never
