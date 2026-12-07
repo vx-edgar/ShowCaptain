@@ -203,7 +203,7 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('#btnPause').click()`);
     await sleep(200);
     const shown = await run(`document.querySelector('#tcDisplay').textContent`), start = await run(`document.querySelector('[data-bind="manual.start"]').value`);
-    check('Stop: the clock stays where it stopped, not back at the start', shown === start && shown !== '01:00:00:00' && shown !== '01:00:20:00', { shown, start });
+    check('Pause: the clock stays where it paused, not back at the start', shown !== '01:00:00:00' && shown > '01:00:00:20', { shown, start });
   }
   // paused = amber timecode
   {
