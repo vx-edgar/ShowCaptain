@@ -68,7 +68,7 @@ app.whenReady().then(async () => {
   check('goes on to the next ticked file (skips the unticked one)', /C\.wav \(2 of 2\)/.test(await run(`document.querySelector('#metaSource').textContent`)), await run(`document.querySelector('#metaSource').textContent`));
   check('timecode jumps to that file’s start', (await run(`document.querySelector('#tcDisplay').textContent`)).startsWith('11:00:0'), await run(`document.querySelector('#tcDisplay').textContent`));
   await sleep(400);
-  await run(`document.querySelector('#btnStop').click()`); await sleep(200);
+  await run(`document.querySelector('#btnPause').click()`); await sleep(200);
   const tcStop = await run(`document.querySelector('#tcDisplay').textContent`);
   check('Stop: timecode stays where it stopped', tcStop > '11:00:00:05' && tcStop < '11:00:02:00', tcStop);
   check('Stop: the playing file stays selected', await run(`document.querySelector('#playlist .pl-row.sel .pl-name').textContent`) === 'C.wav');

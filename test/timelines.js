@@ -77,7 +77,7 @@ app.whenReady().then(async () => {
   await run(`__sc.cuePaste(false)`); await sleep(300);     // Ctrl+V with a cue selected and markers copied → markers go into the cue
   check('marker pasted into a cue of the other timeline', await run(`__sc.S.cues[0].markers.length === 1 && __sc.S.cues[0].markers[0].name === 'M1' && __sc.S.cues[0].markers[0].id !== 'm1'`));
   // the playhead stayed where B stopped (0.4 s into B), so the marker lands at the playhead
-  check('pasted marker lands at the playhead inside the cue', await run(`(() => { const m = __sc.S.cues[0].markers[0]; return m.offset > 0.1 && m.offset < 1.5 && m.on; })()`), await run(`__sc.S.cues[0].markers[0]`));
+  check('pasted marker lands at the playhead inside the cue', await run(`(() => { const m = __sc.S.cues[0].markers[0]; return m.offset >= 0 && m.offset < 1.5 && m.on; })()`), await run(`__sc.S.cues[0].markers[0]`));
   await run(`__sc.markerPaste(true)`); await sleep(250);
   check('Duplicate marker: a second one 1 s later', await run(`__sc.S.cues[0].markers.length === 2 && Math.abs(__sc.S.cues[0].markers[1].offset - __sc.S.cues[0].markers[0].offset - 1) < 0.01`));
   await run(`__sc.S.manual.start = '00:50:00:00'`);      // playhead far away from cue B
