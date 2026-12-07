@@ -4418,7 +4418,8 @@
     for (const k of ['backgroundImage', 'backgroundRepeat', 'backgroundSize', 'backgroundPosition']) scr.style[k] = !inFrame && bgc ? bgc[k] : '';
     const bgBlur = bgc ? (pg.bg.blur || 0) * bgk : 0;
     const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
-      + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '');
+      + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '')
+      + (edit && bgBlur > 0 ? '<i class="fgridl"></i>' : '');     // the blur also blurs the grid lines under it: draw them again on top, sharp
     grid.innerHTML = bgHtml + shown.map((it) => {
       const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${roundPx(it.w * cell, it.h * cell, cell)}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${lvars(it)}`;
       const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
