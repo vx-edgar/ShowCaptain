@@ -794,9 +794,9 @@
     }
   }
 
-  function stopNow() {
+  function stopNow(atEnd) {   // atEnd === true: the cue ran out by itself, so the playhead stays at its end; the Stop button (or Esc, remote, mini) ends the run and the playhead goes back to where it began
     if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
-    if (E.active && !E.active.tod) {             // the playhead stays where it stopped (cue end, or where Stop was pressed) instead of jumping back
+    if (atEnd === true && E.active && !E.active.tod) {
       const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
       const key = S.manual.mode === 'file' ? 'fileStart' : 'start';
       S.manual[key] = TC.framesToString(Math.round(p * E.rate.fps), E.rate);
@@ -1077,7 +1077,7 @@
       if (a.kind === 'cue' && a.onEnd === 'loop') await begin(cueSpec(a.index));
       else if (a.kind === 'cue' && a.onEnd === 'next' && a.index + 1 < S.cues.length) { await begin(cueSpec(a.index + 1)); }
       else if (a.kind === 'cue' && a.onEnd === 'goto' && a.gotoCue >= 1 && a.gotoCue <= S.cues.length) { await begin(cueSpec(a.gotoCue - 1)); }
-      else { stopNow(); setStatus(a.label + ' finished'); }
+      else { stopNow(true); setStatus(a.label + ' finished'); }
     } catch (err) { setStatus(err.message, 'err'); stopNow(); }
     finally { ending = false; highlightCues(); }
   }
@@ -1105,6 +1105,7 @@
       else if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
       if (E.active && E.active.kind === 'cue') { fireMarkers(E.mkPrev, pos); }
       E.mkPrev = pos;
+      showTcFrame(pos);                                           // clock display follows every frame, not the 40 ms UI tick (that made it stutter)
       const frame = Math.floor(outPos(pos) * E.rate.fps + 1e-9);   // what is sent (send offset included)
       if (frame !== E.lastFrame) {
         E.lastFrame = frame;
@@ -1136,6 +1137,11 @@
     $('#metaSource').textContent = m.mode === 'ext' ? 'External TC · ' + chaseSrcName() + (E.chaseT != null ? '' : ' · waiting') : m.mode === 'native' ? 'Manual · Generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
     highlightCues();
     updatePlayhead();
+  }
+
+  function showTcFrame(pos) {
+    const frame = Math.max(0, Math.floor(pos * E.rate.fps + 1e-9));
+    if (frame !== E.shownFrame) { E.shownFrame = frame; $('#tcDisplay').textContent = TC.framesToString(frame, E.rate); }
   }
 
   function updateUi(now) {
@@ -7423,7 +7429,9 @@
     const { lo, hi } = tlRange(), span = hi - lo, pad = span * 0.03;
     const minPps = W / (span + 2 * pad);
     if (TL.pps < minPps) TL.pps = minPps;
-    const maxT0 = hi + pad - W / TL.pps;
+    // while playing, allow room ahead of the playhead so Follow can page-jump once; without it the view re-pinned (and redrew) on every tick past the end
+    const ahead = E.active && E.clock.running ? clockPos() + 0.9 * W / TL.pps : hi;
+    const maxT0 = Math.max(hi, ahead) + pad - W / TL.pps;
     TL.t0 = Math.max(lo - pad, Math.min(maxT0, TL.t0));
   }
   function playheadSec(now) {
@@ -7564,7 +7572,7 @@
       if (x > W * 0.92 || x < 0) { const old = TL.t0; TL.t0 = pos - (W * 0.1) / TL.pps; clampView(W); if (Math.abs(TL.t0 - old) > 1e-6) { renderTimeline(); return; } }   // at the end of the timeline already: just move the playhead
     }
     // an open cue that is playing (or a playhead past the last cue) makes the timeline longer: redraw twice a second
-    if (E.clock.running && E.active && !TL.drag && (now || performance.now()) - (TL.grewAt || 0) > 500) {
+    if (E.clock.running && E.active && !TL.drag && (now || performance.now()) - (TL.grewAt || 0) > 2000) {
       const c = E.active.kind === 'cue' ? S.cues[E.active.index] : null, g = c && cueGeom(c);
       if ((g && g.open) || pos > tlRange().hi - 0.6) { TL.grewAt = now || performance.now(); renderTimeline(); }
     }
