@@ -1334,3 +1334,10 @@ html #fireListDock > .dock-head .spacer { flex: 1 1 0; min-width: 0; }
 .deck-pop .dkadd select { flex: 1 1 12rem; min-width: 0; }
 /* Grid lines drawn again above a blurred page background (same pattern as the grid itself, so every look and the dense grid match) */
 .fgridl { position: absolute; inset: 0; pointer-events: none; z-index: 0; background-color: transparent; background-image: inherit; background-size: inherit; background-position: inherit; background-repeat: inherit; }
+
+/* Help > Check for updates */
+.update-modal { width: min(28rem, 92vw); }
+.update-modal p { line-height: 1.5; margin: .6rem 0 1rem; }
+.upd-bar { height: .45rem; border-radius: .25rem; background: var(--line, rgba(128,128,128,.3)); overflow: hidden; margin-bottom: 1rem; }
+.upd-bar > div { height: 100%; width: 0; background: var(--accent, #0067c0); }
+.upd-bar.hidden { display: none; }
