@@ -304,3 +304,6 @@ html[data-flavor="mac"] .menu-wrap > .menu { margin-top: 6px; }
 /* Edgar: collapsed side tabs are flat against the edge and rounded on the side facing the Surface (the left tab is turned 180°, so its corners are set the other way round) */
 html[data-flavor="mac"] .fire-tab-l { border-radius: 10px 0 0 10px; border-left: 1px solid var(--w-cardline, var(--line)); border-right: 0; }
 html[data-flavor="mac"] .fire-tab-r { border-radius: 10px 0 0 10px; border-right: 0; }
+/* Edgar: the title row is taller so the view switcher sits in the middle, clear of the window's top edge (traffic lights moved to match in main.js) */
+html.macbar .menubar { min-height: 46px; padding-top: 7px; padding-bottom: 7px; box-sizing: border-box; align-items: center; }
+html.macbar .menubar .viewsw { align-self: center; }

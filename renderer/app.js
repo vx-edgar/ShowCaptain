@@ -3524,7 +3524,7 @@
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
       <div class="addrow ppick-wrap">
-        <button class="btn small" data-ma="presetmenu" aria-expanded="false">★ Insert preset… ▾</button>
+        <button class="btn small" data-ma="presetmenu" aria-expanded="false"><span class="pstar" aria-hidden="true">★</span> Insert preset… ▾</button>
         <div class="ppick hidden" data-role="ppick">${presetPickHtml(ctx)}</div>
       </div></div>`;
   }
