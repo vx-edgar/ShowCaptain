@@ -8032,6 +8032,44 @@
     document.body.appendChild(wrap);
     wrap.querySelector('.modal-actions button').focus();
   }
+  // Help ▸ Check for updates: asks GitHub's Releases page (main.js / updater.js). Installed Windows copy can download and install;
+  // portable .exe and Mac only open the download page. Nothing is installed or closed without a click.
+  async function showUpdate(found) {
+    const n = window.native;
+    if (!n.updateCheck || document.querySelector('.update-modal')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-back';
+    wrap.innerHTML = '<div class="modal update-modal" role="dialog" aria-modal="true" aria-label="Check for updates"><h2>Updates</h2><p class="upd-msg">Checking…</p><div class="upd-bar hidden"><div></div></div><div class="modal-actions"></div></div>';
+    const msg = wrap.querySelector('.upd-msg'), bar = wrap.querySelector('.upd-bar'), act = wrap.querySelector('.modal-actions');
+    const done = () => wrap.remove();
+    const btn = (label, fn, primary) => { const b = document.createElement('button'); b.className = 'btn small' + (primary ? ' primary' : ''); b.textContent = label; b.addEventListener('click', fn); act.appendChild(b); return b; };
+    const only = (text, ...bs) => { msg.textContent = text; act.innerHTML = ''; bs.forEach((x) => btn(...x)); const f = act.querySelector('.primary') || act.querySelector('button'); if (f) f.focus(); };
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) done(); });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } });
+    document.body.appendChild(wrap);
+    const showNew = (r) => {
+      const label = 'Show Captain ' + r.version + (r.run ? ' (build ' + r.run + ')' : '');
+      if (!r.canInstall) { only(label + ' is available. Open the download page to get it.', ['Download page', () => { n.updatePage(); done(); }, true], ['Later', done]); return; }
+      const mb = r.size ? ' (' + Math.round(r.size / 1048576) + ' MB)' : '';
+      only(label + ' is available' + mb + '. It is installed over this copy; your settings and projects stay.', ['Download and install', async () => {
+        only('Downloading…'); bar.classList.remove('hidden');
+        if (n.onUpdateProgress && !showUpdate.hooked) { showUpdate.hooked = true; n.onUpdateProgress((f) => { const b = document.querySelector('.upd-bar div'); if (b) b.style.width = Math.round(f * 100) + '%'; }); }
+        const d = await n.updateDownload().catch((e) => ({ ok: false, message: e.message }));
+        bar.classList.add('hidden');
+        if (!d.ok) { only('The download did not work: ' + (d.message || 'unknown error'), ['Download page', () => { n.updatePage(); done(); }], ['Close', done, true]); return; }
+        only('Ready. Show Captain will close and the installer opens (Windows asks for permission once). Save your project first.', ['Install now', async () => {
+          const r2 = await n.updateRun().catch((e) => ({ ok: false, message: e.message }));
+          if (!r2.ok) only(r2.message || 'Could not start the installer.', ['Close', done, true]);
+        }, true], ['Later', done]);
+      }, true], ['Download page', () => { n.updatePage(); done(); }], ['Later', done]);
+    };
+    if (found) { showNew(found); return; }
+    const r = await n.updateCheck().catch((e) => ({ status: 'error', message: e.message }));
+    if (r.status === 'new') showNew(r);
+    else if (r.status === 'current') only('Show Captain is up to date.', ['Close', done, true]);
+    else if (r.status === 'off') only('This test build does not check for updates.', ['Close', done, true]);
+    else only('Could not reach GitHub (' + (r.message || 'no connection') + '). Check the internet connection and try again.', ['Close', done, true]);
+  }
   // Edit ▸ Mouse haptics: the Logitech MX Master 4 taps in Show mode, on GO / Fire now / Test, view switches and alignment snaps
   async function showHaptics() {
     const n = window.native;
@@ -8098,6 +8136,7 @@
       case 'resetlayout': S.ui.leftW = S.ui.rightW = S.ui.tlH = S.ui.fireL = S.ui.fireR = S.ui.fireLOff = S.ui.fireROff = 0; applyLayout(); queueTimeline(); saveUiSoon(); break;
       case 'keys': showKeys(); break;
       case 'about': showAbout(); break;
+      case 'update': showUpdate(); break;
       case 'manual': if (window.native.openManual) window.native.openManual(); break;
       case 'licenses': if (window.native.openLicenses) window.native.openLicenses(); break;
       case 'haptics': showHaptics(); break;
@@ -10066,6 +10105,7 @@
     }
     window.native.onUdpError((m) => setStatus(m, 'err'));
     if (window.native.onAppWarn) window.native.onAppWarn((m) => setStatus(m, 'err'));
+    if (window.native.onUpdateFound) window.native.onUpdateFound((r) => setStatus('Show Captain ' + r.version + ' is available: Help ▸ Check for updates', 'ok'));
     window.native.onChaseTc((t) => chaseIn(t, 0, ART_FPS[t.type & 3]));
     window.native.onChaseError((m) => { setStatus(m, 'err'); chaseShow(m); });
 
