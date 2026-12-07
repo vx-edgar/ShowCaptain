@@ -302,3 +302,6 @@ html[data-flavor="mac"] .seg.bmode button { min-height: 28px; height: auto; line
 /* Edgar: pop-ups (Stream Deck, Remote…) sit clear of the toolbar buttons above them, with the same padding all round */
 html[data-flavor="mac"] .remote-pop { top: calc(100% + 12px); padding: 16px; border-radius: 12px; }
 html[data-flavor="mac"] .menu-wrap > .menu { margin-top: 6px; }
+/* Edgar: collapsed side tabs are flat against the edge and rounded on the side facing the Surface (the left tab is turned 180°, so its corners are set the other way round) */
+html[data-flavor="mac"] .fire-tab-l { border-radius: 10px 0 0 10px; border-left: 1px solid var(--w-cardline, var(--line)); border-right: 0; }
+html[data-flavor="mac"] .fire-tab-r { border-radius: 10px 0 0 10px; border-right: 0; }
