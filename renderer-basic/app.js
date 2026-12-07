@@ -687,13 +687,13 @@
     }
   }
 
-  function stopNow() {
+  function stopNow(atEnd) {   // atEnd === true: the cue ran out by itself, so the playhead stays at its end; the Stop button (or Esc, remote, mini) ends the run and the playhead goes back to where it began
     if (E.tod) { E.tod = false; showTod(); }      // Stop also ends Time of day
-    if (E.active && E.active.plIdx != null) {   // playlist: remember where in the file it stopped, so Play goes on from there
+    if (E.active && E.active.plIdx != null) {   // playlist: a run that ended by itself keeps its place in the file; Stop sends it back to the file start
       const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
-      S.manual.plPos = a.plIdx === S.manual.plIdx ? Math.max(0, p - a.startPos - S.fileTrimMs / 1000) : 0;
+      S.manual.plPos = atEnd === true && a.plIdx === S.manual.plIdx ? Math.max(0, p - a.startPos - S.fileTrimMs / 1000) : 0;
       scheduleSave();
-    } else if (E.active && !E.active.tod) {             // the playhead stays where it stopped (cue end, or where Stop was pressed) instead of jumping back
+    } else if (atEnd === true && E.active && !E.active.tod) {
       const a = E.active, p = Math.max(0, Math.min(clockPos(), isFinite(a.endPos) ? a.endPos : Infinity));
       const key = S.manual.mode === 'file' ? 'fileStart' : 'start';
       S.manual[key] = TC.framesToString(Math.round(p * E.rate.fps), E.rate);
@@ -809,8 +809,8 @@
       else if (a.kind === 'cue' && a.onEnd === 'next' && a.index + 1 < S.cues.length) { await begin(cueSpec(a.index + 1)); }
       else if (a.kind === 'cue' && a.onEnd === 'goto' && a.gotoCue >= 1 && a.gotoCue <= S.cues.length) { await begin(cueSpec(a.gotoCue - 1)); }
       else if (a.plIdx != null && S.manual.plAuto && plNext(a.plIdx) > a.plIdx) { plSelect(plNext(a.plIdx)); await begin(manualSpec()); }   // playlist: the next ticked file
-      else if (a.plIdx != null) { stopNow(); const f = plNext(-1); if (f >= 0) plSelect(f); setStatus(S.manual.plAuto ? 'Playlist finished' : a.label + ' finished'); }
-      else { stopNow(); setStatus(a.label + ' finished'); }
+      else if (a.plIdx != null) { stopNow(true); const f = plNext(-1); if (f >= 0) plSelect(f); setStatus(S.manual.plAuto ? 'Playlist finished' : a.label + ' finished'); }
+      else { stopNow(true); setStatus(a.label + ' finished'); }
     } catch (err) { setStatus(err.message, 'err'); stopNow(); }
     finally { ending = false; highlightCues(); }
   }
@@ -834,6 +834,7 @@
       if (E.active && E.active.tod) syncToTod(now);
       const pos = clockPos(now);
       if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
+      showTcFrame(pos);                                           // clock display follows every frame, not the 40 ms UI tick (that made it stutter)
       const frame = Math.floor(outPos(pos) * E.rate.fps + 1e-9);   // what is sent (send offset included)
       if (frame !== E.lastFrame) {
         E.lastFrame = frame;
@@ -864,6 +865,11 @@
     showOffset();
     $('#metaSource').textContent = m.mode === 'native' ? 'Manual · Native generator' : 'Manual · ' + (m.file ? m.file.name : 'no file');
     highlightCues();
+  }
+
+  function showTcFrame(pos) {
+    const frame = Math.max(0, Math.floor(pos * E.rate.fps + 1e-9));
+    if (frame !== E.shownFrame) { E.shownFrame = frame; $('#tcDisplay').textContent = TC.framesToString(frame, E.rate); }
   }
 
   function updateUi(now) {
