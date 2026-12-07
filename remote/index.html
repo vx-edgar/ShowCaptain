@@ -104,6 +104,9 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .fslider.vert { flex-direction:column-reverse; align-items:stretch; }
 .fslider.vert .ftrack { max-height:none; max-width:56px; min-width:30px; width:45%; align-self:center; flex:1; }
 .fslider.vert .ffill { top:auto; right:0; bottom:0; border-radius:0 0 9px 9px; }
+.fslider.bip .ffill { border-radius:0; }
+.fzero { position:absolute; left:50%; top:-3px; bottom:-3px; width:2px; margin-left:-1px; background:currentColor; opacity:.55; pointer-events:none; z-index:1; }
+.fslider.vert .fzero { left:-3px; right:-3px; top:50%; bottom:auto; width:auto; height:2px; margin:-1px 0 0; }
 .fslider.vert .fthumb { top:auto; left:-4px; right:-4px; width:auto; height:12px; margin:0 0 -6px 0; }
 .fslider.vert .fval, .fslider.vert .flabel { text-align:center; }
 .fitem.sent::before { box-shadow:0 0 0 3px var(--ok); }
@@ -585,8 +588,8 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
       if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
       if (it.kind === 'knob') return `<div class="fitem fknob${LPC(it)}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot">${ico(it, 'kico')}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      return `<div class="fitem fslider${LPC(it)}${it.vertical ? ' vert' : ''}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${ico(it)}${esc(it.label)}</span>
-        <div class="ftrack"><div class="ffill" style="${it.vertical ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${it.vertical ? 'bottom' : 'left'}:${pct}%"></div></div>
+      return `<div class="fitem fslider${LPC(it)}${it.vertical ? ' vert' : ''}${it.bipolar ? ' bip' : ''}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${ico(it)}${esc(it.label)}</span>
+        <div class="ftrack">${it.bipolar ? '<i class="fzero"></i>' : ''}<div class="ffill" style="${fillCss(it, pct)}"></div><div class="fthumb" style="${it.vertical ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div>`;
     }).join('');
     if (window.SCTicker) SCTicker.scan(g);
@@ -606,6 +609,8 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     const l2 = el.querySelector('.mlist'); if (l2) l2.scrollTop = top;
   }
   const fmt = (it, v) => (it.type === 'i' ? String(Math.round(v)) : (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')));
+  // fader fill: from the start, or from the centre on a two-way fader (same as the PC)
+  const fillCss = (it, pct) => { const a = it.bipolar ? Math.min(pct, 50) : 0, b = it.bipolar ? Math.abs(pct - 50) : pct; return it.vertical ? `bottom:${a}%;height:${b}%` : `left:${a}%;width:${b}%`; };
   function paintSlider(it) {
     if (it.kind === 'knob') {
       const k = document.querySelector(`.fknob[data-id="${it.id}"]`); if (!k) return;
@@ -613,7 +618,7 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     }
     const el = document.querySelector(`.fslider[data-id="${it.id}"]`); if (!el) return;
     const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-    el.querySelector('.ffill').style[it.vertical ? 'height' : 'width'] = pct + '%';
+    el.querySelector('.ffill').style.cssText = fillCss(it, pct);
     el.querySelector('.fthumb').style[it.vertical ? 'bottom' : 'left'] = pct + '%';
     const v = el.querySelector('.fval'); if (v) v.textContent = fmt(it, it.value);
   }

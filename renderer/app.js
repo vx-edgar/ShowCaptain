@@ -4254,6 +4254,10 @@
         base.def = clamp(fnum(it.def, base.min), base.min, base.max);
         base.value = clamp(fnum(it.value, base.def), base.min, base.max);
         if (base.kind === 'knob') { base.wrap = !!it.wrap; base.centerBtn = it.centerBtn !== false; }
+        if (base.kind === 'slider' && it.bipolar === true) {      // two-way fader: centre is 0, left goes to -X, right to +X
+          const X = Math.max(Math.abs(base.min), Math.abs(base.max)) || 1;
+          Object.assign(base, { bipolar: true, min: -X, max: X }); base.def = clamp(fnum(it.def, 0), -X, X); base.value = clamp(fnum(it.value, base.def), -X, X);
+        }
       }
       out.items.push(base);
     }
@@ -4454,9 +4458,9 @@
           ${knobSvg(it)}<div class="kfoot">${it.icon ? icoHtml(it, 'kico') : ''}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}</div>${dis}${edit ? rzHtml(it) : ''}</div>`;
       }
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${sel}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" style="${st}">
+      return `<div class="fitem fslider${isVert(it) ? ' vert' : ''}${it.bipolar ? ' bip' : ''}${sel}${it.icon ? ' hasico' : ''}${lposCls(it)}" data-id="${it.id}" style="${st}">
         <span class="flabel">${it.icon ? icoHtml(it) : ''}${esc(it.label)}</span>
-        <div class="ftrack"><div class="ffill" style="${isVert(it) ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
+        <div class="ftrack">${it.bipolar ? '<i class="fzero"></i>' : ''}<div class="ffill" style="${fillCss(it, pct)}"></div><div class="fthumb" style="${isVert(it) ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
     }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
     if (edit) grid.insertAdjacentHTML('beforeend', `<i class="forg v" style="left:${ORGC(g) * cell}px"></i><i class="forg h" style="top:${ORGC(g) * cell}px"></i><span class="forg t" style="left:${ORGC(g) * cell + 4}px;top:${ORGC(g) * cell + 2}px">0,0</span>`);
@@ -5755,10 +5759,11 @@
         <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter', vmix: 'vMix (volume / T-bar)', mil: 'Millumin parameter' }, T)}</select></label>
         ${dest ? `<div class="sdev${dest.ok ? '' : ' bad'}"><span>${esc(dest.text)}</span><button class="linkbtn" data-fa="devices">Devices…</button></div>` : ''}
         ${targetHtml}
-        <div class="grid2">
+        ${it.kind === 'slider' ? `<label title="Two way: the fader rests in the middle at 0 and goes to minus on the left (or bottom) and plus on the right (or top)">Fader type <select data-ff="bipolar"><option value="0"${it.bipolar ? '' : ' selected'}>One way (minimum to maximum)</option><option value="1"${it.bipolar ? ' selected' : ''}>Two way (centre is 0)</option></select></label>` : ''}
+        ${it.bipolar ? `<label title="The fader goes from minus this value on the left to plus this value on the right">Range ± <input type="number" step="any" min="0" data-ff="range" value="${it.max}"></label>` : `<div class="grid2">
           <label>Minimum <input type="number" step="any" data-ff="min" value="${it.min}"></label>
           <label>Maximum <input type="number" step="any" data-ff="max" value="${it.max}"></label>
-        </div>
+        </div>`}
         <div class="grid2">
           ${T === 'osc' ? `<label>Value type <select data-ff="type"><option value="f"${it.type === 'f' ? ' selected' : ''}>Float (0.5)</option><option value="i"${it.type === 'i' ? ' selected' : ''}>Integer (50)</option></select></label>` : ''}
           <label>Start / reset value <input type="number" step="any" data-ff="def" value="${it.def}"></label>
@@ -5951,12 +5956,14 @@
       el.classList.toggle('playing', !!(cid && it && it.actions && it.actions.some((a) => a.type === 'cue' && a.cueId === cid)));
     });
   }
+  // fader fill: from the start, or from the centre on a two-way fader
+  const fillCss = (it, pct) => { const a = it.bipolar ? Math.min(pct, 50) : 0, b = it.bipolar ? Math.abs(pct - 50) : pct; return isVert(it) ? `bottom:${a}%;height:${b}%` : `left:${a}%;width:${b}%`; };
   function paintSliderEl(it) {
     paintDeckDials(it);
     const el = fireEl(it.id); if (!el) return;
     if (it.kind === 'knob') { const sv = $('svg.kn', el); if (sv) sv.outerHTML = knobSvg(it); const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value); return; }
     const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-    $('.ffill', el).style[isVert(it) ? 'height' : 'width'] = pct + '%';
+    $('.ffill', el).style.cssText = fillCss(it, pct);
     $('.fthumb', el).style[isVert(it) ? 'bottom' : 'left'] = pct + '%';
     const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value);
   }
@@ -6615,7 +6622,7 @@
         ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', lpos: it.lpos || '', lsz: it.lsz || 0, isz: it.isz || 0, lpd: it.lpd, trans: it.trans || 0 }
-        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
+        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), bipolar: !!it.bipolar, min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' }
     };
   }
@@ -6935,7 +6942,7 @@
       if (it.type === 'i') v = Math.round(v);
       it.value = clamp(v, it.min, it.max);
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      $('.ffill', el).style[isVert(it) ? 'height' : 'width'] = pct + '%';
+      $('.ffill', el).style.cssText = fillCss(it, pct);
       $('.fthumb', el).style[isVert(it) ? 'bottom' : 'left'] = pct + '%';
       const fv = $('.fval', el); if (fv) fv.textContent = fmtSlider(it, it.value);
     };
@@ -7265,6 +7272,12 @@
         if (it.min > it.max) { const m = it.min; it.min = it.max; it.max = m; }
         it.def = clamp(it.def, it.min, it.max); it.value = clamp(it.value, it.min, it.max);
       }
+      else if (f === 'bipolar' && it.kind === 'slider') {
+        it.bipolar = t.value === '1';
+        if (it.bipolar) { const X = Math.max(Math.abs(it.min), Math.abs(it.max)) || 1; it.min = -X; it.max = X; it.def = 0; it.value = 0; }
+        else { it.min = 0; it.def = clamp(it.def, 0, it.max); it.value = clamp(it.value, 0, it.max); }
+      }
+      else if (f === 'range' && it.bipolar) { const X = Math.abs(Number(t.value)) || 1; it.min = -X; it.max = X; it.def = clamp(it.def, -X, X); it.value = clamp(it.value, -X, X); }
       else if (f === 'type') { it.type = t.value === 'i' ? 'i' : 'f'; }
       else if (f === 'orient') it.orient = ['h', 'v'].includes(t.value) ? t.value : 'auto';
       else if (f === 'onRelease') it.onRelease = t.value === '1';
