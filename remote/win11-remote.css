@@ -89,4 +89,3 @@ html[data-flavor="mac"] .kn .karc, html[data-flavor="mac"] .kn .karc-t { display
 html[data-flavor="mac"] .kn .karc-t { stroke: rgba(255,255,255,.14); }
 html[data-flavor="mac"] .kn .karc { stroke: var(--accent); }
 html[data-flavor="mac"] .fitem::before, html[data-flavor="mac"] .fbtn.playing::after { corner-shape: round; }
-html[data-flavor="mac"] #pages button.on, html[data-flavor="mac"] .seg button.on, html[data-flavor="mac"] button.on { font-weight: 400; }
