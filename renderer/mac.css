@@ -315,3 +315,7 @@ html.macbar .menubar { min-height: 56px; padding-top: 12px; padding-bottom: 12px
 /* TC Cue window (renderer-basic): the same 56 px title row as Surface / TC Timeline, so the view switcher sits in the middle with room above */
 html[data-flavor="mac"] body .topbar, html[data-flavor="mac"][data-ui] body .topbar { height: 56px !important; min-height: 56px; padding-top: 0; padding-bottom: 0; }
 html[data-flavor="mac"][data-ui] body .topbar .viewsw { height: 32px; }
+/* a switcher / console has two rows of fields: shown as one SELECTED panel */
+html[data-flavor="mac"] #devBody .devrow[data-kind].mdopen:has(+ .devrow.sub.mdopen) { margin-bottom: 0; border-bottom: 0; border-radius: 12px 12px 0 0; padding-bottom: 6px; }
+html[data-flavor="mac"] #devBody .devrow.sub[data-kind].mdopen { margin-top: 0; border-top: 0; border-radius: 0 0 12px 12px; padding-top: 6px; }
+html[data-flavor="mac"] #devBody .devrow.sub[data-kind].mdopen::before { content: none; }

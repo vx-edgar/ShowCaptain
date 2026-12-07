@@ -2508,23 +2508,24 @@
       }
     });
     body.querySelectorAll('.devrow[data-kind]').forEach((row) => {
-      if (row.previousElementSibling && row.previousElementSibling.classList.contains('mdcard')) return;
-      const key = row.dataset.kind + ':' + row.dataset.n, v = (sel) => { const e = row.querySelector(sel); return e ? (e.tagName === 'SELECT' ? (e.options[e.selectedIndex] || {}).text || '' : e.value) : ''; };
+      if (row.classList.contains('sub') || (row.previousElementSibling && row.previousElementSibling.classList.contains('mdcard'))) return;   // a switcher / console's second row belongs to the same device: one card
+      const key = row.dataset.kind + ':' + row.dataset.n, rows = devMacRows(body, key), v = (sel) => { const e = rows.map((r) => r.querySelector(sel)).find(Boolean); return e ? (e.tagName === 'SELECT' ? (e.options[e.selectedIndex] || {}).text || '' : e.value) : ''; };
       const sec = row.closest('.dsec'), product = sec ? (sec.querySelector('.dsec-h') || {}).textContent || '' : '';
       const on = (row.querySelector('[data-dv="on"]') || {}).checked;
       const name = v('[data-dv="name"]') || 'Unnamed', ip = v('[data-dv="ip"]'), port = v('[data-dv="port"]'), model = v('[data-dv="model"]');
       const card = document.createElement('div'); card.className = 'mdcard' + (key === devMacSel ? ' sel' : ''); card.dataset.mk = key; card.tabIndex = 0;
       card.innerHTML = `<i class="mddot${on ? ' on' : ''}" title="${on ? 'Commands go to this one' : 'Switched off: no commands go to it'}"></i><div class="mdtxt"><b>${esc(name)} · ${esc(model || product.trim())}</b><small>${esc(ip || 'No IP address yet')}${port ? ' · port ' + esc(port) : ''}</small></div><button type="button" class="btn small" data-mdedit>${key === devMacSel ? 'Done' : 'Edit'}</button>`;
       row.before(card);
-      row.classList.toggle('mdopen', key === devMacSel);
+      rows.forEach((r) => r.classList.toggle('mdopen', key === devMacSel));
       if (key === devMacSel) row.dataset.mdsel = 'SELECTED · ' + name;
     });
   }
+  const devMacRows = (body, key) => { const [k, n] = key.split(':'); return [...body.querySelectorAll(`.devrow[data-kind="${k}"][data-n="${n}"]`)]; };
   function devMacPick(card) {
     const k = card.dataset.mk; devMacSel = devMacSel === k ? '' : k;
     const body = $('#devBody');
     body.querySelectorAll('.mdcard').forEach((c) => { const sel = c.dataset.mk === devMacSel; c.classList.toggle('sel', sel); const b = c.querySelector('[data-mdedit]'); if (b) b.textContent = sel ? 'Done' : 'Edit';
-      const row = c.nextElementSibling; if (row && row.classList.contains('devrow')) { row.classList.toggle('mdopen', sel); if (sel) row.dataset.mdsel = 'SELECTED · ' + ((c.querySelector('b') || {}).textContent || '').split(' · ')[0]; } });
+      const rows = devMacRows(body, c.dataset.mk); rows.forEach((r) => r.classList.toggle('mdopen', sel)); if (sel && rows[0]) rows[0].dataset.mdsel = 'SELECTED · ' + ((c.querySelector('b') || {}).textContent || '').split(' · ')[0]; });
     const r = devMacSel && body.querySelector('.devrow.mdopen [data-dv="name"]'); if (r) r.focus({ preventScroll: true });
   }
   function devLayout() {

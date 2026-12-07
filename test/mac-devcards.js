@@ -32,5 +32,11 @@ app.whenReady().then(async () => {
   await run(`(() => { const i = document.querySelector('#devBody .devrow[data-kind="wodir"] [data-dv="ip"]'); i.value = '10.0.0.9'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(400);
   check('editing still changes the device', await run(`__sc.S.devices.wo.directors[0].ip`) === '10.0.0.9', await run(`__sc.S.devices.wo.directors[0].ip`));
   check('product settings fold into "Settings and help"', await run(`!!document.querySelector('#devBody details.msettings [data-dvs="wo.wo6"]')`));
+  // a switcher / console has two rows of fields but is one device: one card, and its SELECTED panel shows both rows
+  await run(`(() => { const D = __sc.S.devices; D.sw.push({ id: 's1', name: 'Switcher 1', ip: '', on: true, model: 'barco', port: 9999 }); D.lx.push({ id: 'l1', name: 'Console 1', ip: '', on: true }); Object.assign(D, __sc.cleanDevices(D)); __sc.openDevices(); })()`); await sleep(500);
+  check('one switcher = one card', await run(`document.querySelectorAll('#devBody .mdcard[data-mk^="sw:"]').length`) === 1);
+  check('one console = one card', await run(`document.querySelectorAll('#devBody .mdcard[data-mk^="lx:"]').length`) === 1);
+  await run(`document.querySelector('#devBody .mdcard[data-mk^="sw:"]').click()`); await sleep(200);
+  check('Edit opens both of its rows', await run(`document.querySelectorAll('#devBody .devrow[data-kind="sw"].mdopen').length`) === 2);
   console.log(failed ? 'FAILED' : 'PASS mac-devcards'); app.exit(failed ? 1 : 0);
 });
