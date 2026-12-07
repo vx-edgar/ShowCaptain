@@ -39,6 +39,7 @@
       "pjscan.js",
       "devscan.js",
       "safefile.js",
+      "updater.js",
       "popkeys.js",
       "autostart.js",
       "streamdeck.js",

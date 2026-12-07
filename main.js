@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -234,7 +234,7 @@ function createWindow(m) {
     show: false,                           // shown once the page has applied its look (look:set below), so the old UI never flashes
     title: MODES[mode].title,
     autoHideMenuBar: true,
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } } : {}),      // Mac: traffic lights inside our top bar
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 21 } } : {}),      // Mac: traffic lights inside our top bar
     ...(TBO ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#e6e9ee', height: 40 } } : {}),     // our top bar is the title bar; Windows draws min / max / close on it (AOT sits left of them)
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -430,6 +430,45 @@ ipcMain.on('app:licenses', () => openDoc('licenses'));
 ipcMain.handle('app:about', () => { const pk = require('./package.json'); return { version: (pk.scLabel || pk.version) + (pk.scBuild ? ' · build ' + String(pk.scBuild).slice(0, 40) : '') }; });      // scBuild: run number + commit, stamped by the build workflow, so a test copy can be told apart
 ipcMain.on('app:github', () => { shell.openExternal('https://github.com/vx-edgar').catch(() => {}); });      // only this one address
 ipcMain.on('app:mail', () => { const pk = require('./package.json'), v = String(pk.scLabel || pk.version).replace(/[^\w .\-]/g, '').slice(0, 40); shell.openExternal('mailto:ednalla.92988@gmail.com?subject=' + encodeURIComponent('Show Captain bug (version ' + v + ')') + '&body=' + encodeURIComponent('Show Captain version: ' + v + '\n\nWhat happened:\n')).catch(() => {}); });      // bug reports: only this one address
+
+// Update check (updater.js): looks at the GitHub Releases page for a newer full build. Installed Windows copy: downloads the Setup
+// file and starts it (after the user said yes); portable .exe and Mac: only open the download page. No token, public repo only.
+let upd = null, updFile = null, updBusy = false;
+const updCanInstall = () => process.platform === 'win32' && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
+async function updCheck() {
+  if (ONLY) return { status: 'off' };      // one-view test builds never update
+  if (process.argv.includes('--sc-test') && process.env.SC_UPDATE_FAKE) return JSON.parse(process.env.SC_UPDATE_FAKE);      // tests only
+  try {
+    const pk = require('./package.json'), U = require('./updater.js');
+    upd = U.pickNewer(await U.fetchReleases((u, o) => net.fetch(u, o)), { version: pk.scLabel || pk.version, run: parseInt(String(pk.scBuild || ''), 10) || 0 });
+    updFile = null;
+    return upd ? { status: 'new', version: upd.version, run: upd.run, canInstall: updCanInstall() && !!upd.setup, size: upd.setup ? upd.setup.size : 0 } : { status: 'current' };
+  } catch (err) { logLine('update', 'Check failed: ' + err.message); return { status: 'error', message: String(err.message || err) }; }
+}
+ipcMain.handle('update:check', () => updCheck());
+ipcMain.handle('update:download', async (e) => {
+  if (!upd || !upd.setup || !updCanInstall()) return { ok: false, message: 'No update to install' };
+  if (updBusy) return { ok: false, message: 'Already downloading' };
+  updBusy = true;
+  try {
+    updFile = await require('./updater.js').download((u, o) => net.fetch(u, o), upd.setup, path.join(app.getPath('temp'), 'show-captain-update'), (f) => { if (!e.sender.isDestroyed()) e.sender.send('update:progress', f); });
+    return { ok: true };
+  } catch (err) { logLine('update', 'Download failed: ' + err.message); return { ok: false, message: String(err.message || err) }; }
+  finally { updBusy = false; }
+});
+ipcMain.handle('update:run', () => {
+  if (!updFile || !fs.existsSync(updFile)) return { ok: false, message: 'Download first' };
+  if ([...runStates.values()].includes('running')) return { ok: false, message: 'Timecode is running. Stop it first, then install.' };
+  try { require('child_process').spawn(updFile, [], { detached: true, stdio: 'ignore' }).unref(); } catch (err) { return { ok: false, message: String(err.message || err) }; }
+  logLine('update', 'Installer started: ' + updFile);
+  setTimeout(() => app.quit(), 600);
+  return { ok: true };
+});
+ipcMain.on('update:page', () => { if (upd && upd.page) shell.openExternal(upd.page).catch(() => {}); });
+app.whenReady().then(() => !process.argv.includes('--sc-test') && setTimeout(async () => {      // quiet check shortly after start: only a status-bar line, never a pop-up
+  const r = await updCheck();
+  if (r.status === 'new' && win && !win.isDestroyed()) win.webContents.send('update:found', r);
+}, 20000));
 ipcMain.handle('mode:info', () => {
   const pref = readModePref();
   const st = readSettings() || {}, th = st.theme && typeof st.theme === 'object' ? st.theme : null;     // the start screen follows the saved theme / look

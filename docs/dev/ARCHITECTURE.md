@@ -56,6 +56,13 @@ Rules:
 - Main-process errors go to `%APPDATA%\Show Captain\logs\show-captain.log` (no pop-up). Save problems are logged and shown in the
   status bar (`app:warn`).
 
+## Updates
+
+`updater.js` (pure functions, tested by `test/test-updater.js`) reads the public GitHub Releases list and picks the newest **full** build
+(`build-<version>-full-<run>`) newer than the running one (version, then run number from `scBuild`, which the workflow stamps in full builds).
+`main.js` ("Update check") exposes `update:check/download/run/page`; the Help menu item is in `renderer/app.js` (`showUpdate`). Installed Windows
+only downloads and starts the Setup .exe (sha256 from GitHub checked, never while timecode runs); portable and Mac open the page. No token.
+
 ## Standing rules that shape the code
 
 - Undo/redo: one shared history (`renderer/undo.js`). Never bind Ctrl+Z / Ctrl+Y elsewhere. Keep selection and view state out of

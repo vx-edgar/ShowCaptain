@@ -1340,3 +1340,14 @@ html #fireListDock > .dock-head .spacer { flex: 1 1 0; min-width: 0; }
 .pstar { color: var(--accent); }
 html[data-ui="win11"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height: 32px !important; height: 32px; padding: 0 14px; font-size: 14px; }
 html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height: 28px !important; height: 28px; font-size: 13px; }
+/* Two-way fader: fill grows from the centre, a thin mark shows 0 */
+.fslider.bip .ffill { border-radius: 0; }
+.fzero { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: currentColor; opacity: .55; pointer-events: none; z-index: 1; }
+.fslider.vert .fzero { left: -3px; right: -3px; top: 50%; bottom: auto; width: auto; height: 2px; margin: -1px 0 0; }
+
+/* Help > Check for updates */
+.update-modal { width: min(28rem, 92vw); }
+.update-modal p { line-height: 1.5; margin: .6rem 0 1rem; }
+.upd-bar { height: .45rem; border-radius: .25rem; background: var(--line, rgba(128,128,128,.3)); overflow: hidden; margin-bottom: 1rem; }
+.upd-bar > div { height: 100%; width: 0; background: var(--accent, #0067c0); }
+.upd-bar.hidden { display: none; }
