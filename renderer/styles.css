@@ -1328,3 +1328,7 @@ html #fireListDock > .dock-head .spacer { flex: 1 1 0; min-width: 0; }
 .cdev.dsec > .dsec-h { font-weight: 600; margin-bottom: .3rem; }
 /* knob arc paths (drawn for the macOS look only; every other look keeps the ring of dots) */
 .kn .karc, .kn .karc-t { display: none; fill: none; stroke-linecap: round; }
+/* Pop-ups that open from the toolbar row inherit its nowrap: let their text wrap inside the pop-up (Stream Deck, Remote…) */
+.toolbar-bar .remote-pop, .menubar-right .remote-pop, .fh-right .remote-pop { white-space: normal; }
+.deck-pop .dkadd { flex-wrap: wrap; }
+.deck-pop .dkadd select { flex: 1 1 12rem; min-width: 0; }
