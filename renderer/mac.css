@@ -319,3 +319,8 @@ html[data-flavor="mac"][data-ui] body .topbar .viewsw { height: 32px; }
 html[data-flavor="mac"] #devBody .devrow[data-kind].mdopen:has(+ .devrow.sub.mdopen) { margin-bottom: 0; border-bottom: 0; border-radius: 12px 12px 0 0; padding-bottom: 6px; }
 html[data-flavor="mac"] #devBody .devrow.sub[data-kind].mdopen { margin-top: 0; border-top: 0; border-radius: 0 0 12px 12px; padding-top: 6px; }
 html[data-flavor="mac"] #devBody .devrow.sub[data-kind].mdopen::before { content: none; }
+/* Edgar: while editing, the device card and its fields are ONE card (header on top, fields below, one accent outline) */
+html[data-flavor="mac"] #devBody .mdcard.sel { margin-bottom: 0; border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--w-divider); box-shadow: none; }
+html[data-flavor="mac"] #devBody .mdcard.sel ~ .devrow[data-kind].mdopen { margin-top: 0; border-color: var(--accent); border-top: 0; border-radius: 0 0 12px 12px; padding-top: 30px; }
+html[data-flavor="mac"] #devBody .mdcard.sel ~ .devrow[data-kind].mdopen:has(+ .devrow.sub.mdopen) { border-radius: 0; }
+html[data-flavor="mac"] #devBody .mdcard.sel ~ .devrow.sub[data-kind].mdopen { padding-top: 6px; }
