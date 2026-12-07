@@ -1094,7 +1094,7 @@ function openMini() {
   });
   guardWindow(mini, 'mini');
   mini.setAlwaysOnTop(true, 'screen-saver');          // stays above other windows, incl. full-screen apps
-  if (process.platform === 'darwin') mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });   // macOS Spaces
+  if (process.platform === 'darwin') mini.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });   // macOS Spaces; without skipTransformProcessType Electron turns the app into a background app for a moment and the Mac menu bar stays on Finder
   mini.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
   mini.once('ready-to-show', () => { if (mini && !mini.isDestroyed()) mini.showInactive(); });   // don't steal focus
   let moveTimer = null;

@@ -23,4 +23,8 @@ a.ok(/macui\.js/.test(R('renderer/index.html')), 'renderer loads macui.js (one-r
 const m = R('main.js');
 a.ok(/titleBarStyle: 'hiddenInset'/.test(m), 'Mac window has the traffic lights in our top bar');
 a.ok(/setSimpleFullScreen/.test(m) && /accelerator: 'Cmd\+F'/.test(m) && /accelerator: 'Cmd\+W'/.test(m), 'Mac Cmd+F / Cmd+W menu items');
+a.ok(/buildMacMenu\(\[\]\)/.test(m) && /Menu\.setApplicationMenu\(Menu\.buildFromTemplate/.test(m), 'Mac menu bar is set at start');
+// setVisibleOnAllWorkspaces without skipTransformProcessType makes the app a background app on macOS: its menu bar never shows (Finder's stays)
+for (const c of m.match(/setVisibleOnAllWorkspaces\([^)]*\)/g) || []) a.ok(/skipTransformProcessType: true/.test(c), 'keeps the Mac menu bar: ' + c);
+a.ok(!/app\.dock\.hide|setActivationPolicy\('accessory'\)/.test(m), 'the app is never hidden from the Dock / menu bar');
 console.log('PASS mac-package');
