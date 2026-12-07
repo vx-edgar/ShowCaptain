@@ -75,7 +75,7 @@ h3 small { color: var(--muted); font-weight: 400; margin-left: .3rem; font-size:
 }
 body[data-state="stopped"] .tc { color: var(--tc-dim); text-shadow: none; }
 body[data-state="paused"] .tc { animation: blink 1.2s steps(2, jump-none) infinite; }
-@keyframes blink { 50% { opacity: .55; } }
+@keyframes blink { 50% { opacity: .22; } }   /* paused: the dim half of the blink (bright half = full) */
 .clock-meta { display: flex; justify-content: center; gap: 1.7rem; margin: .5rem 0 .7rem; }
 .seek { display: flex; align-items: center; gap: .9rem; }
 .seek input[type=range] { flex: 1; }
@@ -186,6 +186,17 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .modal h3 { margin: 0 0 .5rem; }
 .modal p { margin: 0 0 1.2rem; color: var(--muted); }
 .modal-actions { display: flex; justify-content: flex-end; gap: .6rem; }
+.modal.keys-modal { width: 46rem; max-height: 86vh; overflow: auto; }
+.keys-grid { columns: 2 19rem; column-gap: 1.6rem; margin: .4rem 0 1rem; }
+.keys-grid section { break-inside: avoid; margin: 0 0 1rem; }
+.keys-grid h4 { margin: 0 0 .35rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent, var(--muted)); }
+.keys-grid table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.keys-grid td { padding: .28rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.keys-grid tr:last-child td { border-bottom: 0; }
+.keys-grid td.kk { white-space: nowrap; padding-right: 1rem; width: 1%; }
+.keys-grid kbd { display: inline-block; font: 600 .76rem/1.5 inherit; padding: 0 .4rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg, transparent); }
+.keys-grid .kmouse { font-size: .85rem; }
+.keys-grid .kplus { margin: 0 .25rem; color: var(--muted); font-size: .8rem; }
 
 #miniBtn.on { border-color: var(--accent); color: var(--accent); }
 
@@ -223,6 +234,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .vsplit:hover, .hsplit:hover, .vsplit.drag, .hsplit.drag { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .ibtn { background: none; border: 1px solid transparent; color: var(--text); width: 1.7rem; height: 1.5rem; border-radius: 4px; cursor: pointer; font: inherit; line-height: 1; padding: 0; }
 .ibtn.wide { width: auto; padding: 0 .6rem; }
+.ibtn.tlz { width: 2.6rem; height: 2.2rem; font-size: 1.6rem; font-weight: 600; border-color: var(--line); }   /* TC Timeline zoom − / +: twice as big */
 .ibtn:hover { background: var(--hover); border-color: var(--line); }
 .hint.small { font-size: .85rem; padding: .5rem .7rem; margin: 0; border-top: 1px solid var(--line); }
 label.check.small { font-size: .88rem; color: var(--muted); }
@@ -302,15 +314,18 @@ body.dragging-tl, body.dragging-tl * { cursor: ew-resize !important; }
 body.scrubbing, body.scrubbing * { cursor: col-resize !important; }
 
 /* markers + marker pane */
-:root { --mk: color-mix(in srgb, var(--go) 35%, #ffffff); }
-.lane-track .mk { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; cursor: ew-resize; border-left: 2px solid var(--mk); filter: drop-shadow(0 0 5px var(--mk)); }
-.mk .tri { position: absolute; top: 0; left: -11px; width: 22px; height: 100%; background: var(--mk); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.mk span { position: absolute; left: 14px; top: 2px; font: 600 .82rem var(--sans); white-space: nowrap; color: #111; background: var(--mk); padding: 0 .4rem; border-radius: 3px; pointer-events: none; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
-.mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; width: 24px; }   /* wide hit area */
-.mk.sel { border-left-color: #fff; filter: drop-shadow(0 0 7px #fff); }
-.mk.sel .tri { background: #fff; }
+:root { --mk: color-mix(in srgb, var(--go) 35%, #ffffff); --mk-def: color-mix(in srgb, var(--go) 35%, #ffffff); }
+.lane-track .mk { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; cursor: ew-resize; border-left: 2px solid var(--mk); }
+/* marker = a flag: the line runs the full height of the cue layer, the ribbon with the name sits in the middle, pointed end to the right */
+.mk .tri { display: none; }
+.mk span { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); height: 1.25rem; line-height: 1.25rem; font: 600 .78rem/1.25rem var(--sans); white-space: nowrap; color: #111; background: var(--mk);
+  padding: 0 .9rem 0 .4rem; text-align: left; cursor: ew-resize; max-width: 12rem; overflow: hidden; text-overflow: ellipsis;
+  clip-path: polygon(0 0, calc(100% - .55rem) 0, 100% 50%, calc(100% - .55rem) 100%, 0 100%); }
+.mk span:empty { width: .9rem; padding: 0; }
+.mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 16px; }   /* wide hit area along the line */
+.mk.sel { border-left-color: #fff; }
 .mk.sel span { background: #fff; }
-.mk.off { opacity: .4; filter: none; border-left-style: dashed; }
+.mk.off { opacity: .4; border-left-style: dashed; }
 .mk-head { display: flex; align-items: center; justify-content: space-between; margin-top: .3rem; }
 .mk-table { border: 1px solid var(--line); border-radius: 5px; background: var(--inset); }
 .mk-row { display: grid; grid-template-columns: 1rem 1fr auto auto; gap: .6rem; align-items: center; padding: .35rem .6rem; cursor: pointer; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
@@ -352,7 +367,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .fire-grid.edit { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px); background-size: var(--fcell) var(--fcell); }
 .fire-empty { position: absolute; left: 1.2rem; top: 1.2rem; color: var(--muted); max-width: 30rem; }
 .fitem { position: absolute; box-sizing: border-box; padding: 5px; user-select: none; }
-.fitem::before { content: ""; position: absolute; inset: 4px; border-radius: 10px; background: var(--fc); box-shadow: 0 2px 0 #0006, inset 0 1px 0 #fff3; transition: transform .06s, filter .12s; }
+.fitem::before { content: ""; position: absolute; inset: 4px; border-radius: var(--rr, 10px); background: var(--fc); box-shadow: 0 2px 0 #0006, inset 0 1px 0 #fff3; transition: transform .06s, filter .12s; }
 .fitem > * { position: relative; }
 .fbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; text-align: center; color: var(--on); cursor: pointer; }
 .fbtn .flabel { font: 700 1.15rem/1.15 var(--sans); max-width: 92%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
@@ -360,10 +375,10 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .fbtn:hover::before { filter: brightness(1.12); }
 .fbtn.down::before { transform: scale(.965); filter: brightness(.85); }
 .fbtn.fired::before { filter: brightness(1.45); }
-.fbtn.ok::before { box-shadow: 0 0 0 3px var(--ok), 0 0 14px var(--ok); }
-.fbtn.bad::before { box-shadow: 0 0 0 3px var(--danger), 0 0 14px var(--danger); }
+.fbtn.ok::before { box-shadow: 0 0 0 3px var(--ok), 0 0 8px color-mix(in srgb, var(--ok) 25%, transparent); }
+.fbtn.bad::before { box-shadow: 0 0 0 3px var(--danger), 0 0 8px color-mix(in srgb, var(--danger) 25%, transparent); }
 .fire-grid.edit .fitem { cursor: move; }
-.fitem.sel::after { content: ""; position: absolute; inset: 2px; border: 2px dashed #fff; border-radius: 12px; pointer-events: none; }
+.fitem.sel::after { content: ""; position: absolute; inset: 2px; border: 2px dashed #fff; border-radius: calc(var(--rr, 10px) + 2px); pointer-events: none; }
 .fitem .rz { position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; cursor: nwse-resize; z-index: 3; background: linear-gradient(135deg, transparent 50%, #fff 50%, #fff 62%, transparent 62%, transparent 74%, #fff 74%, #fff 86%, transparent 86%); opacity: .9; }
 .fslider { display: flex; flex-direction: column; justify-content: center; gap: .3rem; padding: 10px 16px; cursor: default; }
 .fslider::before { background: var(--panel-2); border: 1px solid var(--line); box-shadow: none; }
@@ -380,7 +395,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .fslider.vert .flabel { text-align: center; }
 /* Monitor pane: device status (NET / CMD / FB) */
 .fmon { display: flex; flex-direction: column; padding: 10px 12px; cursor: pointer; font-size: calc(var(--mscale, 1) * 1rem); }
-.fmon::before { background: var(--panel-2); border: 1px solid var(--line); border-top: 3px solid var(--fc); box-shadow: none; }
+.fmon::before { background: var(--panel-2); border: 1px solid var(--line); box-shadow: none; }
 .fire-grid.edit .fmon { cursor: move; }
 .fmon .mhead { display: flex; align-items: baseline; gap: .5em; padding: 0 2px 4px; }
 .fmon .flabel { font: 600 .95em var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
@@ -403,7 +418,7 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .mled.y { background: var(--ok); border-color: var(--ok); color: var(--on-ok, #000); opacity: 1; }
 .mled.n { border-color: var(--danger); color: var(--danger); opacity: 1; }
 .mrow .mdetail { grid-column: 2 / -1; color: var(--muted); font-size: .72em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mpicks { max-height: 16rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
+.mpicks { flex: none; max-height: 16rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
 .mpicks .devsub { margin-top: .3rem; }
 .swatches { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .swatch { width: 1.7rem; height: 1.7rem; border-radius: 6px; border: 2px solid transparent; cursor: pointer; padding: 0; }
@@ -419,16 +434,19 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .seg button.on[data-mode=edit] { background: var(--accent); color: var(--on-accent); }
 .seg button.on[data-mode=show] { background: var(--ok); color: var(--on-ok); }
 .firepage:not(.editing) .edit-only { display: none; }
-.firepage:not(.editing) .fire-dock { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), 0 0 18px color-mix(in srgb, var(--ok) 35%, transparent); }
+.firepage.editing .show-only { display: none; }
+.firepage:not(.editing) #fireLock { display: inline-flex; align-items: center; gap: .35em; }
+#fireLock .lockico { width: 1em; height: 1em; }
+.firepage:not(.editing) .fire-dock { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 35%, transparent), 0 0 8px color-mix(in srgb, var(--ok) 12%, transparent); }
 .firepage:not(.editing) .fire-scroll { background: color-mix(in srgb, var(--bg) 70%, #000); }
 .fbtn.down::before { transform: scale(.93); filter: brightness(1.55) saturate(1.2); box-shadow: 0 0 0 4px #ffffffaa, 0 0 26px var(--fc); }
 .fbtn.busy::before { background-image: repeating-linear-gradient(135deg, #ffffff38 0 12px, transparent 12px 24px); background-size: 34px 34px; animation: stripes .7s linear infinite; box-shadow: 0 0 0 3px #fff9; }
 @keyframes stripes { to { background-position: 34px 0; } }
-.fbtn.playing::after { content: ""; position: absolute; inset: 2px; border-radius: 14px; border: 3px solid #fff; animation: fpulse 1.1s ease-in-out infinite; pointer-events: none; }
+.fbtn.playing::after { content: ""; position: absolute; inset: 2px; border-radius: calc(var(--rr, 10px) + 4px); border: 3px solid #fff; animation: fpulse 1.1s ease-in-out infinite; pointer-events: none; }
 @keyframes fpulse { 50% { opacity: .25; } }
 .fire-grid.edit .fbtn.playing::after { display: none; }
 .fslider::before { transition: box-shadow .12s, border-color .12s; }
-.fslider.active::before { border-color: var(--fc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc) 55%, transparent), 0 0 24px var(--fc); }
+.fslider.active::before { border-color: color-mix(in srgb, var(--fc) 14%, var(--line)); box-shadow: none; }     /* in use: only a very faint hint, no ring, no glow */
 .fslider.active .ffill { opacity: 1; filter: brightness(1.25); }
 .fslider.active .fthumb { transform: scaleX(1.6); }
 .fslider.active .fval { color: #fff; font-size: 1.12rem; }
@@ -470,10 +488,15 @@ textarea { background: var(--panel-2); color: var(--text); border: 1px solid var
 .linkbtn { font: inherit; font-size: .85rem; background: none; border: 0; color: var(--text); text-decoration: underline; cursor: pointer; padding: 0; white-space: nowrap; }
 .badge.watchout { color: #f3b14e; } .badge.resolume { color: #59c6ff; } .badge.hive { color: #f5d142; }
 
-/* View switch: TC Cue | TC Timeline | Panel  (+ start screen) */
+/* View switch: TC Cue | TC Timeline | Surface  (+ start screen) */
 .viewsw { display: flex; align-items: stretch; margin: 0 .8rem; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; height: 1.9rem; }
 .viewsw button { font: 600 .82rem var(--sans); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 0 .85rem; cursor: pointer; white-space: nowrap; }
 .viewsw button:last-child { border-right: 0; }
+/* One-view test builds: only that view's tab, with a "TEST" tag so it is never mistaken for a full build */
+.only-panel .viewsw button:not([data-v="panel"]), .only-timeline .viewsw button:not([data-v="timeline"]) { display: none; }
+.only-panel .viewsw::after { content: "PANEL TEST BUILD"; }
+.only-timeline .viewsw::after { content: "TC TIMELINE TEST BUILD"; }
+.only-panel .viewsw::after, .only-timeline .viewsw::after { align-self: center; padding: 0 .7rem; font: 700 .7rem var(--sans); letter-spacing: .06em; color: var(--go); }
 .viewsw button:hover { color: var(--text); background: var(--hover); }
 .viewsw button.on { color: var(--on-accent); background: var(--accent); }
 .viewsw .vhome { padding: 0 .6rem; font-size: .95rem; }
@@ -510,7 +533,7 @@ body[data-page="fire"] .tb-tc { display: inline-block; }
 .tstate b.on { color: var(--ok); }
 .tstate .btn { margin-left: auto; }
 
-/* ---- Panel: element list (edit mode), hidden / disabled elements, macro buttons */
+/* ---- Surface: element list (edit mode), hidden / disabled elements, macro buttons */
 .firepage:not(.editing) .fire-list { display: none; }
 .frow-head { display: grid; grid-template-columns: 2rem 1.6rem 1fr; gap: .3rem; padding: .3rem .5rem .2rem; border-bottom: 1px solid var(--line); }
 .flist { padding: .2rem 0; }
@@ -528,7 +551,7 @@ body[data-page="fire"] .tb-tc { display: inline-block; }
 .ibtn.eye.on { color: var(--text); }
 .ibtn.eye svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .fitem.ghost { opacity: .3; }
-.fitem.ghost::after { content: ""; position: absolute; inset: 2px; border: 2px dotted var(--muted); border-radius: 12px; pointer-events: none; }
+.fitem.ghost::after { content: ""; position: absolute; inset: 2px; border: 2px dotted var(--muted); border-radius: calc(var(--rr, 10px) + 2px); pointer-events: none; }
 .fitem.ghost.sel::after { border: 2px dashed #fff; }
 .fitem.disabled::before { filter: grayscale(1) brightness(.55) !important; }
 .fitem.disabled > :not(.rz):not(.fdis) { opacity: .5; }
@@ -540,7 +563,7 @@ body[data-page="fire"] .tb-tc { display: inline-block; }
 .mtrow .check { margin: 0; }
 .mtrow.off .fname, .mtrow.dis .fname { opacity: .5; }
 .fire-list .small { font-size: .75rem; }
-/* ---- Stream Deck on the Panel */
+/* ---- Stream Deck on the Surface */
 .deck-pop { width: 30rem; }
 .deck-pop .dkbri { display: flex; flex-direction: row; align-items: center; gap: .6rem; }
 .deck-pop .dkbri input { flex: 1; }
@@ -566,7 +589,10 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .dk-miss { flex: 1; display: grid; place-items: center; color: #8a93a3; font-size: .8rem; }
 .dkey { position: relative; border-radius: 8px; background: var(--fc); color: var(--on); display: flex; align-items: center; justify-content: center; text-align: center; padding: .2rem; font-size: calc(.72rem * var(--dks, 1)); font-weight: 700; line-height: 1.1; overflow: hidden; cursor: pointer; box-shadow: inset 0 -2px 0 #0005; word-break: break-word; }
 .dkey.empty { background: #1d2027; box-shadow: inset 0 0 0 1px #2c313b; }
-.dkey.toggle:not(.on) { background: color-mix(in srgb, var(--fc) 30%, #000); color: #fff; }
+.dkey.toggle:not(.on), .dkey.dim { background: color-mix(in srgb, var(--fc) 30%, #000); color: #fff; }
+.dk-head .dk-pg { margin-left: auto; display: inline-flex; align-items: center; gap: .15rem; font-size: .7rem; opacity: .85; white-space: nowrap; }
+.dk-head .dk-pg button { all: unset; cursor: pointer; padding: 0 .3rem; border-radius: 4px; line-height: 1.3; }
+.dk-head .dk-pg button:hover { background: #ffffff22; }
 .dkey.missing { background: #3a3a3a; color: #ff9a9a; }
 .dkey i { position: absolute; bottom: 2px; right: 4px; font-style: normal; font-size: calc(.58rem * var(--dks, 1)); opacity: .85; }
 .dkey.down { filter: brightness(1.5); transform: scale(.96); }
@@ -586,7 +612,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fdeck::before { display: none; }
 .fire-grid.edit .fdeck .dkey, .fire-grid.edit .fdeck .ddial, .fire-grid.edit .fdeck .dzone { cursor: pointer; }
 
-/* ---- Panel screen frame (edit mode): outline of the target screen, everything outside dimmed */
+/* ---- Surface screen frame (edit mode): outline of the target screen, everything outside dimmed */
 .fframe { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 2px; pointer-events: none; z-index: 4;
   box-shadow: 0 0 0 100vmax color-mix(in srgb, #000 22%, transparent); }
 .fframe.drag { border-style: solid; }
@@ -595,7 +621,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .fframe .ffr-rz { position: absolute; right: -7px; bottom: -7px; width: 16px; height: 16px; pointer-events: auto; cursor: nwse-resize; background: var(--accent); border: 2px solid var(--panel); border-radius: 3px; }
 .fframe.custom .ffr-rz { border-radius: 50%; }
 
-/* ---- Panel pages: bar at the bottom */
+/* ---- Surface pages: bar at the bottom */
 .fire-pages { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-top: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; min-width: 0; }
 .fire-pages.hidden { display: none; }
 .fpg-tabs { display: flex; gap: 4px; overflow-x: auto; min-width: 0; flex: 0 1 auto; scrollbar-width: thin; }
@@ -614,5 +640,697 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .firepage:not(.editing) .fpg, .firepage:not(.editing) .fpg-arrow { padding: 10px 20px; font-size: 1.05em; min-width: 3.5rem; }
 .fdeck .rz { z-index: 4; }
 .presets .btn.on { border-color: var(--accent); color: var(--accent); }
+
+/* Insert preset: folding groups */
+.ppick-wrap { flex-direction: column; align-items: stretch; }
+.ppick-wrap > .btn { align-self: flex-start; }
+.ppick { border: 1px solid var(--line); border-radius: 8px; background: var(--inset); padding: .5rem; display: flex; flex-direction: column; gap: .45rem; }
+.ppick-tools { display: flex; gap: .4rem; }
+.ppick-tools input { flex: 1; min-width: 0; }
+.ppick-list { max-height: 26rem; overflow-y: auto; display: flex; flex-direction: column; gap: .25rem; }
+.pgrp { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.pgrp > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; font-weight: 600; font-size: .9rem; user-select: none; }
+.pgrp > summary::-webkit-details-marker { display: none; }
+.pgrp > summary::before { content: '▸'; color: var(--muted); width: .8rem; transition: transform .12s; }
+.pgrp[open] > summary::before { transform: rotate(90deg); }
+.pgrp > summary span { flex: 1; }
+.pgrp > summary small { color: var(--muted); font-weight: 500; }
+.pgrp > summary:hover { background: var(--hover); border-radius: 6px; }
+.pgrp[open] { padding-bottom: .3rem; }
+.pnote { font-size: .78rem; color: var(--warn, #e0a640); padding: 0 .7rem .3rem 1.9rem; }
+.pitem { display: block; width: 100%; text-align: left; font: inherit; font-size: .88rem; color: var(--text); background: none; border: 0; padding: .3rem .7rem .3rem 1.9rem; cursor: pointer; border-radius: 4px; }
+.pitem:hover, .pitem:focus-visible { background: var(--hover); color: var(--accent); outline: none; }
+
+/* Devices drawer: four folding groups */
+.devgrp { border: 1px solid var(--line); border-radius: 8px; background: var(--inset); }
+.devgrp > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: .6rem; padding: .6rem .8rem; user-select: none; }
+.devgrp > summary::-webkit-details-marker { display: none; }
+.devgrp > summary::before { content: '▸'; color: var(--muted); transition: transform .12s; display: inline-block; }
+.devgrp[open] > summary::before { transform: rotate(90deg); }
+.devgrp > summary span { font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 700; color: var(--text); }
+.devgrp > summary small { margin-left: auto; font-size: .8rem; }
+.devgrp-body { padding: 0 .8rem .8rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.devgrp-body h4 { margin: .4rem 0 .5rem; }
+.devrow.sub { margin-top: .25rem; padding-left: 1.7rem; }
+.devrow.sub select { flex: 1 1 auto; min-width: 0; }
+.devrow.sub > span { white-space: nowrap; flex: 0 0 auto; }
+.devrow .inl { flex-direction: row !important; align-items: center; gap: .3rem !important; white-space: nowrap; }
+.cdev { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem .6rem; margin-bottom: .6rem; background: var(--panel); }
+.ccmds { margin: .5rem 0 0 1.7rem; display: flex; flex-direction: column; gap: .3rem; }
+.ccmd { display: flex; gap: .4rem; align-items: flex-start; }
+.ccmd .dv-name { flex: 0 1 34%; min-width: 0; }
+.ccmd .cc-data { flex: 1 1 auto; min-width: 0; font-family: var(--mono); resize: vertical; }
+.cdev .devacts { margin-left: 1.7rem; }
+.cdev .hint { margin-left: 1.7rem; }
+.badge.switcher { color: #c58bff; } .badge.console { color: #ffd84a; } .badge.custom { color: #7fd8a6; }
+.psec { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; padding: .45rem .7rem .15rem 1.9rem; }
 .fire-grid.edit.dense { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 100%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 100%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px);
   background-size: var(--fmajor) var(--fmajor), var(--fmajor) var(--fmajor), var(--fcell) var(--fcell), var(--fcell) var(--fcell); }
+.pjscan { margin-top: .9rem; border-top: 1px solid var(--line); padding-top: .2rem; }
+.pjlist { display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; }
+.pjfound { display: flex; align-items: center; gap: .6rem; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.pjfound.bad { border-color: color-mix(in srgb, var(--danger) 60%, var(--line)); }
+.pjf-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pjf-main small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.pjfound.bad .pjf-main small { color: var(--danger); }
+
+/* ---- Surface: page background, Text and Graphic elements */
+.fbg { position: absolute; pointer-events: none; z-index: 0; }
+.fblur { position: absolute; pointer-events: none; z-index: 0; }
+.fitem.ftext, .fitem.fimg { padding: 0; }
+.ftext::before, .fimg::before { display: none; }
+.ftext { display: flex; flex-direction: column; overflow: hidden; }
+.ftext .ftx { width: 100%; box-sizing: border-box; padding: 2px 6px; font-size: var(--tsz, 22px); line-height: 1.15; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fimg { overflow: hidden; }
+.fimg > img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fitem .fph { display: block; color: var(--muted); font: italic .8rem var(--sans); padding: 6px; opacity: .8; }
+.fire-grid.edit .ftext, .fire-grid.edit .fimg { outline: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent); outline-offset: -1px; }
+.fire-grid:not(.edit) .ftext, .fire-grid:not(.edit) .fimg { pointer-events: none; }
+.imgthumb { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.imgthumb img { max-width: 100%; max-height: 120px; object-fit: contain; align-self: flex-start; border-radius: 4px; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
+.imgthumb small { color: var(--muted); overflow-wrap: anywhere; }
+.tstyle { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tseg button { min-width: 2.1em; }
+.rangev { display: flex; align-items: center; gap: 8px; }
+.rangev input { flex: 1; }
+.rangev b { font: 600 .8rem var(--mono); min-width: 3.2em; text-align: right; }
+.tseg { margin: 0; }
+.tseg button { padding: .3rem .65rem; }
+
+/* ---- font picker (Text element) */
+.fontpick { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; text-align: left; background: var(--inset, var(--bg)); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .55rem; font-size: 1rem; cursor: pointer; }
+.fontpick span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fontpick i { font: normal .75rem var(--sans); color: var(--muted); }
+.fontpop { position: fixed; z-index: 1000; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px #0009; overflow: hidden; }
+.fontpop .fp-q { margin: 8px; padding: .4rem .55rem; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: .95rem var(--sans); }
+.fontpop .fp-list { flex: 1; overflow-y: auto; padding: 0 4px 6px; }
+.fontpop .fp-row { padding: .32rem .6rem; font-size: 1.15rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 5px; cursor: pointer; color: var(--text); }
+.fontpop .fp-row.on { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.fontpop .fp-row.cur { box-shadow: inset 3px 0 0 var(--accent); }
+.fontpop .fp-sec { font: 600 .68rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: .55rem .6rem .2rem; }
+.fontpop .fp-msg { color: var(--muted); padding: .6rem; font: .9rem var(--sans); }
+
+/* help ticker (hints.js): bottom-right of the status bar describes what the mouse is over.
+   The bar is a fixed, single line so nothing above it ever moves when the text changes. */
+.statusbar { display: flex; align-items: center; gap: 1.5rem; flex: none; box-sizing: border-box; height: 2.1rem; min-height: 2.1rem; max-height: 2.1rem; padding-top: 0; padding-bottom: 0; overflow: hidden; white-space: nowrap; line-height: 1.2; }
+.statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint-ticker { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); height: 1.2em; line-height: 1.2; contain: layout paint size; }
+.hint-ticker .hint-text { display: inline-block; white-space: nowrap; }
+
+/* Fire header: larger, everything left-aligned (wraps onto a second row, still from the left) */
+.fire-dock > .dock-head { height: auto; min-height: 3.1rem; flex-wrap: wrap; justify-content: flex-start; gap: .45rem .5rem; padding: .5rem .9rem; }
+.fire-dock > .dock-head h2 { font-size: 1.05rem; margin-right: .5rem; }
+.fire-dock > .dock-head .spacer { flex: 0 0 0; }
+.fire-dock > .dock-head .btn.small { min-height: 2.25rem; padding: 0 1rem; font-size: 1rem; }
+.fire-dock > .dock-head .seg { margin: 0 .3rem 0 0; }
+.fire-dock > .dock-head .seg button { min-height: 2.25rem; padding: 0 1.15rem; font-size: 1rem; }
+.fire-dock > .dock-head .menu-wrap { margin-left: 0; }
+
+/* View switch (Surface | TC Cue | TC Timeline): bigger, centred, sits where the project name was; the project name
+   sits next to the menus. */
+.doc-title { margin: 0 .9rem 0 .6rem; }
+.menubar { height: 2.9rem; }
+.menubar .viewsw { margin: 0 auto; height: 2.2rem; }
+.menubar .viewsw button { font-size: 1rem; padding: 0 1.2rem; }
+.menubar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }
+
+/* Elements list folders */
+.ffold { display: grid; grid-template-columns: 1.5rem 2rem minmax(0, 1fr) auto 1.6rem 1.6rem; align-items: center; gap: .3rem; padding: .2rem .5rem; margin-top: 2px; border-left: 3px solid transparent; font-weight: 600; cursor: pointer; }
+.ffold:hover { background: var(--hover); }
+.ffold .chev { transition: transform .12s; font-size: .8rem; color: var(--muted); }
+.ffold.open .chev { transform: rotate(90deg); }
+.ffold .ibtn { width: 1.6rem; height: 1.6rem; display: grid; place-items: center; padding: 0; }
+.ffold .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ffold .fkind { color: var(--muted); font: .68rem var(--mono); }
+.frow.infold { padding-left: 1.8rem; }
+.ffold.dropt { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: 1px dashed var(--accent); outline-offset: -2px; }
+#fireList.dropt { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+.frow[draggable="true"] { -webkit-user-drag: element; }
+.frow .fname.noname { font-style: italic; color: var(--muted); }
+
+/* Toolbar transport (Play / Pause / Stop / GO selected cue): bigger, and not shown in Surface mode */
+.toolbar-bar .tbtn { min-height: 2.6rem; padding: 0 1.1rem; font-size: 1.07rem; }
+.toolbar-bar .tbtn.tport { min-width: 6.2rem; font-weight: 600; }
+.toolbar-bar .tbtn.go { min-width: 11rem; }
+.toolbar-bar .tbtn.go small { font-size: .85rem; }
+.toolbar-bar { padding-top: .45rem; padding-bottom: .45rem; gap: .5rem; }
+
+/* Devices: a pop-up window with colour-coded sections (replaces the slide-in drawer) */
+.devback { position: fixed; inset: 0; z-index: 60; background: #0009; display: flex; align-items: center; justify-content: center; padding: 3vh 3vw; opacity: 0; visibility: hidden; transition: opacity .15s ease, visibility 0s linear .15s; }
+.devback.open { opacity: 1; visibility: visible; transition: opacity .15s ease; }
+.devwin { width: min(860px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 70px #000b; overflow: hidden; transform: translateY(8px) scale(.985); transition: transform .15s ease; }
+.devback.open .devwin { transform: none; }
+.devwin-head { display: flex; justify-content: space-between; align-items: center; padding: .9rem 1.3rem; border-bottom: 1px solid var(--line); flex: none; }
+.devwin-head h2 { margin: 0; font-size: 1.2rem; }
+.devwin-body { flex: 1; min-height: 0; overflow-y: auto; padding: 1.1rem 1.3rem 1.6rem; display: flex; flex-direction: column; gap: 1rem; }
+.devwin label { display: flex; flex-direction: column; gap: .3rem; }
+.devwin label.check, .devwin label.inl { flex-direction: row; }
+.devwin .row { margin-bottom: .5rem; gap: .6rem; }
+.devwin .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+/* each section title gets its own colour (subtle): nothing else changes */
+.devgrp { --gc: var(--accent); }
+.devgrp.g-media { --gc: #4da3ff; } .devgrp.g-switchers { --gc: #b784ff; } .devgrp.g-lighting { --gc: #ffd84a; } .devgrp.g-projectors { --gc: #ffb04a; } .devgrp.g-custom { --gc: #4ed199; }
+.devgrp > summary { padding: .75rem 1rem; }
+.devgrp > summary span { font-size: 1rem; letter-spacing: .08em; color: color-mix(in srgb, var(--gc) 62%, var(--text)); }
+.devgrp > summary::before { color: color-mix(in srgb, var(--gc) 62%, var(--muted)); }
+.devgrp-body { padding: .6rem 1rem 1rem; gap: 0; }
+.devgrp-body > section { padding: .9rem 0 1rem; border-top: 1px solid var(--line); }
+.devgrp-body > section:first-child { border-top: 0; padding-top: .2rem; }
+.devgrp-body h4 { margin: 0 0 .7rem; font-size: .95rem; text-transform: none; letter-spacing: .01em; font-weight: 700; color: var(--text); }
+.devgrp .devsub { margin-top: .9rem; padding-top: .55rem; border-top: 1px dashed var(--line); }
+.cdev { padding: .8rem; margin-top: .7rem; border: 1px solid var(--line); border-radius: 8px; }
+
+/* AV icons on Surface elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */
+.ficon { display: inline-flex; flex: none; line-height: 0; pointer-events: none; }
+.ficon svg { width: 100%; height: 100%; display: block; }
+.fbtn .ficon { width: 1.9rem; height: 1.9rem; color: color-mix(in srgb, var(--on) 70%, var(--fc)); }
+.fbtn .ficon.alone { width: 3.1rem; height: 3.1rem; }
+.fslider .flabel { display: flex; align-items: center; gap: .45rem; flex: none; min-height: 1.2em; }
+.fslider .flabel .ficon { width: 1.15rem; height: 1.15rem; color: color-mix(in srgb, var(--fc) 38%, var(--muted)); }
+.fslider.vert .flabel { justify-content: center; }
+.fknob .ficon { width: 1rem; height: 1rem; align-self: center; margin-right: .35em; color: color-mix(in srgb, var(--fc) 38%, var(--muted)); }
+.fbtn.disabled .ficon, .fitem.disabled .ficon { opacity: .6; }
+
+/* inspector: icon picker */
+.icopick { border: 1px solid var(--line); border-radius: 8px; background: var(--inset); }
+.icopick > summary { cursor: pointer; padding: .45rem .7rem; user-select: none; display: flex; gap: .6rem; align-items: baseline; }
+.icopick > summary .muted { margin-left: auto; font-size: .85rem; }
+.icogrp { padding: .5rem .7rem 0; font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+.icogrid { display: flex; flex-wrap: wrap; gap: .3rem; padding: .35rem .7rem .5rem; }
+.ico { width: 2.2rem; height: 2.2rem; padding: 5px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 1rem; }
+.ico svg { width: 100%; height: 100%; }
+.ico:hover { border-color: var(--accent); }
+.ico.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* Monitor and Timeline inspector titles stay a fixed small size, however large the pane is stretched */
+.fmon .mhead .flabel { font-size: .9rem; }
+.fmon .mhead .msum { font-size: .72rem; }
+
+/* Surface mode: the Elements list and the Properties dock can be resized with the splitters between the panes */
+.firepage.editing { grid-template-columns: var(--flw, 15rem) 6px minmax(0, 1fr) 6px var(--frw, var(--rw)); gap: 0; }
+.firepage:not(.editing) .fsplit { display: none; }
+
+/* several elements selected: shared Properties */
+.multigrid { display: flex; flex-direction: column; gap: .5rem; }
+.multigrid .lbl { color: var(--muted); font-size: .8rem; }
+
+/* Fire header: Edit / Show, Lock, Stream Deck and Remote sit at the right end */
+.fire-dock > .dock-head #fireMode { margin-left: auto; }
+
+/* Elements list = layer stack: drop lines show where a dragged element or folder will land */
+.frow.dro-up, .ffold.dro-up { box-shadow: inset 0 2px 0 var(--accent); }
+.frow.dro-dn, .ffold.dro-dn { box-shadow: inset 0 -2px 0 var(--accent); }
+.frow.dropt { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+#fireTop.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* no drop-shadow halo under menus, sliding panes and pop-up windows: a thin border is enough */
+.menu, .drawer, .modal, .remote-pop, .devwin, .fontpop { box-shadow: none !important; }
+
+.viewsw button.open { color: var(--accent); }
+
+/* Fire header: left = what you add (left-aligned), right = Edit / Show, Stream Deck, Remote... (right-aligned). Each side wraps onto new lines on its own when the window is small. */
+.fire-dock > .dock-head { justify-content: space-between; align-items: flex-start; }
+.fire-dock > .dock-head .fh-left, .fire-dock > .dock-head .fh-right { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .5rem; min-width: 0; }
+.fire-dock > .dock-head .fh-left { flex: 1 1 18rem; justify-content: flex-start; }
+.fire-dock > .dock-head .fh-right { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }
+.fire-dock > .dock-head #fireMode { margin-left: 0; }
+html[data-ui="win11"] .fire-dock > .dock-head { justify-content: space-between; align-items: flex-start; }
+html[data-ui="win11"] .fire-dock > .dock-head .fh-left, html[data-ui="win11"] .fire-dock > .dock-head .fh-right { gap: 6px; }
+
+/* Stream Deck picture: timeline status stripe across the top 15% of a key (red stopped, green playing, orange paused) */
+.dkey.tl::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 15%; background: var(--tl); border-radius: 8px 8px 0 0; pointer-events: none; }
+
+/* timecode clock and frame rate only show while a timecode view is in use or timecode is running */
+body.notc #tbTc, body.notc .toolbar-bar label.inline:has(#rate) { display: none; }
+
+/* right-click menu */
+.ctxmenu { position: fixed; z-index: 3000; min-width: 12rem; }
+.ctxmenu .menu-sep { padding: 0; margin: .3rem 0; height: 0; }
+
+/* project name + unsaved dot live in the window title bar only */
+.menubar .doc-title { display: none; }
+
+/* transport (Play / Pause / Stop / GO) belongs to TC Cue and TC Timeline only: hide on Surface and Schedule */
+
+/* transport + frame rate + timecode: TC Cue / TC Timeline, or any page while a cue is running */
+body.notc .toolbar-bar .tport { display: none !important; }
+
+/* a text that acts as a button: clickable in Show mode */
+.fire-grid:not(.edit) .ftext.fpress, .fire-grid:not(.edit) .fimg.fpress { pointer-events: auto; cursor: pointer; transition: opacity .08s; }
+
+/* ticker labels (ticker.js): a name longer than its box scrolls instead of being cut */
+.flabel.tk { display: block !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: clip !important; -webkit-line-clamp: unset !important; text-align: left; }
+.flabel.tk .tk-in { display: inline-block; white-space: nowrap; will-change: transform; }
+
+/* transparency of buttons, knobs and faders (--fo = 1 - transparency) */
+.fbtn::before, .fslider::before, .fknob::before { opacity: var(--fo, 1); }
+
+/* Icon element: just the picture (and a name only when one is typed); acts as a button */
+.fitem.ficonel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; padding: 6px; color: var(--fc); opacity: var(--fo, 1); }
+.fitem.ficonel::before { display: none; }
+.ficonel .ficon { flex: 1 1 0; min-height: 0; width: 100%; color: var(--fc); }
+.ficonel .flabel { flex: none; font: 600 .85rem/1.1 var(--sans); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fire-grid.edit .ficonel { outline: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent); outline-offset: -1px; }
+.fire-grid:not(.edit) .ficonel { cursor: pointer; }
+.ficonel.toggle:not(.on) { filter: saturate(.35) brightness(.7); }
+/* press state of Text-as-button and Icon: a quick dip + scale down while held, a short flash on release; no glow or halo */
+.fire-grid:not(.edit) .fpress { transition: transform .07s, filter .07s; }
+.fire-grid:not(.edit) .fpress.down { opacity: 1; transform: scale(.93); filter: brightness(.6); }
+.fire-grid:not(.edit) .ftext.fpress.ok, .fire-grid:not(.edit) .ftext.fpress.bad, .fire-grid:not(.edit) .fimg.fpress.ok, .fire-grid:not(.edit) .fimg.fpress.bad, .fire-grid:not(.edit) .ficonel.ok, .fire-grid:not(.edit) .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
+.fire-grid:not(.edit) .fpress.busy { opacity: 1; filter: brightness(.8); }
+@keyframes pflash { 0% { filter: brightness(1.7); transform: scale(1.04); } 100% { filter: none; transform: none; } }
+
+/* Elements list: Sort / Filter are view-only */
+#fireSort.on, #fireFilter.on { border-color: var(--accent); color: var(--accent); }
+.flistview { display: flex; align-items: center; gap: .4rem; padding: .3rem .5rem; font-size: .78rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-bottom: 1px solid var(--line); }
+.flistview span { flex: 1; min-width: 0; }
+.filterpop { padding: .6rem; width: 15rem; display: flex; flex-direction: column; gap: .5rem; }
+.filterpop .flt-text { width: 100%; box-sizing: border-box; }
+.filterpop .flt-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem .6rem; }
+
+/* dragging a page tab: drop marker on the side it will land */
+.fpg.pg-drag { opacity: .45; }
+.fpg.pg-dl { box-shadow: inset 3px 0 0 var(--accent); }
+.fpg.pg-dr { box-shadow: inset -3px 0 0 var(--accent); }
+
+/* unsaved changes: a real orange dot at the top (menu bar, right after the name Show Captain) */
+.tbdot { flex: none; width: .62rem; height: .62rem; border-radius: 50%; background: var(--go, #f0a020); margin: 0 .55rem 0 -.2rem; align-self: center; }
+.tbdot.hidden { display: none; }
+
+/* a folder that holds the selected element softly pulses (no glow, no halo) */
+.ffold.flash { animation: fflash 1.1s ease-in-out 3; }
+@keyframes fflash { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* Surface Edit zoom: labels and icons follow the zoom; middle-button pan cursor */
+.fire-grid.edit .fbtn .flabel, .fire-grid.edit .fbtn .fsub, .fire-grid.edit .fbtn .ficon, .fire-grid.edit .fslider .flabel, .fire-grid.edit .fslider .fval, .fire-grid.edit .fknob .flabel, .fire-grid.edit .fknob .fval { zoom: var(--fz, 1); }
+.fire-scroll.panning, .fire-scroll.panning * { cursor: grabbing !important; }
+.fzoom { display: inline-flex; align-items: center; gap: 2px; margin-right: .5rem; }
+.fzoom .fzv { min-width: 3.4rem; font-variant-numeric: tabular-nums; }
+
+/* Monitor density: Compact / Cozy (the normal look) / Airy */
+.fmon.dens-compact { padding: 6px 8px; }
+.fmon.dens-compact .mhead { padding-bottom: 2px; }
+.fmon.dens-compact .mlist { gap: 1px; }
+.fmon.dens-compact .mrow { padding: 2px 6px; line-height: 1.1; }
+.fmon.dens-compact .wrow { padding-top: .08em; padding-bottom: .08em; }
+.fmon.dens-compact .wfold { padding-top: .05em; padding-bottom: .05em; }
+.fmon.dens-airy { padding: 14px 16px; }
+.fmon.dens-airy .mhead { padding-bottom: 9px; }
+.fmon.dens-airy .mlist { gap: 8px; }
+.fmon.dens-airy .mrow { padding: 9px 11px; column-gap: .8em; line-height: 1.35; }
+.fmon.dens-airy .wrow { padding-top: .6em; padding-bottom: .6em; column-gap: .7em; }
+.fmon.dens-airy .wfold { padding-top: .45em; padding-bottom: .45em; }
+
+/* Align and Spacing for several selected Surface elements */
+.algrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.algrow { gap: .4rem; }
+html .algrow .alg { width: 2.9rem; height: 2.6rem; min-width: 2.9rem; min-height: 2.6rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+html .algrow .alg svg { width: 1.7rem; height: 1.7rem; min-width: 1.7rem; flex: none; display: block; overflow: visible; stroke-width: 1.7; }
+html .algrow input[data-algv] { width: 7rem; }
+.fitem.mref::before { content: ""; position: absolute; inset: -3px; border: 2px solid var(--accent, #3b8eea); border-radius: calc(var(--rr, 10px) + 7px); pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+
+/* guide lines while moving Surface elements */
+.fguide { position: absolute; pointer-events: none; z-index: 50; background: #ff4fa3; opacity: .9; }
+.fguide.fc { background: #35d0ff; }
+
+/* Time of day (toggle): overrides every cue, shown clearly */
+#btnTod.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+body.tod .pill { color: var(--bg, #000); background: var(--accent); border-color: var(--accent); }
+body.tod #metaSource { color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+body.tod #tcDisplay { color: var(--accent); }
+/* Send offset tag under the clock */
+.offtag { color: var(--go, #fa0); font-weight: 600; }
+/* a marker outside its cue's time: switched off until it is dragged back inside */
+.mk.outside { opacity: .45; filter: grayscale(1); }
+.mk.outside { border-left: 2px dashed var(--danger, #e55); }
+.mk-row.outside .nm::after { content: ' · outside cue'; color: var(--danger, #e55); font-size: .85em; }
+.mk-outside { color: var(--danger, #e55); }
+/* Graphic / Icon: turn and mirror */
+.fimg { container-type: size; }
+.ficon svg { transform: var(--xf, none); }
+.xfacts .btn.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* TC Timeline: resizable cue-name column + rolling ticker for long names */
+.tl-headgrip { position: absolute; top: 0; bottom: 0; left: calc(var(--head-w) - 3px); width: 7px; cursor: col-resize; z-index: 6; }
+.tl-headgrip:hover, .tl-headgrip.drag { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.lane-head .nm.tk { text-overflow: clip; }
+.lane-head .nm.tk .tk-in { display: inline-block; white-space: nowrap; will-change: transform; }
+
+/* Locked Surface elements and the rubber band */
+.flk { position: absolute; right: 4px; bottom: 4px; width: 1.1rem; height: 1.1rem; display: flex; color: var(--on, #fff); opacity: .8; pointer-events: none; filter: drop-shadow(0 0 2px #0008); }
+.flk svg { width: 100%; height: 100%; }
+.fire-grid.edit .fitem:has(> .flk) { cursor: default; }
+.fmarq { position: absolute; z-index: 60; pointer-events: none; border: 1px solid var(--accent, #3b8eea); background: color-mix(in srgb, var(--accent, #3b8eea) 16%, transparent); }
+.frow .fend { display: inline-flex; align-items: center; gap: .3rem; }
+.frow .lk { width: 1.3rem; height: 1.3rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: .35; }
+.frow:hover .lk, .frow .lk.on { opacity: 1; }
+.frow .lk svg { width: 1rem; height: 1rem; }
+
+/* Rubber band: dashed = touches (drag right-to-left), solid = fully inside (left-to-right) */
+.fmarq.cross { border-style: dashed; background: color-mix(in srgb, var(--accent, #3b8eea) 8%, transparent); }
+
+/* Text style buttons (Bold / Italic / align) were too small */
+html .tseg button { min-width: 2.9rem; min-height: 2.6rem; padding: 0 .6rem; font-size: 1.35rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+html .tseg button b, html .tseg button i { font-size: 1.35rem; }
+html .tseg button svg { width: 1.5rem; height: 1.5rem; display: block; }
+html .fguide.fc { background: #00e5ff; opacity: 1; z-index: 51; }
+/* system time next to the Time of day button */
+.sysclock { display: inline-flex; align-items: baseline; gap: .4rem; padding: .15rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2, transparent); }
+.sysclock b { font: 600 .95rem var(--mono); letter-spacing: .03em; color: var(--tc, var(--text)); }
+.sysclock small { font-size: .72rem; color: var(--muted); }
+body.tod .sysclock { border-color: var(--accent); }
+
+/* Surface origin: 0,0 is the centre of the board */
+.forg { position: absolute; pointer-events: none; z-index: 2; }
+.forg.v { top: 0; bottom: 0; width: 0; border-left: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); }
+.forg.h { left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); }
+.forg.t { font: 600 .7rem var(--sans); color: var(--muted); }
+/* paused: the timecode turns amber (and keeps blinking), in every theme */
+body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px var(--glow-paused, transparent); }
+/* External TC input: status lamp */
+.chase-lamp { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--line); margin-right: .5rem; vertical-align: middle; }
+.chase-lamp.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.chase-lamp.hold { background: #ffb000; }
+#chaseStatus.bad { color: var(--danger, #e55); }
+
+/* Background graphic: behind everything; in Edit mode clicks and the drag-box go through it */
+.fire-grid.edit .fimg.fbgel { pointer-events: none; }
+/* several markers on the same frame: one line + a "+n" badge; pointing at it (or clicking) fans the flags out */
+.lane-track .mkgrp { position: absolute; top: 0; bottom: 0; width: 0; z-index: 3; border-left: 2px solid var(--mk); }
+.mkgrp .mkplus { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); height: 1.25rem; min-width: 1.7rem; padding: 0 .45rem 0 .35rem; box-sizing: border-box;
+  border-radius: 0 .65rem .65rem 0; background: var(--mk); color: #111; font: 700 .76rem/1.25rem var(--sans); font-style: normal; text-align: center; cursor: pointer; transition: opacity .15s; }
+.mkgrp .mkfan { position: absolute; left: -1px; top: 50%; transform: translateY(-50%); display: flex; gap: 3px; max-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
+  transition: max-width .3s ease, opacity .2s ease; }
+.mkgrp:hover, .mkgrp.open { z-index: 6; }
+.mkgrp:hover .mkfan, .mkgrp.open .mkfan { max-width: 80rem; opacity: 1; pointer-events: auto; }
+.mkgrp:hover .mkplus, .mkgrp.open .mkplus { opacity: 0; }
+.lane-track .mkfan .mk { position: relative; left: auto; top: auto; bottom: auto; width: auto; height: 1.25rem; border-left: 0; flex: none; }
+.lane-track .mkfan .mk span { position: static; display: block; transform: none; }
+.lane-track .mkfan .mk::before { display: none; }
+/* Timelines list (left dock): each timeline is a folder of cues; the open one is the live one */
+.tl-folder { display: flex; align-items: center; gap: .45rem; padding: .45rem .6rem; cursor: pointer; user-select: none;
+  background: color-mix(in srgb, var(--line) 30%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-left: 3px solid transparent; }
+.tl-folder:hover { background: var(--hover); }
+.tl-folder.cur { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tl-folder .tw { width: 1rem; text-align: center; color: var(--muted); font-size: .8rem; }
+.tl-folder .nm { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-folder .cnt { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.tl-folder .tlbadge { background: var(--accent); color: #fff; font: 700 .66rem/1 var(--sans); letter-spacing: .06em; padding: .22rem .4rem; border-radius: 3px; }
+.tl-cues .cue-item { padding-left: 1.5rem; }
+.tl-cues.other .cue-item { opacity: .62; }
+.tl-cues.other .cue-item:hover { opacity: .9; }
+.tl-cues .empty.small { padding: .5rem .6rem .5rem 1.6rem; font-size: .85rem; }
+.dock-head .tl-name { font-weight: 600; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+.dock-head #tlNew { white-space: nowrap; flex: none; }
+
+/* Button press: a very subtle shrink and expand (like Text and Graphic elements), instead of the bright ring */
+html .fbtn { transition: transform .09s ease-out, filter .09s; }
+html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
+html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
+html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
+@keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
+
+/* Stream Deck element at a very small size: labels stay inside the box and are cut with … */
+.fdeck { overflow: hidden; }
+.fdeck .dk-grid > *, .fdeck .dk-head > * { min-width: 0; }
+.fdeck .ddial { overflow: hidden; }
+.fdeck .ddial span, .fdeck .dzone b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.fdeck .dzone { overflow: hidden; }
+.fdeck .dzone span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdeck .dkey { overflow: hidden; min-width: 0; min-height: 0; }
+.fdeck .dkey span, .fdeck .dkey b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Zoomed out in Surface Edit: text on elements shrinks with the elements, so labels stay inside their boxes */
+.fire-grid { --fzs: min(1, var(--fz, 1)); }
+html .fire-grid .fbtn .flabel { font-size: calc(1.15rem * var(--fzs)); }
+html .fire-grid .fbtn .fsub { font-size: calc(.72rem * var(--fzs)); }
+html .fire-grid .fbtn .fmode, html .fire-grid .fitem .fdis { font-size: calc(.58rem * var(--fzs)); top: calc(9px * var(--fzs)); }
+html .fire-grid .fslider .flabel, html .fire-grid .fslider .fval { font-size: calc(.95rem * var(--fzs)); }
+html .fire-grid .fknob .flabel { font-size: calc(.78rem * var(--fzs)); }
+html .fire-grid .fknob .fval { font-size: calc(.8rem * var(--fzs)); }
+html .fire-grid .ficonel .flabel { font-size: calc(.85rem * var(--fzs)); }
+html .fire-grid .fitem .fph { font-size: calc(.8rem * var(--fzs)); padding: calc(6px * var(--fzs)); }
+html .fire-grid .fmon { font-size: calc(var(--mscale, 1) * 1rem * var(--fzs)); padding: calc(10px * var(--fzs)) calc(12px * var(--fzs)); }
+html .fire-grid .dk-head { font-size: calc(.78rem * min(var(--dks, 1), 1.4) * var(--fzs)); height: calc(1.1rem * min(var(--dks, 1), 1.4) * var(--fzs)); }
+html .fire-grid .dkey { font-size: calc(.72rem * var(--dks, 1) * var(--fzs)); padding: calc(.2rem * var(--fzs)); }
+html .fire-grid .dkey i { font-size: calc(.58rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .ddial { font-size: calc(.66rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .dzone { font-size: calc(.64rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .dzone span { font-size: calc(.8rem * var(--dks, 1) * var(--fzs)); }
+html .fire-grid .fitem .rz { transform-origin: bottom right; }
+
+/* Keyboard shortcuts: bigger; About dialog */
+.modal.keys-modal { width: min(70rem, 94vw); max-height: 92vh; }
+.keys-grid { columns: 3 22rem; column-gap: 2rem; }
+.keys-grid table { font-size: 1rem; }
+.keys-grid td { padding: .38rem 0; }
+.keys-grid kbd { font-size: .86rem; }
+.modal.about-modal { width: min(30rem, 92vw); text-align: center; }
+.modal.hap-modal { width: min(32rem, 92vw); }
+.hap-modal .hap-on { display: flex; gap: .5rem; align-items: center; margin: .6rem 0 .3rem; font-weight: 600; }
+.hap-modal .hap-st { color: var(--muted); margin: 0 0 .6rem; min-height: 1.2em; }
+.hap-modal .hap-st.ok { color: var(--ok); }
+.hap-modal .hint { line-height: 1.45; }
+.about-modal h2 { margin: .2rem 0 0; font-size: 1.6rem; text-transform: none; letter-spacing: 0; }
+.about-ver { color: var(--muted); margin: .2rem 0 .8rem; font-family: var(--mono); }
+.about-modal p { line-height: 1.5; margin: .6rem 0; }
+.about-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+.about-link:hover { text-decoration: underline; }
+
+/* Surface Edit: the Elements list and Properties float over the Surface (it never resizes); hide them with ◀ / ▶, bring them back with the edge tabs */
+.firepage.editing { position: relative; grid-template-columns: minmax(0, 1fr); }
+.firepage.editing > .fire-list { position: absolute; left: 4px; top: 4px; bottom: 4px; width: var(--flw, 15rem); z-index: 30; }
+.firepage.editing > .fire-insp { position: absolute; right: 4px; top: 4px; bottom: 4px; width: var(--frw, var(--rw)); z-index: 30; }
+.firepage.editing > #fsplitL { position: absolute; left: calc(4px + var(--flw, 15rem)); top: 4px; bottom: 4px; width: 6px; z-index: 31; }
+.firepage.editing > #fsplitR { position: absolute; right: calc(4px + var(--frw, var(--rw))); top: 4px; bottom: 4px; width: 6px; z-index: 31; }
+.firepage.editing.loff > .fire-list, .firepage.editing.loff > #fsplitL { display: none; }
+.firepage.editing.roff > .fire-insp, .firepage.editing.roff > #fsplitR { display: none; }
+.fire-tab { display: none; position: absolute; top: 50%; z-index: 32; font: inherit; font-size: .8rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: .5rem .35rem; cursor: pointer; writing-mode: vertical-rl; }
+.fire-tab:hover { color: var(--text); background: var(--panel-2, var(--panel)); }
+.fire-tab-l { left: 4px; border-radius: 0 6px 6px 0; border-left: 0; transform: translateY(-50%) rotate(180deg); }
+.fire-tab-r { right: 4px; border-radius: 0 6px 6px 0; border-right: 0; transform: translateY(-50%); border-radius: 6px 0 0 6px; }
+.firepage.editing.loff > #fireLTab { display: block; }
+.firepage.editing.roff > #fireRTab { display: block; }
+
+/* ? button at the end of the status bar (user guide) */
+.help-q { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; margin-left: -.6rem; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .85rem var(--sans, inherit); line-height: 1; cursor: pointer; }
+.help-q:hover { color: var(--text); border-color: var(--muted); }
+
+/* Icon on a button or macro: 60% of the element's height (square), same on the iPad/web remote */
+.fbtn .ficon, .fbtn .ficon.alone { height: 60%; width: auto; aspect-ratio: 1 / 1; min-height: 0; flex: none; }
+.fire-grid.edit .fbtn .ficon { zoom: 1; }
+
+/* Button label text: 15% of the element's height (scales with it), same on the iPad/web remote */
+.fbtn { container-type: size; }
+html .fire-grid .fbtn .flabel, .fire-grid.edit .fbtn .flabel { font-size: 15cqh; zoom: 1; }
+html .fire-grid .fbtn .fsub, .fire-grid.edit .fbtn .fsub { font-size: 9cqh; zoom: 1; }
+
+/* Label outside the button (Properties > Label position): above or below, padding scales with the button height */
+.fbtn.lbl-top .flabel, .fbtn.lbl-bot .flabel { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 150%; text-align: center; color: var(--text, #e8e8ee); -webkit-line-clamp: 2; }
+.fbtn.lbl-bot .flabel { top: calc(100% + 3cqh); }
+.fbtn.lbl-top .flabel { bottom: calc(100% + 3cqh); }
+
+/* Per-element sizes (Edit > Defaults sets them for new buttons): label text, icon and outside-label gap as % of the button height */
+html .fire-grid .fbtn .flabel, .fire-grid.edit .fbtn .flabel { font-size: calc(var(--lsz, 15) * 1cqh); }
+.fbtn .ficon, .fbtn .ficon.alone { height: calc(var(--isz, 60) * 1%); }
+.fbtn.lbl-bot .flabel { top: calc(100% + var(--lpd, 3) * 1cqh); }
+.fbtn.lbl-top .flabel { bottom: calc(100% + var(--lpd, 3) * 1cqh); }
+
+/* Label outside the element (Label position) also for faders, knobs and Icon elements */
+.fslider, .fknob, .ficonel { container-type: size; }
+.fknob.lbl-top .kfoot, .fknob.lbl-bot .kfoot { position: static; }
+.fslider.lbl-top .flabel, .fslider.lbl-bot .flabel, .fknob.lbl-top .flabel, .fknob.lbl-bot .flabel, .ficonel.lbl-top .flabel, .ficonel.lbl-bot .flabel { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 150%; text-align: center; color: var(--text, #e8e8ee); }
+.fslider.lbl-bot .flabel, .fknob.lbl-bot .flabel, .ficonel.lbl-bot .flabel { top: calc(100% + var(--lpd, 3) * 1cqh); bottom: auto; }
+.fslider.lbl-top .flabel, .fknob.lbl-top .flabel, .ficonel.lbl-top .flabel { bottom: calc(100% + var(--lpd, 3) * 1cqh); top: auto; }
+
+/* Defaults window uses the Devices window look */
+.dflback .devwin-body h4 { margin: .4rem 0 0; font-size: .95rem; }
+.dflback .devwin-body .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .9rem; }
+.dflback .devwin-body p { margin: 0; }
+
+/* Mode tabs stay centred in the window, whatever is on the left and right of the bar */
+.menubar { position: relative; }
+html[data-ui] .menubar .viewsw, html .menubar .viewsw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; z-index: 1; }
+@media (max-width: 1200px) { html[data-ui] .menubar .viewsw, html .menubar .viewsw { position: relative; left: auto; top: auto; transform: none; margin: 0 auto; } }   /* too narrow to centre without covering the menus */
+
+/* Surface tools in the top bar (wide windows): only on the Surface view, same look as in the toolbar */
+.menubar-right .fh-right { display: none; flex-wrap: nowrap; align-items: center; gap: .45rem; white-space: nowrap; }
+body[data-page="fire"] .menubar-right .fh-right { display: flex; }
+body:has(.firepage.editing) .menubar-right .show-only { display: none; }
+body:not(:has(.firepage.editing)) .menubar-right .edit-only { display: none; }
+.menubar-right { margin-left: auto; }
+
+/* Surface tools: on the right of the Save / Mini window / Devices row (replaces the top-bar placement above) */
+.menubar-right .fh-right, body[data-page="fire"] .menubar-right .fh-right { display: none; }
+.toolbar-bar .fh-right { display: none; flex-wrap: nowrap; align-items: center; gap: .45rem; white-space: nowrap; }
+body[data-page="fire"] .toolbar-bar .fh-right { display: flex; }
+body:has(.firepage.editing) .toolbar-bar .fh-right .show-only { display: none; }
+
+/* Elements list header on two lines: the title, and the page info underneath */
+.fl-title { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; line-height: 1.2; }
+.fl-title #fireListCount { white-space: nowrap; }
+
+/* Floating Elements / Properties: translucent (mostly solid + soft blur), never see-through, and below the add-element row */
+html .firepage.editing > .fire-list, html .firepage.editing > .fire-insp { background: color-mix(in srgb, var(--panel) 90%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.15); backdrop-filter: blur(16px) saturate(1.15); }
+html[data-ui="win11"] .firepage.editing > .fire-list, html[data-ui="win11"] .firepage.editing > .fire-insp { background: color-mix(in srgb, var(--w-solid) 90%, transparent); }
+.firepage.editing > .fire-list, .firepage.editing > .fire-insp { top: calc(var(--fhh, 0px) + 6px); }
+.firepage.editing > #fsplitL, .firepage.editing > #fsplitR { top: calc(var(--fhh, 0px) + 6px); }
+
+/* Schedule state on the Schedule tab: green dot = running, grey = paused (like the Remote dot) */
+.viewsw .sdot { margin: 0 0 1px .45rem; vertical-align: middle; }
+.viewsw .sdot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+/* Save / Mini window / Devices and the Surface tools on the right of the same row: one button size */
+html .toolbar-bar .tbtn:not(.tport), html[data-ui] .toolbar-bar .tbtn:not(.tport), html .toolbar-bar .fh-right .btn.small, html[data-ui] .toolbar-bar .fh-right .btn.small { min-height: 2.25rem; height: 2.25rem; padding: 0 .9rem; font-size: 1rem; box-sizing: border-box; }
+html .toolbar-bar .fh-right .seg button, html[data-ui] .toolbar-bar .fh-right .seg button { min-height: 2.25rem; height: 2.25rem; padding: 0 .9rem; font-size: 1rem; box-sizing: border-box; }
+
+/* No empty band between the title bar (state badge) and the button row below it */
+html body .toolbar-bar, html[data-ui] body .toolbar-bar { padding-top: 0; }
+html body .menubar, html[data-ui] body .menubar { height: 2.6rem; }
+
+/* The collapsed Elements / Properties side tabs: 1.5 times bigger */
+html .fire-tab { font-size: 1.2rem; padding: .75rem .52rem; }
+
+/* Floating panels end where the Surface editing area ends (page bar and zoom / page buttons stay clear) */
+.firepage.editing > .fire-list, .firepage.editing > .fire-insp, .firepage.editing > #fsplitL, .firepage.editing > #fsplitR { bottom: calc(var(--fhb, 0px) + 6px); }
+
+.about-thanks { margin: .8rem 0 .4rem; height: 8.5rem; overflow: hidden; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+.about-roll-set { padding: 1.5rem 0 2.5rem; }
+.about-thanks h3 { margin: 0 0 .5rem; font-size: .9rem; text-transform: none; letter-spacing: 0; }
+.about-modal .about-thanks p { margin: 0 0 .7rem; font-size: .82rem; line-height: 1.35; color: var(--muted); }
+.about-thanks p b { font-weight: 600; color: var(--text); }
+.about-modal .about-disc { font-size: .82rem; color: var(--muted); line-height: 1.4; margin-top: .2rem; }
+
+/* Screen frame: the bottom 4.8% is the page bar (kept free for it; same place in Show mode and on the remote) */
+.fframe .ffr-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4.8%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-style: normal; border-top: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent) 0 8px, transparent 8px 16px); pointer-events: none; overflow: hidden; }
+.fframe .ffr-bar span { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); opacity: .85; }
+
+/* Surface edit grid: 50% fainter than before (same in every theme) */
+.fire-grid.edit { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px); }
+.fire-grid.edit.dense { background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 50%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 50%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in srgb, var(--line) 17.5%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 17.5%, transparent) 1px, transparent 1px); }
+html[data-ui="win11"] .fire-grid.edit { background-image: linear-gradient(to right, color-mix(in srgb, var(--w-divider) 50%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--w-divider) 50%, transparent) 1px, transparent 1px); }
+
+/* Insert preset window (middle of the screen, like Devices) */
+.pwback .pwin { width: min(1000px, 100%); height: min(88vh, 900px); }
+.pwback .devwin-body { gap: .6rem; }
+.pwback .ppick { flex: 1; min-height: 0; border: 0; background: none; padding: 0; }
+.pwback .ppick-tools input { font-size: 1rem; padding: .45rem .7rem; }
+.pwback .ppick-list { max-height: none; flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: .4rem; }
+.pwback .ppick-list > .hidden { display: none; }
+.pwback .pitem { font-size: .92rem; padding: .38rem .8rem .38rem 1.9rem; }
+.ppick-wrap > .ppick { display: none; }
+.pwback .devwin-head { cursor: move; user-select: none; }
+.pwback .pitem.last { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Windows: no native title bar. The top bar is the title bar (drag to move); Windows draws min / max / close at its right */
+html.tbo body .menubar, html.tbo[data-ui] body .menubar { -webkit-app-region: drag; padding-right: max(140px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); }
+html.tbo .menubar button, html.tbo .menubar input, html.tbo .menubar select, html.tbo .menubar a, html.tbo .menubar label, html.tbo .menubar .menu, html.tbo .menubar .menu-wrap, html.tbo .menubar .viewsw, html.tbo .menubar [role="menu"], html.tbo .menubar .pill { -webkit-app-region: no-drag; }
+/* AOT (always on top): a caption-style button just left of Minimize (every mode) */
+.menubar .aot { align-self: stretch; height: auto; min-width: 46px; padding: 0 .7rem; margin: 0 0 0 .2rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 600 .74rem var(--sans); letter-spacing: .06em; cursor: pointer; position: relative; }
+.menubar .aot:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.menubar .aot.on { color: var(--accent); }
+.menubar .aot.on::after { content: ""; position: absolute; left: 25%; right: 25%; bottom: 4px; height: 2px; border-radius: 1px; background: var(--accent); }
+html.tbo .menubar .menubar-right { align-self: stretch; }
+#fireTop { display: none !important; }      /* moved to the title bar (AOT) */
+/* Toggle OFF list: "auto" = reverse of its ON command, "edited" = changed by hand */
+.step-head .sauto { font: 600 .68rem var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .35rem; margin-left: .3rem; }
+.step-head .sauto.own { color: var(--warn, #e0a640); border-color: color-mix(in srgb, var(--warn, #e0a640) 50%, transparent); }
+.step-head .sauto + .linkbtn { margin-left: .35rem; font-size: .75rem; }
+/* snap line while dragging a cue, its edge or a marker: shows what it lined up with */
+.tl-guide { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--accent); pointer-events: none; z-index: 5; }
+.tl-guide[hidden] { display: none; }
+.tl-guide span { position: absolute; top: 2px; left: 4px; white-space: nowrap; font: 600 .72rem/1.3 var(--sans); padding: .05rem .35rem; border-radius: 3px; background: var(--accent); color: var(--on-accent, #fff); }
+/* TC Timeline GO selected cue: the same size as Pause / Stop (no extra width), GO bold, SELECTED CUE in capitals and a little smaller */
+html .toolbar-bar .tbtn.go, html[data-ui] .toolbar-bar .tbtn.go { min-width: 6.2rem; font-weight: 700; letter-spacing: .04em; }
+html .toolbar-bar .tbtn.go small, html[data-ui] .toolbar-bar .tbtn.go small { font-size: .72em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; margin-left: .35rem; }
+/* Elements list: the lock sits right next to the eye (Show | Lock | On | colour | name | kind) */
+.frow-head { grid-template-columns: 2rem 1.6rem 1.6rem 1fr; }
+.frow { grid-template-columns: 2rem 1.6rem 1.6rem .7rem minmax(0, 1fr) auto; }
+.frow .lk { justify-self: center; }
+/* Project bar at the start of the toolbar, the same as TC Cue: Project · name · unsaved dot · ▾ (opens the File menu), then Save */
+.toolbar-bar .tb-proj { display: flex; align-items: center; gap: .5rem; flex: none; }
+.toolbar-bar .proj-btn { display: flex; align-items: center; gap: .5rem; max-width: 22rem; }
+.toolbar-bar .proj-btn .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.toolbar-bar .proj-btn .dirty { color: var(--go); font-size: .8rem; margin-left: -.15rem; }
+.toolbar-bar .proj-btn .dirty.hidden { display: none; }
+body.notc .toolbar-bar .tb-proj + .tsep { display: none; }
+/* Report a bug: bottom right of the status bar, just left of the ? */
+.bug-btn { flex: none; height: 1.5rem; padding: 0 .7rem; margin-left: auto; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .8rem var(--sans, inherit); line-height: 1; cursor: pointer; white-space: nowrap; }
+.bug-btn:hover { color: var(--text); border-color: var(--muted); }
+.statusbar .hint-ticker { margin-right: 0; }
+/* Squircle corners (smooth, continuous curve like iOS / Windows 11 icons) on every element face and its outlines; browsers without corner-shape show the plain arc */
+.fitem::before, .fitem.sel::after, .fitem.ghost::after, .fitem.mref::before, .fbtn.playing::after { corner-shape: squircle; }
+#devPanel .devwin-head #devClose { margin-left: .5rem; }
+/* Devices window: sections on the left (with counts), the chosen section on the right, each device a rounded card. Colours come from the active theme. */
+#devPanel .devwin { width: min(1060px, 100%); height: min(780px, 100%); }
+#devPanel .devwin-head { gap: .5rem; justify-content: flex-start; }
+#devPanel .devwin-head .spacer { flex: 1; }
+#devBody.dvlay { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.dvnav { display: flex; flex-direction: column; gap: .15rem; padding: .9rem .6rem; border-right: 1px solid var(--line); overflow-y: auto; min-height: 0; }
+.dvnav-h { padding: .2rem .7rem .5rem; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.dvnav button { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; text-align: left; padding: .55rem .8rem; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.dvnav button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.dvnav button.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.dvnav button small { color: var(--muted); font-size: .85rem; }
+.dvnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#devBody.dvlay > .devgrp { display: none; grid-column: 2; min-height: 0; border: 0; border-radius: 0; background: transparent; overflow-y: auto; padding: 1rem 1.3rem 1.6rem; }
+#devBody.dvlay > .devgrp.dvsel { display: block; }
+#devBody.dvlay .devgrp > summary { pointer-events: none; padding: 0 0 .7rem; }
+#devBody.dvlay .devgrp > summary::before { display: none; }
+#devBody.dvlay .devgrp > summary span { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+#devBody.dvlay .devgrp-body { padding: 0; }
+#devBody.dvlay .devgrp-body > section { border-top: 0; padding: 0 0 1.2rem; }
+#devBody.dvlay .devrow:not(.sub), #devBody.dvlay .devrow.sub { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; margin-top: .5rem; }
+#devBody.dvlay .devrow:not(.sub):has(+ .devrow.sub) { border-bottom: 0; border-radius: 10px 10px 0 0; padding-bottom: .2rem; margin-bottom: 0; }
+#devBody.dvlay .devrow.sub { margin-top: 0; padding-left: .8rem; border-top: 0; border-radius: 0 0 10px 10px; padding-top: .2rem; }
+#devBody.dvlay .cdev { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .4rem .8rem .8rem; margin-top: .6rem; }
+#devBody.dvlay .cdev .devrow, #devBody.dvlay .cdev .devrow.sub { background: transparent; border: 0; border-radius: 0; padding: 0; margin-top: .4rem; }
+html[data-ui="win11"] .dvnav { border-right-color: var(--w-divider); }
+html[data-ui="win11"] .dvnav button { border-radius: 4px; }
+html[data-ui="win11"] .dvnav button:hover { background: var(--w-ctl-h); }
+html[data-ui="win11"] .dvnav button.on { background: var(--w-ctl-h); box-shadow: inset 3px 0 0 var(--accent); }
+html[data-ui="win11"] #devBody.dvlay .devrow:not(.sub), html[data-ui="win11"] #devBody.dvlay .devrow.sub, html[data-ui="win11"] #devBody.dvlay .cdev { background: var(--w-card); border-color: var(--w-cardline); border-radius: 8px; }
+html[data-ui="win11"] #devBody.dvlay .devrow:not(.sub):has(+ .devrow.sub) { border-radius: 8px 8px 0 0; }
+html[data-ui="win11"] #devBody.dvlay .devrow.sub { border-radius: 0 0 8px 8px; }
+html[data-ui="win11"] #devBody.dvlay .cdev .devrow, html[data-ui="win11"] #devBody.dvlay .cdev .devrow.sub { background: transparent; border: 0; border-radius: 0; }
+
+/* Insert preset: hardware categories on the left (same look as the Devices section list), groups as rounded cards on the right */
+.pwback .pwin { width: min(1100px, 100%); }
+.pwback .pcrow { flex: 1; min-height: 0; display: grid; grid-template-columns: 15rem 1fr; gap: .4rem; }
+.pwback .pcnav { padding: .2rem .4rem .2rem 0; }
+.pwback .pcrow > .ppick { min-width: 0; }
+.pwback .ppick-list { grid-template-columns: 1fr; }
+.pwback .pgrp.catoff { display: none; }
+.pwback .psearch .pgrp.catoff { display: block; }
+.pwback .psearch .pgrp.hidden { display: none; }
+.pwback .pgrp { border-radius: 10px; }
+.pwback .pgrp[open] > .pitem, .pwback .pgrp[open] > .psec { margin-left: .2rem; }
+@media (max-width: 760px) { .pwback .pcrow { grid-template-columns: 1fr; } .pwback .pcnav { flex-direction: row; flex-wrap: wrap; border: 0; } }
+html[data-ui="win11"] .pwback .pgrp { border-radius: 8px; }
+html[data-flavor="mac"] .pwback .pgrp { border-radius: 10px; }
+
+/* Narrow window: the top toolbar wraps onto a second row instead of running under / over its neighbours (a wider font made this happen sooner) */
+.toolbar-bar { flex-wrap: wrap; row-gap: .35rem; }
+/* Elements list header: when the panel is narrow, Sort / Filter / Folder wrap under the title instead of running over it */
+html #fireListDock > .dock-head { flex-wrap: wrap; height: auto; min-height: 40px; row-gap: .15rem; padding-top: .3rem; padding-bottom: .3rem; }
+html #fireListDock > .dock-head .fl-title { flex: none; }
+html #fireListDock > .dock-head .spacer { flex: 1 1 0; min-width: 0; }
+
+/* Devices: every device block folds (arrow on its title, short count when folded); same look in the Windows 11 and macOS looks */
+.dsec-h { display: flex; align-items: center; gap: .5rem; cursor: pointer; user-select: none; border-radius: 6px; margin-left: -.3rem; padding: .15rem .3rem; }
+.dsec-h:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.dsec-h:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dsec-h::before { content: "▸"; display: inline-block; width: 1em; font-size: .8em; color: var(--muted); transition: transform 120ms; transform: rotate(90deg); }
+.dsec.collapsed > .dsec-h::before { transform: none; }
+.dsec.collapsed > .dsec-h::after { content: attr(data-sum); margin-left: auto; font-weight: 400; font-size: .85rem; color: var(--muted); }
+.dsec.collapsed > .dsec-body { display: none; }
+.cdev.dsec > .dsec-h { font-weight: 600; margin-bottom: .3rem; }
+/* knob arc paths (drawn for the macOS look only; every other look keeps the ring of dots) */
+.kn .karc, .kn .karc-t { display: none; fill: none; stroke-linecap: round; }
+/* Pop-ups that open from the toolbar row inherit its nowrap: let their text wrap inside the pop-up (Stream Deck, Remote…) */
+.toolbar-bar .remote-pop, .menubar-right .remote-pop, .fh-right .remote-pop { white-space: normal; }
+.deck-pop .dkadd { flex-wrap: wrap; }
+.deck-pop .dkadd select { flex: 1 1 12rem; min-width: 0; }
+/* Grid lines drawn again above a blurred page background (same pattern as the grid itself, so every look and the dense grid match) */
+.fgridl { position: absolute; inset: 0; pointer-events: none; z-index: 0; background-color: transparent; background-image: inherit; background-size: inherit; background-position: inherit; background-repeat: inherit; }

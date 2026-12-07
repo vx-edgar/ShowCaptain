@@ -1,0 +1,43 @@
+'use strict';
+// iPad / web remote: changing page slides (ease in-out), old page out, new one in; fast taps do not break it
+//   xvfb-run -a npx electron --no-sandbox test/remote-slide.js --panel --sc-test
+const { app, BrowserWindow } = require('electron');
+const path = require('path'), fs = require('fs'), os = require('os');
+const PORT = 18807;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tsl-')); app.setPath('userData', tmp);
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ rateKey: '25', remote: { on: true, port: PORT, pin: '' } }));
+require('../main.js');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = false;
+const check = (n, ok, x) => { console.log((ok ? '  ok  ' : 'FAIL  ') + n + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!ok) failed = true; };
+process.on('unhandledRejection', (e) => { console.log('FAIL  exception: ' + (e && e.message)); app.exit(1); });
+app.whenReady().then(async () => {
+  await sleep(2500);
+  const main = BrowserWindow.getAllWindows()[0], mrun = (js) => main.webContents.executeJavaScript(js);
+  await mrun(`(() => { __sc.addFireItem('button'); __sc.firePageAct('add'); __sc.firePageAct('add'); __sc.goPage(__sc.S.fire.pages[0].id); __sc.renderFire(); })()`); await sleep(600);
+  const rw = new BrowserWindow({ show: true, width: 1024, height: 768, useContentSize: true });
+  await rw.loadURL('http://127.0.0.1:' + PORT + '/'); await sleep(2500);
+  const rrun = (js) => rw.webContents.executeJavaScript(js);
+  const pgs = await rrun(`[...document.querySelectorAll('#pages button[data-pg]')].map((b) => b.dataset.pg)`);
+  const go = (id) => `document.querySelector('#pages button[data-pg="${id}"]').click();`;
+  const cur = () => rrun(`document.querySelector('#pages button.on').dataset.pg`);
+  check('three pages in the remote', pgs.length === 3, pgs);
+  await rrun(`${go(pgs[1])}`);
+  await sleep(120);
+  const mid = await rrun(`(() => { const gh = document.querySelector('.pgghost'), g = document.querySelector('#grid'); return { ghost: !!gh, gx: gh && Math.round(gh.getBoundingClientRect().left), nx: Math.round(g.getBoundingClientRect().left), anims: g.getAnimations().length, ease: g.getAnimations()[0] && g.getAnimations()[0].effect.getTiming().easing }; })()`);
+  check('mid-slide: the old page is going left while the new one comes from the right', mid.ghost && mid.gx < 0 && mid.nx > 0 && mid.anims === 1, mid);
+  check('ease in-out curve', /cubic-bezier\(0\.65, 0, 0\.35, 1\)/.test(mid.ease), mid.ease);
+  await sleep(500);
+  const end = await rrun(`({ ghost: document.querySelectorAll('.pgghost').length, nx: Math.round(document.querySelector('#grid').getBoundingClientRect().left), page: document.querySelector('#pages button.on').dataset.pg })`);
+  check('after: the copy is gone, the new page sits in place', end.ghost === 0 && end.nx >= 0 && end.nx < 400 && end.page === pgs[1], end);
+  await rrun(`${go(pgs[0])}`); await sleep(100);
+  const back = await rrun(`(() => { const gh = document.querySelector('.pgghost'); return gh && Math.round(gh.getBoundingClientRect().left) > 0; })()`);
+  check('going back slides the other way', back === true);
+  await rrun(`${go(pgs[1])}; ${go(pgs[2])}; ${go(pgs[0])};`); await sleep(80);
+  check('fast taps leave one copy only', (await rrun(`document.querySelectorAll('.pgghost').length`)) === 1);
+  await sleep(600);
+  const fin = await rrun(`({ ghost: document.querySelectorAll('.pgghost').length, anims: document.querySelector('#grid').getAnimations().length, page: document.querySelector('#pages button.on').dataset.pg, items: document.querySelectorAll('#grid .fitem').length })`);
+  check('and it settles on the last page, nothing left over', fin.ghost === 0 && fin.anims === 0 && fin.page === pgs[0], fin);
+  console.log(failed ? '\nFAILED' : '\nall remote-slide checks passed');
+  app.exit(failed ? 1 : 0);
+});

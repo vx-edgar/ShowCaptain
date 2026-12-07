@@ -9,47 +9,56 @@
 <meta name="apple-mobile-web-app-title" content="Show Captain">
 <meta name="theme-color" content="#161618">
 <title>Show Captain</title>
+<link rel="stylesheet" href="/win11-remote.css">
+<link rel="stylesheet" href="/devmap.css">
 <style>
 :root { --bg:#161618; --panel:#232326; --panel-2:#2c2c30; --line:#38383d; --text:#d9d9de; --muted:#8b8b94; --accent:#3b8eea; --go:#f0a020; --tc:#6cb6ff; --ok:#3fc380; --danger:#f2555a;
   --sans:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif; --mono:"SF Mono",Consolas,Menlo,monospace; --tcfont:"SF Mono",Consolas,Menlo,monospace; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
-html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.35 var(--sans); overflow:hidden; overscroll-behavior:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
-body { display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); padding-bottom:env(safe-area-inset-bottom); }
+html,body { margin:0; height:100%; height:100dvh; background:var(--bg); color:var(--text); font:15px/1.35 var(--sans); overflow:hidden; overscroll-behavior:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+body { display:flex; flex-direction:column; padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
+/* no page bar: keep the Surface clear of the iPhone/iPad home indicator */
+body:not(.navon) main { padding-bottom:env(safe-area-inset-bottom); }
 header { display:flex; align-items:center; gap:.9rem; padding:.55rem .9rem; background:var(--panel); border-bottom:1px solid var(--line); flex:none; }
 .brand { font-weight:600; letter-spacing:.02em; white-space:nowrap; }
 .tc { font:600 1.5rem/1 var(--tcfont); color:var(--tc); letter-spacing:.02em; font-variant-numeric:tabular-nums; }
 body[data-state=stopped] .tc { opacity:.45; }
-body[data-state=paused] .tc { animation:blink 1.2s steps(2,jump-none) infinite; }
-@keyframes blink { 50% { opacity:.5; } }
+body[data-state=paused] .tc { animation:blink 1.2s steps(2,jump-none) infinite; color:#ffb000 !important; }
+@keyframes blink { 50% { opacity:.22; } }
 .lbl { color:var(--muted); font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
 .pill { font:700 .7rem var(--mono); letter-spacing:.12em; padding:.2rem .6rem; border-radius:4px; background:var(--panel-2); border:1px solid var(--line); color:var(--muted); }
 body[data-state=running] .pill { background:var(--ok); border-color:var(--ok); color:#06150d; }
 body[data-state=paused] .pill { background:var(--go); border-color:var(--go); color:#241600; }
+body.tod .pill { background:var(--accent); border-color:var(--accent); color:#fff; }
+body.tod #lbl { color:var(--accent); font-weight:700; }
+body.tod #tc { color:var(--accent); }
 .dot { width:10px; height:10px; border-radius:50%; background:var(--danger); flex:none; }
-body.live .dot { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+body.live .dot { background:var(--ok); }
 main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; position:relative; }
 #grid { position:relative; margin:0 auto; }
 .fitem { position:absolute; padding:5px; }
-.fitem::before { content:""; position:absolute; inset:4px; border-radius:12px; background:var(--fc); box-shadow:0 3px 0 #0007, inset 0 1px 0 #fff3; transition:transform .07s, filter .12s, box-shadow .12s; }
+.fitem::before { content:""; position:absolute; inset:4px; border-radius:var(--rr,12px); corner-shape:squircle; background:var(--fc); box-shadow:0 3px 0 #0007, inset 0 1px 0 #fff3; transition:transform .07s, filter .12s, box-shadow .12s; }
 .fitem > * { position:relative; pointer-events:none; }
 .fitem.disabled { opacity:.4; filter:grayscale(1); }
 .fbtn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; text-align:center; color:var(--on); cursor:pointer; }
 .fbtn .flabel { font-weight:700; font-size:var(--fs,1.2rem); line-height:1.12; max-width:92%; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; word-break:break-word; }
 .fbtn .fsub { font:.7rem var(--mono); opacity:.7; max-width:92%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.fbtn.down::before { transform:scale(.93); filter:brightness(1.55) saturate(1.2); box-shadow:0 0 0 4px #ffffffaa, 0 0 26px var(--fc); }
+.fbtn.down::before { transform:scale(.93); filter:brightness(1.55) saturate(1.2); box-shadow:0 0 0 4px #ffffffaa; }
 .fbtn.busy::before { background-image:repeating-linear-gradient(135deg,#ffffff38 0 12px,transparent 12px 24px); background-size:34px 34px; animation:stripes .7s linear infinite; box-shadow:0 0 0 3px #fff9; }
 @keyframes stripes { to { background-position:34px 0; } }
-.fbtn.playing::after { content:""; position:absolute; inset:2px; border-radius:14px; border:3px solid #fff; animation:pulse 1.1s ease-in-out infinite; pointer-events:none; }
+.fbtn.playing::after { content:""; position:absolute; inset:2px; border-radius:calc(var(--rr,12px) + 2px); corner-shape:squircle; border:3px solid #fff; animation:pulse 1.1s ease-in-out infinite; pointer-events:none; }
 @keyframes pulse { 50% { opacity:.25; } }
-.fbtn.ok::before { box-shadow:0 0 0 4px var(--ok), 0 0 20px var(--ok); }
-.fbtn.bad::before { box-shadow:0 0 0 4px var(--danger), 0 0 20px var(--danger); }
+.fbtn.ok::before { box-shadow:0 0 0 4px var(--ok); }
+.fbtn.bad::before { box-shadow:0 0 0 4px var(--danger); }
 .fknob { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px 6px 4px; touch-action:none; }
+.fbtn::before, .fslider::before, .fknob::before { opacity:var(--fo,1); }
 .fknob::before { background:var(--panel-2); border:1px solid var(--line); box-shadow:none; }
 .fknob .kn { flex:1 1 auto; min-height:0; width:100%; overflow:visible; }
 .fknob .flabel { font-weight:600; font-size:.78rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96%; }
 .fknob .fval { font:600 .8rem var(--mono); color:var(--fc); white-space:nowrap; }
 .fknob .kfoot { display:flex; align-items:baseline; justify-content:center; gap:.5em; max-width:96%; line-height:1.2; padding-top:2px; }
 .kn .koff { fill:#30343b; } .kn .kon { fill:var(--fc); filter:drop-shadow(0 0 1.6px var(--fc)); }
+.kn .karc, .kn .karc-t { display:none; fill:none; stroke-linecap:round; }
 .kn .kring { fill:#0b0d10; } .kn .kface { fill:#2a2f37; stroke:#3a414b; stroke-width:.8; } .kn .kdot { fill:var(--fc); }
 .kn .kbtn circle { fill:#20242a; stroke:#444c57; stroke-width:.8; } .kn .kbtn text { fill:var(--muted); font:700 13px var(--sans); }
 .kn .kbtn.on circle { stroke:var(--fc); } .kn .kbtn.on text { fill:var(--fc); }
@@ -57,7 +66,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .fknob.sent::before { box-shadow:0 0 0 3px var(--ok); }
 /* Monitor pane: device status, drawn from the PC's results */
 .fmon { display:flex; flex-direction:column; padding:10px 12px; font-size:calc(var(--mscale,1.3) * var(--fs,1.2rem) * .75); }
-.fmon::before { background:var(--panel-2); border:1px solid var(--line); border-top:3px solid var(--fc); box-shadow:none; }
+.fmon::before { background:var(--panel-2); border:1px solid var(--line); box-shadow:none; }
 .fmon .mhead { display:flex; align-items:baseline; gap:.5em; padding:0 2px 4px; }
 .fmon .flabel { font-weight:600; font-size:1.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
 .fmon .msum { color:var(--muted); font:.8em var(--mono); white-space:nowrap; }
@@ -80,7 +89,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .mrow .mdetail { grid-column:2 / -1; color:var(--muted); font-size:.78em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .fbtn .fmode { position:absolute; top:9px; right:11px; font:700 .58rem var(--mono); letter-spacing:.08em; opacity:.75; font-style:normal; }
 .fbtn.toggle:not(.on)::before { filter:saturate(.35) brightness(.62); }
-.fbtn.toggle.on::before { box-shadow:0 0 0 3px #fff, 0 0 22px var(--fc); }
+.fbtn.toggle.on::before { box-shadow:0 0 0 3px #fff; }
 .fslider { display:flex; flex-direction:column; justify-content:center; gap:.3rem; padding:10px 16px; touch-action:none; }
 .fslider::before { background:var(--panel-2); border:1px solid var(--line); box-shadow:none; }
 .fslider .flabel { font-weight:600; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -88,7 +97,7 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 .ftrack { position:relative; flex:1; min-height:30px; max-height:56px; border-radius:10px; background:var(--bg); border:1px solid var(--line); touch-action:none; transition:box-shadow .12s; }
 .ffill { position:absolute; left:0; top:0; bottom:0; background:var(--fc); border-radius:9px 0 0 9px; opacity:.8; }
 .fthumb { position:absolute; top:-4px; bottom:-4px; width:12px; margin-left:-6px; border-radius:6px; background:#fff; box-shadow:0 0 8px #0009; transition:transform .1s; }
-.fslider.active::before { border-color:var(--fc); box-shadow:0 0 0 3px color-mix(in srgb,var(--fc) 55%,transparent), 0 0 24px var(--fc); }
+.fslider.active::before { border-color:color-mix(in srgb, var(--fc) 14%, var(--line)); box-shadow:none; }
 .fslider.active .ffill { opacity:1; filter:brightness(1.25); }
 .fslider.active .fthumb { transform:scaleX(1.6); }
 .fslider.active .fval { color:#fff; font-size:1.2rem; }
@@ -101,8 +110,24 @@ main { flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; po
 body:not(.live) main { opacity:.35; pointer-events:none; }
 #msg { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:2rem; color:var(--muted); font-size:1.05rem; }
 #msg.show { display:flex; }
-#pages { display:none; flex:none; gap:.45rem; padding:.5rem .7rem; background:var(--panel); border-top:1px solid var(--line); overflow-x:auto; justify-content:center; }
+/* page bar sits flush on the bottom edge; its own background runs under Safari's home indicator */
+/* Stretch background: its own layer the size of the browser window (any size, resolution, orientation, full screen);
+   the top bar and page bar float over it, see-through */
+#bgl { position:fixed; inset:0; z-index:0; pointer-events:none; background-repeat:no-repeat; background-size:100% 100%; background-position:center; display:none; }
+body.hasbg #bgl { display:block; }
+/* Gaussian blur of the background (page background / Graphic): see-through layers with a backdrop filter, sharp edges */
+#bgblur { position:fixed; inset:0; z-index:0; pointer-events:none; display:none; }
+body.hasbg #bgblur { display:block; }
+.bgblur { position:absolute; inset:0; pointer-events:none; z-index:0; }
+header, main, #pages { position:relative; z-index:1; }
+body.hasbg header, body.hasbg #pages { background:color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+body.hasbg header { border-bottom-color:transparent; }
+body.hasbg #pages { border-top-color:transparent; }
+#pages { display:none; flex:none; gap:.45rem; padding:.4rem .7rem; padding-bottom:max(.4rem, env(safe-area-inset-bottom)); margin:0 calc(-1 * env(safe-area-inset-right)) 0 calc(-1 * env(safe-area-inset-left)); background:var(--panel); border-top:1px solid var(--line); overflow-x:auto; justify-content:center; }
 #pages.show { display:flex; }
+body.fbar #pages { position:fixed; margin:0; box-sizing:border-box; padding:.2rem .6rem; align-items:center; z-index:6; }
+body.fbar #pages button { padding:0 1.1rem; height:calc(100% - .1rem); font-size:clamp(.7rem, calc(var(--pbh, 60px) * .3), 1.1rem); min-width:0; }
+body.fbar main { padding-bottom:0; }
 #pages button { font:600 1rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:9px; padding:.7rem 1.2rem; white-space:nowrap; min-width:3.4rem; }
 #pages button.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 25%,var(--panel-2)); }
 #pages .arr { font-weight:800; padding:.7rem .9rem; }
@@ -111,26 +136,254 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
 #pin form { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1.4rem; width:min(20rem,90vw); display:flex; flex-direction:column; gap:.8rem; }
 #pin input { font:600 1.6rem var(--mono); text-align:center; padding:.6rem; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); width:100%; letter-spacing:.3em; -webkit-user-select:text; user-select:text; }
 #pin button { font:600 1.05rem var(--sans); padding:.7rem; border-radius:8px; border:0; background:var(--accent); color:#fff; }
+/* ticker labels (ticker.js): a name longer than its box scrolls instead of being cut */
+.flabel.tk { display:block !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:clip !important; -webkit-line-clamp:unset !important; text-align:left; }
+.flabel.tk .tk-in { display:inline-block; white-space:nowrap; will-change:transform; }
+.ftext, .fimg { pointer-events:none; padding:0; }
+.ftext.fpress, .fimg.fpress { pointer-events:auto; cursor:pointer; transition:opacity .08s; }
+.ftext::before, .fimg::before { display:none; }
+.ftext { display:flex; flex-direction:column; overflow:hidden; }
+.ftext .ftx { width:100%; box-sizing:border-box; padding:2px 6px; line-height:1.15; white-space:pre-wrap; overflow-wrap:anywhere; }
+.fimg { overflow:hidden; container-type:size; }
+.ficon svg { transform: var(--xf, none); }
+.fimg > img { position:absolute; inset:0; width:100%; height:100%; }
 #pin .err { color:var(--danger); min-height:1.2em; font-size:.9rem; }
+.hbtn { display:inline-flex; align-items:center; gap:.4em; font:600 .9rem var(--sans); color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:.45rem .8rem; cursor:pointer; white-space:nowrap; flex:none; }
+.hbtn svg { width:1.05em; height:1.05em; }
+.hbtn:active { transform:translateY(1px); }
+/* pop-out Show window on the PC: "Always on top" switch, and a glow round the whole window while it is on */
+.topsw { display:none; align-items:center; gap:.5em; font:600 .85rem var(--sans); color:var(--muted); cursor:pointer; white-space:nowrap; flex:none; }
+body.pop .topsw { display:inline-flex; }
+.topsw i { position:relative; width:2.4em; height:1.35em; border-radius:1em; background:var(--panel-2); border:1px solid var(--line); transition:background .15s; }
+.topsw i::after { content:""; position:absolute; top:2px; left:2px; width:calc(1.35em - 6px); height:calc(1.35em - 6px); border-radius:50%; background:var(--muted); transition:left .15s, background .15s; }
+body.ontop .topsw { color:var(--text); }
+body.ontop .topsw i { background:color-mix(in srgb, var(--accent) 45%, var(--panel-2)); border-color:var(--accent); }
+body.ontop .topsw i::after { left:calc(100% - 1.35em + 4px); background:#fff; }
+#glow { position:fixed; inset:0; pointer-events:none; z-index:10000; display:none; border:2px solid var(--accent); box-shadow:inset 0 0 14px 2px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); animation:glow 2.4s ease-in-out infinite alternate; }
+body.ontop #glow { display:none; }   /* no glow round the pop-out window (Edgar) */
+@keyframes glow { from { opacity:.75; } to { opacity:1; } }
+
+/* AV icons on Surface elements: the colour is a soft mix of the element's text colour and its own colour, so it stands out gently */
+.ficon { display: inline-flex; flex: none; line-height: 0; pointer-events: none; }
+.ficon svg { width: 100%; height: 100%; display: block; }
+.fbtn .ficon { width: 1.9rem; height: 1.9rem; color: color-mix(in srgb, var(--on) 70%, var(--fc)); }
+.fbtn .ficon.alone { width: 3.1rem; height: 3.1rem; }
+.fbtn .ficon, .fbtn .ficon.alone { height: calc(var(--isz,60) * 1%); width: auto; aspect-ratio: 1 / 1; min-height: 0; flex: none; }
+.fbtn, .fslider, .fknob, .ficonel { container-type: size; }
+.fknob.lbl-top .kfoot, .fknob.lbl-bot .kfoot { position:static; }
+.fslider.lbl-top .flabel, .fslider.lbl-bot .flabel, .fknob.lbl-top .flabel, .fknob.lbl-bot .flabel, .ficonel.lbl-top .flabel, .ficonel.lbl-bot .flabel { position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:150%; text-align:center; color:var(--text, #e8e8ee); }
+.fslider.lbl-bot .flabel, .fknob.lbl-bot .flabel, .ficonel.lbl-bot .flabel { top:calc(100% + var(--lpd,3) * 1cqh); bottom:auto; }
+.fslider.lbl-top .flabel, .fknob.lbl-top .flabel, .ficonel.lbl-top .flabel { bottom:calc(100% + var(--lpd,3) * 1cqh); top:auto; }
+.fbtn.lbl-top .flabel, .fbtn.lbl-bot .flabel { position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:150%; text-align:center; color:var(--text, #e8e8ee); -webkit-line-clamp:2; }
+.fbtn.lbl-bot .flabel { top:calc(100% + var(--lpd,3) * 1cqh); }
+.fbtn.lbl-top .flabel { bottom:calc(100% + var(--lpd,3) * 1cqh); }
+html .fbtn .flabel { font-size: calc(var(--lsz,15) * 1cqh); }
+html .fbtn .fsub { font-size: 9cqh; }
+.fmon .mhead .flabel { font-size:.9rem; }
+.fmon .mhead .msum { font-size:.72rem; }
+.fslider .flabel { display: flex; align-items: center; gap: .45rem; flex: none; min-height: 1.2em; }
+.fslider .flabel .ficon { width: 1.15rem; height: 1.15rem; color: color-mix(in srgb, var(--fc) 38%, var(--muted)); }
+.fslider.vert .flabel { justify-content: center; }
+.fknob .ficon { width: 1rem; height: 1rem; align-self: center; margin-right: .35em; color: color-mix(in srgb, var(--fc) 38%, var(--muted)); }
+.fbtn.disabled .ficon, .fitem.disabled .ficon { opacity: .6; }
+
+/* Icon element: just the picture (and a name only when one is typed); acts as a button */
+.fitem.ficonel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; padding: 6px; color: var(--fc); opacity: var(--fo, 1); }
+.fitem.ficonel::before { display: none; }
+.ficonel .ficon { flex: 1 1 0; min-height: 0; width: 100%; color: var(--fc); }
+.ficonel .flabel { flex: none; font: 600 .85rem/1.1 var(--sans); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ficonel { cursor: pointer; }
+.ficonel.toggle:not(.on) { filter: saturate(.35) brightness(.7); }
+/* press state of Text-as-button and Icon: a quick dip + scale down while held, a short flash on release; no glow or halo */
+.fpress { transition: transform .07s, filter .07s; }
+.fpress.down { opacity: 1; transform: scale(.93); filter: brightness(.6); }
+.ftext.fpress.ok, .ftext.fpress.bad, .fimg.fpress.ok, .fimg.fpress.bad, .ficonel.ok, .ficonel.bad { text-shadow: none; animation: pflash .45s ease-out; }
+.fpress.busy { opacity: 1; filter: brightness(.8); }
+@keyframes pflash { 0% { filter: brightness(1.7); transform: scale(1.04); } 100% { filter: none; transform: none; } }
+
+/* Monitor density: Compact / Cozy (the normal look) / Airy */
+.fmon.dens-compact { padding: 6px 8px; }
+.fmon.dens-compact .mhead { padding-bottom: 2px; }
+.fmon.dens-compact .mlist { gap: 1px; }
+.fmon.dens-compact .mrow { padding: 2px 6px; line-height: 1.1; }
+.fmon.dens-compact .wrow { padding-top: .08em; padding-bottom: .08em; }
+.fmon.dens-compact .wfold { padding-top: .05em; padding-bottom: .05em; }
+.fmon.dens-airy { padding: 14px 16px; }
+.fmon.dens-airy .mhead { padding-bottom: 9px; }
+.fmon.dens-airy .mlist { gap: 8px; }
+.fmon.dens-airy .mrow { padding: 9px 11px; column-gap: .8em; line-height: 1.35; }
+.fmon.dens-airy .wrow { padding-top: .6em; padding-bottom: .6em; column-gap: .7em; }
+.fmon.dens-airy .wfold { padding-top: .45em; padding-bottom: .45em; }
+
+/* pop-out Show window: full-screen kiosk */
+.popbtn { display:none; }
+body.pop .popbtn { display:inline-flex; }
+body.kiosk header { display:none; }
+#kzone { position:fixed; top:0; right:0; width:96px; height:56px; z-index:60; display:none; }
+body.kiosk #kzone { display:block; }
+#kbar { position:fixed; top:0; right:0; z-index:61; display:none; gap:2px; padding:6px; background:color-mix(in srgb, var(--panel) 92%, transparent); border-bottom-left-radius:12px; border:1px solid var(--line); border-top:0; border-right:0; transform:translateY(-110%); transition:transform .18s; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+body.kiosk #kbar { display:flex; }
+#kbar.show { transform:none; }
+#kbar button { width:46px; height:40px; border:0; border-radius:8px; background:transparent; color:var(--text); font:600 1.1rem var(--sans); cursor:pointer; }
+#kbar button:hover { background:var(--panel-2); }
+#kbar #kClose:hover { background:#c42b1c; color:#fff; }
+
+/* Button press: a very subtle shrink and expand (like Text and Graphic elements), instead of the bright ring */
+html .fbtn { transition: transform .09s ease-out, filter .09s; }
+html .fbtn.down { transform: scale(.972); filter: brightness(.92); }
+html .fbtn.down::before { transform: none; filter: none; box-shadow: none; }
+html .fbtn.ok, html .fbtn.bad { animation: bpop .4s ease-out; }
+@keyframes bpop { 0% { transform: scale(1.02); filter: brightness(1.1); } 100% { transform: none; filter: none; } }
+/* Stream Deck picture (Show window / remote): same look as on the PC Surface */
+.fdeck { display: flex; flex-direction: column; padding: .35rem; gap: .3rem; border-radius: 12px; background: #121418; border: 2px solid #2a2e36; box-shadow: inset 0 0 0 1px #0008; color: #e6e9ee; user-select: none; }
+.dk-head { display: flex; align-items: center; gap: .4rem; font-size: calc(.78rem * min(var(--dks, 1), 1.4)); height: calc(1.1rem * min(var(--dks, 1), 1.4)); padding: 0 .2rem; cursor: grab; }
+.dk-head .flabel { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-head small { margin-left: auto; color: #8a93a3; white-space: nowrap; }
+.dk-dot { width: .55rem; height: .55rem; border-radius: 50%; background: #555b66; flex: none; }
+.dk-dot.on { background: #3fc380; box-shadow: 0 0 6px #3fc380; }
+.dk-grid { flex: 1; display: grid; gap: calc(.3rem * min(var(--dks, 1), 1.5)); min-height: 0; }
+.dk-miss { flex: 1; display: grid; place-items: center; color: #8a93a3; font-size: .8rem; }
+.dkey { position: relative; border-radius: 8px; background: var(--fc); color: var(--on); display: flex; align-items: center; justify-content: center; text-align: center; padding: .2rem; font-size: calc(.72rem * var(--dks, 1)); font-weight: 700; line-height: 1.1; overflow: hidden; cursor: pointer; box-shadow: inset 0 -2px 0 #0005; word-break: break-word; }
+.dkey.down { filter: brightness(1.5); transform: scale(.96); }
+.dkey.empty { background: #1d2027; box-shadow: inset 0 0 0 1px #2c313b; }
+.dkey.toggle:not(.on), .dkey.dim { background: color-mix(in srgb, var(--fc) 30%, #000); color: #fff; }
+.dk-head .dk-pg { margin-left: auto; display: inline-flex; align-items: center; gap: .15rem; font-size: .7rem; opacity: .85; white-space: nowrap; }
+.dk-head .dk-pg button { all: unset; cursor: pointer; padding: 0 .3rem; border-radius: 4px; line-height: 1.3; }
+.dk-head .dk-pg button:hover { background: #ffffff22; }
+.dkey.missing { background: #3a3a3a; color: #ff9a9a; }
+.dkey i { position: absolute; bottom: 2px; right: 4px; font-style: normal; font-size: calc(.58rem * var(--dks, 1)); opacity: .85; }
+.pedal .dkey { border-radius: 14px 14px 6px 6px; }
+.ddial { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; cursor: ns-resize; font-size: calc(.66rem * var(--dks, 1)); color: #b8c0cc; }
+.ddial svg.kn { flex: 1; min-height: 0; width: 100%; --fc: inherit; }
+.ddial span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ddial.missing { opacity: .5; }
+.dlcd { display: flex; background: #000; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px #2c313b; }
+.dzone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; font-size: calc(.64rem * var(--dks, 1)); color: #b8c0cc; border-right: 1px solid #ffffff18; cursor: pointer; min-width: 0; }
+.dzone:last-child { border-right: 0; }
+.dzone b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 95%; }
+.dzone span { color: #fff; font-weight: 700; font-size: calc(.8rem * var(--dks, 1)); }
+.dzone i { position: absolute; left: 8%; bottom: 10%; height: 3px; border-radius: 2px; background: var(--fc, #3fc380); max-width: 84%; }
+.dzone.tc { color: #8a93a3; font-family: var(--mono, monospace); }
+.fdeck::before { display: none; }
+.fdeck { overflow: hidden; }
+.fdeck .dk-grid > *, .fdeck .dk-head > * { min-width: 0; }
+.fdeck .ddial { overflow: hidden; }
+.fdeck .ddial span, .fdeck .dzone b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.fdeck .dzone { overflow: hidden; }
+.fdeck .dzone span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdeck .dkey { overflow: hidden; min-width: 0; min-height: 0; }
+.fdeck .dkey span, .fdeck .dkey b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.fdeck .dk-head { cursor: default; }
+.fdeck::before { display: none; }
+/* page bar height: 4.8 % of the screen (the top bar keeps its own size, Edgar 2026-11-28) */
+:root { --hh: max(26px, 4.8vh); }
+/* page bar without a screen frame: the same 4.8 % share (plus the home-indicator area) */
+html body:not(.fbar) #pages.show { box-sizing:content-box; height:var(--hh); padding-top:0; padding-bottom:env(safe-area-inset-bottom); align-items:center; gap:calc(var(--hh) * .2); }
+html body #pages button, html body.fbar #pages button { font-size:calc(var(--hh) * .32); height:calc(var(--hh) * .76); padding:0 calc(var(--hh) * .45); min-width:0; }
+/* frame + page bar: same full-width bar at the bottom of the window as without a frame */
+html body.fbar #pages.show { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; margin:0; box-sizing:content-box; height:var(--hh); padding:0 .7rem env(safe-area-inset-bottom); align-items:center; gap:calc(var(--hh) * .2); }
+/* page bar: ONE bar for every page (with or without a frame): full width, flush with the bottom of the screen
+   (the iPad home-indicator area is part of the bar), always the same height (4.8 % of the screen) */
+html body #pages.show, html body.fbar #pages.show { display:flex; position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; height:var(--hh); margin:0; box-sizing:content-box; padding:0 .7rem env(safe-area-inset-bottom); align-items:center; justify-content:center; gap:calc(var(--hh) * .2); z-index:6; }
+html body.navon:not(.fbar) main { padding-bottom:calc(var(--hh) + env(safe-area-inset-bottom)); }
+/* Page bar: semi-transparent frosted glass with a feathered top edge. The glass is its own layer under the buttons, taller than the bar so the top fades out softly; it blurs what is behind it unless the background already has a blur. */
+#pgfx { display:none; position:fixed; left:0; right:0; bottom:0; height:calc(var(--hh, 40px) * 1.9 + env(safe-area-inset-bottom)); z-index:5; pointer-events:none; background:color-mix(in srgb, var(--panel) 56%, transparent); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); -webkit-mask-image:linear-gradient(to bottom, transparent 0, rgba(0,0,0,.55) 38%, #000 70%); mask-image:linear-gradient(to bottom, transparent 0, rgba(0,0,0,.55) 38%, #000 70%); }
+body.navon #pgfx { display:block; }
+body.bgblurred #pgfx { -webkit-backdrop-filter:none; backdrop-filter:none; }
+html body #pages, html body.hasbg #pages, html body #pages.show { background:transparent; border-top:0; -webkit-backdrop-filter:none; backdrop-filter:none; }
+#dmOv { position:fixed; inset:0; z-index:40; background:var(--bg); display:flex; flex-direction:column; }
+#dmOv[hidden] { display:none; }
+#dmOv .dmwrap { flex:1; min-height:0; }
+#dmClose { position:absolute; top:.5rem; right:.7rem; }
+#dmOv .dmmain, #dmOv .dmpane { -webkit-user-select:text; user-select:text; touch-action:pan-y; }
+#dmOv .dmq { font-size:16px; }
 </style>
 </head>
 <body data-state="stopped">
+<div id="bgl"></div>
+<div id="bgblur"></div>
+<div id="pgfx" aria-hidden="true"></div>
 <header>
   <span class="brand">Show Captain</span>
   <span class="tc" id="tc">--:--:--:--</span>
   <span class="pill" id="pill">STOPPED</span>
   <span class="lbl" id="lbl">Connecting…</span>
+  <label class="topsw" id="topsw" title="Keep this window above every other window"><i></i>Always on top</label>
+  <button class="hbtn popbtn" id="kioskBtn" title="Full screen kiosk: covers the taskbar (Ctrl+F)">⛶ Full screen</button>
+  <button class="hbtn hapbtn" id="hapBtn" title="Vibrate a little when you press a button or move a slider or knob" style="display:none">📳 Haptics</button>
+  <button class="hbtn" id="dmBtn" title="Device map: every machine Show Captain talks to, with live status (view only)">Devices</button>
+  <button class="hbtn" id="lockBtn" title="Lock the controls until someone slides to unlock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2" fill="currentColor"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Lock</button>
   <i class="dot" id="dot" title="Connection"></i>
 </header>
 <main id="main"><div id="grid"></div><div id="msg">Connecting to Show Captain…</div></main>
 <nav id="pages" aria-label="Pages"></nav>
+<div id="dmOv" hidden><div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane"></aside></div><button id="dmClose" class="hbtn">Close</button></div>
+<div id="kzone" aria-hidden="true"></div>
+<div id="kbar" role="toolbar" aria-label="Window"><button id="kLock" title="Lock the controls">🔒</button><button id="kMin" title="Minimise">&#8211;</button><button id="kExit" title="Leave full screen (Ctrl+F or Ctrl+W)">&#10530;</button><button id="kClose" title="Close the Show window (Ctrl+W)">&#10005;</button></div>
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
+<div id="glow"></div>
+<script src="/wo-tl.js"></script>
+<script src="/devmap.js"></script>
+<script src="/lock.js"></script>
+<script src="/icons.js"></script>
+<script src="/ticker.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  let pin = ''; try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
-  const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false };
+  // Haptics: a short buzz on a button press and small ticks while a slider / knob moves. Android tablets only (iPad Safari has no vibrate API, so it is skipped quietly).
+  // In the Show window on the PC (window.scPop) the same moments tap the Logitech MX Master 4 instead, through the app
+  // (its on/off switch is in the app: Edit ▸ Mouse haptics). kind: 'tap' press / release, 'tick' a slider or knob step.
+  const MOUSE = typeof window.scPop === 'object' && window.scPop && typeof window.scPop.haptic === 'function';
+  const CAN_BUZZ = !MOUSE && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  let hapOn = true; try { hapOn = localStorage.getItem('sc-haptic') !== '0'; } catch (_) { /* */ }
+  const buzz = (ms, kind) => {
+    if (MOUSE) { try { window.scPop.haptic(kind || 'tap'); } catch (_) { /* */ } return; }
+    if (!CAN_BUZZ || !hapOn) return; try { navigator.vibrate(ms); } catch (_) { /* */ }
+  };
+  const tickAt = (it, lastRef) => {      // a pulse as strong as a button press each time the value moves a tenth of its range (at most about every 60 ms, so each one is felt)
+    const span = (it.max - it.min) || 1, k = Math.round((it.value - it.min) / span * 10), n = performance.now();
+    if (k !== lastRef.k) { lastRef.k = k; if (n - (lastRef.t || 0) >= 60) { lastRef.t = n; buzz(12, 'tick'); } }
+  };
+  const QS = new URLSearchParams(location.search), POP = QS.get('pop') === '1';      // POP: the pop-out Show window on the PC (key in the address, not the PIN)
+  let pin = ''; if (POP) pin = QS.get('k') || ''; else try { pin = localStorage.getItem('sc-pin') || ''; } catch (_) { /* private mode */ }
+  const S = { items: [], all: [], pages: [], nav: true, frame: null, page: '', run: { state: 'stopped', tc: '--:--:--:--', label: '', activeCueId: '' }, busy: new Set(), es: null, live: false, media: {} };
+  // WATCHOUT timeline monitors: the PC sends each director's show + playback; this device keeps its own view (list / timeline, zoom)
+  const WO = { links: {}, ui: {} }, hasWO = typeof window.WOTL === 'object';
+  if (hasWO) WOTL.injectCss();
+  const woUi = (id) => WO.ui[id] || (WO.ui[id] = { view: '', zoom: 1, follow: true, fold: {} });
+  const isWo = (it) => !!it && ((it.kind === 'monitor' && it.mode === 'wo') || it.kind === 'tlinsp');
+  function woModel(it) {
+    const w = it.wo || {}, L = WO.links[w.host], ui = woUi(it.id);
+    if (it.kind === 'tlinsp') {
+      const tls = L && L.show ? L.show.tls : [], t = tls.find((x) => x.id === w.tl);
+      return { insp: true, label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, tls, st: L ? L.state : {}, view: t ? t.id : '', zoom: ui.zoom, follow: ui.follow, fold: {},
+        empty: !w.host ? 'No WATCHOUT director set on the PC (Devices).' : 'Tap the eye next to a timeline in a WATCHOUT timeline list to show it here.' };
+    }
+    const all = L && L.show ? L.show.tls : [];
+    const tls = w.all !== false ? all : all.filter((t) => (w.tls || []).includes(t.id));
+    if (ui.view && !tls.some((t) => t.id === ui.view)) ui.view = '';
+    const empty = !w.host ? 'No WATCHOUT director set on the PC (Devices).' : !L ? 'Waiting for WATCHOUT…' : !all.length ? 'WATCHOUT reports no timelines.' : 'No timelines chosen on the PC.';
+    return { label: it.label, link: L ? { ok: L.ok, err: L.err, name: (L.show && L.show.name) || '' } : { ok: false, err: 'waiting for WATCHOUT…' }, hw: L && L.show ? Object.assign({}, L.show.hw, { info: L.info }) : null, tls, folders: L && L.show ? L.show.folders : [], sort: w.sort, st: L ? L.state : {}, view: ui.view, zoom: ui.zoom, follow: ui.follow, fold: ui.fold, empty };
+  }
+  function woData(type, d) {
+    if (!d || !d.host) return;
+    const L = WO.links[d.host] || (WO.links[d.host] = {});
+    L.ok = d.ok; L.err = d.err; if (type === 'woshow') L.show = d.show || L.show || null;
+    const off = Date.now() - (d.now || Date.now()), st = {};
+    for (const [id, v] of Object.entries(d.state || {})) st[id] = { st: v.st, time: v.time || 0, at: (v.at || 0) + off };
+    L.state = st;
+    for (const it of S.items) if (isWo(it) && it.wo && it.wo.host === d.host) type === 'woshow' ? woRedraw(it) : woTick(it);
+  }
+  const woEl = (it) => document.querySelector(`.fmon[data-id="${it.id}"]`);
+  function woTick(it) { const el = woEl(it); if (el && hasWO) WOTL.tick(el, woModel(it), Date.now()); }
+  function woRedraw(it) {
+    const el = woEl(it); if (!el || !hasWO) return;
+    const keep = ['.mlist', '.wtvscroll', '.wtvbody'].map((q) => { const n = el.querySelector(q); return n ? [q, n.scrollTop, n.scrollLeft] : null; }).filter(Boolean);
+    el.innerHTML = WOTL.html(woModel(it), Date.now());
+    for (const [q, t, l] of keep) { const n = el.querySelector(q); if (n) { n.scrollTop = t; n.scrollLeft = l; } }
+  }
+  setInterval(() => { if (!document.hidden) for (const it of S.items) if (isWo(it)) woTick(it); }, 100);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -139,6 +392,8 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     const st = document.documentElement.style;
     for (const k of Object.keys(t.vars)) if (k !== '--tc-size') st.setProperty(k, t.vars[k]);
     st.colorScheme = t.scheme || 'dark';
+    const de = document.documentElement;
+    de.dataset.ui = t.look === 'win11' || t.look === 'mac' ? 'win11' : 'classic'; if (t.look === 'mac') de.dataset.flavor = 'mac'; else delete de.dataset.flavor; de.dataset.scheme = t.scheme === 'light' ? 'light' : 'dark';
     const m = document.querySelector('meta[name=theme-color]'); if (m && t.vars['--bg']) m.content = t.vars['--bg'];
   }
   function contrast(hex) {
@@ -147,6 +402,12 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
   }
 
   // ---- knob drawing (same code in remote/index.html): ring of dots lit up to the value, dot on the knob, optional centre button
+  // Graphic / Icon turned in 90° steps and mirrored (same drawing as the PC)
+  const xfCss = (it) => `rotate(${[90, 180, 270].includes(it.rot) ? it.rot : 0}deg) scale(${it.flipH ? -1 : 1},${it.flipV ? -1 : 1})`;
+  const xfOn = (it) => !!(it.flipH || it.flipV || [90, 180, 270].includes(it.rot));
+  const imgXf = (it) => (it.rot === 90 || it.rot === 270 ? `inset:auto;left:50%;top:50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) ${xfCss(it)}` : `transform:${xfCss(it)}`);
+  const LPC = (it) => (it.lpos === 'top' ? ' lbl-top' : it.lpos === 'bottom' ? ' lbl-bot' : '');
+  function ico(it, cls) { return it.icon && window.SCIcons && SCIcons.has(it.icon) ? `<i class="ficon ${cls || ''}${it.label ? '' : ' alone'}" aria-hidden="true"${xfOn(it) ? ` style="--xf:${xfCss(it)}"` : ''}>${SCIcons.svg(it.icon)}</i>` : ''; }
   function knobSvg(it) {
     const span = (it.max - it.min) || 1, t = Math.min(1, Math.max(0, (it.value - it.min) / span));
     const wrap = !!it.wrap, N = wrap ? 32 : 31, a0 = wrap ? 0 : -135, sweep = wrap ? 360 : 270;
@@ -158,6 +419,9 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       dots += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${on ? 2.3 : 1.8}" class="${on ? 'kon' : 'koff'}"/>`;
     }
     const [ix, iy] = pt(a0 + t * sweep, 22);
+    // macOS look: a solid arc instead of the dots (CSS shows one or the other); track = full sweep, value = up to t
+    const arc = (f0, f1) => { if (f1 - f0 < 0.002) return ''; const [x0, y0] = pt(a0 + f0 * sweep, 44), [x1, y1] = pt(a0 + Math.min(f1, 0.9999) * sweep, 44); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A44 44 0 ${(f1 - f0) * sweep > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+    dots += `<path class="karc-t" d="${arc(0, 1)}"/><path class="karc" d="${arc(0, t)}"/>`;
     const centre = it.centerBtn
       ? `<g class="kbtn${wrap ? ' on' : ''}"><circle cx="50" cy="50" r="13"/><text x="50" y="50" dominant-baseline="central" text-anchor="middle">${wrap ? '↻' : '↔'}</text></g>`
       : '';
@@ -176,70 +440,164 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
   // ---------------------------------------------------------------- layout
   let cell = 60;
   // Pages: this device keeps its own page (tabs at the bottom); "Go to page" buttons move every remote.
-  // Screen frame set on the Panel: the frame fills the screen (16:9, 4:3 …), so the iPad shows exactly that area.
-  let ox = 0, oy = 0;
+  // Screen frame set on the Surface: the frame fills the screen (16:9, 4:3 …), so the iPad shows exactly that area.
+  let ox = 0, oy = 0, fitTop = 0;
   function setLayout(L) {
     S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
-    S.nav = L.nav !== false; S.frame = L.frame || null; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
+    S.rpx = Number.isFinite(Number(L.rpx)) ? Math.max(0, Math.min(60, Number(L.rpx))) : 10;
+    S.nav = L.nav !== false; S.legacyFrame = L.frame || null; S.org = Number(L.org) > 0 ? Number(L.org) : 0; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
+    S.media = L.media && typeof L.media === 'object' ? L.media : {};
     pickItems();
   }
   function pickItems() {
     if (!S.pages.some((p) => p.id === S.page)) S.page = S.pages[0].id;
     S.items = S.pages.length > 1 || S.pages[0].id ? S.all.filter((i) => (i.page || S.pages[0].id) === S.page) : S.all;
+    // every page has its own screen frame (page.frame); older servers send one frame for all pages
+    const pg = S.pages.find((p) => p.id === S.page), pf = S.pages.some((p) => p.frame) ? pg && pg.frame : S.legacyFrame;
+    S.frame = pf && pf.ratio !== 'off' ? pf : null;
   }
   function renderPages() {
     const nav = $('#pages'), on = S.nav && S.pages.length > 1;
-    nav.classList.toggle('show', on);
+    nav.classList.toggle('show', on); document.body.classList.toggle('navon', on);
     if (!on) { nav.innerHTML = ''; return; }
     nav.innerHTML = '<button class="arr" data-step="-1" aria-label="Previous page">‹</button>' + S.pages.map((p) => `<button data-pg="${esc(p.id)}" class="${p.id === S.page ? 'on' : ''}">${esc(p.name)}</button>`).join('') + '<button class="arr" data-step="1" aria-label="Next page">›</button>';
   }
-  function goPage(id) { if (!S.pages.some((p) => p.id === id) || id === S.page) return; S.page = id; pickItems(); render(); paintRun(); }
+  // Page change slides (ease in-out): the old page is copied, sent out to one side while the new one comes in from the other, in page order.
+  // A new tap while sliding drops the old copy and starts again from the page now on screen.
+  const SLIDE_MS = 340, SLIDE_EASE = 'cubic-bezier(.65,0,.35,1)';
+  function slidePages(from, to, drawNew) {
+    const g = $('#grid'), still = !g.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    document.querySelectorAll('.pgghost').forEach((n) => n.remove());
+    g.getAnimations && g.getAnimations().forEach((an) => an.cancel());
+    if (still || !from || !g.offsetWidth) { drawNew(); return; }
+    const r = g.getBoundingClientRect(), ghost = g.cloneNode(true);
+    ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id')); ghost.removeAttribute('id');
+    ghost.classList.add('pgghost');
+    Object.assign(ghost.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', zIndex: '2' });
+    document.body.appendChild(ghost);
+    drawNew();
+    const dir = S.pages.findIndex((p) => p.id === to) >= S.pages.findIndex((p) => p.id === from) ? 1 : -1, d = innerWidth * dir, o = { duration: SLIDE_MS, easing: SLIDE_EASE };
+    ghost.animate([{ transform: 'none' }, { transform: `translateX(${-d}px)` }], o).onfinish = () => ghost.remove();
+    $('#grid').animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], o);
+  }
+  function goPage(id) { if (!S.pages.some((p) => p.id === id) || id === S.page) return; const from = S.page; S.page = id; slidePages(from, id, () => { pickItems(); render(); paintRun(); }); }
   $('#pages').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    buzz(12, 'mode');                                                          // switching Surface pages
     if (b.dataset.pg !== undefined) goPage(b.dataset.pg);
     else { const i = S.pages.findIndex((p) => p.id === S.page), n = S.pages.length; goPage(S.pages[(i + Number(b.dataset.step) + n) % n].id); }
   });
   function layoutSize() {
     const f = S.frame;
-    ox = f ? f.x : 0; oy = f ? f.y : 0;
-    const cols = f ? f.w : Math.max(1, ...S.items.map((i) => i.x + i.w)), rows = f ? f.h : Math.max(1, ...S.items.map((i) => i.y + i.h));
+    // 0,0 (S.org, the middle of the Surface board) is always the middle of this screen. A frame sits on 0,0 and fills the screen;
+    // without a frame the view is as wide / tall as the element furthest from 0,0 on any side, so everything fits.
+    // No frame: zoom so every element of the page fits on this screen (with a small margin), centred between the top bar and the page bar.
+    const its = S.items.filter((i) => !(i.kind === 'image' && i.bg));
+    let cols, rows;
+    if (f) { ox = f.x; oy = f.y; cols = f.w; rows = f.h; }
+    else if (its.length) {
+      const x0 = Math.min(...its.map((i) => i.x)), y0 = Math.min(...its.map((i) => i.y)), x1 = Math.max(...its.map((i) => i.x + i.w)), y1 = Math.max(...its.map((i) => i.y + i.h));
+      cols = x1 - x0; rows = y1 - y0; ox = x0; oy = y0;      // the elements' box; the screen margin is added below
+    } else { ox = (S.org || 0) - 1; oy = (S.org || 0) - 1; cols = 2; rows = 2; }
     const m = $('#main');
-    const cw = m.clientWidth, ch = m.clientHeight;
+    const cw = m.clientWidth, ch = m.clientHeight - (parseFloat(getComputedStyle(m).paddingBottom) || 0);
     const g = S.grid || 1;
-    cell = Math.max((f ? 20 : 46) / g, Math.min(cw / cols, ch / rows, 150 / g));
+    if (f || !its.length) cell = f ? Math.max(20 / g, Math.min(cw / cols, ch / rows, 150 / g)) : Math.max(2 / g, Math.min(cw / cols, ch / rows));
+    else {   // no frame: fit the elements with a margin of 3 % of the screen width left / right and 2 % of the screen height
+             // above / below, measured from the top bar and the page bar (main is the space between them), so nothing goes under them
+      const PX = Math.round(innerWidth * 0.03), PY = Math.round(innerHeight * 0.02);
+      cell = Math.max(2 / g, Math.min((cw - 2 * PX) / cols, (ch - 2 * PY) / rows));
+      const W = (cw - 1) / cell, H = (ch - 1) / cell;          // the view fills the screen; the elements sit in its middle
+      ox -= (W - cols) / 2; oy -= (H - rows) / 2; cols = W; rows = H;
+    }
+    // frame with the page bar inside it: sit the frame on the bottom of the window, so the page bar is always at the very bottom
+    // frame + page bar: the bar is pinned full width to the bottom of the window (like without a frame); the frame sits on it,
+    // so the strip the frame keeps for the bar lines up with the bar's top edge
+    const barH = Math.max(26, innerHeight * 0.048);
+    fitTop = f ? (S.nav && S.pages.length > 1 ? Math.max(0, ch - rows * cell - Math.max(0, barH - rows * cell * 0.048)) : 0) : Math.max(0, (ch - rows * cell) / 2);
     return { cols, rows };
+  }
+  function placePages() {                 // the page bar is always a full-width bar at the bottom of the window (CSS)
+    const nav = $('#pages');
+    for (const k of ['left', 'width', 'top', 'height']) nav.style[k] = ''; nav.style.removeProperty('--pbh');
   }
   function render() {
     renderPages();
+    const fbar = !!(S.frame && S.nav && S.pages.length > 1);                 // frame + page bar: the bar is the bottom 4.8% of the screen frame
+    document.body.classList.toggle('fbar', fbar);
     const g = $('#grid');
+    g.style.width = '0'; g.style.height = '0';             // measure the free space without the old size (no stray scrollbar)
     const { cols, rows } = layoutSize();
-    g.style.width = cols * cell + 'px'; g.style.height = rows * cell + 'px';
+    g.style.width = cols * cell + 'px'; g.style.height = rows * cell + 'px'; g.style.marginTop = fitTop + 'px';
+    placePages(fbar, rows);
+    g.style.overflow = S.frame ? 'hidden' : '';        // with a frame, anything outside it is not shown
     g.style.setProperty('--fs', Math.max(.95, Math.min(1.9, cell * (S.grid || 1) / 52)) + 'rem');
-    $('#msg').classList.toggle('show', !S.items.length);
+    $('#msg').classList.toggle('show', !S.items.length && !(S.pages.find((p) => p.id === S.page) || {}).bg);
     g.style.overflow = S.frame ? 'hidden' : '';
     $('#msg').textContent = S.live ? (S.all.length ? 'This page is empty.' : 'The Fire page is empty. Add buttons on the Show Captain computer (Fire tab → Edit).') : 'Connecting to Show Captain…';
-    g.innerHTML = S.items.map((it) => {
-      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--fc:${it.color};--on:${contrast(it.color)}`;
+    // page background: Stretch always fills the whole browser area (whatever the device's shape);
+    // Center / Top left keep the picture's size and sit in the screen frame when one is set. Sizes are px for a 60 px cell.
+    const k = cell * (S.grid || 1) / 60, pg = S.pages.find((p) => p.id === S.page), bg = pg && pg.bg, bm = bg && S.media[bg.media];
+    const full = !!(bm && bg.fit === 'stretch'), bgl = $('#bgl');
+    // a Stretch graphic laid over the whole screen frame (or the whole Surface) is a background too: it fills the browser window
+    const bgItem = full ? null : S.items.find((it) => it.kind === 'image' && it.fit === 'stretch' && S.media[it.media] && it.x <= ox && it.y <= oy && it.x + it.w >= ox + cols && it.y + it.h >= oy + rows);
+    const bgSrc = full ? bg.media : bgItem ? bgItem.media : '';
+    document.body.classList.toggle('hasbg', !!bgSrc);
+    const shadeImg = (img, v) => { v = Number(v) || 0; if (!v) return img; const c = `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})`; return `linear-gradient(${c},${c}), ${img}`; };      // page background lightness, same as the Surface
+    bgl.style.backgroundImage = bgSrc ? shadeImg(`url("${mediaSrc(bgSrc)}")`, full ? bg.shade : 0) : '';
+    bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
+    // a Stretch graphic used as the background still honours Rotate / Flip (a quarter turn is laid out swapped, in window units)
+    for (const p of ['inset', 'left', 'top', 'width', 'height', 'transform']) bgl.style[p] = '';
+    if (bgItem && xfOn(bgItem)) {
+      if (bgItem.rot === 90 || bgItem.rot === 270) Object.assign(bgl.style, { inset: 'auto', left: '50%', top: '50%', width: '100vh', height: '100vw', transform: `translate(-50%,-50%) ${xfCss(bgItem)}` });
+      else bgl.style.transform = xfCss(bgItem);
+    }
+    const bpx = (v) => (v > 0 ? `blur(${(v * k).toFixed(1)}px)` : '');
+    const bgb = $('#bgblur'); bgb.style.webkitBackdropFilter = bgb.style.backdropFilter = bgSrc ? bpx(full ? bg.blur : bgItem ? bgItem.blur : 0) : '';
+    const bgOn = S.frame ? g : $('#main'), bgOff = S.frame ? $('#main') : g;
+    let mb = $('#mblur'); if (!mb) { mb = document.createElement('i'); mb.id = 'mblur'; mb.className = 'bgblur'; $('#main').prepend(mb); }
+    const onMain = !!(bm && !full && !S.frame);
+    mb.style.webkitBackdropFilter = mb.style.backdropFilter = onMain ? bpx(bg.blur) : '';
+    document.body.classList.toggle('bgblurred', (bgSrc && (full ? bg.blur : bgItem ? bgItem.blur : 0) > 0) || (onMain && bg.blur > 0));      // the page bar frosts the picture only when the picture is not already blurred
+    for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
+    Object.assign(bgOn.style, bm && !full
+      ? { backgroundImage: shadeImg(`url("${mediaSrc(bg.media)}")`, bg.shade), backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
+      : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
+    g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.slice().sort((a, b) => (b.kind === 'image' && b.bg ? 1 : 0) - (a.kind === 'image' && a.bg ? 1 : 0)).map((it) => {
+      const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${Math.round((S.rpx === undefined ? 10 : S.rpx) * cell * S.grid / 60 * 10) / 10}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined && it.lpd !== '' ? ';--lpd:' + it.lpd : ''}`;
+      if (it.kind === 'text') {
+        const font = /^[\w .-]+$/.test(it.font || '') ? `'${it.font}',var(--sans)` : 'var(--sans)';
+        return `<div class="fitem ftext${it.press ? ' fpress' : ''}${it.press && !it.disabled ? '' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st};color:${esc(it.color)};font-family:${font};font-size:${(it.size * k).toFixed(2)}px;font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${esc(it.align)};justify-content:${{ top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'}"><div class="ftx">${esc(it.text || '')}</div></div>`;
+      }
+      if (it === bgItem) return '';
+      if (it.kind === 'image') return S.media[it.media] ? `<div class="fitem fimg${it.press ? ' fpress' : ''}${S.busy.has(it.id) ? ' busy' : ''}" data-id="${it.id}" style="${st}"><img src="${esc(mediaSrc(it.media))}" alt="" draggable="false" style="object-fit:${it.fit === 'stretch' ? 'fill' : it.fit === 'cover' ? 'cover' : 'contain'};opacity:${(Number(it.opacity) || 0) / 100}${xfOn(it) ? ';' + imgXf(it) : ''}">${it.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(it.blur)};backdrop-filter:${bpx(it.blur)}"></i>` : ''}</div>` : '';
+      if (it.kind === 'deck') return String(it.html || '').replace('style="', `style="${st};`);      // Stream Deck picture (keys and knobs press, see the touch handler)
+      if (it.kind === 'icon') {
+        const tg = it.mode === 'toggle';
+        return `<div class="fitem ficonel fpress${LPC(it)}${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it) || '<i class="ficon"></i>'}${it.label ? `<span class="flabel">${esc(it.label)}</span>` : ''}</div>`;
+      }
       if (it.kind === 'button') {
         const playing = S.run.activeCueId && it.cues && it.cues.includes(S.run.activeCueId) && S.run.state !== 'stopped';
         const tg = it.mode === 'toggle';
-        return `<div class="fitem fbtn${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Button')}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? 'TOGGLE' : 'ON RELEASE'}</i>` : ''}</div>`;
+        return `<div class="fitem fbtn${it.lpos === 'top' ? ' lbl-top' : it.lpos === 'bottom' ? ' lbl-bot' : ''}${it.disabled ? ' disabled' : ''}${S.busy.has(it.id) ? ' busy' : ''}${playing ? ' playing' : ''}${tg ? ' toggle' : ''}${tg && it.state ? ' on' : ''}" data-id="${it.id}" style="${st}">${ico(it)}<span class="flabel">${esc(it.label)}</span><span class="fsub">${esc(it.sub || '')}</span>${it.mode && it.mode !== 'momentary' ? `<i class="fmode">${it.mode === 'toggle' ? (it.state ? 'ON' : 'OFF') : 'ON RELEASE'}</i>` : ''}</div>`;
       }
-      if (it.kind === 'monitor') return `<div class="fitem fmon" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
-      if (it.kind === 'knob') return `<div class="fitem fknob${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot"><span class="flabel">${esc(it.label || 'Knob')}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
+      if (isWo(it)) return `<div class="fitem fmon fwo dens-${it.density || 'cozy'}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${hasWO ? WOTL.html(woModel(it), Date.now()) : ''}</div>`;
+      if (it.kind === 'monitor') return `<div class="fitem fmon dens-${it.density || 'cozy'}" data-id="${it.id}" style="${st};--mscale:${Number(it.fsz) || 1.3}">${monHtml(it)}</div>`;
+      if (it.kind === 'knob') return `<div class="fitem fknob${LPC(it)}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}">${knobSvg(it)}<div class="kfoot">${ico(it, 'kico')}<span class="flabel">${esc(it.label)}</span>${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div></div>`;
       const pct = ((it.value - it.min) / ((it.max - it.min) || 1)) * 100;
-      return `<div class="fitem fslider${it.vertical ? ' vert' : ''}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${esc(it.label || 'Slider')}</span>
+      return `<div class="fitem fslider${LPC(it)}${it.vertical ? ' vert' : ''}${it.disabled ? ' disabled' : ''}" data-id="${it.id}" style="${st}"><span class="flabel">${ico(it)}${esc(it.label)}</span>
         <div class="ftrack"><div class="ffill" style="${it.vertical ? 'height' : 'width'}:${pct}%"></div><div class="fthumb" style="${it.vertical ? 'bottom' : 'left'}:${pct}%"></div></div>
         ${it.showValue ? `<span class="fval">${fmt(it, it.value)}</span>` : ''}</div>`;
     }).join('');
+    if (window.SCTicker) SCTicker.scan(g);
   }
   const led = (v, n) => `<i class="mled ${v === true ? 'y' : v === false ? 'n' : 'q'}">${n}</i>`;
   function monHtml(it) {
     const m = it.mon || { rows: [], sum: '', empty: '' };
-    const rows = m.rows.map((r) => `<div class="mrow ${esc(r.cls)}"><i class="mdot"></i><span class="mname">${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
+    const rows = m.rows.map((r) => { const open = !!(hasWO && r.hw && woUi(it.id).fold['hw:' + r.key]); return `<div class="mrow ${esc(r.cls)}${hasWO && r.hw ? ' mx' : ''}${open ? ' open' : ''}"${hasWO && r.hw ? ` data-mk="${esc(r.key)}"` : ''}><i class="mdot"></i><span class="mname">${hasWO && r.hw ? '<i class="mcar">▾</i>' : ''}${esc(r.name)}<small>${esc(r.ip || '—')}</small></span>
       <span class="mstate">${esc(r.text)}</span><span class="mleds">${led(r.net, 'NET')}${led(r.cmd, 'CMD')}${led(r.fb, 'FB')}</span>
-      ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>`).join('');
-    return `<div class="mhead"><span class="flabel">${esc(it.label || 'Monitor')}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
+      ${it.detail && r.detail ? `<small class="mdetail">${esc(r.detail)}</small>` : ''}</div>${open ? WOTL.hwDetail(r.hw) : ''}`; }).join('');
+    return `<div class="mhead"><span class="flabel">${esc(it.label)}</span><span class="msum">${esc(m.sum)}</span></div><div class="mlist">${rows || `<div class="mempty">${esc(m.empty)}</div>`}</div>`;
   }
   function paintMon(it) {
     const el = document.querySelector(`.fmon[data-id="${it.id}"]`); if (!el) return;
@@ -262,7 +620,8 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
   function paintRun() {
     document.body.dataset.state = S.run.state || 'stopped';
     $('#tc').textContent = S.run.tc || '--:--:--:--';
-    $('#pill').textContent = (S.run.state || 'stopped').toUpperCase();
+    document.body.classList.toggle('tod', !!S.run.tod);   // Time of day is running (overrides every cue)
+    $('#pill').textContent = S.run.tod ? 'TIME OF DAY' : (S.run.state || 'stopped').toUpperCase();
     $('#lbl').textContent = S.run.label || '';
     for (const el of document.querySelectorAll('.fbtn')) {
       const it = S.items.find((i) => i.id === el.dataset.id);
@@ -271,7 +630,38 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
   }
 
   // ---------------------------------------------------------------- network
+  const mediaSrc = (id) => 'media/' + encodeURIComponent(id) + (pin ? '?k=' + encodeURIComponent(pin) : '');
   const hdr = () => ({ 'x-sc': '1', 'content-type': 'application/json', 'x-pin': pin });
+  // Device map (view only): the PC sends the picture and the status; tap a device for its details
+  const DMS = { m: null, sel: '', filter: 'all', q: '', open: false, timer: 0 };
+  function dmData(m) { DMS.m = m; if (DMS.open) dmDraw(); }
+  function dmDraw() {
+    const m = DMS.m, el = $('#dmMain'); if (!el || !window.DM) return;
+    const q = $('.dmq', el), foc = q && document.activeElement === q, top = el.scrollTop;
+    el.innerHTML = m ? DM.html(Object.assign({}, m, { w: el.clientWidth - 24, narrow: !!DMS.sel, sel: DMS.sel, filter: DMS.filter, q: DMS.q })) : '<div class="dmempty">Waiting for Show Captain…</div>';
+    el.scrollTop = top; if (foc) { const n = $('.dmq', el); if (n) n.focus(); }
+    const d = m && DMS.sel ? m.devs.find((x) => x.key === DMS.sel) : null, pane = $('#dmPane');
+    pane.classList.toggle('open', !!d);
+    pane.innerHTML = d ? `<div class="dmph"><span class="dmpk">${d.side === 'in' ? 'Input' : 'Controlled gear'}</span><button class="dmx" data-dm="close">✕</button></div><h3>${DM.esc(d.name)}</h3><div class="dmps ${d.cls}">${DM.esc(d.text)}</div>
+      <div class="dmkv"><span>Address</span><span class="mono">${DM.esc(d.ip || '—')}</span><span>Protocol</span><span>${DM.esc(d.proto || '')}</span></div>
+      <div class="dmchk"><i class="dmp ${d.net === true ? 'y' : d.net === false ? 'n' : 'q'}"></i><b>Network</b></div><div class="dmchk"><i class="dmp ${d.cmd === true ? 'y' : d.cmd === false ? 'n' : 'q'}"></i><b>Commands</b></div><div class="dmchk"><i class="dmp ${d.fb === true ? 'y' : d.fb === false ? 'n' : 'q'}"></i><b>Feedback</b></div>
+      <p class="dmhint">View only. Change devices on the PC.</p>` : '';
+  }
+  function dmAsk() { post('/api/press', { id: '__devmap', phase: 'down' }); }       // asks the PC to keep checking while this map is open
+  function dmToggle(on) {
+    DMS.open = on; $('#dmOv').hidden = !on; clearInterval(DMS.timer);
+    if (on) { dmAsk(); DMS.timer = setInterval(dmAsk, 30000); dmDraw(); }
+  }
+  $('#dmBtn').addEventListener('click', () => dmToggle(true));
+  $('#dmClose').addEventListener('click', () => dmToggle(false));
+  $('#dmOv').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dm]'); if (!b) return; const a = b.dataset.dm;
+    if (a === 'sel') DMS.sel = b.dataset.key; else if (a === 'close') DMS.sel = ''; else if (a === 'filter') DMS.filter = b.dataset.v; else if (a === 'testall') dmAsk();
+    dmDraw();
+  });
+  $('#dmOv').addEventListener('input', (e) => { if (e.target.dataset.dm === 'q') { DMS.q = e.target.value; dmDraw(); } });
+  let dmRaf = 0;
+  new ResizeObserver(() => { if (DMS.open && !dmRaf) dmRaf = requestAnimationFrame(() => { dmRaf = 0; dmDraw(); }); }).observe($('#dmMain'));
   function post(path, body) { return fetch(path, { method: 'POST', headers: hdr(), body: JSON.stringify(body), keepalive: true }).then((r) => { if (r.status === 401) askPin(); return r; }).catch(() => {}); }
   function setLive(v) { S.live = v; document.body.classList.toggle('live', v); $('#msg').textContent = v ? '' : 'Connecting to Show Captain…'; }
 
@@ -284,14 +674,17 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       S.es = es;
       es.onopen = () => setLive(true);
       es.onerror = () => { setLive(false); };
-      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
+      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.sticky) for (const v of Object.values(d.sticky)) { if (v.type === 'devmap') dmData(v.data); else woData(v.type, v.data); } if (d.theme) applyTheme(d.theme); if (d.layout) setLayout(d.layout); if (d.run) S.run = d.run; S.busy.clear(); setLive(true); render(); paintRun(); });
       es.addEventListener('layout', (e) => { const d = JSON.parse(e.data); applyTheme(d.theme); const sig = JSON.stringify(d.layout); if (sig !== S.sig) { S.sig = sig; setLayout(d.layout); render(); paintRun(); } });
       es.addEventListener('page', (e) => { const d = JSON.parse(e.data); if (d && typeof d.id === 'string') goPage(d.id); });
       es.addEventListener('run', (e) => { S.run = JSON.parse(e.data); paintRun(); });
       es.addEventListener('value', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && S.dragging !== d.id) { it.value = d.value; paintSlider(it); } });
+      es.addEventListener('devmap', (e) => dmData(JSON.parse(e.data)));
+      es.addEventListener('woshow', (e) => woData('woshow', JSON.parse(e.data)));
+      es.addEventListener('wostate', (e) => woData('wostate', JSON.parse(e.data)));
       es.addEventListener('monitor', (e) => { const d = JSON.parse(e.data); const it = S.all.find((i) => i.id === d.id); if (it && d.mon) { it.mon = d.mon; paintMon(it); } });
-      es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
-      es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
+      es.addEventListener('busy', (e) => { const d = JSON.parse(e.data); d.on ? S.busy.add(d.id) : S.busy.delete(d.id); const el = document.querySelector(`.fbtn[data-id="${d.id}"], .fpress[data-id="${d.id}"]`); if (el) el.classList.toggle('busy', d.on); });
+      es.addEventListener('result', (e) => { const d = JSON.parse(e.data); const el = document.querySelector(`.fbtn[data-id="${d.id}"], .fpress[data-id="${d.id}"]`); if (el) { el.classList.remove('busy'); el.classList.add(d.ok ? 'ok' : 'bad'); setTimeout(() => el.classList.remove('ok', 'bad'), 700); } S.busy.delete(d.id); });
     }).catch(() => { setLive(false); setTimeout(connect, 1500); });
   }
   function askPin(err) {
@@ -301,17 +694,76 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     e.preventDefault(); pin = $('#pinIn').value; try { localStorage.setItem('sc-pin', pin); } catch (_) { /* */ } connect();
   });
 
+  // ---------------------------------------------------------------- lock (this device only; stays locked after a reload)
+  const LOCK_KEY = 'sc-lock';
+  function doLock(msg) {
+    if (typeof SCLock !== 'object') return;
+    if (!POP) try { localStorage.setItem(LOCK_KEY, JSON.stringify({ msg })); } catch (_) { /* */ }
+    SCLock.lock(msg, () => { try { localStorage.removeItem(LOCK_KEY); } catch (_) { /* */ } });
+  }
+  { const hb = $('#hapBtn'), paint = () => { hb.classList.toggle('on', hapOn); hb.textContent = hapOn ? '📳 Haptics on' : '📴 Haptics off'; };
+    if (CAN_BUZZ) { hb.style.display = ''; paint(); hb.addEventListener('click', () => { hapOn = !hapOn; try { localStorage.setItem('sc-haptic', hapOn ? '1' : '0'); } catch (_) { /* */ } paint(); buzz(15); }); } }
+  $('#lockBtn').addEventListener('click', () => { if (typeof SCLock === 'object') SCLock.ask(doLock); });
+  if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || '')); } catch (_) { /* */ }
+
+  // ---------------------------------------------------------------- pop-out Show window: Always on top
+  if (POP) {
+    document.body.classList.add('pop');
+    const sw = $('#topsw');
+    sw.addEventListener('click', (e) => { e.preventDefault(); if (window.scPop) window.scPop.setTop(!document.body.classList.contains('ontop')); });
+    if (window.scPop) window.scPop.onTop((on) => document.body.classList.toggle('ontop', on));
+    // Full-screen kiosk (covers the taskbar). The window buttons hide until the mouse goes to the top-right corner, or on a touch screen
+    // you tap the corner or swipe down from it.
+    const kb = $('#kbar'); let kt = 0;
+    const showBar = () => { kb.classList.add('show'); clearTimeout(kt); kt = setTimeout(() => kb.classList.remove('show'), 3500); };
+    $('#kioskBtn').addEventListener('click', () => { if (window.scPop) window.scPop.setKiosk(true); });
+    $('#kExit').addEventListener('click', () => { if (window.scPop) window.scPop.setKiosk(false); });
+    $('#kMin').addEventListener('click', () => { if (window.scPop) window.scPop.win('min'); });
+    $('#kClose').addEventListener('click', () => { if (window.scPop) window.scPop.win('close'); });
+    $('#kLock').addEventListener('click', () => { kb.classList.remove('show'); const l = $('#lockBtn'); if (l) l.click(); });
+    if (window.scPop) window.scPop.onKiosk((on) => { document.body.classList.toggle('kiosk', on); kb.classList.remove('show'); window.dispatchEvent(new Event('resize')); });
+    const zone = $('#kzone');
+    zone.addEventListener('mouseenter', showBar);                       // mouse in the top-right corner
+    kb.addEventListener('mouseenter', () => { clearTimeout(kt); kb.classList.add('show'); });
+    kb.addEventListener('mouseleave', showBar);
+    let sy = null;
+    zone.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; sy = e.clientY; showBar(); });   // touch: a tap in the corner shows them too
+    window.addEventListener('pointermove', (e) => { if (sy !== null && e.pointerType !== 'mouse' && e.clientY - sy > 24) { showBar(); sy = null; } });
+    window.addEventListener('pointerup', () => { sy = null; });
+  }
+
   // ---------------------------------------------------------------- touch input
   const grid = $('#grid');
   grid.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.fitem'); if (!el) return;
     const it = S.items.find((i) => i.id === el.dataset.id); if (!it) return;
-    if (it.kind === 'monitor') return;                 // monitors scroll; a tap (click) asks for a fresh check
+    if ((it.kind === 'text' || it.kind === 'image') && !it.press) return;
+    if (it.kind === 'deck') {                       // virtual Stream Deck: keys press, knobs tap or drag up / down
+      const sb = e.target.closest('[data-sub]'); if (!sb) return;
+      e.preventDefault();
+      const sid = it.id + '~' + sb.dataset.sub;
+      if (sb.dataset.sub[0] === 'k') {
+        if (sb.classList.contains('empty')) return;
+        sb.classList.add('down'); buzz(12); post('/api/press', { id: sid, phase: 'down' });
+        const up = (ev) => { sb.classList.remove('down'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); post('/api/press', { id: sid, phase: 'up' }); };
+        window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+        return;
+      }
+      let ly = e.clientY, acc = 0, moved = 0;
+      const mv = (ev) => { const dy = ly - ev.clientY; ly = ev.clientY; acc += dy; moved += Math.abs(dy); const k = Math.trunc(acc / 6); if (k) { acc -= k * 6; post('/api/press', { id: sid, phase: 'down', turn: k }); } };
+      const up2 = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up2); window.removeEventListener('pointercancel', up2); if (moved < 4) { buzz(12); post('/api/press', { id: sid, phase: 'down' }); } };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up2); window.addEventListener('pointercancel', up2);
+      return;
+    }
+    if (isWo(it) && hasWO && !it.disabled) {     // drag the playhead / ruler: move the WATCHOUT timeline
+      if (WOTL.drag(el, e, (tl, ms, fin) => post('/api/press', { id: it.id, phase: 'down', wo: { act: 'seek', tl, time: ms } }))) { e.preventDefault(); return; }
+    }
+    if (it.kind === 'monitor' || it.kind === 'tlinsp') return;                 // monitors scroll; a tap (click) asks for a fresh check
     e.preventDefault();
     if (it.disabled) return;
-    if (it.kind === 'button') {
+    if (it.kind === 'button' || it.kind === 'icon' || ((it.kind === 'text' || it.kind === 'image') && it.press)) {
       el.classList.add('down');
-      if (navigator.vibrate) navigator.vibrate(12);
+      buzz(12);
       post('/api/press', { id: it.id, phase: 'down' });
       const up = (ev) => {
         el.classList.remove('down'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
@@ -324,18 +776,18 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
     }
     if (it.kind === 'knob') {
       const svg = el.querySelector('svg.kn');
-      if (it.centerBtn && svg && inKnobCentre(svg, e)) { post('/api/press', { id: it.id, phase: 'down' }); if (navigator.vibrate) navigator.vibrate(12); return; }
-      el.classList.add('active'); S.dragging = it.id;
+      if (it.centerBtn && svg && inKnobCentre(svg, e)) { post('/api/press', { id: it.id, phase: 'down' }); buzz(12); return; }
+      el.classList.add('active'); S.dragging = it.id; buzz(12);
       try { el.setPointerCapture(e.pointerId); } catch (_) { /* */ }
-      let ly = e.clientY, lx = e.clientX, last = 0;
+      let ly = e.clientY, lx = e.clientX, last = 0; const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 10) };
       const mv = (ev) => {
         const d = (ly - ev.clientY) + (ev.clientX - lx) * 0.5; ly = ev.clientY; lx = ev.clientX; if (!d) return;
-        it.value = knobStep(it, it.value + d / 160 * ((it.max - it.min) || 1)); paintSlider(it);
+        it.value = knobStep(it, it.value + d / 160 * ((it.max - it.min) || 1)); paintSlider(it); tickAt(it, hk);
         const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); }
       };
       const up = () => {
         el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
-        el.classList.remove('active'); S.dragging = null; el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350);
+        el.classList.remove('active'); S.dragging = null; el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); buzz(12);
         post('/api/slider', { id: it.id, value: it.value, final: true });
       };
       el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -353,18 +805,34 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
       let v = it.min + t * (it.max - it.min); if (it.type === 'i') v = Math.round(v);
       it.value = clamp(v, it.min, it.max); paintSlider(it);
     };
-    setFrom(e);
+    const hk = { k: Math.round((it.value - it.min) / ((it.max - it.min) || 1) * 10) };
+    buzz(12); hk.t = performance.now(); setFrom(e); tickAt(it, hk);
     if (!it.onRelease) { post('/api/slider', { id: it.id, value: it.value, final: false }); last = performance.now(); }
-    const mv = (ev) => { setFrom(ev); const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); } };
+    const mv = (ev) => { setFrom(ev); tickAt(it, hk); const n = performance.now(); if (!it.onRelease && n - last >= 40) { last = n; post('/api/slider', { id: it.id, value: it.value, final: false }); } };
     const up = () => {
       el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       el.classList.remove('active'); S.dragging = null;
-      el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350);
+      el.classList.add('sent'); setTimeout(() => el.classList.remove('sent'), 350); buzz(12);
       post('/api/slider', { id: it.id, value: it.value, final: true });
     };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
-  grid.addEventListener('click', (e) => { const el = e.target.closest('.fmon'); if (el) post('/api/press', { id: el.dataset.id, phase: 'down' }); });
+  grid.addEventListener('click', (e) => {
+    const el = e.target.closest('.fmon'); if (!el) return;
+    const it = S.items.find((i) => i.id === el.dataset.id);
+    const mk = it.kind === 'monitor' && !isWo(it) && e.target.closest('.mrow[data-mk]'); if (mk) { const f = woUi(it.id).fold, k = 'hw:' + mk.dataset.mk; f[k] = !f[k]; paintMon(it); return; }     // Hardware status pane opens / closes on this device
+    if (isWo(it)) {                                  // WATCHOUT timelines: view changes stay on this device, transport goes to the PC
+      const b = e.target.closest('[data-wa]'); if (!b || !hasWO) return;
+      if (b.dataset.wa === 'eye' && it.kind === 'monitor' && S.all.some((i) => i.kind === 'tlinsp')) { if (!it.disabled) post('/api/press', { id: it.id, phase: 'down', wo: { act: 'view', tl: b.dataset.tl } }); return; }   // eye: fill the Timeline inspector
+      const ui = woUi(it.id), m = woModel(it);
+      const cmd = WOTL.act(m, b.dataset.wa, b.dataset.tl, b.dataset.fk);
+      Object.assign(ui, { view: m.view, zoom: m.zoom, follow: m.follow, fold: m.fold });
+      if (cmd) { if (it.disabled) return; buzz(12); post('/api/press', { id: it.id, phase: 'down', wo: cmd }); b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 350); }
+      else woRedraw(it);
+      return;
+    }
+    post('/api/press', { id: el.dataset.id, phase: 'down' });
+  });
   grid.addEventListener('dblclick', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());

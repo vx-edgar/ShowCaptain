@@ -1,11 +1,12 @@
 'use strict';
-// Device status checks for the Panel's Monitor pane (runs in the main process).
+// Device status checks for the Surface's Monitor pane (runs in the main process).
 // For each device it answers three questions:
 //   net  - is the machine on the network?          (ping, or any answer on its control port)
 //   cmd  - is it ready to accept commands?          (its control port / service answers)
 //   fb   - does it send feedback?                   (it replied to a status query)
 // Each is true / false, or null when it can't be known (e.g. OSC over UDP never answers).
 const net = require('net');
+const dgram = require('dgram');
 const http = require('http');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
@@ -107,6 +108,18 @@ async function hive(d, ms) {
   if (p.state === 'open') return { probe: p, cmd: true, fb: true, detail: 'Hive player answering · OSC port ' + d.port };
   return { probe: p, cmd: null, fb: false, detail: p.state === 'refused' ? 'Hive web interface not answering; OSC can’t be confirmed' : 'no answer from the Hive web interface' };
 }
+async function vmix(d, ms) {
+  // vMix TCP API (port 8099) greets every connection with "VERSION OK 27.0.0.49"
+  const port = d.port || 8099;
+  const p = await tcpProbe(d.ip, port, ms, (sock) => readUntil(sock, Math.min(ms, 1500), (b) => /\n/.test(b)));
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `vMix TCP API port ${port} closed (vMix not running?)` : `no answer on vMix TCP port ${port}` };
+  const v = /VERSION OK\s*([^\r\n]*)/.exec(p.reply || '');
+  if (v) return { probe: p, cmd: true, fb: true, detail: `vMix ${v[1].trim()} answering · TCP ${port}`.replace(/\s+·/, ' ·') };
+  return { probe: p, cmd: true, fb: false, detail: `port ${port} open, but it did not answer like vMix` };
+}
+async function millumin(d) {
+  return { probe: null, cmd: null, fb: null, detail: `OSC (UDP ${d.port || 5000}) can’t be confirmed (it never answers)` };
+}
 const PJ_POWER = { 0: 'standby', 1: 'power on', 2: 'cooling down', 3: 'warming up' };
 const PJ_ERR = { ERR1: 'undefined command', ERR2: 'out of range', ERR3: 'unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
 async function pjlink(d, ms) {
@@ -134,7 +147,78 @@ async function pjlink(d, ms) {
   if (PJ_ERR[body]) return { probe: p, cmd: false, fb: true, detail: 'PJLink · ' + PJ_ERR[body] };
   return { probe: p, cmd: true, fb: true, detail: 'PJLink · ' + (PJ_POWER[body] || 'power ' + body), power: PJ_POWER[body] || body };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, pj: pjlink };
+// Video switchers: the control port answering = ready. IDK switchers also get a "@GSW" query (feedback).
+const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S', lwmx2: 'Lightware MX2', nsh: 'NovaStar H', nsmx: 'NovaStar MX', nsvx: 'NovaStar' };
+const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100, lwmx2: 6107, nsh: 6000, nsmx: 8001, nsvx: 5200 };
+// NovaStar H series listens on UDP only: ask for the screen list and wait for the JSON answer.
+function nshProbe(host, port, ms) {
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket(net.isIPv6(host) ? 'udp6' : 'udp4');
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; clearTimeout(t); try { sock.close(); } catch (_) { /* */ } resolve(r); };
+    const t = setTimeout(() => finish(''), Math.min(ms, 1500));
+    sock.on('error', () => finish(''));
+    sock.on('message', (m) => finish(m.toString('utf8')));
+    sock.bind(0, () => sock.send(Buffer.from('[{"cmd":"R0400","deviceId":0}]'), port, host, (e) => { if (e) finish(''); }));
+  });
+}
+async function switcher(d, ms) {
+  const port = d.port || SW_PORT[d.model] || 9999, name = SW_NAME[d.model] || 'Switcher';
+  if (d.model === 'nsh') {
+    const r = await nshProbe(d.ip, port, ms);
+    if (/"cmd"\s*:\s*"R0400"/.test(r)) { let n = ''; try { n = ` · ${JSON.parse(r)[0].screens.length} screen(s)`; } catch (_) { /* */ } return { probe: { state: 'open', reply: r }, cmd: true, fb: true, detail: `${name} answering (UDP ${port})${n}` }; }
+    return { probe: { state: 'timeout', reply: '' }, cmd: null, fb: false, detail: `no answer from ${name} on UDP ${port}` };
+  }
+  const idk = d.model === 'idk' || d.model === 'fdxs', lw3 = d.model === 'lwmx2';
+  const p = await tcpProbe(d.ip, port, ms, idk ? async (sock) => { sock.write('@GSW\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); }
+    : lw3 ? async (sock) => { sock.write('GET /.ProductName\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); } : null);
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `${name} control port ${port} is closed` : `no answer on ${name} port ${port}` };
+  if (idk) {
+    const r = p.reply.trim();
+    if (/^@/.test(r)) return { probe: p, cmd: true, fb: true, detail: `${name} answering · ${r.slice(0, 60)}` };
+    return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to @GSW` };
+  }
+  if (lw3) {          // Lightware LW3: "pr /.ProductName=MX2-8x8-HDMI20"
+    const m = /ProductName=(.*)/.exec(p.reply || '');
+    if (m) return { probe: p, cmd: true, fb: true, detail: `${m[1].trim().slice(0, 60)} answering (LW3)` };
+    return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to GET /.ProductName` };
+  }
+  return { probe: p, cmd: true, fb: null, detail: `${name} control port ${port} open` };
+}
+// Lighting consoles. grandMA2: Telnet greeting + login. grandMA3 / ChamSys: OSC never answers, so only "on the network".
+// Avolites Titan: the WebAPI answers GET /titan/get/2/System/SoftwareVersion.
+async function lighting(d, ms) {
+  if (d.model === 'ma3' || d.model === 'mq') return { probe: null, cmd: null, fb: null, detail: `${d.model === 'ma3' ? 'grandMA3' : 'ChamSys'} OSC can’t be confirmed (it doesn’t answer); check In / Out OSC on the console` };
+  if (d.model === 'titan') {
+    const port = d.port || 4430, p = await httpProbe(d.ip, port, '/titan/get/2/System/SoftwareVersion', ms);
+    if (p.status) {
+      if (p.status >= 400) return { probe: { state: 'open' }, cmd: false, fb: true, detail: `Titan WebAPI answered ${p.status}` };
+      const v = String(p.body || '').replace(/["\s]+/g, ' ').trim().slice(0, 40);
+      return { probe: { state: 'open' }, cmd: true, fb: true, detail: `Avolites Titan answering${v ? ' · v' + v : ''}` };
+    }
+    return { probe: { state: p.state || 'timeout' }, cmd: false, fb: false, detail: `no answer from the Titan WebAPI on port ${port}` };
+  }
+  const port = d.port || 30000;
+  const p = await tcpProbe(d.ip, port, ms, async (sock) => {
+    const hi = await readUntil(sock, Math.min(ms, 1200), (b) => /login/i.test(b));
+    sock.write(`Login "${String(d.user || 'administrator').replace(/"/g, '')}" "${String(d.password || '').replace(/"/g, '')}"\r\n`);
+    return hi + await readUntil(sock, Math.min(ms, 1200), (b) => /Logged in as User|no login|wrong|invalid/i.test(b));
+  });
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `grandMA2 Telnet port ${port} closed (Telnet login disabled?)` : `no answer on grandMA2 Telnet port ${port}` };
+  const r = String(p.reply || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+  if (/no login|wrong|invalid/i.test(r)) return { probe: p, cmd: false, fb: true, detail: 'grandMA2 refused the user / password' };
+  const u = /Logged in as User\s*:?\s*"?([^"\r\n]+)/i.exec(r);
+  if (u) return { probe: p, cmd: !/guest/i.test(u[1]), fb: true, detail: `grandMA2 · logged in as ${u[1].trim().slice(0, 30)}` };
+  return { probe: p, cmd: true, fb: false, detail: `grandMA2 Telnet port ${port} open, no login reply` };
+}
+async function custom(d, ms) {
+  if (d.proto === 'udp' || d.proto === 'osc') return { probe: null, cmd: null, fb: null, detail: `${d.proto === 'osc' ? 'OSC' : 'UDP'} can’t be confirmed (it never answers)` };
+  const port = d.port || (d.proto === 'http' ? 80 : 5000);
+  const p = await tcpProbe(d.ip, port, ms);
+  if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
+  return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
+}
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, pj: pjlink, sw: switcher, lx: lighting, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {

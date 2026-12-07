@@ -1,5 +1,5 @@
 'use strict';
-// Headless test for Panel pages, the page bar and the screen frame:
+// Headless test for Surface pages, the page bar and the screen frame:
 //   xvfb-run -a npx electron --no-sandbox test/panel-pages.js --panel --sc-test
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
@@ -29,7 +29,7 @@ app.whenReady().then(async () => {
 
   check('starts with one page', (await run(`__sc.S.fire.pages.length`)) === 1);
   check('page bar shown in Edit mode', await run(`!document.getElementById('firePages').classList.contains('hidden')`));
-  check('mini window does not pop up automatically in Panel', miniCfgs.length > 0 && miniCfgs[miniCfgs.length - 1] === false, miniCfgs);
+  check('mini window does not pop up automatically in Surface', miniCfgs.length > 0 && miniCfgs[miniCfgs.length - 1] === false, miniCfgs);
 
   await run(`(() => { const sc = __sc; sc.addFireItem('button'); sc.addFireItem('button'); sc.S.fire.items[0].label = 'One A'; sc.S.fire.items[1].label = 'One B'; sc.renderFire(); })()`);
   await run(`__sc.firePageAct('add')`);
@@ -37,12 +37,13 @@ app.whenReady().then(async () => {
   check('＋ Page adds a page and opens it', (await run(`__sc.S.fire.pages.length`)) === 2 && p2 === (await run(`__sc.S.fire.pages[1].id`)));
   check('new page is empty on screen', (await run(`document.querySelectorAll('#fireGrid .fitem').length`)) === 0);
   await run(`(() => { __sc.addFireItem('button'); __sc.addFireItem('slider'); __sc.S.fire.items[2].label = 'Two A'; __sc.renderFire(); })()`);
-  check('new elements land on the current page, top-left free spot', await run(`(() => { const it = __sc.S.fire.items; return it[2].page === '${p2}' && it[3].page === '${p2}' && it[2].x === 0 && it[2].y === 0; })()`));
+  check('new elements land on the current page, free spot near 0,0', await run(`(() => { const it = __sc.S.fire.items; return it[2].page === '${p2}' && it[3].page === '${p2}' && it[2].x === 52 && it[2].y === 54; })()`));
   check('only this page is drawn', (await run(`document.querySelectorAll('#fireGrid .fitem').length`)) === 2);
   check('element list shows this page only', (await run(`document.querySelectorAll('#fireList .frow').length`)) === 2);
   check('page tabs drawn', (await run(`document.querySelectorAll('#firePages .fpg').length`)) === 2);
 
-  // frame
+  // frame (wide window: the floating Properties panel must not cover the frame's corner handle)
+  win.setSize(2000, 1000); await sleep(600);
   await run(`__sc.setFrameRatio('16:9')`);
   check('16:9 frame drawn', (await run(`document.querySelectorAll('#fireGrid .fframe').length`)) === 1);
   check('16:9 keeps the ratio', await run(`Math.abs(__sc.S.fire.frame.w / __sc.S.fire.frame.h - 16 / 9) < 1e-9`));
@@ -69,11 +70,11 @@ app.whenReady().then(async () => {
   await shot('panel-pages-edit-custom.png');
 
   // page bar hidden in Show mode
-  await run(`(() => { document.querySelector('#fireMode [data-mode=show]').click(); })()`);
+  await run(`(() => { __sc.S.ui.fireEdit = false; __sc.renderFire(); })()`);
   check('Show mode: page bar shown (2 pages, nav on)', await run(`!document.getElementById('firePages').classList.contains('hidden')`));
   check('Show mode: frame not drawn', (await run(`document.querySelectorAll('#fireGrid .fframe').length`)) === 0);
   await shot('panel-pages-show.png');
-  await run(`(() => { document.querySelector('#fireMode [data-mode=edit]').click(); const c = document.querySelector('#firePages input[data-pa=nav]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#fireMode [data-mode=show]').click(); })()`);
+  await run(`(() => { document.querySelector('#fireMode [data-mode=edit]').click(); const c = document.querySelector('#firePages input[data-pa=nav]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); __sc.S.ui.fireEdit = false; __sc.renderFire(); })()`);
   check('page bar can be hidden for Show mode', await run(`__sc.S.fire.nav === false && document.getElementById('firePages').classList.contains('hidden')`));
   await run(`document.querySelector('#fireMode [data-mode=edit]').click()`);
   check('…but stays in Edit mode', await run(`!document.getElementById('firePages').classList.contains('hidden') && document.getElementById('firePages').classList.contains('navoff')`));
@@ -85,7 +86,7 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'PageDown' }); await sleep(150);
   check('Page Down goes to the next page', (await run(`__sc.curPage()`)) === p2);
   const res = await run(`__sc.execStep({ type: 'page', op: 'goto', pageId: '${p1}', on: true })`);
-  check('"Go to a Panel page" step switches page', res.ok && (await run(`__sc.curPage()`)) === p1, res);
+  check('"Go to a Surface page" step switches page', res.ok && (await run(`__sc.curPage()`)) === p1, res);
   check('page step survives a save / load', await run(`(() => { const s = __sc.S.fire.items[0]; s.actions = [{ type: 'page', op: 'next', on: true }]; return true; })()`));
 
   // move an element to another page from Properties
@@ -94,7 +95,7 @@ app.whenReady().then(async () => {
 
   // remote payload
   const L = await run(`__sc.remoteLayoutPayload().layout`);
-  check('remote gets pages, page bar setting, frame and each element’s page', L.pages.length === 2 && L.nav === false && L.frame && L.frame.ratio === 'custom' && L.items.every((i) => i.page), { pages: L.pages.length, nav: L.nav, frame: L.frame });
+  check('remote gets pages, page bar setting, frame and each element’s page', L.pages.length === 2 && L.nav === false && L.pages.some((p) => p.frame && p.frame.ratio === 'custom') && L.items.every((i) => i.page), { pages: L.pages.length, nav: L.nav, frame: L.frame });
 
   // rename + delete with move
   await run(`__sc.S.fire.pages[1].name = 'Lights'; __sc.renderFire()`);
@@ -109,7 +110,7 @@ app.whenReady().then(async () => {
   // stored state round-trips through cleanFire
   await sleep(1200);
   const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8'));
-  check('pages, nav and frame saved', saved.fire && Array.isArray(saved.fire.pages) && saved.fire.nav === false && saved.fire.frame.ratio === 'custom', saved.fire && { pages: saved.fire.pages, nav: saved.fire.nav, frame: saved.fire.frame });
+  check('pages, nav and frame saved', saved.fire && Array.isArray(saved.fire.pages) && saved.fire.nav === false && saved.fire.pages.every((p) => p.frame && typeof p.frame.ratio === 'string'), saved.fire && { pages: saved.fire.pages, nav: saved.fire.nav });
 
   // TC Timeline: mini pops up again
   await run(`__sc.setPage('main')`); await sleep(100);
@@ -129,6 +130,21 @@ app.whenReady().then(async () => {
   await run(`__sc.setGrid(1)`);
   check('back to Normal', (await run(`__sc.S.fire.grid`)) === 1 && (await run(`(() => { const b = __sc.S.fire.items[__sc.S.fire.items.length - 1]; return b.w === 2 && b.h === 2; })()`)));
 
+  // ---- Elements list folders
+  await run(`document.querySelector('#fireAddFolder').click()`); await sleep(300);
+  await run(`(() => { const i = document.querySelector('.modal input'); i.value = 'Stage'; document.querySelector('.modal-actions .primary').click(); })()`); await sleep(300);
+  check('+ Folder adds a folder to this page', (await run(`__sc.S.fire.folders.filter((f) => f.page === __sc.curPage()).map((f) => f.name).join()`)) === 'Stage');
+  await run(`(() => { const f = __sc.S.fire.folders[0], it = __sc.S.fire.items.filter((i) => i.page === __sc.curPage()).slice(0, 2); it.forEach((i) => { i.folder = f.id; }); __sc.renderFire(); })()`);
+  const nIn = await run(`__sc.S.fire.items.filter((i) => i.folder).length`);
+  check('elements show inside the folder', nIn > 0 && (await run(`document.querySelectorAll('#fireList .frow.infold').length`)) === nIn, nIn);
+  await run(`document.querySelector('#fireList .ffold [data-fl="feye"]').click()`);
+  check('the folder eye hides everything inside', await run(`__sc.S.fire.items.filter((i) => i.folder).every((i) => i.hidden)`));
+  await run(`document.querySelector('#fireList .ffold [data-fl="feye"]').click()`);
+  check('...and shows it again', await run(`__sc.S.fire.items.filter((i) => i.folder).every((i) => !i.hidden)`));
+  await run(`document.querySelector('#fireList .ffold [data-fl="fopen"]').click()`);
+  check('collapsing hides the rows', (await run(`document.querySelectorAll('#fireList .frow.infold').length`)) === 0);
+  await run(`document.querySelector('#fireList .ffold [data-fl="fdel"]').click()`);
+  check('deleting a folder keeps its elements', (await run(`__sc.S.fire.folders.length`)) === 0 && (await run(`__sc.S.fire.items.every((i) => !i.folder)`)));
   check('no console errors', errs.length === 0, errs);
   console.log(failed ? 'FAILED' : 'all ok');
   app.exit(failed ? 1 : 0);

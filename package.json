@@ -1,39 +1,58 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.2",
+  "version": "1.7.18",
+  "scLabel": "1.7.18",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
-  "author": "Show Captain",
+  "author": "Edgar Pulido",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js && node test/test-monitor.js",
-    "dist": "electron-builder --win portable nsis --x64",
+    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js && node test/test-autostart.js && node test/devscan.js && node test/popkeys.js && node test/mac-package.js",
+    "dist": "electron-builder --win portable --x64",
+    "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
+    "dist:cue": "electron-builder --config build-cue.js --win portable --x64",
+    "dist:timeline": "electron-builder --config build-timeline.js --win portable --x64",
     "pack": "electron-builder --win dir --x64",
     "dist:mac": "electron-builder --mac zip --arm64 --x64",
-    "test:deck": "electron test/streamdeck-e2e.js --panel --sc-test"
+    "test:deck": "electron test/streamdeck-e2e.js --panel --sc-test",
+    "test:app": "node test/run-all.js"
   },
   "build": {
     "appId": "com.showcaptain.app",
     "productName": "Show Captain",
     "npmRebuild": false,
+    "afterPack": "tools/adhoc-sign.js",
     "directories": {
       "output": "dist"
     },
     "files": [
       "main.js",
       "preload.js",
+      "pop-preload.js",
       "tc.js",
+      "sheet.js",
       "commands.js",
       "monitor.js",
+      "wo7.js",
+      "pjscan.js",
+      "devscan.js",
+      "safefile.js",
+      "popkeys.js",
+      "autostart.js",
       "streamdeck.js",
+      "mxhaptic.js",
       "ntp.js",
       "remote.js",
       "remote/**/*",
       "renderer/**/*",
       "renderer-basic/**/*",
       "launcher/**/*",
+      "README.md",
+      "docs/manual.html",
+      "docs/licenses.html",
+      "LICENSE",
       "package.json"
     ],
     "win": {
@@ -55,7 +74,14 @@
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": true,
       "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Show Captain",
+      "uninstallDisplayName": "Show Captain ${version}",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
       "artifactName": "Show-Captain-Setup-${version}.${ext}"
     },
     "portable": {
@@ -64,7 +90,7 @@
     "mac": {
       "target": [
         {
-          "target": "zip",
+          "target": "dmg",
           "arch": [
             "arm64",
             "x64"

@@ -1,20 +1,127 @@
-# Builds the Windows app (portable .exe + installer) on GitHub's Windows machines.
-# The finished files are attached to each run as "Show-Captain-windows": open the run on the Actions tab and download it.
+# Builds the Windows app (installer + portable .exe) on GitHub's Windows machines. A full build also makes the Mac .dmg files (unsigned) on a Mac machine and adds them to the same release.
+# Edgar's build words: "build panel" / "build tc cue" / "build tc timeline" = a test build with only that view in it;
+# "build all" = the full app. Start one by hand: Actions tab > "Build Windows .exe" > Run workflow > pick panel, cue,
+# timeline or full. Builds only run when started by hand (saving changes never starts or cancels one).
+# Before the .exe is made, every app test runs (job app-tests); a failing test stops the build.
+# The finished .exe and manual go on the Releases page as "build-<version>-<type>-<run number>".
 name: Build Windows .exe
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'panel / cue / timeline = test build with only that view, full = the whole app, mac = run the tests, then only redo the Mac .dmg files of the latest full build'
+        type: choice
+        options: [panel, cue, timeline, full, mac]
+        default: panel
 
 concurrency:
   group: build-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
+  # Every app test (~100 tests that start the real app with fake devices) runs first, in 4 parts side by side.
+  # If any of them fails, no .exe is made, so a broken build never reaches the Releases page.
+  app-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+          npm ci
+
+      - name: App tests (part ${{ matrix.part }})
+        run: node test/run-all.js ${{ matrix.part }}
+
   build:
+    needs: app-tests
+    if: inputs.build_type != 'mac'
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      BUILD_TYPE: ${{ inputs.build_type || 'panel' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Keep Electron downloads between builds (faster)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      # Licences page (docs/licenses.html) made fresh from exactly what this build ships. Stops the build if a
+      # package has no licence text or a licence that hasn't been checked (see tools/make-licenses.js).
+      - name: Third-party licences
+        run: node tools/make-licenses.js
+
+      - name: Build portable .exe (one view only, test)
+        if: env.BUILD_TYPE != 'full'
+        run: npx electron-builder --config build-${{ env.BUILD_TYPE }}.js --win portable --x64 --publish never
+
+      - name: Build portable .exe and installer (full app)
+        if: env.BUILD_TYPE == 'full'
+        run: npx electron-builder --win portable nsis --x64 --publish never
+
+      - name: Put the manual and licences next to the .exe
+        shell: bash
+        run: |
+          cp docs/manual.html "dist/Show Captain Manual.html"
+          cp docs/licenses.html "dist/Show Captain Licenses.html"
+          cp LICENSE "dist/LICENSE.txt"
+          # Chromium licences: electron-builder puts them in win-unpacked (node_modules/electron/dist can be empty)
+          cp dist/win-unpacked/LICENSES.chromium.html "dist/LICENSES.chromium.html" 2>/dev/null || cp node_modules/electron/dist/LICENSES.chromium.html "dist/LICENSES.chromium.html"
+
+      # Each build is published as a (pre-)release in the repo's Releases page, so Edgar downloads the .exe directly
+      # (no zip). Release files don't count against the Actions storage quota, which build zips had filled up.
+      - name: Publish on the Releases page
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').scLabel || require('./package.json').version")
+          TAG="build-$V-$BUILD_TYPE-${{ github.run_number }}"
+          gh release create "$TAG" dist/*.exe "dist/Show Captain Manual.html" \
+            "dist/Show Captain Licenses.html" dist/LICENSE.txt dist/LICENSES.chromium.html \
+            --target "${{ github.sha }}" --prerelease \
+            --title "Show Captain $V ($BUILD_TYPE build ${{ github.run_number }})" \
+            --notes "Built from ${{ github.ref_name }}. Show-Captain-Setup is the installer (Start menu and desktop shortcuts, uninstall from Windows Settings); the -portable .exe runs without installing. Show Captain Manual.html is below. The licence files are there too: they go along with the .exe whenever it is shared."
+          echo "Download page: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
+
+  # Mac .dmg (full builds only). Runs after the Windows build has made the release, and adds the .dmg files to it.
+  # If this job fails the Windows release is still there. The .dmg is not signed: on first launch right-click the app > Open.
+  mac:
+    needs: [app-tests, build]
+    if: ${{ !cancelled() && needs.app-tests.result == 'success' && (inputs.build_type == 'mac' || (inputs.build_type == 'full' && needs.build.result == 'success')) }}
+    runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -26,17 +133,25 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Test
-        run: npm test
+      - name: Third-party licences
+        run: node tools/make-licenses.js
 
-      - name: Build portable .exe and installer
-        run: npx electron-builder --win portable nsis --x64 --publish never
+      # Puts the run number and commit into package.json so Help > About shows which build this copy is.
+      - name: Stamp the build number
+        run: node -e "const f='package.json',p=JSON.parse(require('fs').readFileSync(f));p.scBuild=process.env.GITHUB_RUN_NUMBER+' '+process.env.GITHUB_SHA.slice(0,7);require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
 
-      - name: Upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: Show-Captain-windows
-          path: |
-            dist/*.exe
-          if-no-files-found: error
-          retention-days: 30
+      - name: Build Mac .dmg (Apple silicon and Intel)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --mac dmg --arm64 --x64 --publish never
+
+      - name: Add the .dmg files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').scLabel || require('./package.json').version")
+          TAG=$(gh release list --limit 5 --json tagName --jq '.[].tagName' | grep "^build-$V-full-" | head -1)
+          [ -n "$TAG" ] || { echo "No full release for $V yet"; exit 1; }
+          echo "Adding to $TAG"
+          gh release upload "$TAG" dist/*.dmg --clobber
+          gh release edit "$TAG" --notes "Windows: Show-Captain-Setup is the installer (Start menu and desktop shortcuts, uninstall from Windows Settings); the -portable .exe runs without installing. Mac: open the .dmg for your Mac (arm64 = Apple silicon M1 and newer, x64 = Intel) and drag Show Captain into Applications. The Mac app is not notarised: the first time, right-click it and choose Open. If macOS says it is damaged, open Terminal once and run: xattr -cr \"/Applications/Show Captain.app\"  The manual and licence files are on this page too."

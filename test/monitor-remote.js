@@ -1,7 +1,7 @@
 'use strict';
 // Monitor pane on the web remote + text size:  xvfb-run -a npx electron --no-sandbox test/monitor-remote.js
 // Boots the app with a fake PJLink projector, connects like an iPad and checks the monitor shows and updates live,
-// in TC Timeline, Panel and TC Cue.
+// in TC Timeline, Surface and TC Cue.
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
   const errs = [];
   mainWin().webContents.on('console-message', (_e, level, msg) => { if (level >= 2) errs.push(msg); });
 
-  // ---- Panel
+  // ---- Surface
   let evs = await events(3500);
   const m = monOf(evs);
   check('remote layout includes the monitor', !!m && m.kind === 'monitor' && m.fsz === 1.65, m && { kind: m.kind, fsz: m.fsz });
@@ -86,14 +86,14 @@ app.whenReady().then(async () => {
     ipad.destroy();
     fs.writeFileSync(path.join(process.env.SHOTS, 'monitor-pc.png'), (await mainWin().webContents.capturePage()).toPNG());
   }
-  // ---- TC Timeline (same window, Panel hidden): the remote still gets updates
+  // ---- TC Timeline (same window, Surface hidden): the remote still gets updates
   await run(`(() => { __sc.S.fire.items[1].every = 2; __sc.setPage('main'); })()`);
   await post('/api/press', { id: 'm1', phase: 'down' });            // restart the timer at the new interval
   await sleep(300);
   evs = await events(5000);
   check('Timeline: monitor still updates on the remote', !!lastMon(evs));
 
-  // ---- TC Cue (hidden Panel engine serves the remote)
+  // ---- TC Cue (hidden Surface engine serves the remote)
   await run('document.querySelector(\'#viewSw [data-v="cue"]\').click()'); await sleep(4500);
   evs = await events(5500);
   check('TC Cue: remote layout includes the monitor', !!monOf(evs));

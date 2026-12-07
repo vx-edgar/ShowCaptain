@@ -96,7 +96,7 @@ h3 small { color: var(--muted); font-weight: 400; margin-left: .3rem; font-size:
 }
 body[data-state="stopped"] .tc { color: var(--tc-dim); text-shadow: none; }
 body[data-state="paused"] .tc { animation: blink 1.2s steps(2, jump-none) infinite; }
-@keyframes blink { 50% { opacity: .55; } }
+@keyframes blink { 50% { opacity: .22; } }   /* paused: the dim half of the blink (bright half = full) */
 .clock-meta { display: flex; justify-content: center; gap: 1.7rem; margin: .6rem 0 .9rem; }
 .seek { display: flex; align-items: center; gap: .9rem; margin-bottom: 1.05rem; }
 .seek input[type=range] { flex: 1; }
@@ -240,10 +240,140 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 #miniBtn.on { border-color: var(--accent); color: var(--accent); }
 
-/* View switch: TC Cue | TC Timeline | Panel  (+ start screen) */
+/* View switch: TC Cue | TC Timeline | Surface  (+ start screen) */
 .viewsw { display: flex; align-items: stretch; margin: 0 .8rem; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; height: 1.9rem; }
 .viewsw button { font: 600 .82rem var(--sans); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 0 .85rem; cursor: pointer; white-space: nowrap; }
 .viewsw button:last-child { border-right: 0; }
+/* TC Cue-only test build: only the TC Cue tab, with a "TEST" tag so it is never mistaken for a full build */
+.only-cue .viewsw button:not([data-v="cue"]) { display: none; }
+.only-cue .viewsw::after { content: "TC CUE TEST BUILD"; align-self: center; padding: 0 .7rem; font: 700 .7rem var(--sans); letter-spacing: .06em; color: var(--go); }
 .viewsw button:hover { color: var(--text); background: var(--hover); }
 .viewsw button.on { color: var(--on-accent); background: var(--accent); }
 .viewsw .vhome { padding: 0 .6rem; font-size: .95rem; }
+
+/* help ticker (hints.js): bottom-right of the status bar describes what the mouse is over.
+   The bar is a fixed, single line so nothing above it ever moves when the text changes. */
+.statusbar { display: flex; align-items: center; gap: 1.5rem; flex: none; box-sizing: border-box; height: 2.1rem; min-height: 2.1rem; max-height: 2.1rem; padding-top: 0; padding-bottom: 0; overflow: hidden; white-space: nowrap; line-height: 1.2; }
+.statusbar #status { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint-ticker { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-align: right; color: var(--muted); height: 1.2em; line-height: 1.2; contain: layout paint size; }
+.hint-ticker .hint-text { display: inline-block; white-space: nowrap; }
+
+/* View switch (Surface | TC Cue | TC Timeline): bigger and centred; the project sits next to the logo */
+.topbar .viewsw { margin: 0 auto; height: 2.3rem; }
+.topbar .viewsw button { font-size: 1rem; padding: 0 1.2rem; }
+.topbar .viewsw .vhome { font-size: 1.15rem; padding: 0 .85rem; }
+
+/* transport (Play / Pause / Stop / GO selected cue): bigger */
+.transport .btn { min-height: 2.8rem; padding: 0 1.3rem; font-size: 1.1rem; min-width: 6.4rem; }
+.transport .btn.go { min-width: 12rem; }
+
+/* no drop-shadow halo under menus, sliding panes and pop-up windows */
+.menu, .drawer, .modal, .remote-pop { box-shadow: none !important; }
+
+.gonum { width: 3.6rem; margin-left: .3rem; }
+
+/* right-click menu */
+.ctxmenu { position: fixed; z-index: 3000; min-width: 12rem; }
+.ctxmenu .menu-sep { padding: 0; margin: .3rem 0; height: 0; }
+
+/* Time of day (toggle): overrides every cue, shown clearly */
+#btnTod.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+body.tod .pill { color: var(--bg, #000); background: var(--accent); border-color: var(--accent); }
+body.tod #metaSource { color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+body.tod #tcDisplay { color: var(--accent); }
+/* Send offset tag under the clock */
+.offtag { color: var(--go, #fa0); font-weight: 600; }
+/* system time next to the Time of day button */
+.sysclock { display: inline-flex; align-items: baseline; gap: .4rem; padding: .15rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2, transparent); }
+.sysclock b { font: 600 .95rem var(--mono); letter-spacing: .03em; color: var(--tc, var(--text)); }
+.sysclock small { font-size: .72rem; color: var(--muted); }
+body.tod .sysclock { border-color: var(--accent); }
+
+/* paused: the timecode turns amber (and keeps blinking), in every theme */
+body[data-state="paused"] .tc { color: #ffb000 !important; text-shadow: 0 0 28px var(--glow-paused, transparent); }
+
+/* TC Cue panes: spacing like the other views (thin splitters instead of wide gaps), panes can be resized */
+.layout { grid-template-columns: minmax(0, 1fr) 6px var(--ow, 27.5rem); gap: 0; padding: 6px; }
+.col-main, .col-out { gap: 0; padding-right: 0; }
+.col-out { gap: 6px; }
+.panel { border-radius: 4px; padding: .8rem 1rem; }
+.panel.clock { height: var(--ch, auto); overflow: hidden; flex: none; }
+.panel.source { height: var(--sh, auto); overflow: auto; flex: none; }
+.hsplit { height: 6px; flex: none; cursor: row-resize; }
+.vsplit { cursor: col-resize; }
+.vsplit:hover, .hsplit:hover, .vsplit.drag, .hsplit.drag { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.col-out .panel.out { margin: 0; }
+@media (max-width: 1240px) { .layout { grid-template-columns: minmax(0, 1fr) 6px var(--ow, 24rem); } }
+.topbar-right .btn, .topbar-right label { white-space: nowrap; }
+
+/* ? button at the end of the status bar (user guide) */
+.help-q { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; margin-left: -.6rem; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .85rem var(--sans, inherit); line-height: 1; cursor: pointer; }
+.help-q:hover { color: var(--text); border-color: var(--muted); }
+
+/* Mode tabs stay centred in the window, whatever is on the left and right of the bar */
+.topbar { position: relative; }
+html[data-ui] .topbar .viewsw, html .topbar .viewsw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; z-index: 1; }
+@media (max-width: 1700px) { html[data-ui] .topbar .viewsw, html .topbar .viewsw { position: relative; left: auto; top: auto; transform: none; margin: 0 auto; } }   /* too narrow to centre without covering the menus */
+
+/* TC Cue panes look like the TC Timeline docks: same card, same header bar, same radius and spacing */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.panel.clock { padding: .8rem 1rem; }
+.panel:has(> .panel-head), .panel:has(> .out-head) { padding: 0 0 .8rem; }
+.panel > .panel-head, .panel > .out-head { height: 2rem; margin: 0 0 .8rem; padding: 0 .5rem 0 .7rem; background: var(--bar); border-bottom: 1px solid var(--line); box-sizing: border-box; flex: none; gap: .5rem; }
+.panel > .out-head { margin-bottom: 0; }
+.panel > :not(.panel-head):not(.out-head) { margin-left: 1rem; margin-right: 1rem; }
+.panel > .out-head + .out-body { margin-top: 0; border-top: 0; padding-top: .8rem; }
+.panel-head h2, .out-head h3, .out-head h3 small { text-transform: none; letter-spacing: 0; color: var(--text); font-size: .78rem; font-weight: 600; margin: 0; }
+.out-head h3 small { color: var(--muted); font-weight: 400; margin-left: .35rem; }
+.panel > .panel-head .toolbar { display: flex; gap: .3rem; }
+html[data-ui="win11"] .panel { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 8px; }
+html[data-ui="win11"][data-scheme="dark"] .panel { border-color: rgba(255,255,255,.0578); }
+html[data-ui="win11"] .panel > .panel-head, html[data-ui="win11"] .panel > .out-head { height: 40px; background: transparent; border-bottom: 1px solid var(--w-divider); padding: 0 6px 0 14px; }
+html[data-ui="win11"] .panel-head h2, html[data-ui="win11"] .out-head h3, html[data-ui="win11"] .out-head h3 small { font-size: 1rem; color: var(--w-text); }
+html[data-ui="win11"] .out-head h3 small { color: var(--muted); font-weight: 400; }
+html[data-ui="win11"] .panel > .out-head + .out-body { border-top: 0; }
+@media (min-width: 1701px) { .topbar .viewsw + * { margin-left: auto; } }   /* with the tabs centred, the buttons after them sit on the right */
+.col-out > .panel { flex: none; }
+
+/* Windows: no native title bar. The top bar is the title bar (drag to move); Windows draws min / max / close at its right */
+html.tbo .topbar { -webkit-app-region: drag; padding-right: max(150px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1.4rem)); }
+html.tbo .topbar button, html.tbo .topbar input, html.tbo .topbar select, html.tbo .topbar a, html.tbo .topbar label, html.tbo .topbar [role], html.tbo .topbar .menu, html.tbo .topbar .pill { -webkit-app-region: no-drag; }
+
+/* Title bar like the Surface: app name, the mode tabs in the middle, AOT next to Minimize. Everything else is in the toolbar row below */
+html body .topbar, html[data-ui] body .topbar { height: 2.6rem; padding-top: 0; padding-bottom: 0; gap: 1rem; }
+html[data-ui] body .topbar .viewsw, html body .topbar .viewsw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; height: 2.2rem; }
+.topbar .tb-cap { margin-left: auto; align-self: stretch; display: flex; }
+.topbar .aot { align-self: stretch; min-width: 46px; padding: 0 .7rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 600 .74rem var(--sans); letter-spacing: .06em; cursor: pointer; position: relative; }
+.topbar .aot:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.topbar .aot.on { color: var(--accent); }
+.topbar .aot.on::after { content: ""; position: absolute; left: 25%; right: 25%; bottom: 4px; height: 2px; border-radius: 1px; background: var(--accent); }
+html.tbo .topbar .aot { -webkit-app-region: no-drag; }
+.toolbar2 { display: flex; align-items: center; gap: 1.2rem; padding: .45rem 1.4rem; border-bottom: 1px solid var(--line); background: var(--bar); position: relative; z-index: 5; flex: none; }
+.toolbar2 .project { position: relative; display: flex; align-items: center; gap: .5rem; }
+.toolbar2 .topbar-right { margin-left: auto; }
+html[data-ui="win11"] .toolbar2 { background: transparent; border-bottom: 1px solid var(--w-divider, var(--line)); }
+.topbar .tb-cap { align-items: center; gap: .8rem; }
+.topbar .tb-cap .pill { font-size: .72rem; padding: .2rem .65rem; }
+/* GO selected cue: the same size as Pause / Stop (no extra width), GO bold, SELECTED CUE in capitals and a little smaller */
+html .transport .btn.go, html[data-ui] .transport .btn.go { min-width: 6.4rem; padding: 0 1.3rem; font-weight: 700; letter-spacing: .04em; }
+html .transport .btn.go small, html[data-ui] .transport .btn.go small { font-size: .72em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .8; margin-left: .35rem; }
+
+/* Audio file playlist (TC Cue) */
+.playlist { border: 1px solid var(--line); border-radius: 6px; max-height: 13.5rem; overflow: auto; margin: .2rem 0 .5rem; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.pl-empty { padding: .7rem .8rem; color: var(--muted); font-size: .9rem; }
+.pl-row { display: grid; grid-template-columns: auto 1.6rem 1fr auto auto auto auto auto; align-items: center; gap: .5rem; padding: .3rem .5rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); cursor: default; }
+.pl-row:last-child { border-bottom: 0; }
+.pl-row:hover { background: var(--hover, color-mix(in srgb, var(--text) 6%, transparent)); }
+.pl-row.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.pl-row.playing .pl-n { color: var(--ok, #3ddc84); }
+.pl-row.off .pl-name, .pl-row.off .pl-tc, .pl-row.off .pl-dur { opacity: .45; text-decoration: line-through; }
+.pl-n { color: var(--muted); text-align: center; font-size: .85rem; }
+.pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-tc, .pl-dur { color: var(--muted); font-size: .85rem; }
+.pl-b { background: none; border: 1px solid transparent; color: var(--muted); border-radius: 4px; width: 1.6rem; height: 1.5rem; cursor: pointer; padding: 0; }
+.pl-b:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
+.pl-b:disabled { opacity: .3; cursor: default; }
+/* Report a bug: bottom right of the status bar, just left of the ? */
+.bug-btn { flex: none; height: 1.5rem; padding: 0 .7rem; margin-left: auto; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 .8rem var(--sans, inherit); line-height: 1; cursor: pointer; white-space: nowrap; }
+.bug-btn:hover { color: var(--text); border-color: var(--muted); }
+.statusbar .hint-ticker { margin-right: 0; }
