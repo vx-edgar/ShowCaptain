@@ -25,6 +25,12 @@ app.whenReady().then(async () => {
   check('Resume continues from the held time', (await st()) === 'running' && (await tc()) >= held);
   await run(`document.querySelector('#btnStop').click()`); await sleep(300);
   check('Stop: ends the run and goes back to the start', (await st()) === 'stopped' && (await tc()) === '01:00:00:00', await tc());
+  await run(`document.querySelector('.cue-item .gobtn').click()`); await sleep(1200);
+  await run(`document.querySelector('#btnStop').click()`); await sleep(300);
+  check('Stop on a cue: time back to the cue start', (await tc()) === '01:00:00:00', await tc());
+  await run(`document.querySelector('#btnPlay').click()`); await sleep(300);
+  check('Play after Stop starts the cue again', (await st()) === 'running' && /Cue 1/.test(await run(`document.querySelector('#metaSource').textContent`)));
+  await run(`document.querySelector('#btnStop').click()`); await sleep(300);
   // past the end: the timeline must not redraw on every tick
   await run(`(() => { window.__draws = 0; const o = __sc.renderTimeline; })()`);
   await run(`document.querySelector('#btnPlay').click()`); await sleep(800);

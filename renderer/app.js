@@ -803,6 +803,13 @@
       const inp = $(`[data-bind="manual.${key}"]`); if (inp) inp.value = S.manual[key];
       scheduleSave();
     }
+    // Stop on a cue: Play starts that same cue again from its start (the Start box shows that time too)
+    E.stoppedCue = atEnd !== true && E.active && E.active.kind === 'cue' ? E.active.index : null;
+    if (E.stoppedCue != null && E.active.mode !== 'file') {
+      S.manual.start = TC.framesToString(E.active.startFrame, E.rate);
+      const inp = $('[data-bind="manual.start"]'); if (inp) inp.value = S.manual.start;
+      scheduleSave();
+    }
     teardownAudio();
     ltcStop();
     E.mtcNext = null;
@@ -1046,6 +1053,7 @@
     if (E.busy || todBlock()) return;
     if (E.active && E.paused) return resumeNow();
     if (E.active && E.clock.running) return;
+    if (E.stoppedCue != null && S.cues[E.stoppedCue]) return goCue(E.stoppedCue);   // after Stop on a cue: play that cue again
     try { await begin(manualSpec()); } catch (err) { setStatus(err.message, 'err'); }
   }
   async function togglePause() {
