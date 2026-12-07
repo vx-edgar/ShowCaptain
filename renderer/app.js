@@ -2890,8 +2890,8 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule' };
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
   const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
@@ -2912,11 +2912,14 @@
     transport: { op: 'toggle' },
     page: { op: 'goto', pageId: '' },
     deckpage: { op: 'next', n: 1 },
-    schedule: { op: 'toggle' }
+    schedule: { op: 'toggle' },
+    freset: { scope: 'page', target: '' }
   };
   const STEP_FIELDS = {
     schedule: [['op', 'Schedule', 'sel', { pause: 'Pause it', resume: 'Resume it', toggle: 'Pause / resume (each press)' }]],
     deckpage: [['op', 'Stream Deck page', 'sel', { next: 'Next page (after the last: page 1)', prev: 'Previous page (before page 1: the last)', goto: 'Go to page number' }], ['n', 'Page number', 'number', null, (s) => s.op === 'goto']],
+    freset: [['scope', 'Reset', 'sel', { page: 'All on this page', all: 'All pages', one: 'One fader / knob' }],
+      ['target', 'Fader or knob', 'sel', () => Object.assign({ '': '— choose one —' }, ...S.fire.items.filter((i) => (i.kind === 'slider' || i.kind === 'knob') && !i.sub).map((i) => ({ [i.id]: `${i.label || KIND_NAME[i.kind]} (${pageName(i.page)})` }))), (s) => s.scope === 'one']],
     page: [['op', 'Go to', 'sel', { goto: 'A page', next: 'Next page', prev: 'Previous page' }],
       ['pageId', 'Page', 'sel', () => Object.assign({ '': '— choose a page —' }, ...S.fire.pages.map((p) => ({ [p.id]: p.name }))), (s) => s.op === 'goto']],
     udp: [['host', 'Host / IP', 'text'], ['port', 'Port', 'number'], ['fmt', 'Payload as', 'sel', { text: 'Text (\\r \\n \\xHH)', hex: 'Hex bytes' }], ['eol', 'Append', 'sel', { none: 'Nothing', cr: 'CR', lf: 'LF', crlf: 'CR LF' }], ['payload', 'Payload', 'area']],
@@ -3256,6 +3259,14 @@
         deckGoPage(deck, s.op === 'next' ? dpgOf(deck) + 1 : s.op === 'prev' ? dpgOf(deck) - 1 : clamp(Math.round(fnum(s.n, 1)), 1, deck.dpages.length) - 1);
         return { ok: true, info: `deck page ${dpgOf(deck) + 1} of ${deck.dpages.length}` };
       }
+      if (s.type === 'freset') {              // Reset faders / knobs: back to their Default value, sent out like a double-click
+        const pg = curPage();          // the page on screen: the button was pressed there
+        const list = S.fire.items.filter((i) => (i.kind === 'slider' || i.kind === 'knob') && !i.sub && i.enabled !== false && (s.scope === 'all' || (s.scope === 'one' ? i.id === s.target : i.page === pg)));
+        if (!list.length) return { ok: false, info: s.scope === 'one' ? 'fader / knob not found (was it deleted?)' : 'no faders or knobs to reset' };
+        for (const t of list) { t.value = t.def; paintSliderEl(t); sliderSend(t, true); remoteEvt('value', { id: t.id, value: t.value }); }
+        scheduleSave();
+        return { ok: true, info: `reset ${list.length} fader${list.length === 1 ? '' : 's'} / knob${list.length === 1 ? '' : 's'}` };
+      }
       if (s.type === 'page') {                // Surface page: this window and every remote switch to it
         if (s.op !== 'goto') { stepPage(s.op === 'next' ? 1 : -1, 'action'); remoteEvt('page', { id: curPage() }); return { ok: true, info: 'page: ' + pageName(curPage()) }; }
         return goPage(s.pageId, 'action') ? { ok: true, info: 'page: ' + pageName(s.pageId) } : { ok: false, info: 'page not found (was it deleted?)' };
@@ -3296,6 +3307,7 @@
     if (type === 'page' && !['goto', 'next', 'prev'].includes(s.op)) s = Object.assign({}, s, { op: 'goto' });
     if (type === 'deckpage' && !['goto', 'next', 'prev'].includes(s.op)) s = Object.assign({}, s, { op: 'next' });
     if (type === 'schedule' && !['pause', 'resume', 'toggle'].includes(s.op)) s = Object.assign({}, s, { op: 'toggle' });
+    if (type === 'freset' && !['page', 'all', 'one'].includes(s.scope)) s = Object.assign({}, s, { scope: 'page' });
     for (const k of Object.keys(out)) if (s[k] !== undefined && typeof s[k] === typeof out[k]) out[k] = s[k];
     if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
     out.type = type;
@@ -3534,7 +3546,7 @@
           <div class="sres muted"></div>
         </div>`).join('') : `<div class="muted pad">${emptyText || 'No commands yet. Add a step below, or insert a preset.'}</div>`}</div>
       <div class="addrow">
-        <select data-role="addType" aria-label="Step type"><option value="" disabled${E.addType ? '' : ' selected'}>Choose command…</option>${Object.keys(TYPE_LABEL).filter((t) => t === 'deckpage' ? !!(ctx && ctx.deck) : (t !== 'page' && t !== 'schedule') || (ctx && ctx.fire)).map((t) => `<option value="${t}"${E.addType === t ? ' selected' : ''}>${STEP_MENU[t]}</option>`).join('')}</select>
+        <select data-role="addType" aria-label="Step type"><option value="" disabled${E.addType ? '' : ' selected'}>Choose command…</option>${Object.keys(TYPE_LABEL).filter((t) => t === 'deckpage' ? !!(ctx && ctx.deck) : (t !== 'page' && t !== 'schedule' && t !== 'freset') || (ctx && ctx.fire)).map((t) => `<option value="${t}"${E.addType === t ? ' selected' : ''}>${STEP_MENU[t]}</option>`).join('')}</select>
         <button class="btn small" data-ma="addstep">＋ Add step</button>
       </div>
       <div class="addrow ppick-wrap">
@@ -4351,6 +4363,7 @@
       if (a.type === 'page') return a.op === 'goto' ? '→ ' + (pageName(a.pageId) || 'page?') : a.op + ' page';
       if (a.type === 'deckpage') return a.op === 'goto' ? 'deck page ' + a.n : a.op === 'next' ? 'deck page +' : 'deck page −';
       if (a.type === 'schedule') return a.op === 'toggle' ? 'schedule on / off' : a.op + ' schedule';
+      if (a.type === 'freset') return a.scope === 'one' ? 'reset ' + ((fireItem(a.target) || {}).label || 'fader?') : a.scope === 'all' ? 'reset all faders' : 'reset page faders';
       return TYPE_LABEL[a.type];
     }).join(' · ') + (it.actions.length > 3 ? ' …' : '');
   }
@@ -5774,7 +5787,7 @@
         </div>`}
         <div class="grid2">
           ${T === 'osc' ? `<label>Value type <select data-ff="type"><option value="f"${it.type === 'f' ? ' selected' : ''}>Float (0.5)</option><option value="i"${it.type === 'i' ? ' selected' : ''}>Integer (50)</option></select></label>` : ''}
-          <label>Start / reset value <input type="number" step="any" data-ff="def" value="${it.def}"></label>
+          <label title="Where it starts, and where a double-click (or double-tap on the remote) and a Reset faders command bring it back to">Default value <input type="number" step="any" data-ff="def" value="${it.def}"></label>
         </div>
         ${it.kind === 'knob' ? `<div class="grid2">
           <label>Behaviour <select data-ff="wrap"><option value="0"${it.wrap ? '' : ' selected'}>Min–max (stops at the ends)</option><option value="1"${it.wrap ? ' selected' : ''}>Circular (wraps round)</option></select></label>
@@ -6630,7 +6643,7 @@
         ? { id: it.id, kind: 'icon', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot || 0, flipH: !!it.flipH, flipV: !!it.flipV, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, trans: it.trans || 0 }
         : it.kind === 'button'
         ? { id: it.id, kind: 'button', label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, sub: itemSummary(it), cues: it.actions.filter((a) => a.type === 'cue' && a.cueId).map((a) => a.cueId), mode: it.mode, state: !!it.state, icon: it.icon || '', lpos: it.lpos || '', lsz: it.lsz || 0, isz: it.isz || 0, lpd: it.lpd, trans: it.trans || 0 }
-        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), bipolar: !!it.bipolar, min: it.min, max: it.max, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
+        : { id: it.id, kind: it.kind, trans: it.trans || 0, icon: it.icon || '', lpos: it.lpos || '', lpd: it.lpd, label: it.label, color: it.color, x: it.x, y: it.y, w: it.w, h: it.h, vertical: isVert(it), bipolar: !!it.bipolar, min: it.min, max: it.max, def: it.def, type: it.type, showValue: it.showValue, onRelease: it.onRelease, value: it.value, wrap: !!it.wrap, centerBtn: !!it.centerBtn }, it.enabled ? {} : { disabled: true })) },
       theme: { vars: themeVars(S.theme), scheme: schemeOf(S.theme), look: LOOKS[S.theme.look] ? S.theme.look : 'classic' }
     };
   }
@@ -7282,7 +7295,7 @@
       }
       else if (f === 'bipolar' && it.kind === 'slider') {
         it.bipolar = t.value === '1';
-        if (it.bipolar) { const X = Math.max(Math.abs(it.min), Math.abs(it.max)) || 1; it.min = -X; it.max = X; it.def = 0; it.value = 0; }
+        if (it.bipolar) { const X = Math.max(Math.abs(it.min), Math.abs(it.max)) || 1; it.min = -X; it.max = X; it.def = 0; it.value = 0; }   // Default value starts at the centre; it can be changed after
         else { it.min = 0; it.def = clamp(it.def, 0, it.max); it.value = clamp(it.value, 0, it.max); }
       }
       else if (f === 'range' && it.bipolar) { const X = Math.abs(Number(t.value)) || 1; it.min = -X; it.max = X; it.def = clamp(it.def, -X, X); it.value = clamp(it.value, -X, X); }

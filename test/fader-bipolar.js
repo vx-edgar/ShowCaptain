@@ -1,5 +1,5 @@
 'use strict';
-// Two-way fader: Fader type "Two way" makes the range -X..+X with 0 in the middle, the fill grows from the centre, the remote gets it too
+// Two-way fader + Default value + Reset faders command: Fader type "Two way" makes the range -X..+X with 0 in the middle, the fill grows from the centre, the remote gets it too
 //   xvfb-run -a npx electron --no-sandbox test/fader-bipolar.js --panel --sc-test
 const { app, BrowserWindow } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -31,5 +31,18 @@ app.whenReady().then(async () => {
   // saved and loaded back (normalise keeps it two-way and symmetric)
   await run(`(() => { const s = document.querySelector('[data-ff="bipolar"]'); s.value = '0'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(300);
   v = await it(); check('One way again: 0 to 50', !v.bipolar && v.min === 0 && v.max === 50, v);
+  // Default value: Reset faders brings every fader / knob on the page back to it
+  await run(`(() => { __sc.addFireItem('knob'); const S = __sc.S, f = S.fire.items.find((i) => i.kind === 'slider'), k = S.fire.items[S.fire.items.length - 1]; f.def = 20; f.value = 45; k.def = 0.25; k.value = 0.9; __sc.renderFire(); })()`); await sleep(200);
+  const r = await run(`__sc.execStep({ type: 'freset', on: true, scope: 'page', target: '' })`);
+  v = await run(`(() => { const S = __sc.S, f = S.fire.items.find((i) => i.kind === 'slider'), k = S.fire.items.find((i) => i.kind === 'knob'); return [f.value, k.value]; })()`);
+  check('Reset faders (this page) puts them back to their Default value', r.ok && v[0] === 20 && v[1] === 0.25, { r, v });
+  await run(`(() => { const f = __sc.S.fire.items.find((i) => i.kind === 'slider'); f.value = -10; })()`);
+  const id = await run(`__sc.S.fire.items.find((i) => i.kind === 'knob').id`);
+  await run(`(() => { __sc.S.fire.items.find((i) => i.kind === 'knob').value = 1; })()`);
+  await run(`__sc.execStep({ type: 'freset', on: true, scope: 'one', target: ${JSON.stringify(id)} })`);
+  v = await run(`(() => { const S = __sc.S; return [S.fire.items.find((i) => i.kind === 'slider').value, S.fire.items.find((i) => i.kind === 'knob').value]; })()`);
+  check('Reset one: only that knob', v[0] === -10 && v[1] === 0.25, v);
+  check('the remote knows the Default value (for double-tap)', /"def":20/.test(await run(`JSON.stringify(__sc.remoteLayoutPayload())`)));
+  check('Properties call it "Default value"', await run(`(() => { __sc.fireSel = __sc.S.fire.items.find((i) => i.kind === 'slider').id; __sc.renderFire(); return /Default value/.test(document.querySelector('[data-ff="def"]').parentElement.textContent); })()`));
   console.log(failed ? 'FAILED' : 'PASS fader-bipolar'); app.exit(failed ? 1 : 0);
 });

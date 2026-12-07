@@ -838,7 +838,12 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     }
     post('/api/press', { id: el.dataset.id, phase: 'down' });
   });
-  grid.addEventListener('dblclick', (e) => e.preventDefault());
+  grid.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    const el = e.target.closest('.fslider, .fknob'), it = el && S.items.find((i) => i.id === el.dataset.id);      // double-tap a fader / knob: back to its Default value, like on the PC
+    if (!it || it.disabled || typeof it.def !== 'number') return;
+    it.value = it.def; paintSlider(it); buzz(12); post('/api/slider', { id: it.id, value: it.value, final: true });
+  });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('resize', () => { render(); paintRun(); });
