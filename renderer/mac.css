@@ -312,3 +312,6 @@ html.macbar .toolbar-bar { padding-top: 14px !important; padding-bottom: 16px !i
 html[data-flavor="mac"] .tbtn.tport { min-height: 42px !important; height: 42px; padding: 0 20px; font-size: 15px; min-width: 104px; }
 /* Edgar: more space above the view switcher (title row taller again; traffic lights follow in main.js) */
 html.macbar .menubar { min-height: 56px; padding-top: 12px; padding-bottom: 12px; }
+/* TC Cue window (renderer-basic): the same 56 px title row as Surface / TC Timeline, so the view switcher sits in the middle with room above */
+html[data-flavor="mac"] body .topbar, html[data-flavor="mac"][data-ui] body .topbar { height: 56px !important; min-height: 56px; padding-top: 0; padding-bottom: 0; }
+html[data-flavor="mac"][data-ui] body .topbar .viewsw { height: 32px; }
