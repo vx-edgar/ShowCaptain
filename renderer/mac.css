@@ -307,3 +307,8 @@ html[data-flavor="mac"] .fire-tab-r { border-radius: 10px 0 0 10px; border-right
 /* Edgar: the title row is taller so the view switcher sits in the middle, clear of the window's top edge (traffic lights moved to match in main.js) */
 html.macbar .menubar { min-height: 46px; padding-top: 7px; padding-bottom: 7px; box-sizing: border-box; align-items: center; }
 html.macbar .menubar .viewsw { align-self: center; }
+/* Edgar picked option B: bigger Play / Pause / Stop / GO with more room above and below */
+html.macbar .toolbar-bar { padding-top: 14px !important; padding-bottom: 16px !important; gap: 10px !important; }
+html[data-flavor="mac"] .tbtn.tport { min-height: 42px !important; height: 42px; padding: 0 20px; font-size: 15px; min-width: 104px; }
+/* Edgar: more space above the view switcher (title row taller again; traffic lights follow in main.js) */
+html.macbar .menubar { min-height: 56px; padding-top: 12px; padding-bottom: 12px; }

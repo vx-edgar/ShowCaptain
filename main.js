@@ -234,7 +234,7 @@ function createWindow(m) {
     show: false,                           // shown once the page has applied its look (look:set below), so the old UI never flashes
     title: MODES[mode].title,
     autoHideMenuBar: true,
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } } : {}),      // Mac: traffic lights inside our top bar
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 21 } } : {}),      // Mac: traffic lights inside our top bar
     ...(TBO ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#e6e9ee', height: 40 } } : {}),     // our top bar is the title bar; Windows draws min / max / close on it (AOT sits left of them)
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
