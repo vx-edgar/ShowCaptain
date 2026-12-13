@@ -18,6 +18,7 @@ app.whenReady().then(async () => {
   const subs = () => run(`(() => { const L = __sc.remoteLayoutPayload().layout, it = L.pages.flatMap((p) => p.items || []).concat(L.items || []); return ${JSON.stringify(ids)}.map((id) => [!!document.querySelector('.fitem[data-id="' + id + '"] .fsub'), ((JSON.stringify(L).match(new RegExp('"id":"' + id + '"[^}]*"sub":"([^"]*)"')) || [])[1]) || '']); })()`);
   let s = await subs();
   check('new button and macro: no "what it runs" line, on the PC or the remote', s.every(([pc, r]) => !pc && !r), s);
+  check('Design and Function start folded on a new element', await run(`(() => { __sc.fireSel = '${ids[0]}'; __sc.renderFire(); const d = [...document.querySelectorAll('#fireInsp details.isec')]; return d.length === 2 && d.every((x) => !x.open); })()`));
   for (const id of ids) { await run(`(() => { __sc.fireSel = '${id}'; __sc.renderFire(); const c = document.querySelector('#fireInsp [data-ff=showSub]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(150); }
   s = await subs();
   check('ticking "Show what it runs" shows it on both', s.every(([pc, r]) => pc && r), s);
