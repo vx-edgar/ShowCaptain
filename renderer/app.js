@@ -191,7 +191,7 @@
     streamdeck: { on: true, brightness: 70 },     // Stream Decks on USB (app-wide; the deck layouts live in fire.items)
     cmdPresets: [],                     // user-saved command presets (app-wide)
     defaults: { lpos: '', lsz: 15, isz: 60, lpd: 3, bw: 2, bh: 2 },   // Edit > Defaults: starting values for NEW buttons/macros (app-wide)
-    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, backdrop: 'mica', w11default: false, macdefault: false, lookPicked: false },
+    ui: { themeFromProject: true, floatAuto: true, miniKeep: false, page: 'main', fireEdit: true, firePage: '', leftW: 0, rightW: 0, tlH: 0, headW: 0, fireL: 0, fireR: 0, fireLOff: 0, fireROff: 0, outW: 0, clockH: 0, srcH: 0, panelTop: false, snap: true, follow: true, centre: false, backdrop: 'mica', w11default: false, macdefault: false, lookPicked: false },
     recent: [],                         // recent project files
     layouts: SCLayouts.empty(),         // pane layout presets (also saved in the project)
     project: { name: 'Untitled', path: '', dirty: false }
@@ -7640,10 +7640,12 @@
     if (!isFinite(lo)) { const p = playheadSec(); lo = p; hi = p + 60; }
     return { lo, hi: Math.max(hi, lo + 2) };
   }
+  const centreOn = () => !!(S.ui.centre && E.clock.running && !TL.drag && !TL.scrub);
   function clampView(W) {
     const { lo, hi } = tlRange(), span = hi - lo, pad = span * 0.03;
     const minPps = W / (span + 2 * pad);
     if (TL.pps < minPps) TL.pps = minPps;
+    if (centreOn()) return;   // centred playhead: the view may show empty space before the first cue / after the last
     // while playing, allow room ahead of the playhead so Follow can page-jump once; without it the view re-pinned (and redrew) on every tick past the end
     const ahead = E.active && E.clock.running ? clockPos() + 0.9 * W / TL.pps : hi;
     const maxT0 = Math.max(hi, ahead) + pad - W / TL.pps;
@@ -7782,7 +7784,10 @@
     if (!ph) return;
     const W = trackW();
     const pos = playheadSec(now);
-    if (E.clock.running && S.ui.follow && !TL.drag && !TL.scrub && W > 0) {
+    if (centreOn() && W > 0) {   // "Centre playhead": the playhead stays in the middle, the timeline scrolls under it
+      const t0 = pos - W / 2 / TL.pps;
+      if (!TL.centring && Math.abs(t0 - TL.t0) > 1e-9) { TL.t0 = t0; TL.centring = true; try { renderTimeline(); } finally { TL.centring = false; } }   // renderTimeline calls updatePlayhead again: guard against looping
+    } else if (E.clock.running && S.ui.follow && !TL.drag && !TL.scrub && W > 0) {
       const x = xOf(pos);
       if (x > W * 0.92 || x < 0) { const old = TL.t0; TL.t0 = pos - (W * 0.1) / TL.pps; clampView(W); if (Math.abs(TL.t0 - old) > 1e-6) { renderTimeline(); return; } }   // at the end of the timeline already: just move the playhead
     }
@@ -8079,6 +8084,7 @@
     $('#tlFit').addEventListener('click', fitTimeline);
     $('#tlSnap').addEventListener('change', (e) => { S.ui.snap = e.target.checked; saveUiSoon(); });
     $('#tlFollow').addEventListener('change', (e) => { S.ui.follow = e.target.checked; saveUiSoon(); });
+    $('#tlCentre').addEventListener('change', (e) => { S.ui.centre = e.target.checked; saveUiSoon(); renderTimeline(); });
     $('#tlAddMk').addEventListener('click', () => addMarker(selected >= 0 ? selected : -1));
   }
 
@@ -9378,7 +9384,7 @@
     showManualFile();
     selected = clamp(selected, 0, Math.max(0, S.cues.length - 1));
     selMk = null; syncPtabs(); fireSel = null;
-    $('#tlSnap').checked = S.ui.snap; $('#tlFollow').checked = S.ui.follow;
+    $('#tlSnap').checked = S.ui.snap; $('#tlFollow').checked = S.ui.follow; $('#tlCentre').checked = !!S.ui.centre;
     applyLayout();
     applyTheme(S.theme);
     renderCues();

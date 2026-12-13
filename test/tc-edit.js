@@ -195,6 +195,18 @@ app.whenReady().then(async () => {
     const s2 = await wheel('[data-bind="out.ltc.channel"]', { deltaY: 100, ctrlKey: true });
     check('Ctrl + wheel picks the next entry', s2 !== s0, [s0, s2]);
   }
+  // Centre playhead: while running the playhead stays in the middle, even before the first cue
+  if (!CUE) {
+    await run(`document.querySelector('#btnStop').click()`);
+    await run(`document.querySelector('#tlCentre').click()`);
+    await run(`document.querySelector('#btnPlay').click()`);
+    await sleep(1500);
+    const mid = await run(`(__sc.E.clock.running ? (document.querySelector('#playhead').style.transform.match(/-?[\\d.]+/) || [0])[0] : -1) / __sc.trackW()`);
+    const t0a = await run(`__sc.TL.t0`); await sleep(500); const t0b = await run(`__sc.TL.t0`);
+    check('Centre playhead: playhead stays in the middle while the timeline scrolls', Math.abs(mid - 0.5) < 0.02 && t0b > t0a, { mid, t0a, t0b });
+    await run(`document.querySelector('#btnStop').click()`);
+    await run(`document.querySelector('#tlCentre').click()`);
+  }
   // the playhead stays where a cue stopped / ended
   {
     await run(`document.querySelector('#btnStop').click()`);
