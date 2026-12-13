@@ -1548,7 +1548,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, sw: [], lx: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, kom: { port: 1702, pcs: [] }, sw: [], lx: [], custom: [] }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1575,6 +1575,10 @@
     if (isObj(d.mil)) {
       out.mil.port = clamp(Math.round(fnum(d.mil.port, 5000)), 1, 65535);
       if (Array.isArray(d.mil.pcs)) out.mil.pcs = d.mil.pcs.filter(isObj).slice(0, 16).map(host);
+    }
+    if (isObj(d.kom)) {
+      out.kom.port = clamp(Math.round(fnum(d.kom.port, 1702)), 1, 65535);
+      if (Array.isArray(d.kom.pcs)) out.kom.pcs = d.kom.pcs.filter(isObj).slice(0, 16).map(host);
     }
     if (Array.isArray(d.pj)) {
       const seen = new Set();
@@ -1957,6 +1961,61 @@
     }
   }
 
+  // ---- Kommander media server (WebSocket, default port 1702). Messages from the Bitfocus Companion module "kommander-t3":
+  // JSON {"KommanderMsg":"KommanderMsg_<Name>","params":{…}} after a login (done by kommander.js). Not tried on a real Kommander.
+  const KOM_ACTS = {
+    plan: 'Plan · call plan number', plannext: 'Plan · next', planprev: 'Plan · previous', planname: 'Plan · call by group and plan name',
+    group: 'Plan group · go to group number', groupnext: 'Plan group · next', groupprev: 'Plan group · previous',
+    play: 'Playback · play', pause: 'Playback · pause', stop: 'Playback · stop',
+    timeline: 'Timeline · call timeline number (toggle / play / pause / stop)',
+    mute: 'Sound · mute / unmute (each press flips it)', volup: 'Sound · volume up', voldown: 'Sound · volume down', volset: 'Sound · set volume (0–100)',
+    pageup: 'Page · page up', pagedown: 'Page · page down',
+    blackscreen: 'Screen · on / off (black screen, each press flips it)', brightup: 'Screen · brightness up', brightdown: 'Screen · brightness down', brightset: 'Screen · set brightness (−100…100)',
+    contrastup: 'Screen · contrast up', contrastdown: 'Screen · contrast down', contrastset: 'Screen · set contrast (−100…100)',
+    outon: 'Output · all outputs on', outoff: 'Output · all outputs off', master: 'Master / backup · switch role', lock: 'Lock · lock / unlock (each press flips it)', custom: 'Custom message'
+  };
+  const KOM_STATUS = { 1: 'toggle', 2: 'play', 3: 'pause', 4: 'stop' };
+  function komMsg(s) {
+    const N = (x, what, lo, hi) => { const n = Math.round(Number(String(x ?? '').trim())); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${what} must be ${lo}–${hi}`); return n; };
+    const M = (name, params) => ({ KommanderMsg: 'KommanderMsg_' + name, ...(params ? { params } : {}) });
+    switch (s.act) {
+      case 'plan': return M('IndexInvokePrePlan', { index: N(s.num, 'Plan number', 1, 32) - 1, onlySetReal: true });
+      case 'plannext': return M('PrePlanNextOrPre', { next: true });
+      case 'planprev': return M('PrePlanNextOrPre', { next: false });
+      case 'planname': { const g = String(s.group ?? '').trim(), p = String(s.plan ?? '').trim(); if (!g || !p) throw new Error('Enter the group name and the plan name'); return M('ChangePlanGroupCallByName', { select: `${g}@@${p}` }); }
+      case 'group': return M('SwitchPlanPreGroup', { index: N(s.num, 'Group number', 1, 32) - 1 });
+      case 'groupnext': return M('SwitchPlanPreGroup', { type: 'next' });
+      case 'groupprev': return M('SwitchPlanPreGroup', { type: 'pre' });
+      case 'play': return M('Play', { onlySetReal: true });
+      case 'pause': return M('Pause', { onlySetReal: true });
+      case 'stop': return M('Stop', { onlySetReal: true });
+      case 'timeline': return M('CallTimeline', { index: N(s.num, 'Timeline number', 1, 32), status: KOM_STATUS[s.status] ? Number(s.status) : 1 });
+      case 'mute': return M('Mute');
+      case 'volup': return M('Volume', { volume: -1 });
+      case 'voldown': return M('Volume', { volume: -2 });
+      case 'volset': return M('Volume', { volume: N(s.value, 'Volume', 0, 100) });
+      case 'pageup': return M('PrevPage', { isGlobalTurnPage: true, onlySetReal: true });
+      case 'pagedown': return M('NextPage', { isGlobalTurnPage: true, onlySetReal: true });
+      case 'blackscreen': return M('UpdateBlackScreen');
+      case 'brightup': return M('SetScreenLight', { light: -101 });
+      case 'brightdown': return M('SetScreenLight', { light: -102 });
+      case 'brightset': return M('SetScreenLight', { light: N(s.value, 'Brightness', -100, 100) });
+      case 'contrastup': return M('SetScreenContrast', { contrast: -101 });
+      case 'contrastdown': return M('SetScreenContrast', { contrast: -102 });
+      case 'contrastset': return M('SetScreenContrast', { contrast: N(s.value, 'Contrast', -100, 100) });
+      case 'outon': return M('EnableAllMonitor', { bOpen: true });
+      case 'outoff': return M('EnableAllMonitor', { bOpen: false });
+      case 'master': return M('RoleChange', { Switch: true });
+      case 'lock': return M('SetKommanderLock');
+      case 'custom': {
+        const n = String(s.name ?? '').trim().replace(/^KommanderMsg_/, ''); if (!/^[A-Za-z0-9_]+$/.test(n)) throw new Error('Enter the message name, e.g. Mute');
+        let p; const txt = String(s.params ?? '').trim(); if (txt) { try { p = JSON.parse(txt); } catch (_) { throw new Error('Parameters must be JSON, e.g. {"volume":50}'); } }
+        return M(n, p);
+      }
+      default: throw new Error('unknown Kommander action');
+    }
+  }
+
   const oscArgStr = (args) => (args || []).map((x) => (x.t === 's' ? `"${String(x.v).replace(/"/g, "'")}"` : `${x.t}:${x.v}`)).join(' ');      // text in quotes so names with spaces stay one argument
   // Resolume has no fade over OSC, so Show Captain sends the in-between values itself (about 25 a second).
   // Start = the "from" box, else the last value Show Captain sent to that address; with neither it just jumps. The next step waits until the fade ends.
@@ -1988,6 +2047,7 @@
   }
   function resHosts() { const h = liveHosts(S.devices.res.pcs); if (!h.length) throw new Error('No Resolume PC set — open Devices'); return h; }
   function vmixHosts() { const h = liveHosts(S.devices.vmix.pcs); if (!h.length) throw new Error('No vMix PC set — open Devices'); return h; }
+  function komHosts() { const h = liveHosts(S.devices.kom.pcs); if (!h.length) throw new Error('No Kommander computer set — open Devices'); return h; }
   function milHosts() { const h = liveHosts(S.devices.mil.pcs); if (!h.length) throw new Error('No Millumin computer set — open Devices'); return h; }
   function hiveHosts(dev) {          // dev: '*' / empty = every ticked queen, or one queen's id
     const Q = S.devices.hive.queens;
@@ -2337,6 +2397,7 @@
     if (s.type === 'hive') return oscLanes(hiveHosts(s.dev), S.devices.hive.port, hiveMsgs(s));
     if (s.type === 'vmix') { const line = vmixLine(s); return vmixHosts().map((h) => ({ host: hostName(h), steps: [{ type: 'tcp', raw: true, vmix: true, host: h.ip, port: S.devices.vmix.port, payload: line + '\r\n', readMs: 1500, timeout: 2500 }] })); }
     if (s.type === 'millumin') return oscLanes(milHosts(), S.devices.mil.port, resFade(s, milMsgs(s), MIL_VALUE_ACTS));
+    if (s.type === 'kommander') { const msg = komMsg(s); return komHosts().map((h) => ({ host: hostName(h), steps: [{ type: 'kommander', host: h.ip, port: S.devices.kom.port, msg, timeout: 3000 }] })); }
     if (s.type === 'switcher') return expandSwitcher(s);
     if (s.type === 'console') return expandConsole(s);
     if (s.type === 'custom') return expandCustom(s);
@@ -2357,7 +2418,7 @@
     const bad = results.filter((r) => !r.ok);
     const okList = results.filter((r) => r.ok).map((r) => r.host);
     if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
-    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj', 'vmix'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
+    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj', 'vmix', 'kommander'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
     return { ok: true, info: `→ ${okList.join(', ')}${one}` };
   }
   function deviceSummary(s) {          // one line under a device step: where it will go
@@ -2367,7 +2428,7 @@
       if (!lanes) return '';
       const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || woProtoOf(s) === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
         : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
-        : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}`
+        : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}` : s.type === 'kommander' ? `WebSocket ${S.devices.kom.port} · ${komMsg(s).KommanderMsg.replace(/^KommanderMsg_/, '')}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
         : s.type === 'console' ? `${LX_MODELS[s.model].via} · ${lxLine(s)}`
         : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
@@ -2564,7 +2625,7 @@
         <div class="devgrp-body">${inner}</div>
       </details>`;
     const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + D.hive.queens.length + D.vmix.pcs.length + D.mil.pcs.length;
+    const nMedia = D.wo.directors.length + D.wo.nodes.length + D.res.pcs.length + D.hive.queens.length + D.vmix.pcs.length + D.mil.pcs.length + D.kom.pcs.length;
     const swRows = D.sw.map((h, n) => `
       <div class="devrow" data-kind="sw" data-n="${n}">
         <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
@@ -2673,6 +2734,17 @@
         ${rows('milpc', D.mil.pcs)}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="milpc">＋ Add computer</button></div>
         <p class="hint">In Millumin: Interactions ▸ Manage devices ▸ OSC ▸ turn on OSC input (port 5000 unless you changed it). Layer commands go to the layer you name, or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got it. Built from Millumin's official OSC documentation; <b>not tried on a real Millumin computer yet</b>.</p>
+      </section>
+      <section>
+        <h4>Kommander</h4>
+        <div class="grid2">
+          <label>WebSocket port <input type="number" min="1" max="65535" data-dvs="kom.port" value="${D.kom.port}"></label>
+        </div>
+        <div class="devsub">Computers <span class="muted">· main and backup get the same command at the same time</span></div>
+        ${rows('kompc', D.kom.pcs)}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="kompc">＋ Add computer</button><button class="btn small" data-dva="test" data-kind="kom">Test connection</button></div>
+        <p class="hint">Talks to Kommander over its WebSocket (port 1702 unless you changed it) and logs in the same way as the Bitfocus Companion module for Kommander T3 does. Built from that module; <b>not tried on a real Kommander yet</b>.</p>
+        <div class="devres muted" data-res="kom"></div>
       </section>`)
       + grp('switchers', 'Video switchers', count(D.sw.length, 'switcher', 'switchers'), `
       <section>
@@ -2724,7 +2796,7 @@
         <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
       </section>`);
   }
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, kompc: S.devices.kom.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -2745,10 +2817,10 @@
           ...(Wd.http ? [{ host: tag(h, 'WO7'), steps: [{ type: 'http', method: 'GET', url: `http://${h.ip}:3019/info`, headers: '', body: '' }] }] : [])]);
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
-      } else if (kind === 'sw' || kind === 'lx' || kind === 'vmix') {
-        const list = liveHosts(kind === 'lx' ? S.devices.lx : kind === 'vmix' ? S.devices.vmix.pcs : S.devices.sw);
-        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : kind === 'vmix' ? 'Add a vMix PC with an IP first' : 'Add a switcher with an IP first');
-        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: kind === 'vmix' ? S.devices.vmix.port : d.port, user: d.user, password: d.pass })), timeout: 2500 });
+      } else if (kind === 'sw' || kind === 'lx' || kind === 'vmix' || kind === 'kom') {
+        const list = liveHosts(kind === 'lx' ? S.devices.lx : kind === 'vmix' ? S.devices.vmix.pcs : kind === 'kom' ? S.devices.kom.pcs : S.devices.sw);
+        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : kind === 'vmix' ? 'Add a vMix PC with an IP first' : kind === 'kom' ? 'Add a Kommander computer with an IP first' : 'Add a switcher with an IP first');
+        const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: kind === 'vmix' ? S.devices.vmix.port : kind === 'kom' ? S.devices.kom.port : d.port, user: d.user, password: d.pass })), timeout: 2500 });
         const bad = res.filter((r) => !r.cmd);
         out.innerHTML = res.map((r) => { const d = list.find((x) => x.id === r.key); return `<div class="${r.cmd ? '' : 'bad'}">${r.cmd ? '✓' : '✗'} ${esc(hostName(d))}: ${esc(r.detail || '')}</div>`; }).join('');
         out.classList.toggle('bad', bad.length === res.length);
@@ -2875,7 +2947,7 @@
       }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : ['respc', 'vmixpc', 'milpc'].includes(kind) ? (['Main', 'Backup'][list.length] || `${kind === 'milpc' ? 'Computer' : 'PC'} ${list.length + 1}`) : kind === 'hivepc' ? (list.length ? `Queen ${list.length + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
+        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : ['respc', 'vmixpc', 'milpc', 'kompc'].includes(kind) ? (['Main', 'Backup'][list.length] || `${kind === 'milpc' || kind === 'kompc' ? 'Computer' : 'PC'} ${list.length + 1}`) : kind === 'hivepc' ? (list.length ? `Queen ${list.length + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
         const h = { id: mkid(), name, ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
@@ -2891,9 +2963,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'switcher', 'console', 'custom'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', kommander: 'Kommander', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', kommander: 'Kommander media server command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'kommander', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -2905,6 +2977,7 @@
     hive: { dev: '*', act: 'file', layer: 1, folder: 1, file: 1, mode: 'keep', blend: '0', ms: 1000, param: 'PositionX', value: 1, row: 0, toggle: '1', address: '/', args: '' },
     vmix: { act: 'cut', input: '', ms: 1000, num: 1, ovl: 1, value: '', name: '', fn: '', params: '' },
     millumin: { act: 'col', target: '1', layer: '', time: '0', value: 1, fade: 0, from: '', path: '', address: '/action/', args: '' },
+    kommander: { act: 'plan', num: 1, status: 1, value: 100, group: '', plan: '', name: '', params: '' },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
     console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
     custom: { dev: '', cmd: '' },
@@ -2970,6 +3043,12 @@
       ['fade', 'Fade (ms) — 0 = jump', 'number', null, (s) => MIL_VALUE_ACTS.includes(s.act)], ['from', 'Fade from (empty = last value Show Captain sent)', 'text', null, (s) => MIL_VALUE_ACTS.includes(s.act) && Number(s.fade) > 0],
       ['path', 'Project file path on the Millumin computer', 'text', null, (s) => s.act === 'open'],
       ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
+    kommander: [['act', 'Action', 'sel', KOM_ACTS],
+      ['num', (s) => (s.act === 'group' ? 'Group number (1–32)' : s.act === 'timeline' ? 'Timeline number (1–32)' : 'Plan number (1–32)'), 'number', null, (s) => ['plan', 'group', 'timeline'].includes(s.act)],
+      ['status', 'What the timeline does', 'sel', KOM_STATUS, (s) => s.act === 'timeline'],
+      ['group', 'Plan group name', 'text', null, (s) => s.act === 'planname'], ['plan', 'Plan name', 'text', null, (s) => s.act === 'planname'],
+      ['value', (s) => (s.act === 'volset' ? 'Volume (0–100)' : s.act === 'brightset' ? 'Brightness (−100…100)' : 'Contrast (−100…100)'), 'text', null, (s) => ['volset', 'brightset', 'contrastset'].includes(s.act)],
+      ['name', 'Message name (e.g. Mute; sent as KommanderMsg_Mute)', 'text', null, (s) => s.act === 'custom'], ['params', 'Parameters as JSON (optional, e.g. {"volume":50})', 'text', null, (s) => s.act === 'custom']],
     switcher: [['model', 'Switcher type', 'sel', () => Object.fromEntries(Object.entries(SW_MODELS).map(([k, m]) => [k, m.name]))],
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(SW_MODELS[s.model] || {}).short || ''} switchers (${liveHosts(swOf(s.model)).length})` }, Object.fromEntries(swOf(s.model).map((d) => [d.id, d.name || d.ip || 'Switcher'])))],
       ['act', 'Action', 'sel', (s) => swActs(s)],
@@ -3021,6 +3100,7 @@
   const hv = (name, o) => ({ name, step: { type: 'hive', ...STEP_DEFAULTS.hive, ...o } });
   const vm = (name, o) => ({ name, step: { type: 'vmix', ...STEP_DEFAULTS.vmix, ...o } });
   const ml = (name, o) => ({ name, step: { type: 'millumin', ...STEP_DEFAULTS.millumin, ...o } });
+  const km = (name, o) => ({ name, step: { type: 'kommander', ...STEP_DEFAULTS.kommander, ...o } });
   const swp = (model) => (name, o) => ({ name, step: { type: 'switcher', ...STEP_DEFAULTS.switcher, model, dev: '*', ...o } });
   const awjPresets = (model) => { const p = swp(model); return [
     p('Screen 1 · memory 1 → Preview', { act: 'preset', num: 1, screen: 'S1', region: 'pvw' }), p('Screen 1 · memory 1 → Program', { act: 'preset', num: 1, screen: 'S1', region: 'pgm' }),
@@ -3185,6 +3265,18 @@
       ...pjSec('Output & project', [ml('Enter full screen', { act: 'fson' }), ml('Exit full screen', { act: 'fsoff' }), ml('Show test card', { act: 'tcon' }), ml('Hide test card', { act: 'tcoff' }),
         ml('Enable workspace', { act: 'wson' }), ml('Disable workspace', { act: 'wsoff' }), ml('Select board 1', { act: 'board', target: '1' }), ml('Save project', { act: 'save' }),
         ml('Open project', { act: 'open', path: '/Users/show/Desktop/Show.millumin' }), ml('Custom OSC (pause all)', { act: 'custom', address: '/action/pause', args: '' })]) ] },
+    { group: 'Kommander (uses Devices)', note: 'From the Bitfocus Companion module for Kommander T3 (its actions and messages). Not tried on a real Kommander yet. WebSocket port 1702. Plans, groups and timelines are called by number (1 = first); “call by name” needs the group name and plan name exactly as in Kommander. Goes to every Kommander computer ticked in Devices ▸ Media servers.', items: [
+      ...pjSec('Plans', [km('Call plan 1', { act: 'plan', num: 1 }), km('Call plan 2', { act: 'plan', num: 2 }), km('Call plan 3', { act: 'plan', num: 3 }), km('Next plan', { act: 'plannext' }), km('Previous plan', { act: 'planprev' }),
+        km('Call plan by name (“Group 1” / “Intro”)', { act: 'planname', group: 'Group 1', plan: 'Intro' }), km('Plan group 1', { act: 'group', num: 1 }), km('Next plan group', { act: 'groupnext' }), km('Previous plan group', { act: 'groupprev' })]),
+      ...pjSec('Playback', [km('Play', { act: 'play' }), km('Pause', { act: 'pause' }), km('Stop', { act: 'stop' }),
+        km('Timeline 1 · toggle', { act: 'timeline', num: 1, status: 1 }), km('Timeline 1 · play', { act: 'timeline', num: 1, status: 2 }), km('Timeline 1 · pause', { act: 'timeline', num: 1, status: 3 }), km('Timeline 1 · stop', { act: 'timeline', num: 1, status: 4 }),
+        km('Page up', { act: 'pageup' }), km('Page down', { act: 'pagedown' })]),
+      ...pjSec('Sound', [km('Mute / unmute', { act: 'mute' }), km('Volume up', { act: 'volup' }), km('Volume down', { act: 'voldown' }), km('Volume 100', { act: 'volset', value: '100' }), km('Volume 50', { act: 'volset', value: '50' }), km('Volume 0', { act: 'volset', value: '0' })]),
+      ...pjSec('Screen & output', [km('Screen on / off (black screen)', { act: 'blackscreen' }), km('Brightness up', { act: 'brightup' }), km('Brightness down', { act: 'brightdown' }), km('Brightness 0', { act: 'brightset', value: '0' }),
+        km('Contrast up', { act: 'contrastup' }), km('Contrast down', { act: 'contrastdown' }), km('Contrast 0', { act: 'contrastset', value: '0' }),
+        km('All outputs on', { act: 'outon' }), km('All outputs off', { act: 'outoff' }), km('Switch master / backup role', { act: 'master' }), km('Lock / unlock', { act: 'lock' }),
+        km('Custom message (Mute)', { act: 'custom', name: 'Mute' })]),
+      ...pjSec('Sequences', [{ name: 'Plan 1, wait 2 s, plan 2', steps: [{ type: 'kommander', ...STEP_DEFAULTS.kommander, act: 'plan', num: 1 }, { type: 'wait', ms: 2000 }, { type: 'kommander', ...STEP_DEFAULTS.kommander, act: 'plan', num: 2 }] }]) ] },
     ...SWITCHER_PRESETS,
     ...LIGHTING_PRESETS,
     { group: 'PJLink projectors (uses Devices)', note: 'Every PJLink class 1 and class 2 command. Goes to every projector ticked in Devices ▸ Projectors (pick one projector in the step to send to just that one). Input numbers: 1x RGB, 2x Video, 3x Digital, 4x Storage, 5x Network; which socket is which depends on the projector. Class 2 needs a class 2 projector (“PJLink class?” tells you). Answers to “?” commands show in the step result and the log.', items: [
@@ -3473,7 +3565,7 @@
       else if (kind === 'number') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" min="0">`;
       else if (kind === 'float') ctl = `<input type="number" data-sf="${k}" value="${esc(v)}" step="any">`;
       else ctl = `<input type="text" data-sf="${k}" value="${esc(v)}" spellcheck="false"${k === 'command' ? ' list="pjCmds"' : k === 'tl' && s.type === 'watchout' ? ' list="woTls"' : ''}>${k === 'tl' && s.type === 'watchout' ? woTlDatalist() : ''}`;
-      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param', 'model', 'screens', 'value'].includes(k) || (s.type === 'custom' && k === 'cmd') || (k === 'mode' && s.type === 'hive') || ((s.type === 'vmix' || s.type === 'millumin') && ['input', 'target', 'layer', 'fn', 'params', 'name', 'time'].includes(k)) || (k === 'blend' && s.type === 'hive');
+      const wide = kind === 'area' || ['url', 'args', 'command', 'address', 'act', 'tl', 'path', 'dev', 'cue', 'param', 'model', 'screens', 'value'].includes(k) || (s.type === 'custom' && k === 'cmd') || (k === 'mode' && s.type === 'hive') || ((s.type === 'vmix' || s.type === 'millumin' || s.type === 'kommander') && ['input', 'target', 'layer', 'fn', 'params', 'name', 'time', 'group', 'plan'].includes(k)) || (k === 'blend' && s.type === 'hive');
       return `<label class="sf${wide ? ' wide' : ''}">${esc(label)}${ctl}</label>`;
     }).join('');
   }
@@ -3487,8 +3579,9 @@
   const PAIR_ACTS = { switcher: { mute: 'unmute', unmute: 'mute', lock: 'unlock', unlock: 'lock', tpat: 'tpoff', tpoff: 'tpat' }, watchout: { run: 'halt', halt: 'run' }, hive: { plplay: 'plpause', plpause: 'plplay' },
     vmix: { recstart: 'recstop', recstop: 'recstart', strstart: 'strstop', strstop: 'strstart', extstart: 'extstop', extstop: 'extstart', mcstart: 'mcstop', mcstop: 'mcstart', plstart: 'plstop', plstop: 'plstart',
       ovin: 'ovout', ovout: 'ovin', audioon: 'audiooff', audiooff: 'audioon', masteron: 'masteroff', masteroff: 'masteron', play: 'pause', pause: 'play', cdstart: 'cdstop', cdstop: 'cdstart', scriptstart: 'scriptstop', scriptstop: 'scriptstart' },
+    kommander: { outon: 'outoff', outoff: 'outon', play: 'pause', pause: 'play' },
     millumin: { col: 'colstop', colstop: 'col', play: 'pause', pause: 'play', mstart: 'mstop', mstop: 'mstart', fson: 'fsoff', fsoff: 'fson', tcon: 'tcoff', tcoff: 'tcon', wson: 'wsoff', wsoff: 'wson' } };
-  const pairOn = (st) => ({ mute: 1, lock: 1, tpat: 1, run: 1, plplay: 1, recstart: 1, strstart: 1, extstart: 1, mcstart: 1, plstart: 1, ovin: 1, audioon: 1, masteron: 1, play: 1, cdstart: 1, scriptstart: 1, col: 1, mstart: 1, fson: 1, tcon: 1, wson: 1 })[st.act] === 1;      // the first of each pair is the ON side
+  const pairOn = (st) => ({ mute: 1, lock: 1, tpat: 1, run: 1, plplay: 1, recstart: 1, strstart: 1, extstart: 1, mcstart: 1, plstart: 1, ovin: 1, audioon: 1, masteron: 1, play: 1, cdstart: 1, scriptstart: 1, col: 1, mstart: 1, fson: 1, tcon: 1, wson: 1, outon: 1 })[st.act] === 1;      // the first of each pair is the ON side
   const isPair = (st) => !!(PAIR_ACTS[st.type] && PAIR_ACTS[st.type][st.act]) && (st.type !== 'switcher' || ((swFam(st) === 'lw3' && /mute|lock/.test(st.act)) || (swFam(st) === 'coex' && /^tpat|^tpoff/.test(st.act))));
   // Display / test-pattern pickers: ON uses the chosen setting, OFF goes back to normal
   const hasNormal = (st) => st.type === 'switcher' && ((NS_FAM(st) && st.act === 'mode') || (swFam(st) === 'nsvx' && st.act === 'tpat'));
@@ -3505,12 +3598,13 @@
       case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act) || isPair(st);
       case 'vmix': return VMIX_VALUE_ACTS.includes(st.act) || isPair(st);
       case 'millumin': return MIL_VALUE_ACTS.includes(st.act) || isPair(st);
+      case 'kommander': return isPair(st);
       default: return false;
     }
   }
   // Insert preset categories, by hardware type (same names as the Devices sections where they exist). Grouping only: the presets themselves are unchanged.
   const PRESET_CATS = ['My presets', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Control and generic'];
-  const presetCat = (title) => (/^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
+  const presetCat = (title) => (/^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
   function presetPickHtml(ctx) {
     const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
@@ -4952,6 +5046,7 @@
     D.pj.forEach((h) => out.push({ key: 'pj:' + h.id, kind: 'pj', group: 'PJLink', name: h.name || 'Projector', ip: h.ip, port: h.port, password: h.password }));
     D.vmix.pcs.forEach((h) => out.push({ key: 'vmix:' + h.id, kind: 'vmix', group: 'vMix', name: h.name || 'vMix', ip: h.ip, port: D.vmix.port }));
     D.mil.pcs.forEach((h) => out.push({ key: 'mil:' + h.id, kind: 'mil', group: 'Millumin', name: h.name || 'Millumin', ip: h.ip, port: D.mil.port }));
+    D.kom.pcs.forEach((h) => out.push({ key: 'kom:' + h.id, kind: 'kom', group: 'Kommander', name: h.name || 'Kommander', ip: h.ip, port: D.kom.port }));
     D.hive.queens.forEach((h) => out.push({ key: 'hive:' + h.id, kind: 'hive', group: 'Hive', name: h.name || 'Hive queen', ip: h.ip, port: D.hive.port }));
     D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
     D.lx.forEach((h) => out.push({ key: 'lx:' + h.id, kind: 'lx', group: LX_MODELS[h.model].short, model: h.model, name: h.name || LX_MODELS[h.model].short, ip: h.ip, port: h.port, user: h.user, password: h.pass }));
@@ -5074,7 +5169,7 @@
   const DMAP = { sel: '', filter: 'all', q: '', tab: 'status', msg: {} };
   let dmSetNode = null;
   const dmSetEl = () => dmSetNode || (dmSetNode = Object.assign(document.createElement('div'), { className: 'dmset' }));
-  const DM_LIST = { wodir: ['wodir', () => S.devices.wo.directors], wonode: ['wonode', () => S.devices.wo.nodes], respc: ['respc', () => S.devices.res.pcs], hive: ['hivepc', () => S.devices.hive.queens], vmix: ['vmixpc', () => S.devices.vmix.pcs], mil: ['milpc', () => S.devices.mil.pcs], pj: ['pj', () => S.devices.pj], sw: ['sw', () => S.devices.sw], lx: ['lx', () => S.devices.lx], custom: ['custom', () => S.devices.custom] };
+  const DM_LIST = { wodir: ['wodir', () => S.devices.wo.directors], wonode: ['wonode', () => S.devices.wo.nodes], respc: ['respc', () => S.devices.res.pcs], hive: ['hivepc', () => S.devices.hive.queens], vmix: ['vmixpc', () => S.devices.vmix.pcs], mil: ['milpc', () => S.devices.mil.pcs], kom: ['kompc', () => S.devices.kom.pcs], pj: ['pj', () => S.devices.pj], sw: ['sw', () => S.devices.sw], lx: ['lx', () => S.devices.lx], custom: ['custom', () => S.devices.custom] };
   function dmProto(d) {
     const D = S.devices;
     switch (d.kind) {
@@ -5082,6 +5177,7 @@
       case 'wonode': return 'WATCHOUT node';
       case 'respc': case 'hive': case 'mil': return 'OSC';
       case 'vmix': return 'TCP API';
+      case 'kom': return 'WebSocket';
       case 'pj': return 'PJLink';
       case 'sw': return SW_MODELS[d.model] ? SW_MODELS[d.model].short : 'Switcher';
       case 'lx': return LX_MODELS[d.model] ? LX_MODELS[d.model].short : 'Console';
@@ -5983,6 +6079,9 @@
         case 'vmix':
           if (VMIX_VALUE_ACTS.includes(st.act)) s2.value = String(num(st.value));
           else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.vmix[st.act];
+          break;
+        case 'kommander':
+          if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.kommander[st.act];
           break;
         case 'millumin':
           if (MIL_VALUE_ACTS.includes(st.act)) s2.value = num(st.value);
@@ -10255,7 +10354,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

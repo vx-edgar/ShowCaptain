@@ -8,6 +8,7 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const TC = require('./tc.js');
+const kommander = require('./kommander.js');
 
 const IDK_ERR = { 1: 'wrong parameter format or value', 2: 'unknown command', 3: 'cannot be used right now', 4: 'EDID load failed' };
 const NOVA_ACK = { 1: 'command failed / timed out', 2: 'checksum error', 3: 'command not supported', 4: 'wrong length' };
@@ -537,6 +538,7 @@ async function runStep(step) {
       case 'pixelhue': return await runPixelhue(step);
       case 'coex': return await runCoex(step);
       case 'awj': return await runAwj(step);
+      case 'kommander': return await kommander.send(step.host, needPort(step), step.msg, step.timeout);
       default: return { ok: false, info: 'unknown step type' };
     }
   } catch (err) {

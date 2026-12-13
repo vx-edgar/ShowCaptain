@@ -17,6 +17,7 @@ WATCHOUT 7 API links in `wo7.js`. Every TCP / UDP / HTTP command has a timeout a
 | Hive (several queens) | OSC 8084 to the queen | Hive OSC command list | No | `hive-queens.js` |
 | vMix | TCP API 8099, `FUNCTION ...` | vMix function reference, Companion module | No | `media-servers.js` |
 | Millumin | OSC 5000 | anome/millumin-dev-kit OSC docs (V4, V5) | No | `media-servers.js` |
+| Kommander media server | WebSocket 1702, JSON `KommanderMsg_<Name>` after a login (`kommander.js`; the login values are copied from the Companion module) | bitfocus/companion-module-kommander-t3 `main.js` | No | `kommander.js` |
 | Analog Way LivePremier / Aquilon / Zenith | AWJ JSON + 0x04, TCP 10606 | AWJ docs; TAKE fixed against Edgar's Aquilon simulator 2026-11-28 (firmware 4+: `$screenAuxGroup`, xTakeUp / xTakeDown) | Simulator only | `switchers.js` |
 | Barco Event Master | JSON-RPC HTTP 9999 | Barco API | No | `switchers.js` |
 | PixelHue P10 / P20 / P80 / Q8 | Unico HTTP API (token from device), 19998 | Companion pixelhue module | No | `switchers.js` |

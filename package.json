@@ -34,6 +34,7 @@
       "tc.js",
       "sheet.js",
       "commands.js",
+      "kommander.js",
       "monitor.js",
       "wo7.js",
       "pjscan.js",

@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const GROUP_ORDER = ['Timecode in', 'Control in', 'WATCHOUT', 'Resolume', 'Hive', 'vMix', 'Millumin'];
+  const GROUP_ORDER = ['Timecode in', 'Control in', 'WATCHOUT', 'Resolume', 'Hive', 'vMix', 'Millumin', 'Kommander'];
   const pip = (v) => `<i class="dmp ${v === true ? 'y' : v === false ? 'n' : 'q'}"></i>`;
   const dot = (d) => `<i class="dmd ${d.cls}"></i>`;
   const wirePath = (x1, y1, x2, y2) => { const mx = (x2 - x1) * 0.55; return `M${x1} ${y1} C${x1 + mx} ${y1} ${x2 - mx} ${y2} ${x2} ${y2}`; };

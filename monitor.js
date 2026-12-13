@@ -120,6 +120,13 @@ async function vmix(d, ms) {
 async function millumin(d) {
   return { probe: null, cmd: null, fb: null, detail: `OSC (UDP ${d.port || 5000}) can’t be confirmed (it never answers)` };
 }
+async function kommanderCheck(d, ms) {
+  // Kommander (WebSocket 1702): logging in is the check
+  const port = d.port || 1702, t0 = Date.now();
+  try { await require('./kommander.js').probe(d.ip, port, ms); }
+  catch (e) { const m = String((e && e.message) || e); return { probe: { state: /refused/.test(m) ? 'refused' : 'timeout', ms: Date.now() - t0 }, cmd: false, fb: false, detail: m.slice(0, 120) }; }
+  return { probe: { state: 'open', ms: Date.now() - t0 }, cmd: true, fb: true, detail: `Kommander accepted the login · WebSocket ${port}` };
+}
 const PJ_POWER = { 0: 'standby', 1: 'power on', 2: 'cooling down', 3: 'warming up' };
 const PJ_ERR = { ERR1: 'undefined command', ERR2: 'out of range', ERR3: 'unavailable (warming up / cooling down)', ERR4: 'projector failure', ERRA: 'wrong password' };
 async function pjlink(d, ms) {
@@ -218,7 +225,7 @@ async function custom(d, ms) {
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
   return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, pj: pjlink, sw: switcher, lx: lighting, custom };
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, kom: kommanderCheck, pj: pjlink, sw: switcher, lx: lighting, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {
