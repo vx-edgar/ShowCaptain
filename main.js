@@ -220,11 +220,13 @@ function writeWinState(w) {
   if (!w || w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return;
   try { fs.writeFileSync(winStatePath(), JSON.stringify({ max: w.isMaximized(), bounds: w.getNormalBounds() })); } catch (_) { /* */ }
 }
+const WIN_ICON = process.platform === 'win32' ? { icon: path.join(__dirname, 'assets', 'icon-256.png') } : {};     // taskbar / title icon on Windows (Mac uses the .icns in the app bundle)
 function createWindow(m) {
   mode = normMode(m) || 'timeline';
   const ws = readWinState(), wb = ws.bounds;
   const wbOk = wb && wb.width >= 600 && wb.height >= 400 && screen.getAllDisplays().some((d) => { const a = d.workArea; return wb.x < a.x + a.width - 60 && wb.x + wb.width > a.x + 60 && wb.y >= a.y - 10 && wb.y < a.y + a.height - 60; });
   win = new BrowserWindow({
+    ...WIN_ICON,
     width: wbOk ? wb.width : 1440,
     height: wbOk ? wb.height : 920,
     ...(wbOk ? { x: wb.x, y: wb.y } : {}),
@@ -355,6 +357,7 @@ function openLauncher(switching) {
   const wa = screen.getDisplayNearestPoint(parent ? parent.getBounds() : screen.getCursorScreenPoint()).workArea;
   const LW = Math.max(980, Math.min(wa.width, Math.round(wa.width * 0.6))), LH = Math.max(560, Math.min(wa.height, Math.round(wa.height * 0.6)));
   launcher = new BrowserWindow({
+    ...WIN_ICON,
     width: LW, height: LH, useContentSize: true,
     resizable: false, maximizable: false, minimizable: !parent, fullscreenable: false,
     parent: parent || undefined, modal: !!parent, show: false,

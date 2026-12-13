@@ -46,6 +46,7 @@
       "streamdeck.js",
       "mxhaptic.js",
       "ntp.js",
+      "assets/icon-256.png",
       "remote.js",
       "remote/**/*",
       "renderer/**/*",
@@ -72,6 +73,7 @@
           ]
         }
       ],
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "nsis": {
@@ -99,6 +101,7 @@
           ]
         }
       ],
+      "icon": "build/icon.icns",
       "category": "public.app-category.utilities",
       "identity": null,
       "extendInfo": {
