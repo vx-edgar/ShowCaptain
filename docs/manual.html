@@ -65,12 +65,15 @@ ol li,ul li{margin:3px 0}
 </nav>
 <main>
 <h1>Show Captain Manual</h1>
-<p class="ver">For version <b>1.7.18</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
+<p class="ver">For version <b>1.7.19</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
-<h2>What's new in the next build (1.7.19)</h2>
+<h2>What's new in 1.7.19</h2>
 <ul>
+<li><b>Surface video background</b>: a page can use an MP4 or WebM video as its background (muted, looping) with Fit, Blur and Lightness settings; it plays on the iPad / remote too.</li>
+<li><b>Properties</b>: Design and Function are two bordered cards that fold open and closed. The small “what it runs” line under a button is off by default; tick it in Properties to show it (PC and remote).</li>
+<li><b>Mac</b>: the Page tools pop-up opens above the Properties panel.</li>
 <li><b>Kommander media server</b> in Devices ▸ Media servers, with ready-made presets (plans, plan groups, play / pause / stop, timelines, sound, page, screen on / off, brightness, contrast, outputs, lock). Built from the Bitfocus Companion module for Kommander T3; <b>not yet tried on a real Kommander</b>. Works the same on Windows and Mac.</li>
 </ul>
 <h2>What's new in 1.7.18</h2>
@@ -457,7 +460,7 @@ ol li,ul li{margin:3px 0}
 <p>Tick the WATCHOUT protocol(s) you use; the Insert preset list has separate WATCHOUT 6 and WATCHOUT 7 presets that work whichever is ticked. For WATCHOUT choose the protocol: <b>WO6 commands</b> (TCP 3040, timelines by name; turn on the WATCHOUT 6 protocol on the director) or the <b>WO7 HTTP API</b> (port 3019).</p>
 <p><b>vMix</b>: add the PC's IP. Show Captain uses the vMix TCP API on port 8099, which is always on in vMix; allow vMix through the Windows firewall on that PC. Inputs are picked by number (1 = first), name or key. <b>Test connection</b> shows the vMix version when it answers.</p>
 <p><b>Millumin</b>: add the computer's IP. In Millumin open <b>Interactions ▸ Manage devices ▸ OSC</b> and turn on OSC input (port 5000). Layer commands go to the layer you name in the step (as named in Millumin), or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got a command.</p>
-<p><b>Kommander</b> (next build): add the computer's IP. Show Captain talks to Kommander over its WebSocket (port 1702 unless you changed it) and logs in with the same built-in login the Bitfocus Companion module uses. <b>Test connection</b> shows whether the login was accepted. Plans, plan groups and timelines are called by number (1 = first); “call by name” needs the group name and plan name exactly as in Kommander.</p>
+<p><b>Kommander</b> (1.7.19): add the computer's IP. Show Captain talks to Kommander over its WebSocket (port 1702 unless you changed it) and logs in with the same built-in login the Bitfocus Companion module uses. <b>Test connection</b> shows whether the login was accepted. Plans, plan groups and timelines are called by number (1 = first); “call by name” needs the group name and plan name exactly as in Kommander.</p>
 <div class="warn">WATCHOUT, Resolume, Hive, vMix, Millumin, Kommander and the video switchers are built from the makers' documents and have <b>not yet been tried on real hardware</b>. Test before a show.</div>
 </section>
 
@@ -470,7 +473,7 @@ ol li,ul li{margin:3px 0}
 <li><b>Hive</b>: play a file, play mode, intensity, speed, volume, blend, transitions, layer mix, playlist, timecode cue list, custom OSC.</li>
 <li><b>vMix</b>: Cut, Fade, Merge, Wipe, Zoom, Stinger and transition buttons, input to Preview / Output, Quick Play, overlays 1–8 in / out, play / pause / restart, playlist, start / stop recording, streaming, external output and MultiCorder, input and master volume (with fades) and mute, T-bar, title text and countdowns, scripts, snapshot, any other vMix function.</li>
 <li><b>Millumin</b>: launch / stop columns (by number or name), next / previous column, play / pause and go to time or segment on the timeline, start / pause / stop media on a layer, media time and speed, layer opacity, master video / audio / DMX (with fades), boards, full screen, test card, workspace, open / save project, custom OSC.</li>
-<li><b>Kommander</b> (next build): call plan by number, next / previous plan, call plan by group and plan name, plan group number / next / previous, play / pause / stop, timelines 1–32 (toggle / play / pause / stop), mute, volume up / down / set, page up / down, screen on / off, brightness and contrast (up, down, set), all outputs on / off, master / backup switch, lock, and a custom message.</li>
+<li><b>Kommander</b> (1.7.19): call plan by number, next / previous plan, call plan by group and plan name, plan group number / next / previous, play / pause / stop, timelines 1–32 (toggle / play / pause / stop), mute, volume up / down / set, page up / down, screen on / off, brightness and contrast (up, down, set), all outputs on / off, master / backup switch, lock, and a custom message.</li>
 <li><b>Toggle buttons</b>: with vMix and Millumin, ON / OFF pairs swap by themselves (Start / Stop recording or streaming, Overlay in / out, Audio on / off, Play / Pause, Launch / Stop column, full screen, test card), and level steps send the button's ON or OFF value.</li>
 <li><b>PJLink</b>: every class 1 and 2 command (power, input, shutter, freeze…), to one projector or all.</li>
 <li><b>Video switchers</b>: presets to preview / program, TAKE, CUT, freeze, routing, brightness and more, depending on the model.</li>
