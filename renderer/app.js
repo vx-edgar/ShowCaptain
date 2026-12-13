@@ -5821,12 +5821,14 @@
       <div class="acts"><button class="btn" data-mmact="one">Select only the first</button><button class="btn" data-mmact="del">✕ Remove ${items.length}</button></div>`;
   }
   // Properties of an element in two folding sections, Design (look, size, place) and Function (what it does). The HTML marks where each
-  // part starts with an <i class="isec-m"> marker; parts marked "end" (Duplicate / Delete…) stay below both. Open / closed is remembered.
-  let isecOpen = (() => { try { return JSON.parse(localStorage.getItem('sc-isec')) || {}; } catch (e) { return {}; } })();
+  // part starts with an <i class="isec-m"> marker; parts marked "end" (Duplicate / Delete…) stay below both.
+  // Both start folded for every element (Edgar 2026-12-13); a card you open stays open for that element while the app runs.
+  const isecOpen = new Set();
   function inspSections(el) {
+    const id = fireSel || '';
     const marks = $$(':scope > .isec-m', el); if (!marks.length) return;
-    const sec = {}, mk = (k, title) => { const d = document.createElement('details'); d.className = 'isec'; d.dataset.isec = k; d.open = isecOpen[k] !== false;
-      d.innerHTML = `<summary>${title}</summary><div class="isec-body"></div>`; d.addEventListener('toggle', () => { isecOpen[k] = d.open; try { localStorage.setItem('sc-isec', JSON.stringify(isecOpen)); } catch (e) { /* private window */ } }); return d; };
+    const sec = {}, mk = (k, title) => { const d = document.createElement('details'); d.className = 'isec'; d.dataset.isec = k; d.open = isecOpen.has(id + '|' + k);
+      d.innerHTML = `<summary>${title}</summary><div class="isec-body"></div>`; d.addEventListener('toggle', () => { if (d.open) isecOpen.add(id + '|' + k); else isecOpen.delete(id + '|' + k); }); return d; };
     let into = null;
     for (const n of Array.from(el.childNodes)) {
       if (n.nodeType === 1 && n.classList.contains('isec-m')) {
