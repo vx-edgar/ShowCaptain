@@ -119,6 +119,9 @@ body:not(.live) main { opacity:.35; pointer-events:none; }
 #bgl { position:fixed; inset:0; z-index:0; pointer-events:none; background-repeat:no-repeat; background-size:100% 100%; background-position:center; display:none; }
 body.hasbg #bgl { display:block; }
 /* Gaussian blur of the background (page background / Graphic): see-through layers with a backdrop filter, sharp edges */
+#bgvl { position:fixed; z-index:0; pointer-events:none; overflow:hidden; display:none; }
+#bgvl video { position:absolute; display:block; max-width:none; pointer-events:none; }
+#bgvl .bgvshade { position:absolute; inset:0; z-index:1; }
 #bgblur { position:fixed; inset:0; z-index:0; pointer-events:none; display:none; }
 body.hasbg #bgblur { display:block; }
 .bgblur { position:absolute; inset:0; pointer-events:none; z-index:0; }
@@ -304,6 +307,7 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
 </head>
 <body data-state="stopped">
 <div id="bgl"></div>
+<div id="bgvl"><i class="bgvshade"></i></div>
 <div id="bgblur"></div>
 <div id="pgfx" aria-hidden="true"></div>
 <header>
@@ -544,10 +548,10 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     const full = !!(bm && bg.fit === 'stretch'), bgl = $('#bgl');
     // a Stretch graphic laid over the whole screen frame (or the whole Surface) is a background too: it fills the browser window
     const bgItem = full ? null : S.items.find((it) => it.kind === 'image' && it.fit === 'stretch' && S.media[it.media] && it.x <= ox && it.y <= oy && it.x + it.w >= ox + cols && it.y + it.h >= oy + rows);
-    const bgSrc = full ? bg.media : bgItem ? bgItem.media : '';
+    const bgSrc = full ? bg.media : bgItem ? bgItem.media : '', vid = !!(bm && /^video\//.test(bm.type || ''));     // a video background: drawn by #bgvl below
     document.body.classList.toggle('hasbg', !!bgSrc);
     const shadeImg = (img, v) => { v = Number(v) || 0; if (!v) return img; const c = `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})`; return `linear-gradient(${c},${c}), ${img}`; };      // page background lightness, same as the Surface
-    bgl.style.backgroundImage = bgSrc ? shadeImg(`url("${mediaSrc(bgSrc)}")`, full ? bg.shade : 0) : '';
+    bgl.style.backgroundImage = bgSrc && !(full && vid) ? shadeImg(`url("${mediaSrc(bgSrc)}")`, full ? bg.shade : 0) : '';
     bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
     // a Stretch graphic used as the background still honours Rotate / Flip (a quarter turn is laid out swapped, in window units)
     for (const p of ['inset', 'left', 'top', 'width', 'height', 'transform']) bgl.style[p] = '';
@@ -563,9 +567,10 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     mb.style.webkitBackdropFilter = mb.style.backdropFilter = onMain ? bpx(bg.blur) : '';
     document.body.classList.toggle('bgblurred', (bgSrc && (full ? bg.blur : bgItem ? bgItem.blur : 0) > 0) || (onMain && bg.blur > 0));      // the page bar frosts the picture only when the picture is not already blurred
     for (const p of ['backgroundImage', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat']) bgOff.style[p] = '';
-    Object.assign(bgOn.style, bm && !full
+    Object.assign(bgOn.style, bm && !full && !vid
       ? { backgroundImage: shadeImg(`url("${mediaSrc(bg.media)}")`, bg.shade), backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : `${Math.round(bm.w * k)}px ${Math.round(bm.h * k)}px`, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' }
       : { backgroundImage: '', backgroundSize: '', backgroundPosition: '', backgroundRepeat: '' });
+    bgVideo(vid ? bg : null, bm, full, bgOn, k);
     g.innerHTML = (bm && !full && S.frame && bg.blur > 0 ? `<i class="bgblur" style="-webkit-backdrop-filter:${bpx(bg.blur)};backdrop-filter:${bpx(bg.blur)}"></i>` : '') + S.items.slice().sort((a, b) => (b.kind === 'image' && b.bg ? 1 : 0) - (a.kind === 'image' && a.bg ? 1 : 0)).map((it) => {
       const st = `left:${(it.x - ox) * cell}px;top:${(it.y - oy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${Math.round((S.rpx === undefined ? 10 : S.rpx) * cell * S.grid / 60 * 10) / 10}px;--fc:${it.color};--on:${contrast(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${it.lsz ? ';--lsz:' + it.lsz : ''}${it.isz ? ';--isz:' + it.isz : ''}${it.lpd !== undefined && it.lpd !== '' ? ';--lpd:' + it.lpd : ''}`;
       if (it.kind === 'text') {
@@ -607,6 +612,22 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     const l = el.querySelector('.mlist'), top = l ? l.scrollTop : 0;
     el.innerHTML = monHtml(it);
     const l2 = el.querySelector('.mlist'); if (l2) l2.scrollTop = top;
+  }
+  // page background video (same as the PC): one muted looping <video>, kept across redraws, in a fixed layer that covers the
+  // whole window (Stretch) or the screen frame / Surface area; Center / Top left keep its own size for a 60 px cell
+  function bgVideo(bg, m, full, box, k) {
+    const l = $('#bgvl');
+    if (!bg) { if (S.bgv) { S.bgv.pause(); S.bgv.remove(); S.bgv.removeAttribute('src'); S.bgv.load(); S.bgv = null; S.bgvId = ''; } l.style.display = 'none'; return; }
+    let v = S.bgv;
+    if (!v) { v = S.bgv = document.createElement('video'); v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); l.prepend(v); }
+    if (S.bgvId !== bg.media) { S.bgvId = bg.media; v.src = mediaSrc(bg.media); }
+    const r = full ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : box.getBoundingClientRect();
+    Object.assign(l.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    v.style.cssText = bg.fit === 'stretch' ? 'left:0;top:0;width:100%;height:100%;object-fit:fill'
+      : `width:${Math.round(m.w * k)}px;height:${Math.round(m.h * k)}px;object-fit:fill;` + (bg.fit === 'center' ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : 'left:0;top:0');
+    const sv = Number(bg.shade) || 0;
+    l.querySelector('.bgvshade').style.background = sv ? `rgba(${sv < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(sv) * 0.0085).toFixed(3)})` : 'transparent';
+    if (v.paused) v.play().catch(() => { /* iPad: starts once it has loaded */ });
   }
   const fmt = (it, v) => (it.type === 'i' ? String(Math.round(v)) : (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')));
   // fader fill: from the start, or from the centre on a two-way fader (same as the PC)

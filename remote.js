@@ -87,7 +87,7 @@ class RemoteServer {
   setMedia(map) {
     const out = new Map();
     for (const [id, data] of Object.entries(map || {})) {
-      const m = typeof data === 'string' && /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,/.exec(data);
+      const m = typeof data === 'string' && /^data:(image\/(?:png|jpeg|webp|svg\+xml)|video\/(?:mp4|webm));base64,/.exec(data);
       if (m && /^[\w-]{1,24}$/.test(id)) out.set(id, { type: m[1], buf: Buffer.from(data.slice(m[0].length), 'base64') });
     }
     this.media = out;
@@ -166,7 +166,16 @@ class RemoteServer {
     if (q.method === 'GET' && url.pathname.startsWith('/media/')) {
       const m = this.media.get(decodeURIComponent(url.pathname.slice(7)));
       if (!m) { r.writeHead(404); return r.end(); }
-      r.writeHead(200, { 'Content-Type': m.type, 'Content-Length': m.buf.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' });
+      const hd = { 'Content-Type': m.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' };
+      // byte ranges: Safari on the iPad only plays a video when the server answers "Range" requests (206)
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(String(q.headers.range || '').trim()), n = m.buf.length;
+      if (rg && (rg[1] || rg[2])) {
+        let a = rg[1] ? Number(rg[1]) : Math.max(0, n - Number(rg[2])), b = rg[1] && rg[2] ? Math.min(Number(rg[2]), n - 1) : n - 1;
+        if (!(a <= b && a < n)) { r.writeHead(416, { 'Content-Range': `bytes */${n}` }); return r.end(); }
+        r.writeHead(206, Object.assign(hd, { 'Content-Range': `bytes ${a}-${b}/${n}`, 'Content-Length': b - a + 1 }));
+        return r.end(m.buf.subarray(a, b + 1));
+      }
+      r.writeHead(200, Object.assign(hd, { 'Content-Length': n }));
       return r.end(m.buf);
     }
     if (q.method === 'POST' && (url.pathname === '/api/press' || url.pathname === '/api/slider')) {

@@ -1351,3 +1351,9 @@ html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height
 .upd-bar { height: .45rem; border-radius: .25rem; background: var(--line, rgba(128,128,128,.3)); overflow: hidden; margin-bottom: 1rem; }
 .upd-bar > div { height: 100%; width: 0; background: var(--accent, #0067c0); }
 .upd-bar.hidden { display: none; }
+/* Page background video (bgVideo in app.js): in the frame box, or a sticky layer filling the visible Surface area under the grid */
+.fbgv { position: absolute; pointer-events: none; z-index: 0; overflow: hidden; }
+.fbgvl { position: sticky; left: 0; top: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.fbgvid { position: absolute; display: block; max-width: none; pointer-events: none; }
+.fbgshade { position: absolute; inset: 0; pointer-events: none; }
+.imgthumb video { display: block; max-width: 100%; max-height: 140px; border-radius: 6px; }

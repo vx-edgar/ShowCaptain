@@ -3978,6 +3978,11 @@
   const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
   const IMG_DATA = /^data:image\/(png|jpeg|webp|svg\+xml);base64,/;
   const IMG_MAX = 25 * 1024 * 1024;
+  // videos as a page background: MP4 (H.264) plays everywhere incl. iPad Safari; WebM (VP9) too on newer iPads. Saved inside the project like pictures.
+  const VID_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm' };
+  const VID_DATA = /^data:video\/(mp4|webm);base64,/;
+  const VID_MAX = 50 * 1024 * 1024;
+  const isVid = (m) => !!m && /^video\//.test(m.type);
   const BG_FITS = { center: 'Center', stretch: 'Stretch to fit', topleft: 'Top left' };
   const IMG_FITS = { contain: 'Fit (keep shape)', cover: 'Fill (crop to the box)', stretch: 'Stretch' };
   const TEXT_FONTS = ['Segoe UI', 'Arial', 'Arial Black', 'Bahnschrift', 'Calibri', 'Cambria', 'Candara', 'Consolas', 'Courier New', 'Franklin Gothic Medium', 'Georgia', 'Impact', 'Lucida Console', 'Segoe UI Black', 'Segoe UI Light', 'Segoe UI Semibold', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
@@ -4029,7 +4034,12 @@
     for (const id of Object.keys(F.media || {})) if (!used.has(id)) { delete F.media[id]; const u = MEDIA_URL.get(id); if (u) { if (u.url.startsWith('blob:')) URL.revokeObjectURL(u.url); MEDIA_URL.delete(id); } }
   }
   // Add a picture from data URL -> media id (null if it isn't a PNG / JPEG / WebP / SVG we can draw)
-  async function addMedia(name, data) {
+  async function addMedia(name, data, vdim) {
+    if (typeof data === 'string' && vdim && VID_DATA.test(data)) {         // a video: its size was read from the file before
+      const id = mkid();
+      S.fire.media[id] = { name: String(name || 'video').slice(0, 120), type: data.slice(5, data.indexOf(';')), w: vdim.w || 1920, h: vdim.h || 1080, data };
+      return id;
+    }
     if (typeof data !== 'string' || !IMG_DATA.test(data)) return null;
     const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res(null); im.src = data; });
     if (!dim) return null;
@@ -4038,13 +4048,35 @@
     return id;
   }
   // Ask for a picture file (PNG, SVG, JPEG, WebP) -> media id
-  function pickImage(done) {
+  // video: true = a page background may also be an MP4 / WebM video
+  function pickImage(done, video) {
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = '.png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp';
+    inp.accept = '.png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp' + (video ? ',.mp4,.m4v,.webm,video/mp4,video/webm' : '');
     inp.addEventListener('change', () => {
       const f = inp.files && inp.files[0];
       if (!f) return;
+      const vtype = video && (VID_TYPES[(f.name.split('.').pop() || '').toLowerCase()] || (Object.values(VID_TYPES).includes(f.type) ? f.type : ''));
+      if (vtype) {
+        if (f.size > VID_MAX) { setStatus(`“${f.name}” is ${(f.size / 1048576).toFixed(1)} MB: background videos can be up to 50 MB (a short loop: export it as MP4 / H.264)`, 'err'); return; }
+        const u = URL.createObjectURL(f), v = document.createElement('video');
+        v.muted = true; v.preload = 'metadata';
+        v.onloadedmetadata = () => {
+          const dim = { w: v.videoWidth, h: v.videoHeight }; URL.revokeObjectURL(u);
+          if (!dim.w || !dim.h) { setStatus(`“${f.name}” has no picture this app can play (use MP4 with H.264, or WebM)`, 'err'); return; }
+          const rd = new FileReader();
+          rd.onload = async () => {
+            const raw = String(rd.result || ''), id = await addMedia(f.name, `data:${vtype};base64,` + raw.slice(raw.indexOf(',') + 1), dim);
+            if (!id) { setStatus(`“${f.name}” could not be read as a video`, 'err'); return; }
+            done(id, S.fire.media[id]);
+          };
+          rd.onerror = () => setStatus(`Could not read “${f.name}”`, 'err');
+          rd.readAsDataURL(f);
+        };
+        v.onerror = () => { URL.revokeObjectURL(u); setStatus(`“${f.name}” can't be played here (use MP4 with H.264, or WebM)`, 'err'); };
+        v.src = u;
+        return;
+      }
       const type = IMG_TYPES[(f.name.split('.').pop() || '').toLowerCase()] || (Object.values(IMG_TYPES).includes(f.type) ? f.type : '');
       if (!type) { setStatus(`“${f.name}” is not a PNG, SVG, JPEG or WebP picture`, 'err'); return; }
       if (f.size > IMG_MAX) { setStatus(`“${f.name}” is ${(f.size / 1048576).toFixed(1)} MB: pictures can be up to 25 MB`, 'err'); return; }
@@ -4061,11 +4093,12 @@
     inp.click();
   }
   // Lightness of a background picture: -100 (darker) .. 100 (lighter), a black / white veil over the picture (up to 85 %); 0 = as it is. Size and position lists repeat, so the veil covers exactly the picture.
+  const shadeCol = (v) => { v = Number(v) || 0; return v ? `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})` : 'transparent'; };      // Lightness over a video background
   const shadeImg = (img, v) => { v = Number(v) || 0; if (!v) return img; const c = `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})`; return `linear-gradient(${c},${c}), ${img}`; };
   // CSS for a background picture in a box; k = size factor (cell px / 60) for Center and Top left
   function bgCss(bg, k) {
     const m = bg && bg.media && S.fire.media[bg.media];
-    if (!m) return null;
+    if (!m || isVid(m)) return null;          // a video is drawn by bgVideo(), not as a CSS background
     const url = mediaUrl(bg.media), sz = `${Math.round(m.w * k)}px ${Math.round(m.h * k)}px`;
     return { backgroundImage: shadeImg(`url('${url}')`, bg.shade), backgroundRepeat: 'no-repeat', backgroundSize: bg.fit === 'stretch' ? '100% 100%' : sz, backgroundPosition: bg.fit === 'center' ? 'center' : '0 0' };
   }
@@ -4132,7 +4165,7 @@
     const g = out.grid = GRID_NAMES[src.grid] ? Number(src.grid) : 1;
     if (isObj(src.media)) {                  // pictures used by page backgrounds and Graphic elements
       for (const [k, m] of Object.entries(src.media).slice(0, 300)) {
-        if (!/^[\w-]{1,24}$/.test(k) || !isObj(m) || typeof m.data !== 'string' || !IMG_DATA.test(m.data) || m.data.length > IMG_MAX * 1.4) continue;
+        if (!/^[\w-]{1,24}$/.test(k) || !isObj(m) || typeof m.data !== 'string' || !(IMG_DATA.test(m.data) ? m.data.length <= IMG_MAX * 1.4 : VID_DATA.test(m.data) && m.data.length <= VID_MAX * 1.4)) continue;
         out.media[k] = { name: String(m.name ?? '').slice(0, 120), type: m.data.slice(5, m.data.indexOf(';')), w: clamp(Math.round(fnum(m.w, 300)), 1, 20000), h: clamp(Math.round(fnum(m.h, 150)), 1, 20000), data: m.data };
       }
     }
@@ -4448,10 +4481,13 @@
     const pg = S.fire.pages.find((p) => p.id === curPage()), bgk = cell * g / PX_CELL, inFrame = fr.ratio !== 'off';
     const bgc = pg && bgCss(pg.bg, bgk), scr = $('#fireScroll');
     for (const k of ['backgroundImage', 'backgroundRepeat', 'backgroundSize', 'backgroundPosition']) scr.style[k] = !inFrame && bgc ? bgc[k] : '';
-    const bgBlur = bgc ? (pg.bg.blur || 0) * bgk : 0;
+    const bgvm = pg && pg.bg && isVid(S.fire.media[pg.bg.media]) ? S.fire.media[pg.bg.media] : null, bgAny = bgc || bgvm;
+    const bgBlur = bgAny ? (pg.bg.blur || 0) * bgk : 0;
     const bgHtml = (inFrame && bgc ? `<div class="fbg" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px;${cssText(bgc)}"></div>` : '')
-      + (bgc ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '')
+      + (inFrame && bgvm ? `<div class="fbgv" style="left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px"></div>` : '')
+      + (bgAny ? `<i class="fblur fpgblur" style="${inFrame ? `left:${fr.x * cell}px;top:${fr.y * cell}px;width:${fr.w * cell}px;height:${fr.h * cell}px` : `left:0;top:0;width:${Math.max(cols * cell, scr.clientWidth)}px;height:${Math.max(rows * cell, scr.clientHeight)}px`};${blurCss(bgBlur)}"></i>` : '')
       + (edit && bgBlur > 0 ? '<i class="fgridl"></i>' : '');     // the blur also blurs the grid lines under it: draw them again on top, sharp
+    const keepVid = E.bgVid && E.bgVid.isConnected ? E.bgVid : null; if (keepVid) keepVid.remove();     // the video survives the redraw (keeps playing where it was)
     grid.innerHTML = bgHtml + shown.map((it) => {
       const st = `left:${(it.x - vx) * cell}px;top:${(it.y - vy) * cell}px;width:${it.w * cell}px;height:${it.h * cell}px;--rr:${roundPx(it.w * cell, it.h * cell, cell)}px;--fc:${it.color};--on:${contrastOn(it.color)}${it.trans ? ';--fo:' + (100 - it.trans) / 100 : ''}${lvars(it)}`;
       const sel = (edit && (fireSel === it.id || inMulti(it.id) || (it.kind === 'deck' && (fireSel || '').startsWith(it.id + SUBSEP))) ? ' sel' : '') + (it.hidden ? ' ghost' : '') + (it.enabled ? '' : ' disabled');
@@ -4486,6 +4522,7 @@
         ${it.showValue ? `<span class="fval">${fmtSlider(it, it.value)}</span>` : ''}${dis}${edit ? rzHtml(it) : ''}</div>`;
     }).join('') + (frOn ? frameHtml(cell) : '') || bgHtml || (items.length ? (edit ? '<div class="fire-empty">This page is empty. Add elements with the <b>＋</b> buttons above, or move elements here from their Properties (Page).</div>' : '') : '<div class="fire-empty">Nothing here yet. Turn on <b>✎ Edit</b>, then add a <b>＋ Button</b>, a <b>＋ Macro</b>, a <b>＋ Fader</b>, a <b>＋ Knob</b>, a <b>＋ Monitor</b>, <b>＋ Text</b> or a <b>＋ Graphic</b>, or plug in a <b>Stream Deck</b>.</div>');
     if (edit) grid.insertAdjacentHTML('beforeend', `<i class="forg v" style="left:${ORGC(g) * cell}px"></i><i class="forg h" style="top:${ORGC(g) * cell}px"></i><span class="forg t" style="left:${ORGC(g) * cell + 4}px;top:${ORGC(g) * cell + 2}px">0,0</span>`);
+    bgVideo(bgvm && pg.bg, bgvm, inFrame, scr, bgk);
     if (fireCentre && edit && scr && scr.clientWidth) { fireCentre = false; scr.scrollLeft = ORGC(g) * cell - scr.clientWidth / 2; scr.scrollTop = ORGC(g) * cell - scr.clientHeight / 2; }
     else if (!edit) { fireCentre = true; if (scr) { scr.scrollLeft = 0; scr.scrollTop = 0; } }
     renderFireList();
@@ -5347,17 +5384,37 @@
   WOTL.injectCss();
   window.native.onWoShow(woOnShow); window.native.onWoState(woOnState);
   // ---- nothing selected: the page's own properties (background picture)
+  // Page background video: one muted, looping <video> kept across redraws. In a screen frame it sits in the frame box (in the grid);
+  // with no frame it fills the visible Surface area (a sticky layer at the top of the scroll area, under the grid).
+  // Center / Top left show it at its own size for a 60 px cell, like a picture; Lightness is a see-through layer over it.
+  function bgVideo(bg, m, inFrame, scr, k) {
+    let host = scr.querySelector(':scope > .fbgvl');
+    if (!bg) { if (E.bgVid) { E.bgVid.pause(); E.bgVid.remove(); E.bgVid.removeAttribute('src'); E.bgVid.load(); E.bgVid = null; E.bgVidId = ''; } if (host) host.remove(); return; }
+    if (inFrame) { if (host) host.remove(); host = $('#fireGrid .fbgv'); }
+    else if (!host) { host = document.createElement('div'); host.className = 'fbgvl'; scr.prepend(host); }
+    if (!inFrame) { const w = scr.clientWidth, h = scr.clientHeight; Object.assign(host.style, { width: w + 'px', height: h + 'px', marginBottom: -h + 'px' }); }
+    let v = E.bgVid;
+    if (!v) { v = E.bgVid = document.createElement('video'); v.className = 'fbgvid'; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.disablePictureInPicture = true; }
+    if (E.bgVidId !== bg.media) { E.bgVidId = bg.media; v.src = mediaUrl(bg.media); }
+    const fit = bg.fit === 'stretch' ? 'left:0;top:0;width:100%;height:100%;object-fit:fill'
+      : `width:${Math.round(m.w * k)}px;height:${Math.round(m.h * k)}px;object-fit:fill;` + (bg.fit === 'center' ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : 'left:0;top:0');
+    v.style.cssText = fit;
+    let sh = host.querySelector(':scope > .fbgshade'); if (!sh) { sh = document.createElement('i'); sh.className = 'fbgshade'; host.appendChild(sh); }
+    sh.style.background = shadeCol(bg.shade);
+    host.prepend(v);
+    if (v.paused) v.play().catch(() => { /* not ready yet: autoplay starts it */ });
+  }
   function pageInspHtml() {
     const pg = S.fire.pages.find((p) => p.id === curPage()), bg = pg && pg.bg, m = bg && S.fire.media[bg.media];
     return `<div class="ihead">Page · ${esc(pg ? pg.name : '')}</div>
       <div class="mk-head"><h2>Background</h2></div>
-      ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(bg.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No background picture on this page.</p>'}
-      <div class="acts"><button class="btn small" data-pgbg="pick">${m ? 'Replace picture…' : '＋ Upload picture…'}</button>${m ? '<button class="btn small" data-pgbg="clear">✕ Remove</button>' : ''}</div>
+      ${m ? `<div class="imgthumb">${isVid(m) ? `<video src="${esc(mediaUrl(bg.media))}" muted loop autoplay playsinline></video>` : `<img src="${esc(mediaUrl(bg.media))}" alt="">`}<small>${isVid(m) ? 'Video · ' : ''}${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No background picture or video on this page.</p>'}
+      <div class="acts"><button class="btn small" data-pgbg="pick">${m ? 'Replace…' : '＋ Upload picture or video…'}</button>${m ? '<button class="btn small" data-pgbg="clear">✕ Remove</button>' : ''}</div>
       ${m ? `<label>Fit <select data-pgbg="fit">${Object.keys(BG_FITS).map((k) => `<option value="${k}"${bg.fit === k ? ' selected' : ''}>${BG_FITS[k]}</option>`).join('')}</select></label>
       <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-pgbg="blur" value="${bg.blur || 0}"><b>${bg.blur || 0}</b></span></label>
       <label title="Left: darker, right: lighter, middle: as the picture is. Double-click to reset">Lightness <span class="rangev"><input type="range" min="-100" max="100" step="1" data-pgbg="shade" value="${bg.shade || 0}"><b>${bg.shade || 0}</b></span></label>
       ${S.fire.pages.length > 1 ? '<div class="acts"><button class="btn small" data-pgbg="all">Use on every page</button></div>' : ''}` : ''}
-      <p class="hint">PNG, JPEG, WebP or SVG. Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Surface area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
+      <p class="hint">PNG, JPEG, WebP or SVG, or a video (MP4 with H.264 is best: it plays on every PC, Mac and iPad; WebM also works; up to 50 MB, plays muted and loops). Fills the screen frame when one is set (Frame, in the page bar), otherwise the whole Surface area. The picture is saved inside the project file. Center and Top left show it at its own size (it grows and shrinks with the grid).</p>`;
   }
   // the Mode + actions part shared by a button and a text that acts as a button
   function btnBodyHtml(it, deck) {
@@ -6625,7 +6682,7 @@
   function remoteLayoutPayload() {
     return {
       layout: { rpx: cleanDefaults(S.defaults).rpx, pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
-        media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h }])),     // picture sizes; the pictures themselves come from /media/<id>
+        media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h, type: m.type }])),     // picture sizes; the pictures themselves come from /media/<id>
         items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign({ page: it.page }, it.kind === 'deck'
         ? { id: it.id, kind: 'deck', x: it.x, y: it.y, w: it.w, h: it.h, color: it.color, html: deckHtml(it, '', false, '') }      // a picture of the Stream Deck (labels, colours, knobs) for the Show window / remote
         : it.kind === 'text'
@@ -7173,13 +7230,13 @@
       const it = cur(), f = e.target.dataset.ff;
       if (e.target.dataset.pgbg === 'shade') {         // page background lightness: live while dragging
         const pg = S.fire.pages.find((p) => p.id === curPage()), v = clamp(Math.round(Number(e.target.value) || 0), -100, 100);
-        if (pg && pg.bg) { pg.bg.shade = v; const bi = bgCss(pg.bg, 1); if (bi) { const sc = $('#fireScroll'), fb = $('.fbg', grid); if (sc && sc.style.backgroundImage) sc.style.backgroundImage = bi.backgroundImage; if (fb) fb.style.backgroundImage = bi.backgroundImage; } queueRemoteLayout(); scheduleSave(); }
+        if (pg && pg.bg) { pg.bg.shade = v; const vs = $('#fireScroll .fbgshade'); if (vs) vs.style.background = shadeCol(v); const bi = bgCss(pg.bg, 1); if (bi) { const sc = $('#fireScroll'), fb = $('.fbg', grid); if (sc && sc.style.backgroundImage) sc.style.backgroundImage = bi.backgroundImage; if (fb) fb.style.backgroundImage = bi.backgroundImage; } queueRemoteLayout(); scheduleSave(); }
         const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = v;
         return;
       }
       if (e.target.dataset.pgbg === 'blur') {         // page background blur: live while dragging
         const pg = S.fire.pages.find((p) => p.id === curPage()), v = clamp(Math.round(Number(e.target.value) || 0), 0, 40);
-        if (pg && pg.bg) { pg.bg.blur = v; const l = $('.fpgblur', grid); if (l) l.style.cssText = l.style.cssText.replace(/;?\s*(-webkit-)?backdrop-filter:[^;]*/g, '') + ';' + blurCss(v * fireCell() * gridN() / PX_CELL); queueRemoteLayout(); scheduleSave(); }
+        if (pg && pg.bg) { pg.bg.blur = v; const l = $('.fpgblur', grid); if (l) { l.style.cssText = l.style.cssText.replace(/;?\s*(-webkit-)?backdrop-filter:[^;]*/g, '') + ';' + blurCss(v * fireCell() * gridN() / PX_CELL); if (S.ui.fireEdit && v > 0 && !$('.fgridl', grid)) l.insertAdjacentHTML('afterend', '<i class="fgridl"></i>'); } queueRemoteLayout(); scheduleSave(); }
         const b = e.target.parentElement.querySelector('b'); if (b) b.textContent = v;
         return;
       }
@@ -7339,7 +7396,7 @@
       const pb = e.target.closest('button[data-pgbg]');
       if (pb) {
         const a = pb.dataset.pgbg;
-        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch', blur: pg.bg ? pg.bg.blur || 0 : 0, shade: pg.bg ? pg.bg.shade || 0 : 0 }; }); setStatus(`Background: ${m.name}`); });
+        if (a === 'pick') pickImage((id, m) => { setPageBg((pg) => { pg.bg = { media: id, fit: pg.bg ? pg.bg.fit : 'stretch', blur: pg.bg ? pg.bg.blur || 0 : 0, shade: pg.bg ? pg.bg.shade || 0 : 0 }; }); setStatus(`Background: ${m.name}`); }, true);
         else if (a === 'clear') setPageBg((pg) => { delete pg.bg; });
         else if (a === 'all') { const pg = S.fire.pages.find((p) => p.id === curPage()); if (pg && pg.bg) { S.fire.pages.forEach((p) => { p.bg = Object.assign({}, pg.bg); }); renderFire(); scheduleSave(); setStatus('Background used on every page'); } }
         return;
