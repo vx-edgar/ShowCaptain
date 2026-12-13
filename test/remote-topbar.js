@@ -26,6 +26,13 @@ app.whenReady().then(async () => {
   rw.setContentSize(1600, 1200); await sleep(800);
   const b = await m();
   check('bigger screen: the top bar stays the same, the page bar keeps its 4.8 %', Math.abs(b.h - a.h) < 2 && b.tc === a.tc && Math.abs(b.p / b.vh - 0.048) < 0.006, b);
+  const top = () => rrun(`(() => { const h = document.querySelector('header'), cs = getComputedStyle(h), v = (q) => getComputedStyle(document.querySelector(q)).display !== 'none'; return { bg: cs.backgroundColor, line: cs.borderBottomWidth, dev: v('#dmBtn'), tc: v('#tc'), pill: v('#pill'), lbl: v('#lbl'), brand: v('header .brand'), lock: v('#lockBtn') }; })()`);
+  const t1 = await top();
+  check('no grey top bar and no Devices button; the timecode shows by default', t1.bg === 'rgba(0, 0, 0, 0)' && t1.line === '0px' && !t1.dev && t1.tc && t1.pill && t1.lock, t1);
+  await mrun(`(() => { const c = document.querySelector('#firePages [data-pa=tcbar]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); 0 })()`); await sleep(1200);
+  const t2 = await top();
+  check('"Timecode in Show window and remote" off: name, timecode, state and status hide; Lock stays', !t2.tc && !t2.pill && !t2.lbl && !t2.brand && t2.lock, t2);
+  check('the setting is saved with the project', await mrun(`__sc.S.fire.tcbar === false`));
   console.log(failed ? '\nFAILED' : '\nall remote-topbar checks passed');
   app.exit(failed ? 1 : 0);
 });

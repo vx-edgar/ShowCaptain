@@ -4286,6 +4286,7 @@
       out.folders.push({ id, page: f.page, name: String(f.name ?? '').slice(0, 40).trim() || 'Folder', open: f.open !== false });
     }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
+    out.tcbar = src.tcbar !== false;         // timecode status (name, timecode, STOPPED, status text) at the top of the Show window and the remote
     out.schedule = SCSched.clean(src.schedule);   // Schedule: times that press Surface buttons, play cues or run their own commands
     out.schedule.items.forEach((e) => { e.actions = e.actions.map(cleanStep).filter(Boolean).slice(0, 100); });
     if (isObj(src.frame)) out.frame = cleanFrame(src.frame, g);     // a file from before per-page frames: one frame for the whole Surface (copied to every page below)
@@ -4711,6 +4712,7 @@
         <label class="fpg-frame" title="How finely elements snap when you move and resize them">Grid <select data-pa="grid">${Object.keys(GRID_NAMES).map((k) => `<option value="${k}"${Number(k) === gridN() ? ' selected' : ''}>${GRID_NAMES[k]}</option>`).join('')}</select></label>
         <label class="fpg-frame" title="Outline of the screen this Surface is made for">Frame <select data-pa="frame">${Object.keys(FRAME_NAMES).map((k) => `<option value="${k}"${k === fr ? ' selected' : ''}>${FRAME_NAMES[k]}</option>`).join('')}</select></label>
         <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Surface page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
+        <label class="check" title="Show the timecode, its state and status text at the top of the Show window and the iPad / web remote"><input type="checkbox" data-pa="tcbar"${S.fire.tcbar !== false ? ' checked' : ''}> Timecode in Show window and remote</label>
       </div>` : '');
   }
   async function firePageAct(a) {
@@ -6800,7 +6802,7 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { rpx: cleanDefaults(S.defaults).rpx, pages: S.fire.pages, nav: S.fire.nav, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
+      layout: { rpx: cleanDefaults(S.defaults).rpx, pages: S.fire.pages, nav: S.fire.nav, tcbar: S.fire.tcbar !== false, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
         media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h, type: m.type }])),     // picture sizes; the pictures themselves come from /media/<id>
         items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign({ page: it.page }, it.kind === 'deck'
         ? { id: it.id, kind: 'deck', x: it.x, y: it.y, w: it.w, h: it.h, color: it.color, html: deckHtml(it, '', false, '') }      // a picture of the Stream Deck (labels, colours, knobs) for the Show window / remote
@@ -7121,6 +7123,7 @@
       const a = e.target.dataset.pa;
       if (a === 'frame') setFrameRatio(e.target.value);
       else if (a === 'grid') setGrid(e.target.value);
+      else if (a === 'tcbar') { S.fire.tcbar = e.target.checked; queueRemoteLayout(); scheduleSave(); setStatus(S.fire.tcbar ? 'Timecode shown at the top of the Show window and remote' : 'Timecode hidden in the Show window and remote'); }
       else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Surface page” buttons still switch pages)'); }
     });
     $$('#fireMode button').forEach((b) => b.addEventListener('click', () => {

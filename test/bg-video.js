@@ -47,7 +47,8 @@ app.whenReady().then(async () => {
   await ipad.webContents.session.clearStorageData();
   await ipad.loadURL(`http://127.0.0.1:${PORT}/`); await sleep(500);
   await ipad.webContents.executeJavaScript(`(() => { document.getElementById('pinIn').value = '${PIN}'; document.getElementById('pinForm').requestSubmit(); })()`); await sleep(2500);
-  const R = await ipad.webContents.executeJavaScript(`(() => { const l = document.getElementById('bgvl'), v = l.querySelector('video'), r = l.getBoundingClientRect(); return { show: getComputedStyle(l).display, v: !!v, playing: !!v && !v.paused, w: v && v.videoWidth, shade: l.querySelector('.bgvshade').style.background, full: r.width === innerWidth && r.height === innerHeight }; })()`);
+  const R = await ipad.webContents.executeJavaScript(`(() => { const l = document.getElementById('bgvl'), v = l.querySelector('video'), r = l.getBoundingClientRect(); return { show: getComputedStyle(l).display, v: !!v, playing: !!v && !v.paused, w: v && v.videoWidth, shade: l.querySelector('.bgvshade').style.background, full: r.width === innerWidth && r.height === innerHeight, root: getComputedStyle(document.documentElement).backgroundColor }; })()`);
+  check('iPad: the strip under Safari\'s bottom bar is dark, not grey', R.root === 'rgb(0, 0, 0)', R.root);
   check('the remote page plays it behind the buttons, with the same Lightness', R.show === 'block' && R.v && R.playing && R.w === 160 && /rgba\(0, 0, 0/.test(R.shade) && R.full, R);
   ipad.destroy();
   await run(`(() => { document.querySelector('#fireInsp [data-pgbg=clear]').click(); })()`); await sleep(200);

@@ -303,6 +303,11 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
 #dmClose { position:absolute; top:.5rem; right:.7rem; }
 #dmOv .dmmain, #dmOv .dmpane { -webkit-user-select:text; user-select:text; touch-action:pan-y; }
 #dmOv .dmq { font-size:16px; }
+/* Top bar (Edgar 2026-12-13): no grey bar, no Devices button; the timecode status can be switched off on the PC (Page tools) */
+html:root body header { background:transparent; border-bottom:0; -webkit-backdrop-filter:none; backdrop-filter:none; }
+#dmBtn { display:none !important; }
+body.notc header .brand, body.notc header .tc, body.notc header .pill, body.notc header .lbl { display:none; }
+body.notc header { justify-content:flex-end; }
 </style>
 </head>
 <body data-state="stopped">
@@ -452,6 +457,7 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
   function setLayout(L) {
     S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
     S.rpx = Number.isFinite(Number(L.rpx)) ? Math.max(0, Math.min(60, Number(L.rpx))) : 10;
+    document.body.classList.toggle('notc', L.tcbar === false);       // "Timecode in Show window and remote" off on the PC
     S.nav = L.nav !== false; S.legacyFrame = L.frame || null; S.org = Number(L.org) > 0 ? Number(L.org) : 0; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
     S.media = L.media && typeof L.media === 'object' ? L.media : {};
     pickItems();
@@ -550,6 +556,9 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
     const bgItem = full ? null : S.items.find((it) => it.kind === 'image' && it.fit === 'stretch' && S.media[it.media] && it.x <= ox && it.y <= oy && it.x + it.w >= ox + cols && it.y + it.h >= oy + rows);
     const bgSrc = full ? bg.media : bgItem ? bgItem.media : '', vid = !!(bm && /^video\//.test(bm.type || ''));     // a video background: drawn by #bgvl below
     document.body.classList.toggle('hasbg', !!bgSrc);
+    // iPad Safari paints the strip under its (hidden) bottom bar with the page's root colour: dark under a picture / video, not the grey theme colour.
+    // shortcut: one fixed dark colour, a light picture gets a dark strip; sample the picture's bottom edge if that shows up.
+    document.documentElement.style.backgroundColor = bgSrc || vid ? '#000' : '';
     const shadeImg = (img, v) => { v = Number(v) || 0; if (!v) return img; const c = `rgba(${v < 0 ? '0,0,0' : '255,255,255'},${(Math.abs(v) * 0.0085).toFixed(3)})`; return `linear-gradient(${c},${c}), ${img}`; };      // page background lightness, same as the Surface
     bgl.style.backgroundImage = bgSrc && !(full && vid) ? shadeImg(`url("${mediaSrc(bgSrc)}")`, full ? bg.shade : 0) : '';
     bgl.style.opacity = bgItem ? (Number(bgItem.opacity) || 0) / 100 : '';
