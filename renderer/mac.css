@@ -324,3 +324,5 @@ html[data-flavor="mac"] #devBody .mdcard.sel { margin-bottom: 0; border-radius: 
 html[data-flavor="mac"] #devBody .mdcard.sel ~ .devrow[data-kind].mdopen { margin-top: 0; border-color: var(--accent); border-top: 0; border-radius: 0 0 12px 12px; padding-top: 30px; }
 html[data-flavor="mac"] #devBody .mdcard.sel ~ .devrow[data-kind].mdopen:has(+ .devrow.sub.mdopen) { border-radius: 0; }
 html[data-flavor="mac"] #devBody .mdcard.sel ~ .devrow.sub[data-kind].mdopen { padding-top: 6px; }
+/* Page tools pop-up opens above the Properties panel (Edgar 2026-12-13) */
+html[data-flavor="mac"] .firepage.editing .fire-pages.mac-pgt-open { z-index: 40; }
