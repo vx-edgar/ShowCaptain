@@ -16,7 +16,8 @@ const check = (name, ok, extra) => { console.log((ok ? '  ok  ' : 'FAIL  ') + na
 process.on('unhandledRejection', (e) => { console.log('FAIL  exception: ' + (e && e.message)); app.exit(1); });
 const main = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible())[0];
 app.whenReady().then(async () => {
-  await sleep(2000);
+  for (let i = 0; i < 60 && !main(); i++) await sleep(500);
+  await sleep(1500);
   let w = main(); w.maximize(); await sleep(600);
   check('window is maximized to start', w.isMaximized());
   await w.webContents.executeJavaScript(`window.native.modeGo('cue')`); await sleep(3500);
