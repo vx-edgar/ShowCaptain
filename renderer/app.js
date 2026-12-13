@@ -5432,7 +5432,7 @@
         ${stepsSectionHtml(it.actions, 'No commands yet. Add the commands that switch it ON (for example Freeze), or insert a preset.', { fire: true, deck: !!deck })}
         <div class="mk-head"><h2>When switched OFF</h2><span class="muted">${(it.offActions || []).length} action${(it.offActions || []).length === 1 ? '' : 's'}</span></div>
         ${stepsSectionHtml(it.offActions || [], 'No commands yet. Add the commands that switch it OFF (for example Unfreeze), or insert a preset.', { fire: true, off: true, deck: !!deck })}` : stepsSectionHtml(it.actions, 'No actions yet. Link a cue above, or add WATCHOUT / Resolume / Hive / PJLink / OSC / TCP / UDP / HTTP / transport steps and waits below.', { fire: true, toggle: it.mode === 'toggle', deck: !!deck })}
-        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
+        <i class="isec-m" data-s="end"></i><div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="savepreset">★ Save as preset</button>${deck ? '<button class="btn" data-fa="del">✕ Clear this key</button>' : it.kind === 'text' ? '' : '<button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button>'}</div>${companionHtml(it)}
         <datalist id="pjCmds">${PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('')}</datalist>`;
   }
   // ---- Text and Graphic elements
@@ -5443,16 +5443,16 @@
         <label title="Distance from the centre (0,0), in cells. Negative = left of it">X <input type="number" step="1" data-ff="px" value="${it.x - ORGC()}"></label>
         <label title="Distance from the centre (0,0), in cells. Negative = above it">Y <input type="number" step="1" data-ff="py" value="${it.y - ORGC()}"></label>
       </div>`;
-    const tail = `<div class="mk-head"><h2>Layer</h2></div>
+    const tail = `<i class="isec-m" data-s="design"></i><div class="mk-head"><h2>Layer</h2></div>
       <div class="acts"><button class="btn small" data-fa="front" title="Draw it on top of the other elements">Bring to front</button><button class="btn small" data-fa="back" title="Draw it behind the other elements">Send to back</button></div>
       <p class="hint">${isBtn(it) ? 'This ' + KIND_NAME[it.kind].toLowerCase() + ' works as a button in Show mode and on the remote.' : KIND_NAME[it.kind] + ' elements are only drawn: in Show mode and on the remote, presses go straight through to the buttons and faders under them.'}</p>
-      <div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+      <i class="isec-m" data-s="end"></i><div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
     const vis = `<label class="check"><input type="checkbox" data-ff="visible"${it.hidden ? '' : ' checked'}> Visible</label>`;
     if (it.kind === 'text') {
       const cols = ['#ffffff', '#000000', ...FIRE_COLORS];
       const sw = cols.map((c) => `<button class="swatch${it.color === c ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('');
       const seg = (key, opts) => `<div class="seg tseg" role="group">${opts.map(([v, l, t]) => `<button data-tset="${key}" data-v="${v}" class="${String(it[key]) === String(v) ? 'on' : ''}" title="${t}">${l}</button>`).join('')}</div>`;
-      return `<div class="ihead">Text</div>
+      return `<div class="ihead">Text</div><i class="isec-m" data-s="design"></i>
         <label>Text <textarea data-ff="text" rows="3" spellcheck="false">${esc(it.text)}</textarea></label>
         ${pageSel}${vis}
         <div class="mk-head"><h2>Style</h2></div>
@@ -5467,13 +5467,13 @@
         </div>
         <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
         <p class="hint">The font list shows every text font installed on this PC, each in its own face (symbol and icon fonts are left out). The iPad uses the same font if it has it, otherwise its own.</p>
-        <div class="mk-head"><h2>Button</h2></div>
+        <i class="isec-m" data-s="func"></i><div class="mk-head"><h2>Button</h2></div>
         <label class="check" title="In Show mode and on the remote, a tap on this text runs the actions below"><input type="checkbox" data-ff="btn"${it.btn ? ' checked' : ''}> Acts as button</label>
         ${it.btn ? btnBodyHtml(it, null) + '<datalist id="pjCmds">' + PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('') + '</datalist>' : '<p class="hint">Tick to make this text press like a button: pick what it does (cue, WATCHOUT, Resolume, OSC…) just like a button.</p>'}
-        ${sizes}${tail}`;
+        <i class="isec-m" data-s="design"></i>${sizes}${tail}`;
     }
     const m = S.fire.media[it.media];
-    return `<div class="ihead">Graphic</div>
+    return `<div class="ihead">Graphic</div><i class="isec-m" data-s="design"></i>
       <label>Name <input type="text" data-ff="label" value="${esc(it.label)}" spellcheck="false"></label>
       ${m ? `<div class="imgthumb"><img src="${esc(mediaUrl(it.media))}" alt=""><small>${esc(m.name)} · ${m.w} × ${m.h}</small></div>` : '<p class="hint">No picture yet.</p>'}
       <div class="acts"><button class="btn small" data-fa="imgpick">${m ? 'Replace picture…' : '＋ Choose picture…'}</button>${m ? '<button class="btn small" data-fa="imgratio" title="Set the height so the box has the picture’s shape">Match picture shape</button>' : ''}</div>${xfCtlHtml(it)}
@@ -5482,10 +5482,10 @@
       <label>Opacity <span class="rangev"><input type="range" min="0" max="100" step="5" data-ff="opacity" value="${it.opacity}"><b>${it.opacity}%</b></span></label>
       <label>Blur <span class="rangev"><input type="range" min="0" max="40" step="1" data-ff="blur" value="${it.blur || 0}"><b>${it.blur || 0}</b></span></label>
       <label class="check" title="Behind everything. In Edit mode clicks and the drag-box go through it, so you can select the elements on top. Select it from the Elements list to change it."><input type="checkbox" data-ff="bg"${it.bg ? ' checked' : ''}> Background</label>
-      <div class="mk-head"><h2>Button</h2></div>
+      <i class="isec-m" data-s="func"></i><div class="mk-head"><h2>Button</h2></div>
       <label class="check" title="In Show mode and on the remote, a tap on this graphic runs the actions below"><input type="checkbox" data-ff="btn"${it.btn ? ' checked' : ''}> Acts as button</label>
       ${it.btn ? btnBodyHtml(it, null) + '<datalist id="pjCmds">' + PJ_COMMANDS.map((x) => `<option value="${x}"></option>`).join('') + '</datalist>' : '<p class="hint">Tick to make this graphic press like a button: pick what it does just like a button.</p>'}
-      <p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file. Blur softens the picture (Gaussian), e.g. behind buttons.</p>
+      <i class="isec-m" data-s="design"></i><p class="hint">PNG, SVG, JPEG or WebP. The picture is saved inside the project file. Blur softens the picture (Gaussian), e.g. behind buttons.</p>
       ${sizes}${tail}`;
   }
   // ---- font picker (like Word's): a scrolling list of the installed text fonts, each drawn in its own face.
@@ -5722,7 +5722,26 @@
       <div class="multigrid">${alignHtml()}${rows}</div>
       <div class="acts"><button class="btn" data-mmact="one">Select only the first</button><button class="btn" data-mmact="del">✕ Remove ${items.length}</button></div>`;
   }
-  function renderFireInsp() {
+  // Properties of an element in two folding sections, Design (look, size, place) and Function (what it does). The HTML marks where each
+  // part starts with an <i class="isec-m"> marker; parts marked "end" (Duplicate / Delete…) stay below both. Open / closed is remembered.
+  let isecOpen = (() => { try { return JSON.parse(localStorage.getItem('sc-isec')) || {}; } catch (e) { return {}; } })();
+  function inspSections(el) {
+    const marks = $$(':scope > .isec-m', el); if (!marks.length) return;
+    const sec = {}, mk = (k, title) => { const d = document.createElement('details'); d.className = 'isec'; d.dataset.isec = k; d.open = isecOpen[k] !== false;
+      d.innerHTML = `<summary>${title}</summary><div class="isec-body"></div>`; d.addEventListener('toggle', () => { isecOpen[k] = d.open; try { localStorage.setItem('sc-isec', JSON.stringify(isecOpen)); } catch (e) { /* private window */ } }); return d; };
+    let into = null;
+    for (const n of Array.from(el.childNodes)) {
+      if (n.nodeType === 1 && n.classList.contains('isec-m')) {
+        const k = n.dataset.s;
+        if (k === 'end') into = null;
+        else { if (!sec[k]) { sec[k] = mk(k, k === 'design' ? 'Design' : 'Function'); n.before(sec[k]); } into = sec[k].lastChild; }
+        n.remove(); continue;
+      }
+      if (into) into.appendChild(n);
+    }
+  }
+  function renderFireInsp() { renderFireInsp0(); const el = $('#fireInsp'); if (el) inspSections(el); }
+  function renderFireInsp0() {
     if ($('#fontPop') && !(fireSel && fireItem(fireSel) && fireItem(fireSel).kind === 'text')) closeFontPicker();
     const el = $('#fireInsp');
     const it = S.ui.fireEdit && fireSel ? fireItem(fireSel) : null;
@@ -5750,7 +5769,7 @@
         <label class="check"><input type="checkbox" data-ff="enabled"${it.enabled ? ' checked' : ''}> Enabled</label>
         <label class="check" title="A locked element cannot be dragged or resized by accident"><input type="checkbox" data-ff="locked"${it.locked ? ' checked' : ''}> Locked</label>
       </div>
-      <div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
+      <i class="isec-m" data-s="design"></i><div class="swatches">${sw}<input type="color" data-ff="color" value="${it.color}" title="Custom colour"></div>
       ${it.trans !== undefined ? `<label title="How see-through the element is: 0 = solid, 100 = invisible. Snaps to 0 / 25 / 50 / 75 / 100">Transparency <span class="rangev"><input type="range" min="0" max="100" step="25" list="transTicks" data-ff="trans" value="${it.trans}"><b>${it.trans}%</b></span><datalist id="transTicks"><option value="0"></option><option value="25"></option><option value="50"></option><option value="75"></option><option value="100"></option></datalist></label>` : ''}
       ${iconPickHtml(it)}
       ${['button', 'macro', 'slider', 'knob', 'icon'].includes(it.kind) ? `<label title="Where the label is drawn: on the button, or outside it above / below">Label position <select data-ff="lpos"><option value=""${it.lpos ? '' : ' selected'}>Inside</option><option value="top"${it.lpos === 'top' ? ' selected' : ''}>Above the button</option><option value="bottom"${it.lpos === 'bottom' ? ' selected' : ''}>Below the button</option></select></label><div class="grid2">${it.kind === 'button' || it.kind === 'macro' ? `<label title="Label text size, % of the button height (this element only)">Label size % <input type="number" min="5" max="40" data-ff="lsz" value="${it.lsz || 15}"></label><label title="Icon size, % of the button height (this element only)">Icon size % <input type="number" min="20" max="100" data-ff="isz" value="${it.isz || 60}"></label>` : ''}<label title="Gap between button and an outside label, % of the button height">Label gap % <input type="number" min="0" max="15" data-ff="lpd" value="${it.lpd !== undefined ? it.lpd : 3}"></label></div>` : ''}${it.kind === 'button' || it.kind === 'macro' ? `<label class="check" title="A small line under the label naming what the button runs (device, cue, buttons it presses)"><input type="checkbox" data-ff="showSub"${it.showSub ? ' checked' : ''}> Show what it runs</label>` : ''}
@@ -5761,7 +5780,7 @@
         <label title="Distance from the centre (0,0), in cells. Negative = above it">Y <input type="number" step="1" data-ff="py" value="${it.y - ORGC()}"></label>
       </div>
       <div class="presets">${Object.keys(SIZE_PRESETS).map((k) => `<button class="btn small" data-size="${k}"${it.w === SIZE_PRESETS[k][0] * gridN() && it.h === SIZE_PRESETS[k][1] * gridN() ? ' title="current size"' : ''}>${k} ${SIZE_PRESETS[k][0]}×${SIZE_PRESETS[k][1]}</button>`).join('')}</div>`;
-    const foot = (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
+    const foot = '<i class="isec-m" data-s="end"></i>' + (deck ? `<div class="acts"><button class="btn" data-fa="del">✕ Clear this ${it.sub === 'key' ? 'key' : 'knob'}</button></div>` : `<div class="acts"><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`) + companionHtml(it);
     if (it.kind === 'macro') {
       const btns = S.fire.items.filter((b) => isBtn(b));
       const rows = it.targets.map((t, n) => {
@@ -5775,7 +5794,7 @@
           <button class="ibtn" data-mt="up" title="Move up">↑</button><button class="ibtn" data-mt="down" title="Move down">↓</button><button class="ibtn" data-mt="del" title="Remove">✕</button>
         </div>`;
       }).join('');
-      el.innerHTML = common + `
+      el.innerHTML = common + `<i class="isec-m" data-s="func"></i>
         <div class="mk-head"><h2>Run</h2></div>
         <div class="seg bmode" role="tablist">${[['seq', 'One after another'], ['all', 'All at once']].map(([k, l]) => `<button data-mrun="${k}" class="${it.run === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         ${it.run === 'seq' ? `<label>Gap between buttons (ms) <input type="number" min="0" data-ff="gap" value="${it.gap}"></label>` : ''}
@@ -5786,13 +5805,13 @@
           <select data-role="macroAdd" aria-label="Button to add"><option value="">${btns.length ? 'Add a button…' : 'Add some Surface buttons first'}</option>${btns.map((b) => `<option value="${esc(b.id)}">${esc(b.label || 'Button')}${S.fire.pages.length > 1 ? ' · ' + esc(pageName(b.page)) : ''}</option>`).join('')}</select>
           ${btns.length ? '<button class="btn small" data-fa="macroall">＋ All buttons</button>' : ''}
         </div>
-        <div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
+        <i class="isec-m" data-s="end"></i><div class="acts"><button class="btn gocue" data-fa="test">▶ Fire now</button><button class="btn" data-fa="dup">⧉ Duplicate</button><button class="btn" data-fa="del">✕ Delete</button></div>`;
     } else if (it.kind === 'monitor') {
-      el.innerHTML = common + monInspHtml(it) + foot;
+      el.innerHTML = common + '<i class="isec-m" data-s="func"></i>' + monInspHtml(it) + foot;
     } else if (it.kind === 'tlinsp') {
-      el.innerHTML = common + tliInspHtml(it) + foot;
+      el.innerHTML = common + '<i class="isec-m" data-s="func"></i>' + tliInspHtml(it) + foot;
     } else if (it.kind === 'button' || it.kind === 'icon') {
-      el.innerHTML = common + (it.kind === 'icon' ? xfCtlHtml(it) : '') + btnBodyHtml(it, deck);
+      el.innerHTML = common + (it.kind === 'icon' ? xfCtlHtml(it) : '') + '<i class="isec-m" data-s="func"></i>' + btnBodyHtml(it, deck);
     } else {
       const T = it.target;
       const opt = (map, v) => Object.keys(map).map((k) => `<option value="${esc(k)}"${String(v) === String(k) ? ' selected' : ''}>${esc(map[k])}</option>`).join('');
@@ -5834,7 +5853,7 @@
         <label>Parameter <select data-ff="hiveAct">${opt(HIVE_FADER, it.hiveAct)}</select></label>
         ${['mix', 'master'].includes(it.hiveAct) ? '' : `<label>Layer <select data-ff="hiveLayer"><option value="1"${it.hiveLayer === 1 ? ' selected' : ''}>Layer 1</option><option value="2"${it.hiveLayer === 2 ? ' selected' : ''}>Layer 2</option></select></label>`}
         <p class="hint">${it.hiveAct === 'mix' ? 'Crossfades layer 1 → layer 2 (0 = all layer 1, 1 = all layer 2).' : it.hiveAct === 'volume' ? 'Volume in % (0–100).' : 'Hive takes 0–1; many parameters sit at 0.5 when unchanged.'}</p>`;
-      el.innerHTML = common + `
+      el.innerHTML = common + `<i class="isec-m" data-s="func"></i>
         <div class="mk-head"><h2>Sends to</h2></div>
         <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter', vmix: 'vMix (volume / T-bar)', mil: 'Millumin parameter' }, T)}</select></label>
         ${dest ? `<div class="sdev${dest.ok ? '' : ' bad'}"><span>${esc(dest.text)}</span><button class="linkbtn" data-fa="devices">Devices…</button></div>` : ''}

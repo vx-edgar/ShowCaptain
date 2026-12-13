@@ -1357,3 +1357,11 @@ html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height
 .fbgvid { position: absolute; display: block; max-width: none; pointer-events: none; }
 .fbgshade { position: absolute; inset: 0; pointer-events: none; }
 .imgthumb video { display: block; max-width: 100%; max-height: 140px; border-radius: 6px; }
+/* Element Properties: Design and Function as two bordered, folding cards (Edgar 2026-12-13, Windows + Mac) */
+.insp details.isec { border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.insp details.isec > summary { cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: .5rem; padding: .6rem .8rem; font-weight: 700; font-size: .95rem; }
+.insp details.isec > summary::-webkit-details-marker { display: none; }
+.insp details.isec > summary::before { content: ''; width: .45rem; height: .45rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; opacity: .7; margin-right: .15rem; }
+.insp details.isec[open] > summary::before { transform: rotate(45deg); }
+.insp details.isec[open] > summary { border-bottom: 1px solid var(--line); }
+.insp .isec-body { display: flex; flex-direction: column; gap: .7rem; padding: .8rem; }
