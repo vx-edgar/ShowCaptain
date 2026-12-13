@@ -205,6 +205,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .menubar { display: flex; align-items: center; gap: .1rem; padding: 0 .6rem; height: 2.1rem; background: var(--bar); border-bottom: 1px solid var(--line); flex: none; }
 .brand { font-weight: 600; letter-spacing: .02em; display: flex; align-items: center; gap: .55rem; font-size: .95rem; white-space: nowrap; margin-right: .9rem; }
 .brand-mark { width: 11px; height: 11px; border-radius: 50%; border: 3px solid var(--accent); }
+html[data-ui][data-scheme] .brand-mark, .brand-mark { width: 18px; height: 18px; border: 0; border-radius: 0; background: url(img/icon-dark.svg) center / contain no-repeat; }     /* app icon, matches the theme */
+html[data-scheme="light"][data-ui] .brand-mark { background-image: url(img/icon-light.svg); }
 .menu-wrap { position: relative; }
 .mbtn { background: none; border: 0; color: var(--text); font: inherit; padding: .32rem .75rem; border-radius: 5px; cursor: pointer; }
 .mbtn:hover, .mbtn[aria-expanded="true"] { background: var(--hover); }

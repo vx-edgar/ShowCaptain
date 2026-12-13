@@ -78,6 +78,9 @@
     .side { padding: 22px 20px; background: color-mix(in srgb, var(--panel) 70%, var(--bg)); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
     .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
     .mark.big { width: 34px; height: 34px; border-width: 5px; flex: none; box-shadow: none; }
+    /* the app icon, light or dark to match the active theme */
+    .mark.big, .hero .mark { border: 0; border-radius: 0; background: url(../renderer/img/icon-dark.svg) center / contain no-repeat; }
+    html[data-scheme="light"] .mark.big, html[data-scheme="light"] .hero .mark { background-image: url(../renderer/img/icon-light.svg); }
     .bname { font-size: 17px; font-weight: 600; }
     .bver { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
     .sbtn { font: inherit; color: var(--text); text-align: left; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
