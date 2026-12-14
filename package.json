@@ -113,7 +113,8 @@
   },
   "devDependencies": {
     "electron": "^45.4.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "rcedit": "^5.0.2"
   },
   "dependencies": {
     "@elgato-stream-deck/core": "7.8.0",
