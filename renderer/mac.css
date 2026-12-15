@@ -239,8 +239,8 @@ html[data-flavor="mac"] .dvnav { background: var(--m-side); }
 html[data-flavor="mac"] .dvnav-h { font: 700 11px var(--sans); letter-spacing: .06em; }
 html[data-flavor="mac"] .dvnav button { padding: 6px 10px; font-size: 13px; }
 html[data-flavor="mac"] .dvnav button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--w-text); }
-html[data-flavor="mac"] #devBody .devrow[data-kind], html[data-flavor="mac"] #devBody .cdev { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; padding: 10px 12px; margin: 6px 0; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-html[data-flavor="mac"] #devBody .cdev .devrow { background: none; border: 0; box-shadow: none; padding: 0; margin: 4px 0; }
+html[data-flavor="mac"] #devBody .devrow[data-kind], html[data-flavor="mac"] #devBody .cdev, html[data-flavor="mac"] #devBody .ccon { background: var(--w-card); border: 1px solid var(--w-cardline); border-radius: 12px; padding: 10px 12px; margin: 6px 0; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+html[data-flavor="mac"] #devBody .cdev .devrow, html[data-flavor="mac"] #devBody .ccon .devrow { background: none; border: 0; box-shadow: none; padding: 0; margin: 4px 0; }
 html[data-flavor="mac"] .dsec-h { font: 600 13px var(--sans); }
 html[data-flavor="mac"] .devsub { font: 700 11px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--w-text2); border-top: 0 !important; }
 html[data-flavor="mac"] .devsub .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }

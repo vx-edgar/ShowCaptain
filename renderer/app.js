@@ -1548,7 +1548,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, kom: { port: 1702, pcs: [] }, sw: [], lx: [], custom: [] }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, kom: { port: 1702, pcs: [] }, sw: [], lx: [], custom: [], comp: { mods: [], conns: [] } }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1579,6 +1579,12 @@
     if (isObj(d.kom)) {
       out.kom.port = clamp(Math.round(fnum(d.kom.port, 1702)), 1, 65535);
       if (Array.isArray(d.kom.pcs)) out.kom.pcs = d.kom.pcs.filter(isObj).slice(0, 16).map(host);
+    }
+    if (isObj(d.comp)) {          // Companion modules: the module packages added, and the connections made from them (their settings come from the module)
+      const seenC = new Set(), cid = (id) => { id = typeof id === 'string' && /^[\w-]{1,24}$/.test(id) ? id : mkid(); while (seenC.has(id)) id = mkid(); seenC.add(id); return id; };
+      if (Array.isArray(d.comp.mods)) out.comp.mods = d.comp.mods.filter(isObj).slice(0, 64).map((m) => ({ id: String(m.id ?? '').slice(0, 80), name: String(m.name ?? '').slice(0, 80), manufacturer: String(m.manufacturer ?? '').slice(0, 80), version: String(m.version ?? '').slice(0, 20), dir: String(m.dir ?? '').slice(0, 600), supported: m.supported !== false, why: String(m.why ?? '').slice(0, 200) })).filter((m) => m.id && m.dir);
+      if (Array.isArray(d.comp.conns)) out.comp.conns = d.comp.conns.filter(isObj).slice(0, 64).map((c) => ({ id: cid(c.id), label: String(c.label ?? '').slice(0, 40), mod: String(c.mod ?? '').slice(0, 80), on: c.on !== false,
+        config: isObj(c.config) ? JSON.parse(JSON.stringify(c.config)) : {}, secrets: isObj(c.secrets) ? JSON.parse(JSON.stringify(c.secrets)) : {}, ...(typeof c.upIdx === 'number' ? { upIdx: c.upIdx } : {}) }));
     }
     if (Array.isArray(d.pj)) {
       const seen = new Set();
@@ -2016,6 +2022,76 @@
     }
   }
 
+  // ---- Companion modules (companion.js in the main process runs each module as its own program). A connection = a module + its settings.
+  // Its actions become a step type ("Companion action") and its presets appear in Insert preset. Module API 1.x only.
+  const COMP = { st: {}, pushT: 0, sig: {} };      // st[connId] = { state, status:{status,message}, fields, actions, presets } as last reported by the module
+  const compConn = (id) => S.devices.comp.conns.find((c) => c.id === id);
+  const compModOf = (c) => S.devices.comp.mods.find((m) => m.id === c.mod);
+  function compSyncNow() {
+    if (!window.native || !window.native.compSync) return Promise.resolve();
+    const D = S.devices.comp, list = D.conns.map((c) => { const m = compModOf(c); return m ? { id: c.id, label: c.label, on: c.on, mod: { dir: m.dir }, config: c.config, secrets: c.secrets, upIdx: c.upIdx } : null; }).filter(Boolean);
+    return window.native.compSync(list).then((snap) => {
+      for (const id of Object.keys(COMP.st)) if (!snap[id] && !D.conns.some((c) => c.id === id && c.on)) delete COMP.st[id];
+      for (const [id, v] of Object.entries(snap || {})) COMP.st[id] = { state: v.state, status: v.status, fields: v.fields, actions: v.actions, presets: v.presets };
+      compPaint(true);
+    }).catch(() => {});
+  }
+  function compForget(id, resetIdx) { delete COMP.st[id]; delete COMP.sig[id]; if (resetIdx) { const c = compConn(id); if (c) delete c.upIdx; } }
+  function compPush() { clearTimeout(COMP.pushT); COMP.pushT = setTimeout(compSyncNow, 500); }
+  function compOnEvent(ev) {
+    const c = compConn(ev.id); if (!c) return;
+    const st = COMP.st[ev.id] || (COMP.st[ev.id] = { state: 'stopped', status: {}, fields: [], actions: [], presets: [] });
+    if (ev.kind === 'state') { st.state = ev.state; st.status = ev.status || {}; compPaintStatus(c); return; }
+    if (ev.kind === 'fields') { st.fields = ev.fields || []; compPaint(false, c.id); return; }
+    if (ev.kind === 'actions') { st.actions = ev.actions || []; refreshDeviceHints(); return; }
+    if (ev.kind === 'presets') { st.presets = ev.presets || []; return; }
+    if (ev.kind === 'config') { c.config = ev.config || {}; c.secrets = ev.secrets || {}; if (typeof ev.upIdx === 'number') c.upIdx = ev.upIdx; scheduleSave(); }
+  }
+  function compStatusOf(c) {      // -> [css class, text]
+    const st = COMP.st[c.id], m = compModOf(c);
+    if (!m) return ['bad', 'module missing: add it again'];
+    if (!m.supported) return ['bad', m.why || 'module not supported'];
+    if (!c.on) return ['warn', 'switched off'];
+    if (!st) return ['warn', 'starting…'];
+    const code = st.status && st.status.status, msg = st.status && st.status.message;
+    if (st.state === 'failed') return ['bad', msg || 'stopped'];
+    if (st.state === 'starting') return ['warn', 'starting…'];
+    if (code === 'ok') return ['ok', 'OK' + (msg ? ' · ' + msg : '')];
+    if (code === 'connecting') return ['warn', 'connecting…' + (msg ? ' ' + msg : '')];
+    if (code === 'disconnected' || code === 'connection_failure' || code === 'bad_config' || code === 'unknown_error') return ['bad', ({ disconnected: 'disconnected', connection_failure: 'connection failed', bad_config: 'check the settings', unknown_error: 'error' })[code] + (msg ? ' · ' + msg : '')];
+    return ['warn', (code ? String(code).replace(/_/g, ' ') : 'running') + (msg ? ' · ' + msg : '')];
+  }
+  function compPaintStatus(c) { const el = $(`[data-compst="${c.id}"]`); if (!el) return; const [k, t] = compStatusOf(c); el.className = 'compst ' + k; el.textContent = '● ' + t; el.title = t; }
+  // redraw the connection settings forms only when a module's list of fields changed and nobody is typing in one
+  function compPaint(all, only) {
+    S.devices.comp.conns.forEach((c) => {
+      if (only && c.id !== only) return;
+      compPaintStatus(c);
+      const box = $(`[data-ccfg="${c.id}"]`); if (!box) return;
+      const st = COMP.st[c.id], fields = st ? st.fields : [], sig = JSON.stringify(fields.map((f) => [f.id, f.type, f.label, (f.choices || []).length]));
+      if (COMP.sig[c.id] === sig && !all) return;
+      if (box.contains(document.activeElement) && COMP.sig[c.id] !== undefined) return;
+      COMP.sig[c.id] = sig;
+      box.innerHTML = fields.length ? window.SCComp.configHtml(fields, c) : `<div class="muted small">${c.on ? 'Waiting for the module to list its settings…' : 'Switch the connection on to see its settings.'}</div>`;
+    });
+  }
+  const compActName = (c, id) => { const st = COMP.st[c.id], a = st && st.actions.find((x) => x.id === id); return a ? a.name : id; };
+  function compStepErr(s) {
+    const c = compConn(s.conn);
+    if (!c) throw new Error('Choose a Companion connection — add one in Devices ▸ Companion modules');
+    if (!c.on) throw new Error(`${c.label || 'That connection'} is switched off in Devices`);
+    if (!s.act) throw new Error('Choose an action');
+    return c;
+  }
+  // module presets as an "Insert preset" group per connection (press / "down" actions only)
+  function compPresetGroups() {
+    return S.devices.comp.conns.filter((c) => c.on && COMP.st[c.id] && COMP.st[c.id].presets.length).map((c) => ({
+      group: `Companion · ${c.label || 'Connection'}`, note: 'Presets the module offers. Only what happens when the button is pressed is used (not release, feedback or button looks).',
+      items: COMP.st[c.id].presets.filter((p) => p.acts.length).map((p) => ({ name: p.name, sec: p.category, steps: window.SCComp.presetSteps(p, c.id) }))
+    }));
+  }
+  const allPresetGroups = () => BUILTIN_PRESETS.concat(compPresetGroups());
+
   const oscArgStr = (args) => (args || []).map((x) => (x.t === 's' ? `"${String(x.v).replace(/"/g, "'")}"` : `${x.t}:${x.v}`)).join(' ');      // text in quotes so names with spaces stay one argument
   // Resolume has no fade over OSC, so Show Captain sends the in-between values itself (about 25 a second).
   // Start = the "from" box, else the last value Show Captain sent to that address; with neither it just jumps. The next step waits until the fade ends.
@@ -2398,6 +2474,7 @@
     if (s.type === 'vmix') { const line = vmixLine(s); return vmixHosts().map((h) => ({ host: hostName(h), steps: [{ type: 'tcp', raw: true, vmix: true, host: h.ip, port: S.devices.vmix.port, payload: line + '\r\n', readMs: 1500, timeout: 2500 }] })); }
     if (s.type === 'millumin') return oscLanes(milHosts(), S.devices.mil.port, resFade(s, milMsgs(s), MIL_VALUE_ACTS));
     if (s.type === 'kommander') { const msg = komMsg(s); return komHosts().map((h) => ({ host: hostName(h), steps: [{ type: 'kommander', host: h.ip, port: S.devices.kom.port, msg, timeout: 3000 }] })); }
+    if (s.type === 'companion') { const c = compStepErr(s); return [{ host: c.label || 'Companion', steps: [{ type: 'companion', conn: c.id, act: s.act, opts: s.opts || {}, timeout: 5000 }] }]; }
     if (s.type === 'switcher') return expandSwitcher(s);
     if (s.type === 'console') return expandConsole(s);
     if (s.type === 'custom') return expandCustom(s);
@@ -2418,7 +2495,7 @@
     const bad = results.filter((r) => !r.ok);
     const okList = results.filter((r) => r.ok).map((r) => r.host);
     if (bad.length) return { ok: false, info: bad.map((r) => `${r.host}: ${r.info}`).join(' · ') + (okList.length ? ` · ok: ${okList.join(', ')}` : '') };
-    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj', 'vmix', 'kommander'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
+    const one = results.length === 1 && ['pjlink', 'lw3', 'nsh', 'coex', 'awj', 'vmix', 'kommander', 'companion'].includes(results[0].kind) && results[0].info ? ' · ' + results[0].info : '';
     return { ok: true, info: `→ ${okList.join(', ')}${one}` };
   }
   function deviceSummary(s) {          // one line under a device step: where it will go
@@ -2428,7 +2505,7 @@
       if (!lanes) return '';
       const via = s.type === 'watchout' ? (s.act === 'restart' ? 'port 3017' : s.act === 'cueset' || woProtoOf(s) === 'http' ? 'HTTP 3019' : 'WO6 · TCP 3040')
         : s.type === 'resolume' ? `OSC ${S.devices.res.port}` : s.type === 'hive' ? `OSC ${S.devices.hive.port}`
-        : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}` : s.type === 'kommander' ? `WebSocket ${S.devices.kom.port} · ${komMsg(s).KommanderMsg.replace(/^KommanderMsg_/, '')}`
+        : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}` : s.type === 'kommander' ? `WebSocket ${S.devices.kom.port} · ${komMsg(s).KommanderMsg.replace(/^KommanderMsg_/, '')}` : s.type === 'companion' ? `Companion module · ${compActName(compStepErr(s), s.act)}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
         : s.type === 'console' ? `${LX_MODELS[s.model].via} · ${lxLine(s)}`
         : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
@@ -2607,6 +2684,39 @@
     const old = !target && $('#devBody .devgrp.dvsel'), st = old ? old.scrollTop : 0;
     renderDevicesInto(target);
     if (!target) { devLayout(); const g = $('#devBody .devgrp.dvsel'); if (g) g.scrollTop = st; dmRefreshPane(); }
+  }
+  function compDevHtml() {
+    const D = S.devices.comp, esc2 = window.SCComp.esc;
+    const mods = D.mods.map((m) => `<div class="devrow compmod" data-mid="${esc2(m.id)}"><b>${esc2(m.name)}</b><span class="muted small">${esc2([m.manufacturer, m.version ? 'v' + m.version : ''].filter(Boolean).join(' · '))}</span>${m.supported ? '' : `<span class="compst bad">● ${esc2(m.why)}</span>`}<span class="spacer"></span><button class="ibtn" data-ca="moddel" title="Remove this module from the list (the files stay where they are)">✕</button></div>`).join('') || '<div class="muted small pad0">No module added yet.</div>';
+    const conns = D.conns.map((c, n) => {
+      const [k, t] = compStatusOf(c), st = COMP.st[c.id], fields = st ? st.fields : [];
+      COMP.sig[c.id] = JSON.stringify(fields.map((f) => [f.id, f.type, f.label, (f.choices || []).length]));
+      return `<div class="ccon" data-cn="${n}">
+        <div class="devrow">
+          <label class="check" title="Run this connection"><input type="checkbox" data-kx="on"${c.on ? ' checked' : ''}></label>
+          <input type="text" data-kx="label" value="${esc2(c.label)}" placeholder="Name" spellcheck="false" class="dv-name">
+          <select data-kx="mod" aria-label="Module">${D.mods.map((m) => `<option value="${esc2(m.id)}"${m.id === c.mod ? ' selected' : ''}>${esc2(m.name)}</option>`).join('')}${D.mods.some((m) => m.id === c.mod) ? '' : `<option value="${esc2(c.mod)}" selected>${esc2(c.mod)} (not added)</option>`}</select>
+          <button class="ibtn" data-ca="log" title="Show what the module has written to its log">≡</button>
+          <button class="ibtn" data-ca="condel" title="Remove this connection">✕</button>
+        </div>
+        <div class="compst ${k}" data-compst="${esc2(c.id)}" title="${esc2(t)}">● ${esc2(t)}</div>
+        <div class="sgrid ccfg" data-ccfg="${esc2(c.id)}">${fields.length ? window.SCComp.configHtml(fields, c) : `<div class="muted small">${c.on ? 'Waiting for the module to list its settings…' : 'Switch the connection on to see its settings.'}</div>`}</div>
+        <pre class="complog hidden" data-clog="${esc2(c.id)}"></pre>
+      </div>`;
+    }).join('') || '<div class="muted small pad0">No connection yet. Add a module first, then a connection from it.</div>';
+    return `<section>
+        <h4>Modules</h4>
+        <div class="compmods">${mods}</div>
+        <div class="devacts"><button class="btn small" data-ca="addmod" data-kind="folder">＋ Add module folder…</button><button class="btn small" data-ca="addmod" data-kind="file">＋ Add module package (.tgz)…</button></div>
+        <div class="devres muted" data-res="compmod"></div>
+        <p class="hint">A Companion module is the program Bitfocus Companion uses to control one kind of device. Add its folder (the one that holds <b>companion/manifest.json</b>, with its program files already built) or its <b>.tgz</b> package. Works with modules for Companion's module API 1.x; newer API 2.x modules are listed but not run yet.</p>
+      </section>
+      <section>
+        <h4>Connections</h4>
+        ${conns}
+        <div class="devacts"><button class="btn small" data-ca="conadd"${D.mods.some((m) => m.supported) ? '' : ' disabled'}>＋ Add connection</button></div>
+        <p class="hint">A connection is one device (or one copy of the module) with its own settings, which come from the module. Its actions appear as <b>Companion module action</b> when you add a step, and its presets appear in <b>Insert preset</b> under Companion. <b>Not supported yet:</b> feedbacks and variables, $(variable) text in options, searching for devices on the network, and settings that only show under a condition (all settings are always shown). <b>Not tried with real devices yet.</b></p>
+      </section>`;
   }
   function renderDevicesInto(target) {
     const D = S.devices, el = target || $('#devBody');
@@ -2794,7 +2904,8 @@
       <section>
         ${customHtml}
         <div class="devacts"><button class="btn small" data-cda="add">＋ Add custom device</button></div>
-      </section>`);
+      </section>`)
+      + grp('companion', 'Companion modules', count(D.comp.conns.length, 'connection', 'connections'), compDevHtml());
   }
   const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, kompc: S.devices.kom.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
@@ -2929,6 +3040,53 @@
       if (act === 'add') { const ips = $$('.cdev .dv-ip', body); if (ips.length) ips[ips.length - 1].focus(); }
       if (act === 'cadd') { const n = Number(card.dataset.cn), rows = $$(`.cdev[data-cn="${n}"] .cc-data`, body); if (rows.length) rows[rows.length - 1].focus(); }
     });
+    body.addEventListener('input', (e) => {          // Companion connections: name, switch, module, and the module's own settings
+      const t = e.target, card = t.closest && t.closest('.ccon'); if (!card) return;
+      const c = S.devices.comp.conns[Number(card.dataset.cn)]; if (!c) return;
+      if (t.dataset.kx === 'label') { c.label = t.value.slice(0, 40); devChanged(); compPush(); }
+      else if (t.dataset.cf !== undefined) {
+        const st = COMP.st[c.id], f = st && st.fields.find((x) => x.id === t.dataset.cf); if (!f) return;
+        (window.SCComp.isSecret(f) ? c.secrets : c.config)[f.id] = window.SCComp.readValue(t, f);
+        devChanged(); compPush();
+      }
+    });
+    body.addEventListener('change', (e) => {
+      const t = e.target, card = t.closest && t.closest('.ccon'); if (!card) return;
+      const c = S.devices.comp.conns[Number(card.dataset.cn)]; if (!c) return;
+      if (t.dataset.kx === 'on') { c.on = t.checked; if (!c.on) compForget(c.id); renderDevices(); devChanged(); compPush(); }
+      else if (t.dataset.kx === 'mod') { c.mod = t.value; c.config = {}; c.secrets = {}; compForget(c.id, true); renderDevices(); devChanged(); compPush(); }
+    });
+    body.addEventListener('click', async (e) => {          // Companion modules
+      const b = e.target.closest('[data-ca]'); if (!b) return;
+      const act = b.dataset.ca, D = S.devices.comp, out = $('.devres[data-res="compmod"]', body), card = b.closest('.ccon'), c = card ? D.conns[Number(card.dataset.cn)] : null;
+      if (act === 'addmod') {
+        if (out) { out.textContent = 'opening…'; out.classList.remove('bad'); }
+        const r = await window.native.compPick(b.dataset.kind);
+        if (!r) { if (out) out.textContent = ''; return; }
+        if (r.error) { if (out) { out.textContent = '✗ ' + r.error; out.classList.add('bad'); } return; }
+        const m = { id: r.id, name: r.name, manufacturer: r.manufacturer, version: r.version, dir: r.dir, supported: r.supported, why: r.why }, at = D.mods.findIndex((x) => x.id === m.id);
+        if (at >= 0) D.mods[at] = m; else D.mods.push(m);
+        renderDevices(); devChanged(); compPush();
+        const o2 = $('.devres[data-res="compmod"]', body); if (o2) { o2.textContent = `✓ ${m.name} added${m.supported ? '' : ' (' + m.why + ')'}`; o2.classList.toggle('bad', !m.supported); }
+      } else if (act === 'moddel') {
+        const id = b.closest('.compmod').dataset.mid, used = D.conns.filter((x) => x.mod === id).length;
+        if (used) { if (out) { out.textContent = `✗ ${used} connection${used === 1 ? ' uses' : 's use'} this module: remove ${used === 1 ? 'it' : 'them'} first`; out.classList.add('bad'); } return; }
+        D.mods.splice(D.mods.findIndex((x) => x.id === id), 1); renderDevices(); devChanged();
+      } else if (act === 'conadd') {
+        const m = D.mods.filter((x) => x.supported).slice(-1)[0]; if (!m) return;
+        const n = D.conns.filter((x) => x.mod === m.id).length;
+        D.conns.push({ id: mkid(), label: (m.name + (n ? ' ' + (n + 1) : '')).slice(0, 40), mod: m.id, on: true, config: {}, secrets: {} });
+        renderDevices(); devChanged(); compPush();
+        const names = $$('.ccon [data-kx="label"]', body); if (names.length) names[names.length - 1].focus();
+      } else if (act === 'condel' && c) {
+        if (!(await askConfirm(`Remove the connection “${c.label || 'Connection'}”? Steps that use it will stop working.`))) return;
+        D.conns.splice(D.conns.indexOf(c), 1); compForget(c.id); renderDevices(); devChanged(); compPush();
+      } else if (act === 'log' && c) {
+        const pre = $(`[data-clog="${c.id}"]`, card); if (!pre) return;
+        pre.classList.toggle('hidden');
+        if (!pre.classList.contains('hidden')) { const lines = await window.native.compLog(c.id); pre.textContent = lines.length ? lines.slice(-60).join('\n') : 'The module has written nothing yet.'; }
+      }
+    });
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-dva]'); if (!b) return;
       const act = b.dataset.dva;
@@ -2963,9 +3121,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', kommander: 'Kommander', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', kommander: 'Kommander media server command', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'kommander', 'switcher', 'console', 'custom'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', kommander: 'Kommander', companion: 'Companion', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', kommander: 'Kommander media server command', companion: 'Companion module action', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'kommander', 'companion', 'switcher', 'console', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -2978,6 +3136,7 @@
     vmix: { act: 'cut', input: '', ms: 1000, num: 1, ovl: 1, value: '', name: '', fn: '', params: '' },
     millumin: { act: 'col', target: '1', layer: '', time: '0', value: 1, fade: 0, from: '', path: '', address: '/action/', args: '' },
     kommander: { act: 'plan', num: 1, status: 1, value: 100, group: '', plan: '', name: '', params: '' },
+    companion: { conn: '', act: '', opts: {} },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
     console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
     custom: { dev: '', cmd: '' },
@@ -3043,6 +3202,7 @@
       ['fade', 'Fade (ms) — 0 = jump', 'number', null, (s) => MIL_VALUE_ACTS.includes(s.act)], ['from', 'Fade from (empty = last value Show Captain sent)', 'text', null, (s) => MIL_VALUE_ACTS.includes(s.act) && Number(s.fade) > 0],
       ['path', 'Project file path on the Millumin computer', 'text', null, (s) => s.act === 'open'],
       ['address', 'OSC address', 'text', null, (s) => s.act === 'custom'], ['args', 'Arguments  (1  0.5  "text"  i:1  f:1)', 'text', null, (s) => s.act === 'custom']],
+    companion: [],      // drawn by compStepHtml (the module's own option fields)
     kommander: [['act', 'Action', 'sel', KOM_ACTS],
       ['num', (s) => (s.act === 'group' ? 'Group number (1–32)' : s.act === 'timeline' ? 'Timeline number (1–32)' : 'Plan number (1–32)'), 'number', null, (s) => ['plan', 'group', 'timeline'].includes(s.act)],
       ['status', 'What the timeline does', 'sel', KOM_STATUS, (s) => s.act === 'timeline'],
@@ -3403,6 +3563,7 @@
     if (type === 'freset' && !['page', 'all', 'one'].includes(s.scope)) s = Object.assign({}, s, { scope: 'page' });
     for (const k of Object.keys(out)) if (s[k] !== undefined && typeof s[k] === typeof out[k]) out[k] = s[k];
     if (typeof s.port === 'string' && Number.isFinite(Number(s.port))) out.port = Number(s.port);
+    if (type === 'companion') out.opts = isObj(s.opts) ? JSON.parse(JSON.stringify(s.opts)) : {};
     out.type = type;
     out.on = s.on !== false;
     if (typeof s.sid === 'string' && /^[\w-]{1,24}$/.test(s.sid)) out.sid = s.sid;      // Toggle with separate commands: ON step id
@@ -3553,7 +3714,24 @@
     const dir = woDirOf({}), L = dir && WO.links[dir.ip], tls = L && L.show ? L.show.tls : [];
     return `<datalist id="woTls">${tls.map((x) => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>`;
   }
+  function compStepHtml(s) {
+    const D = S.devices.comp, st = COMP.st[s.conn], conn = compConn(s.conn);
+    const sel = (key, label, first, items, cur) => `<label class="sf wide">${label}<select data-sf="${key}"><option value="">${first}</option>${items.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}${cur && !items.some(([v]) => v === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)} (not available)</option>` : ''}</select></label>`;
+    let html = sel('conn', 'Connection', '— choose a connection —', D.conns.map((c) => [c.id, (c.label || 'Connection') + (c.on ? '' : ' (off)')]), s.conn);
+    if (!s.conn) return html;
+    if (!conn) return html;
+    const acts = st ? st.actions.slice().sort((a, b) => a.name.localeCompare(b.name)) : [];
+    html += sel('act', 'Action', acts.length ? '— choose an action —' : '— the module has not listed its actions (is it running?) —', acts.map((a) => [a.id, a.name]), s.act);
+    const a = acts.find((x) => x.id === s.act);
+    if (a) {
+      if (a.description) html += `<div class="sf wide muted small">${esc(a.description)}</div>`;
+      html += a.options.map((f) => window.SCComp.fieldHtml(f, s.opts[f.id] !== undefined ? s.opts[f.id] : window.SCComp.defaultOf(f), 'data-so')).join('');
+    }
+    return html;
+  }
+  function compOptDef(step, id) { const st = COMP.st[step.conn], a = st && st.actions.find((x) => x.id === step.act); return a && a.options.find((f) => f.id === id); }
   function stepFieldsHtml(s, ctx) {
+    if (s.type === 'companion') return compStepHtml(s);
     return STEP_FIELDS[s.type].filter((f) => !f[4] || f[4](s)).map(([k, labelDef, kind, optsDef]) => {
       const v = s[k], label = typeof labelDef === 'function' ? labelDef(s) : labelDef;
       if (k === 'toggle' && ctx && ctx.toggle) return `<label class="sf wide">${esc(label)}<span class="muted tfollow">follows the button: ON sends “On”, OFF sends “Off”</span></label>`;
@@ -3603,8 +3781,8 @@
     }
   }
   // Insert preset categories, by hardware type (same names as the Devices sections where they exist). Grouping only: the presets themselves are unchanged.
-  const PRESET_CATS = ['My presets', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Control and generic'];
-  const presetCat = (title) => (/^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
+  const PRESET_CATS = ['My presets', 'Companion modules', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Control and generic'];
+  const presetCat = (title) => (/^Companion · /.test(title) ? 'Companion modules' : /^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
   function presetPickHtml(ctx) {
     const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
@@ -3615,7 +3793,7 @@
       </details>` : '';
     const mine = S.cmdPresets.map((p, i) => [p, i]).filter(([p]) => (fire || !p.steps.some(fireOnly)) && (!tog || p.steps.some(toggleSuited))).map(([p, i]) => ['u' + i, p.name]);
     return `<div class="ppick-tools"><input type="search" data-role="pfind" placeholder="Search presets…" spellcheck="false"><button class="btn small" data-ma="pfold" data-open="1" title="Open every group">Open all</button><button class="btn small" data-ma="pfold" data-open="0" title="Close every group">Close all</button></div>
-      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${BUILTIN_PRESETS.map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => ((fire || !p.fire) && (!tog || (p.steps || [p.step]).some(toggleSuited)) ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
+      <div class="ppick-list">${group('mine', 'My presets', '', mine)}${allPresetGroups().map((g, gi) => group('b' + gi, g.group, g.note, g.items.map((p, pi) => ((fire || !p.fire) && (!tog || (p.steps || [p.step]).some(toggleSuited)) ? ['b' + gi + '.' + pi, p.name, p.sec] : null)).filter(Boolean))).join('')}</div>`;
   }
   // The editable list of steps (shared by markers and Fire-page buttons)
   function stepsSectionHtml(steps, emptyText, ctx) {
@@ -3693,7 +3871,7 @@
     if (!v) return false;
     let list;
     if (v[0] === 'u') { const p = S.cmdPresets[Number(v.slice(1))]; if (!p) return false; list = p.steps; }
-    else { const [gi, pi] = v.slice(1).split('.').map(Number); const pr = BUILTIN_PRESETS[gi] && BUILTIN_PRESETS[gi].items[pi]; if (!pr) return false; list = pr.steps || [pr.step]; }
+    else { const [gi, pi] = v.slice(1).split('.').map(Number); const pr = allPresetGroups()[gi] && allPresetGroups()[gi].items[pi]; if (!pr) return false; list = pr.steps || [pr.step]; }
     for (const st of list) { const cs = cleanStep(st); if (cs) steps.push(cs); }
     return true;
   }
@@ -3760,6 +3938,11 @@
     root.addEventListener('input', (e) => {
       if (e.target.dataset.role === 'pfind') { filterPresets(e.target.closest('.ppick'), e.target.value); return; }
       const t = e.target, steps = ctx.steps(e);
+      if (steps && t.dataset.so !== undefined) {          // an option of a Companion module action
+        const s = steps[Number(t.closest('.step').dataset.n)], f = compOptDef(s, t.dataset.so);
+        if (f) { s.opts[f.id] = window.SCComp.readValue(t, f); if (ctx.edited) ctx.edited(e, s); ctx.touch(); }
+        return;
+      }
       if (!steps || !t.dataset.sf) return;
       const s = steps[Number(t.closest('.step').dataset.n)];
       s[t.dataset.sf] = t.type === 'number' ? (Number(t.value) || 0) : t.value;
@@ -3777,6 +3960,10 @@
         if (ctx.edited) ctx.edited(e, s);
         if (s.type === 'switcher' && t.dataset.sf === 'model') { s.dev = '*'; if (!swActs(s)[s.act]) s.act = Object.keys(swActs(s))[0]; }
         if (s.type === 'console' && t.dataset.sf === 'model') { s.dev = '*'; if (!lxActs(s)[s.act]) s.act = Object.keys(lxActs(s))[0]; }
+        if (s.type === 'companion') {
+          if (t.dataset.sf === 'conn') { s.act = ''; s.opts = {}; }
+          else if (t.dataset.sf === 'act') { const st = COMP.st[s.conn], a = st && st.actions.find((x) => x.id === s.act); s.opts = a ? window.SCComp.defaults(a.options) : {}; }
+        }
         if (s.type === 'custom' && t.dataset.sf === 'dev') { const d = S.devices.custom.find((x) => x.id === s.dev); s.cmd = d && d.cmds[0] ? d.cmds[0].id : ''; }
         ctx.touch();
         if (['transport', 'cue', 'page', 'pjlink', ...DEVICE_TYPES].includes(s.type)) { ctx.rerender(); }
@@ -3828,7 +4015,7 @@
         if (!v) return;
         let list;
         if (v[0] === 'u') list = S.cmdPresets[Number(v.slice(1))].steps;
-        else { const [gi, pi] = v.slice(1).split('.').map(Number); const pr = BUILTIN_PRESETS[gi].items[pi]; list = pr.steps || [pr.step]; }
+        else { const [gi, pi] = v.slice(1).split('.').map(Number); const pr = allPresetGroups()[gi].items[pi]; list = pr.steps || [pr.step]; }
         for (const st of list) { const cs = cleanStep(st); if (cs) steps.push(cs); }
         ctx.rerender(); ctx.touch();
       } else if (act === 'savepreset') {
@@ -9965,6 +10152,7 @@
     if (opts && opts.fromProject && !keep.ui.themeFromProject) fresh.theme = keep.theme;
     else fresh.theme = platformTheme(fresh.theme, keep.ui);
     S = fresh;
+    compPush();          // a project came in: start / stop its Companion connections
   }
 
   async function openProject(path) {
@@ -10359,13 +10547,14 @@
     initMarkerPane();
     initFire();
     initDevices();
+    if (window.native.onCompEvent) { window.native.onCompEvent(compOnEvent); compPush(); }
     initSchedule();
     {   // wide windows: Schedule / Edit / Show / Always on top / Stream Deck / Remote sit on the right of the Save / Mini window / Devices row (under the state badge); narrower ones keep them in the Surface toolbar
       const tools = document.querySelector('.fire-dock .fh-right'), dockHead = document.querySelector('.fire-dock > .dock-head'), right = document.querySelector('.toolbar-bar'), mq = window.matchMedia('(min-width: 1000px)');
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults, compSyncNow, compPresetGroups, stepFieldsHtml, cleanStep, get COMP() { return COMP; } };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

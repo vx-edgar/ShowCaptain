@@ -28,7 +28,7 @@ Important ones:
 | `autostart-ui.js` (+ `test-autostart.js` in `npm test`) | Start with Windows question, tick box, moved .exe repair (pretend Windows entry) |
 | `show-safety.js` | one copy only, Windows kept awake, crashed window reopens, errors logged |
 | `remote-*.js`, `monitor-remote.js` | the iPad / browser remote matches the Surface |
-| `switchers.js`, `lighting.js`, `novastar.js`, `media-servers.js`, `kommander.js`, `devices-wo.js`, `wo-*.js` | exact bytes and replies with fake devices |
+| `switchers.js`, `lighting.js`, `novastar.js`, `media-servers.js`, `kommander.js`, `companion.js`, `companion-app.js`, `devices-wo.js`, `wo-*.js` | exact bytes and replies with fake devices |
 | `undo-e2e.js`, `undo-cue.js` | shared undo |
 
 When a planned change breaks a test, update the test in the same change and say so in the commit. When a test fails for a reason you

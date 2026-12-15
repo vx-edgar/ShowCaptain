@@ -1367,3 +1367,18 @@ html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height
 .insp details.isec[open] > summary::before { transform: rotate(45deg); }
 .insp details.isec[open] > summary { border-bottom: 1px solid var(--line); }
 .insp .isec-body { display: flex; flex-direction: column; gap: .7rem; padding: .8rem; }
+
+/* Devices > Companion modules */
+.ccon { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; margin: .5rem 0; }
+.ccon .devrow { margin: 0 0 .3rem; }
+.ccon .devrow select { min-width: 0; flex: 1 1 28%; }
+.compmod { gap: .6rem; }
+.compmod .spacer { flex: 1 1 auto; }
+.compst { font-size: .84rem; margin: .1rem 0 .4rem; word-break: break-word; }
+.compst.ok { color: var(--ok); } .compst.bad { color: var(--danger); } .compst.warn { color: var(--muted); }
+.ccfg { margin-top: .2rem; }
+.ccfg .sf.wide, .ccfg .muted { grid-column: 1 / -1; }
+.compstatic { white-space: pre-wrap; }
+.req { color: var(--danger); }
+.complog { max-height: 11rem; overflow: auto; font-size: .78rem; white-space: pre-wrap; margin: .4rem 0 0; padding: .4rem; border: 1px solid var(--line); border-radius: 6px; }
+.complog.hidden { display: none; }

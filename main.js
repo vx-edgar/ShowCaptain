@@ -799,6 +799,21 @@ ipcMain.handle('ntp:setsystem', (_e, server) => new Promise((resolve) => {
   });
 }));
 ipcMain.handle('cmd:run', (_e, step) => runStep(step));
+// Devices ▸ Companion modules (companion.js): modules run as child processes of the main process
+const companion = require('./companion.js');
+companion.setEmitter((ev) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('comp:event', ev); });
+ipcMain.handle('comp:pick', async (e, kind) => {
+  const owner = BrowserWindow.fromWebContents(e.sender) || win;
+  const r = await dialog.showOpenDialog(owner, kind === 'file'
+    ? { title: 'Add a Companion module package', properties: ['openFile'], filters: [{ name: 'Companion module package', extensions: ['tgz', 'gz'] }] }
+    : { title: 'Add a Companion module folder (the one that holds companion/manifest.json)', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try { return await companion.install(r.filePaths[0], path.join(app.getPath('userData'), 'companion-modules')); } catch (err) { return { error: String(err.message || err) }; }
+});
+ipcMain.handle('comp:sync', (_e, list) => { companion.sync(Array.isArray(list) ? list.slice(0, 64) : []).catch(() => {}); return companion.snapshot(); });
+ipcMain.handle('comp:snapshot', () => companion.snapshot());
+ipcMain.handle('comp:log', (_e, id) => companion.logOf(String(id)));
+app.on('before-quit', () => companion.stopAll());
 // Surface ▸ Monitor pane ▸ WATCHOUT timelines: live show + playback from WATCHOUT 7 directors (wo7.js)
 const { WoHub } = require('./wo7.js');
 const woSubs = new Set();

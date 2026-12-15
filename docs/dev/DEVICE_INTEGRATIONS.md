@@ -32,6 +32,7 @@ WATCHOUT 7 API links in `wo7.js`. Every TCP / UDP / HTTP command has a timeout a
 | Avolites Titan (v14+) | HTTP 4430 `/titan/script/2/...` | Companion module | No | `lighting.js` |
 | PJLink projectors | TCP 4352, class 1 / 2, network scan | PJLink spec; scan password default `panasonic` | No | `test-monitor.js` |
 | Custom devices | TCP / UDP / OSC / HTTP, user's own commands | user | n/a | `switchers.js` |
+| Bitfocus Companion modules (run inside Show Captain) | Module = Node program, child process per connection, Node IPC ("nodejs-ipc", module API 1.x only); host side in `companion.js` | `@companion-module/base` 1.15 sources (host-api `api.d.ts`, `ipc-wrapper.js`, `entrypoint.js`, `module-api/base.js`); API 2.x modules refused with a message. Done: init, config fields, config changes, actions, presets (down actions), status, log, run action. NOT done: feedbacks, variables, `$(var)` text, Bonjour, HTTP handler, action recorder, shared UDP, OSC via host, upgrade scripts for old steps | No (test module only) | `companion.js`, `companion-app.js` |
 | Bitfocus Companion | In: HTTP POST `/api/press` (header `x-sc: 1`). Out: OSC 12321 presets | Companion docs | No | `remote-views.js` |
 | Elgato Stream Deck (all models) | USB HID, `@elgato-stream-deck/node` | library | No (simulated decks) | `streamdeck-e2e.js`, `deck-*.js` |
 | Logitech MX Master 4 haptics | Haptic Web Plugin, `local.jmw.nz:41443` | plugin docs | Pending (Edgar) | `mx-haptic.js`, `mx-haptic-e2e.js` |

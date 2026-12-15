@@ -9,7 +9,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js && node test/test-autostart.js && node test/devscan.js && node test/popkeys.js && node test/mac-package.js",
+    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js && node test/test-autostart.js && node test/devscan.js && node test/companion.js && node test/popkeys.js && node test/mac-package.js",
     "dist": "electron-builder --win portable --x64",
     "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
     "dist:cue": "electron-builder --config build-cue.js --win portable --x64",
@@ -35,6 +35,7 @@
       "sheet.js",
       "commands.js",
       "kommander.js",
+      "companion.js",
       "monitor.js",
       "wo7.js",
       "pjscan.js",
@@ -112,6 +113,7 @@
     }
   },
   "devDependencies": {
+    "@companion-module/base": "1.15.1",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "rcedit": "^5.0.2"
