@@ -5,14 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Show Captain</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../renderer/win11.css">
+  <link rel="stylesheet" href="../renderer/mac.css">
 </head>
 <body data-state="stopped">
   <header class="topbar">
     <div class="brand"><span class="brand-mark"></span>Show Captain</div>
-    <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
-      <button data-v="panel" role="tab" title="Buttons and faders (reloads the window)">Panel</button><button data-v="cue" class="on" role="tab" title="Simple cue list">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers (reloads the window)">TC Timeline</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
-    </div>
 
+    <div class="viewsw" id="viewSw" role="tablist" aria-label="View">
+      <button data-v="panel" role="tab" title="Buttons and faders (reloads the window)">Surface</button><button data-v="cue" class="on" role="tab" title="Simple cue list">TC Cue</button><button data-v="timeline" role="tab" title="Cues on a timeline with markers (reloads the window)">TC Timeline</button><button data-v="schedule" role="tab" aria-pressed="false" title="Schedule: press Surface buttons at set times and days">Schedule</button><button data-v="home" class="vhome" title="Start screen">⌂</button>
+    </div>
+    <div class="tb-cap"><span id="statePill" class="pill">STOPPED</span><button id="aotBtn" class="aot" aria-pressed="false" title="Always on top: keep this window above all other windows">AOT</button></div>
+  </header>
+  <div class="toolbar2">
     <div class="project">
       <button id="projBtn" class="btn small proj-btn" aria-haspopup="true" aria-expanded="false">
         <span class="muted">Project</span> <span id="projName" class="pname">Untitled</span><span id="projDirty" class="dirty hidden" title="Unsaved changes">●</span> <span class="muted">▾</span>
@@ -23,18 +28,19 @@
         <button data-p="open" role="menuitem"><span>Open…</span><kbd>Ctrl+O</kbd></button>
         <button data-p="save" role="menuitem"><span>Save</span><kbd>Ctrl+S</kbd></button>
         <button data-p="saveas" role="menuitem"><span>Save as…</span><kbd>Ctrl+Shift+S</kbd></button>
+        <button data-p="copy" role="menuitem"><span>Save a copy…</span></button>
         <div class="menu-sep">Recent projects</div>
         <div id="projRecent"></div>
       </div>
     </div>
-
     <div class="topbar-right">
+      <div class="menu-wrap" id="layWrap" style="position:relative"><button id="layBtn" class="btn small" aria-haspopup="true" aria-expanded="false" title="Save and recall pane layouts (Alt+1–5 saves, Ctrl+1–5 recalls)">View ▾</button>
+        <div id="layMenu" class="menu hidden" role="menu" style="right:0;left:auto;min-width:22rem"><div class="menu-sep">Layouts · Alt+1–5 saves, Ctrl+1–5 recalls</div><div id="layoutList"></div><div class="menu-sep"></div><button id="layReset" role="menuitem"><span>Reset panel sizes</span></button></div></div>
       <button id="miniBtn" class="btn small" title="Floating always-on-top window with the timecode and Play / Pause / Stop">Mini window</button>
       <button id="themeBtn" class="btn small">Theme &amp; fonts</button>
       <label class="inline">Frame rate <select id="rate"></select></label>
-      <span id="statePill" class="pill">STOPPED</span>
     </div>
-  </header>
+  </div>
 
   <main class="layout">
     <div class="col-main">
@@ -43,6 +49,7 @@
         <div id="tcDisplay" class="tc" aria-live="off">00:00:00:00</div>
         <div class="clock-meta">
           <span id="metaSource">Manual · Native generator</span>
+              <span id="metaOffset" class="offtag hidden" title="Send offset (Outputs): the time sent on the outputs is shifted by this"></span>
           <span id="metaRate" class="muted"></span>
           <span id="metaRemain" class="muted"></span>
         </div>
@@ -60,6 +67,8 @@
         </div>
       </section>
 
+      <div class="hsplit" id="splitC" title="Drag to resize · double-click to reset"></div>
+
       <section class="panel source">
         <div class="panel-head">
           <h2>Manual source</h2>
@@ -71,34 +80,40 @@
 
         <div id="paneNative" class="tabpane">
           <div class="row">
-            <label>Start at <input class="tcin" data-tc data-bind="manual.start" spellcheck="false" title="Arrow keys or mouse wheel change the HH / MM / SS / FF part under the cursor (Shift = ×10)"></label>
-            <button id="btnTod" class="btn small">Use time of day</button>
+            <label>Start at <input class="tcin" data-tc data-bind="manual.start" spellcheck="false" title="Arrow keys or Ctrl + mouse wheel change the HH / MM / SS / FF part under the cursor (Shift = ×10)"></label>
+            <button id="btnTod" class="btn small" aria-pressed="false" title="Toggle. While on, the timecode is this PC’s time of day and it overrides every cue (GO does nothing until you turn it off).">◷ Time of day</button>
+                <span class="sysclock" title="This PC’s time right now (atomic-clock corrected once checked), as timecode at the project frame rate"><b id="sysClockTc" class="mono">--:--:--:--</b><small id="sysClockFps">-- fps</small></span>
             <span class="spacer"></span>
-            <label>Locate to <input id="jumpTo" class="tcin" data-tc-plain value="01:00:00:00" spellcheck="false" title="Arrow keys or mouse wheel change the part under the cursor (Shift = ×10)"></label>
+            <label>Locate to <input id="jumpTo" class="tcin" data-tc-plain value="01:00:00:00" spellcheck="false" title="Arrow keys or Ctrl + mouse wheel change the part under the cursor (Shift = ×10)"></label>
             <button id="btnJump" class="btn small">Locate</button>
           </div>
-          <p class="hint">Free-runs from the start time. Click a timecode field and use <kbd>↑</kbd>/<kbd>↓</kbd>, or scroll the mouse wheel over HH, MM, SS or FF to change it (<kbd>Shift</kbd> = ×10).</p>
+          <p class="hint">Free-runs from the start time. Click a timecode field and use <kbd>↑</kbd>/<kbd>↓</kbd>, or hold <kbd>Ctrl</kbd> and scroll the mouse wheel over HH, MM, SS or FF to change it (<kbd>Shift</kbd> = ×10).</p>
         </div>
 
         <div id="paneFile" class="tabpane hidden">
           <div class="row">
-            <button id="btnPick" class="btn small">Choose audio file…</button>
-            <span id="fileName" class="filename muted">No file selected</span>
+            <button id="btnPlAdd" class="btn small" title="Pick one or more audio files (MP3, WAV, FLAC, OGG, M4A…)">＋ Add audio files…</button>
+            <span id="plCount" class="muted"></span>
+            <span class="spacer"></span>
+            <label class="check small" title="When a file ends, play the next ticked file in the list"><input type="checkbox" data-bind="manual.plAuto"> Play the next ticked file</label>
           </div>
+          <div id="playlist" class="playlist" aria-label="Playlist"></div>
           <div class="row">
-            <label>File starts at <input class="tcin" data-tc data-bind="manual.fileStart" spellcheck="false"></label>
+            <label title="Timecode at the start of the selected file">Selected file starts at <input class="tcin" data-tc data-bind="manual.fileStart" spellcheck="false"></label>
             <label>Sync trim <input type="number" step="1" data-bind="fileTrimMs" class="num"> ms</label>
           </div>
-          <p class="hint">Timecode follows the playhead of the audio file (MP3, WAV, FLAC, OGG, M4A…). Seeking the file re-locates the timecode.</p>
+          <p class="hint">Tick the files to play. Click a file to select it, double-click to play it. Play starts the selected file and goes on through the ticked ones. Timecode follows the playhead of the file; each file has its own start time.</p>
         </div>
 
-        <div class="row monitor">
+        <div class="row monitor" id="fileOutRow">
           <label>Audio file output
             <select id="fileDevice" data-bind="fileDeviceId"></select>
           </label>
           <label>Volume <input type="range" min="0" max="1" step="0.01" data-bind="fileVolume"></label>
         </div>
       </section>
+
+      <div class="hsplit" id="splitS" title="Drag to resize · double-click to reset"></div>
 
       <section class="panel cues">
         <div class="panel-head">
@@ -117,11 +132,31 @@
             <tbody id="cueBody"></tbody>
           </table>
         </div>
-        <p class="hint"><kbd>F1</kbd>–<kbd>F12</kbd> jump straight to cues 1–12 (<kbd>Shift</kbd>+F-key only selects) · <kbd>Enter</kbd> GO selected · <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>Space</kbd> pause/resume · <kbd>Esc</kbd> stop. Empty End on a native cue runs until stopped; file cues end with the file.</p>
+        <p class="hint"><kbd>F1</kbd>–<kbd>F12</kbd> jump straight to cues 1–12 (<kbd>Shift</kbd>+F-key only selects) · <kbd>Enter</kbd> GO selected · <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>Space</kbd> pause/resume · <kbd>Esc</kbd> deselect (again: stop). Empty End on a native cue runs until stopped; file cues end with the file.</p>
       </section>
     </div>
 
+    <div class="vsplit" id="splitO" title="Drag to resize · double-click to reset"></div>
     <aside class="col-out">
+      <section class="panel out" id="cardOffset">
+        <div class="out-head">
+          <h3>Send offset <small>all outputs</small></h3>
+          <button id="btnOffReset" class="btn small" title="Back to no offset (+ 00:00:00:00)">Reset</button>
+        </div>
+        <div class="out-body">
+          <div class="grid2">
+            <label>Direction
+              <select data-bind="out.offset.sign">
+                <option value="+">+ ahead (later)</option>
+                <option value="-">− behind (earlier)</option>
+              </select>
+            </label>
+            <label>Offset <input class="tcin" data-tc data-bind="out.offset.tc" spellcheck="false" title="Arrow keys or Ctrl + mouse wheel change the part under the cursor (Shift = ×10)"></label>
+          </div>
+          <p class="hint">Shifts the time sent on LTC, MTC, Art-Net, OSC and UDP. 00:00:00:00 sends the time as it is. The clock on screen keeps showing the cue time.</p>
+        </div>
+      </section>
+
       <section class="panel out" id="cardLtc">
         <div class="out-head">
           <label class="switch"><input type="checkbox" data-bind="out.ltc.on"><span></span></label>
@@ -229,6 +264,9 @@
       <section>
         <h4>Theme</h4>
         <div class="row"><select id="themePreset" aria-label="Theme preset"></select></div>
+        <div class="row"><label class="inline">Look <select id="themeLook" aria-label="Look"></select></label></div>
+        <div class="row" id="themeBackdropRow"><label class="inline">Backdrop <select id="themeBackdrop" aria-label="Backdrop"><option value="mica">Mica (tinted by the wallpaper)</option><option value="acrylic">Acrylic (frosted glass, desktop shows through)</option></select></label></div>
+        <div class="row" id="themeSysAccentRow"><label class="check"><input type="checkbox" id="themeSysAccent"> Use the Windows accent colour</label></div>
         <div class="row">
           <input id="themeName" type="text" placeholder="Name your custom theme" spellcheck="false">
           <button id="themeSave" class="btn small">Save</button>
@@ -271,7 +309,15 @@
     </div>
   </aside>
 
+  <script src="../renderer/mackeys.js"></script>
   <script src="../tc.js"></script>
+  <script src="../renderer/hints.js"></script>
+  <script src="../renderer/combo.js"></script>
+  <script src="../renderer/cue-export.js"></script>
+  <script src="../renderer/layouts.js"></script>
+  <script src="../renderer/win11.js"></script>
+  <script src="../renderer/undo.js"></script>
+  <script src="../renderer/haptic.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

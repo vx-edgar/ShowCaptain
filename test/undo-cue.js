@@ -1,0 +1,34 @@
+'use strict';
+// Headless test: Ctrl+Z / Ctrl+Y in the TC Cue view:  xvfb-run -a npx electron --no-sandbox test/undo-cue.js --cue
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tcs-'));
+app.setPath('userData', tmp);
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ rateKey: '25' }));
+require('../main.js');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = false;
+const check = (name, ok, extra) => { console.log((ok ? '  ok  ' : 'FAIL  ') + name + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); if (!ok) failed = true; };
+app.whenReady().then(async () => {
+  await sleep(1500);
+  const win = BrowserWindow.getAllWindows().find((w) => /renderer-basic/.test(w.webContents.getURL()));
+  const errs = [];
+  win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) errs.push(msg); });
+  const run = (js) => win.webContents.executeJavaScript(js);
+  const key = async (k, modifiers) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode: k, modifiers: modifiers || [] }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: k, modifiers: modifiers || [] }); await sleep(250); };
+  const rows = () => run(`document.querySelectorAll('#cueBody tr, #cueList tbody tr').length`);
+  const r0 = await rows();
+  await run(`document.getElementById('cueAdd').click()`); await sleep(100);
+  await run(`document.activeElement && document.activeElement.blur()`);
+  check('a cue was added', (await rows()) === r0 + 1, [r0, await rows()]);
+  await key('z', ['control']);
+  check('Ctrl+Z removes it', (await rows()) === r0);
+  check('status bar says so', /Undone: Cue list/.test(await run(`document.getElementById('status').textContent`)));
+  await key('y', ['control']);
+  check('Ctrl+Y puts it back', (await rows()) === r0 + 1);
+  check('no page errors', errs.length === 0, errs);
+  console.log(failed ? 'UNDO CUE TEST FAILED' : 'UNDO CUE TEST PASSED');
+  app.exit(failed ? 1 : 0);
+});

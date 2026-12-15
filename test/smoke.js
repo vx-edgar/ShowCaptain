@@ -1,5 +1,6 @@
 'use strict';
 // Headless smoke test:  xvfb-run -a npx electron --no-sandbox test/smoke.js
+// Runs in the TC Cue view (the start page would open otherwise).
 // Boots the real app, runs the native generator, and checks what actually goes out on the wire.
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
@@ -20,6 +21,7 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
   }
 }));
 
+process.argv.push('--cue');
 const TC = require('../tc.js');
 const got = { art: [], osc: [], udp: [] };
 function listen(port, key) {
@@ -43,7 +45,7 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) logs.push(msg); });
   const run = (js) => win.webContents.executeJavaScript(js);
 
-  check('window loaded', (await run('document.title')) === 'Timecode Station');
+  check('window loaded', /Show Captain/.test(await run('document.title')));
   check('cue list rendered', (await run('document.querySelectorAll("#cueBody tr[data-i]").length')) === 2);
   check('frame-rate options', (await run('document.querySelectorAll("#rate option").length')) === 6);
   check('idle display shows start TC', (await run('document.getElementById("tcDisplay").textContent')) === '01:00:00:00');
@@ -100,7 +102,7 @@ app.whenReady().then(async () => {
 
   await run('document.getElementById("btnStop").click()');
   const img = await win.webContents.capturePage();
-  fs.writeFileSync(path.join(__dirname, 'smoke-screenshot.png'), img.toPNG());
+  fs.writeFileSync(path.join(tmp, 'smoke-screenshot.png'), img.toPNG());
   if (logs.length) { console.log('  console errors/warnings:'); logs.forEach((l) => console.log('    ' + l)); }
   console.log(failed ? '\nSMOKE FAILED' : '\nSMOKE PASSED');
   socks.forEach((s) => s.close());

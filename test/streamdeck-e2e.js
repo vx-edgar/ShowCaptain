@@ -1,9 +1,9 @@
 'use strict';
 // Stream Deck end-to-end test (no hardware needed):
 //   xvfb-run -a npx electron --no-sandbox test/streamdeck-e2e.js --panel --sc-test
-// Boots the real app on the Panel, puts a Stream Deck + on it, fakes a connected unit, and checks that
+// Boots the real app on the Surface, puts a Stream Deck + on it, fakes a connected unit, and checks that
 // key presses / knob turns / touch-strip taps send the right OSC, that key and strip images are drawn
-// for the device, that a key can follow a Panel button, that Companion-style HTTP presses work, and
+// for the device, that a key can follow a Surface button, that Companion-style HTTP presses work, and
 // that the deck survives a reload.
 const { app, BrowserWindow, ipcMain, nativeImage } = require('electron');
 const path = require('path');
@@ -41,12 +41,14 @@ const post = (port, p, body, headers) => new Promise((resolve) => {
 
 app.whenReady().then(async () => {
   await sleep(2500);
-  const win = BrowserWindow.getAllWindows().find((w) => /Panel/.test(w.getTitle())) || BrowserWindow.getAllWindows()[0];
+  const win = BrowserWindow.getAllWindows().find((w) => /Surface/.test(w.getTitle())) || BrowserWindow.getAllWindows()[0];
   const logs = [];
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) logs.push(msg); });
   const run = (js) => win.webContents.executeJavaScript(js);
 
-  check('Panel page shown', await run('document.body.dataset.page === "fire"'));
+  let onPanel = false;
+  for (let n = 0; n < 25 && !onPanel; n++) { onPanel = await run('document.body.dataset.page === "fire" && !!window.__sc'); if (!onPanel) await sleep(200); }
+  check('Surface page shown', onPanel, await run('document.body.dataset.page + " " + document.title'));
   const nModels = await run('window.__sc.DECK_MODELS.size');
   check('Stream Deck model table loaded', nModels >= 15, nModels);
   const st = await run('window.native.deckStatus()');
@@ -55,22 +57,22 @@ app.whenReady().then(async () => {
 
   // ---- add a Stream Deck + and look at the picture
   await run('window.__sc.addDeckItem("plus", "")');
-  const deck = await run('(() => { const d = window.__sc.S.fire.items.find(i => i.kind === "deck"); return { id: d.id, keys: d.keys.length, dials: d.dials.length, w: d.w, h: d.h }; })()');
+  const deck = await run('(() => { const d = window.__sc.S.fire.items.find(i => i.kind === "deck"); return { id: d.id, keys: d.dpages[0].keys.length, dials: d.dpages[0].dials.length, w: d.w, h: d.h }; })()');
   check('deck item: 8 keys, 4 knobs', deck.keys === 8 && deck.dials === 4, JSON.stringify(deck));
   check('picture: 8 keys, 4 knobs, 1 touch strip with 4 zones', await run(`(() => { const b = document.querySelector('.fdeck[data-id="${deck.id}"]'); return b && b.querySelectorAll('.dkey').length === 8 && b.querySelectorAll('.ddial').length === 4 && b.querySelectorAll('.dlcd').length === 1 && b.querySelectorAll('.dzone').length === 4; })()`));
   check('inspector shows the deck', await run('/Stream Deck/.test(document.querySelector("#fireInsp .ihead").textContent)'));
 
-  // ---- programme key 1 (OSC), knob 1 (OSC float), knob 2 push action; add a Panel button and link key 2 to it
+  // ---- programme key 1 (OSC), knob 1 (OSC float), knob 2 push action; add a Surface button and link key 2 to it
   await run(`(() => {
     const S = window.__sc.S, d = S.fire.items.find(i => i.kind === 'deck');
-    Object.assign(d.keys[0], { label: 'GO', color: '#f2555a', actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/key1', args: 'i:1' }] });
-    Object.assign(d.dials[0], { label: 'Level', host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob1', min: 0, max: 1, value: 0.5, def: 0.2, ticks: 10 });
-    d.dials[1].actions = [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/push2', args: '' }];
+    Object.assign(d.dpages[0].keys[0], { label: 'GO', color: '#f2555a', actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/key1', args: 'i:1' }] });
+    Object.assign(d.dpages[0].dials[0], { label: 'Level', host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob1', min: 0, max: 1, value: 0.5, def: 0.2, ticks: 10 });
+    d.dpages[0].dials[1].actions = [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/push2', args: '' }];
     S.fire.items.push({ id: 'pbtn1', kind: 'button', label: 'Blackout', color: '#3b8eea', x: 0, y: 8, w: 2, h: 2, mode: 'toggle', tOn: '1', tOff: '0', state: false, actions: [{ type: 'osc', on: true, host: '127.0.0.1', port: ${OSC_PORT}, address: '/panel/blackout', args: '1' }] });
-    d.keys[1].link = 'pbtn1';
+    d.dpages[0].keys[1].link = 'pbtn1';
     window.__sc.renderFire();
   })()`);
-  check('linked key shows the Panel button label', await run(`document.querySelector('.fdeck [data-sub="k1"] span').textContent === 'Blackout'`));
+  check('linked key shows the Surface button label', await run(`document.querySelector('.fdeck [data-sub="k1"] span').textContent === 'Blackout'`));
 
   // ---- fake a connected Stream Deck + and drive it
   await run(`window.__sc.E.deckSt = { enabled: true, available: true, devices: [{ serial: 'FAKE1', model: 'plus', name: 'Stream Deck +', path: 'x' }] }; window.__sc.renderFire();`);
@@ -103,7 +105,7 @@ app.whenReady().then(async () => {
   got.length = 0;
   await run(`window.__sc.onDeckInput({ serial: 'FAKE1', type: 'down', ctl: 'button', index: 1 })`);
   await sleep(400);
-  check('linked key 2 fires the Panel button (toggle ON)', got.some((b) => oscAddr(b) === '/panel/blackout') && await run(`window.__sc.fireItem('pbtn1').state === true`));
+  check('linked key 2 fires the Surface button (toggle ON)', got.some((b) => oscAddr(b) === '/panel/blackout') && await run(`window.__sc.fireItem('pbtn1').state === true`));
 
   got.length = 0;
   await run(`window.__sc.onDeckInput({ serial: 'FAKE1', type: 'rotate', ctl: 'encoder', index: 0, amount: 2 })`);
@@ -122,12 +124,28 @@ app.whenReady().then(async () => {
   const back = got.filter((b) => oscAddr(b) === '/deck/knob1').map(oscFloat);
   check('push knob 1 → reset value 0.2', back.length && Math.abs(back[back.length - 1] - 0.2) < 1e-4, back.join(','));
 
+  // ---- acceleration: slow clicks move 1 step, fast clicks up to 10×
+  const acc = await run(`(async () => {
+    const d = window.__sc.S.fire.items.find(i => i.kind === 'deck').dpages[0].dials[2];
+    Object.assign(d, { min: 0, max: 1000, value: 500, def: 500, ticks: 1000, type: 'i', accel: 10, host: '127.0.0.1', port: ${OSC_PORT}, address: '/deck/knob3' });
+    const turn = (a) => window.__sc.onDeckInput({ serial: 'FAKE1', type: 'rotate', ctl: 'encoder', index: 2, amount: a });
+    const out = [];
+    await new Promise(r => setTimeout(r, 300)); turn(1); out.push(d.value);
+    await new Promise(r => setTimeout(r, 300)); turn(1); out.push(d.value);
+    await new Promise(r => setTimeout(r, 10)); turn(1); out.push(d.value);
+    await new Promise(r => setTimeout(r, 10)); turn(1); out.push(d.value);
+    d.accel = 1;
+    await new Promise(r => setTimeout(r, 10)); turn(1); out.push(d.value);
+    return out.join(',');
+  })()`);
+  check('acceleration 10×: slow clicks +1, fast clicks +10, off = +1', acc === '501,502,512,522,523', acc);
+
   got.length = 0;
   await run(`window.__sc.onDeckInput({ serial: 'FAKE1', type: 'tap', ctl: 'lcd', index: 0, x: 300, y: 50 })`);
   await sleep(400);
   check('tap on the strip above knob 2 → its push command', got.some((b) => oscAddr(b) === '/deck/push2'), got.map(oscAddr).join(' '));
 
-  // ---- Companion (Generic HTTP) presses Panel buttons by label and Stream Deck keys by id
+  // ---- Companion (Generic HTTP) presses Surface buttons by label and Stream Deck keys by id
   await run(`window.__sc.S.remote.on = true; document.getElementById('remOn').checked = true; document.getElementById('remOn').dispatchEvent(new Event('change'))`);
   await sleep(600);
   got.length = 0;
@@ -159,14 +177,14 @@ app.whenReady().then(async () => {
   fs.writeFileSync(path.join(__dirname, 'streamdeck-screenshot.png'), shot1.toPNG());
 
   // ---- every model can be added and drawn
-  const all = await run(`(() => { const out = []; for (const m of window.__sc.DECK_MODELS.values()) { window.__sc.addDeckItem(m.id, ''); const d = window.__sc.S.fire.items[window.__sc.S.fire.items.length - 1]; const b = document.querySelector('.fdeck[data-id="' + d.id + '"]'); out.push(m.id + ':' + (b ? b.querySelectorAll('.dkey').length + '/' + b.querySelectorAll('.ddial').length : 'none') + (d.keys.length === m.keys.length && d.dials.length === m.encoders.length ? '' : '!')); } return out; })()`);
+  const all = await run(`(() => { const out = []; for (const m of window.__sc.DECK_MODELS.values()) { window.__sc.addDeckItem(m.id, ''); const d = window.__sc.S.fire.items[window.__sc.S.fire.items.length - 1]; const b = document.querySelector('.fdeck[data-id="' + d.id + '"]'); out.push(m.id + ':' + (b ? b.querySelectorAll('.dkey').length + '/' + b.querySelectorAll('.ddial').length : 'none') + (d.dpages[0].keys.length === m.keys.length && d.dpages[0].dials.length === m.encoders.length ? '' : '!')); } return out; })()`);
   check('all models render', all.every((x) => !/none|!/.test(x)), all.join(' '));
 
   // ---- the deck is saved with the session
   await sleep(900);
   win.webContents.reload();
   await sleep(2500);
-  const kept = await run(`(() => { const d = window.__sc.S.fire.items.find(i => i.kind === 'deck' && i.model === 'plus'); return d && d.keys[0].label === 'GO' && d.keys[1].link === 'pbtn1' && d.dials[0].ticks === 10 && d.dials[1].actions.length === 1 && d.scale === 1.5 && d.w === 6; })()`);
+  const kept = await run(`(() => { const d = window.__sc.S.fire.items.find(i => i.kind === 'deck' && i.model === 'plus'); return d && d.dpages[0].keys[0].label === 'GO' && d.dpages[0].keys[1].link === 'pbtn1' && d.dpages[0].dials[0].ticks === 10 && d.dpages[0].dials[1].actions.length === 1 && d.scale === 1.5 && d.w === 6; })()`);
   check('deck programming survives a reload', kept);
 
   await run(`document.getElementById('deckBtn').click()`);
