@@ -2043,8 +2043,8 @@
     const st = COMP.st[ev.id] || (COMP.st[ev.id] = { state: 'stopped', status: {}, fields: [], actions: [], presets: [] });
     if (ev.kind === 'state') { st.state = ev.state; st.status = ev.status || {}; compPaintStatus(c); return; }
     if (ev.kind === 'fields') { st.fields = ev.fields || []; compPaint(false, c.id); return; }
-    if (ev.kind === 'actions') { st.actions = ev.actions || []; refreshDeviceHints(); return; }
-    if (ev.kind === 'presets') { st.presets = ev.presets || []; return; }
+    if (ev.kind === 'actions') { st.actions = ev.actions || []; compPaintStatus(c); refreshDeviceHints(); return; }
+    if (ev.kind === 'presets') { st.presets = ev.presets || []; compPaintStatus(c); refreshDeviceHints(); return; }
     if (ev.kind === 'config') { c.config = ev.config || {}; c.secrets = ev.secrets || {}; if (typeof ev.upIdx === 'number') c.upIdx = ev.upIdx; scheduleSave(); }
   }
   function compStatusOf(c) {      // -> [css class, text]
@@ -2061,7 +2061,8 @@
     if (code === 'disconnected' || code === 'connection_failure' || code === 'bad_config' || code === 'unknown_error') return ['bad', ({ disconnected: 'disconnected', connection_failure: 'connection failed', bad_config: 'check the settings', unknown_error: 'error' })[code] + (msg ? ' · ' + msg : '')];
     return ['warn', (code ? String(code).replace(/_/g, ' ') : 'running') + (msg ? ' · ' + msg : '')];
   }
-  function compPaintStatus(c) { const el = $(`[data-compst="${c.id}"]`); if (!el) return; const [k, t] = compStatusOf(c); el.className = 'compst ' + k; el.textContent = '● ' + t; el.title = t; }
+  function compCounts(c) { const st = COMP.st[c.id]; return st && st.state === 'running' ? ` · ${st.actions.length} actions · ${st.presets.filter((p) => p.acts.length).length} presets` : ''; }      // shows at once whether the module listed anything
+  function compPaintStatus(c) { const el = $(`[data-compst="${c.id}"]`); if (!el) return; const [k, t] = compStatusOf(c), full = t + compCounts(c); el.className = 'compst ' + k; el.textContent = '● ' + full; el.title = full; }
   // redraw the connection settings forms only when a module's list of fields changed and nobody is typing in one
   function compPaint(all, only) {
     S.devices.comp.conns.forEach((c) => {
@@ -2699,7 +2700,7 @@
           <button class="ibtn" data-ca="log" title="Show what the module has written to its log">≡</button>
           <button class="ibtn" data-ca="condel" title="Remove this connection">✕</button>
         </div>
-        <div class="compst ${k}" data-compst="${esc2(c.id)}" title="${esc2(t)}">● ${esc2(t)}</div>
+        <div class="compst ${k}" data-compst="${esc2(c.id)}" title="${esc2(t + compCounts(c))}">● ${esc2(t + compCounts(c))}</div>
         <div class="sgrid ccfg" data-ccfg="${esc2(c.id)}">${fields.length ? window.SCComp.configHtml(fields, c) : `<div class="muted small">${c.on ? 'Waiting for the module to list its settings…' : 'Switch the connection on to see its settings.'}</div>`}</div>
         <pre class="complog hidden" data-clog="${esc2(c.id)}"></pre>
       </div>`;
@@ -4006,7 +4007,7 @@
         ctx.rerender(); ctx.touch();
         const all = $$('.step', sec); if (all.length) all[all.length - 1].scrollIntoView({ block: 'nearest' });
       } else if (act === 'presetmenu') {
-        openPresetWin($('[data-role=ppick]', sec), steps, ctx);      // a big window in the middle, like Devices (there are many presets now)
+        { const pk = $('[data-role=ppick]', sec); pk.innerHTML = presetPickHtml(ctx); openPresetWin(pk, steps, ctx); }      // a big window in the middle, like Devices (there are many presets now)
       } else if (act === 'pfold') {
         const open = ma.dataset.open === '1';
         $$('.pgrp', sec).forEach((d) => { d.open = open; });

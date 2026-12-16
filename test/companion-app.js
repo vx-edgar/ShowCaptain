@@ -47,6 +47,7 @@ app.whenReady().then(async () => {
   await run(`(() => { const i = document.querySelector('#devBody [data-cf="out"]'); i.value = ${JSON.stringify(outFile)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('status turns OK after the setting is typed', await until(`__sc.COMP.st.c1.status.status === 'ok'`, 'status ok'));
   check('setting kept in the connection', await run(`__sc.S.devices.comp.conns[0].config.out`) === outFile);
+  check('status line counts actions and presets', /1 actions · 2 presets/.test(await run(`document.querySelector('#devBody [data-compst="c1"]').textContent`)));
   check('status text follows', /OK/.test(await run(`document.querySelector('#devBody [data-compst="c1"]').textContent`)));
 
   // a step runs the module's action
@@ -66,7 +67,7 @@ app.whenReady().then(async () => {
 
   // presets
   const groups = await run(`__sc.compPresetGroups()`);
-  check('module preset offered as Insert preset group', groups.length === 1 && groups[0].group === 'Companion · Fake 1' && groups[0].items[0].name === 'Say hello' && groups[0].items[0].sec === 'Greetings', groups);
+  check('module preset offered as Insert preset group', groups.length === 1 && groups[0].items.length === 2 && groups[0].group === 'Companion · Fake 1' && groups[0].items[0].name === 'Say hello' && groups[0].items[0].sec === 'Greetings', groups);
   check('preset steps use the connection', JSON.stringify(groups[0].items[0].steps) === JSON.stringify([{ type: 'companion', conn: 'c1', act: 'say', opts: { text: 'hello', n: 2 } }]));
 
   // saved data survives a round trip

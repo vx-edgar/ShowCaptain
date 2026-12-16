@@ -38,7 +38,9 @@ const until = async (fn, what, ms = 8000) => { const t = Date.now(); while (Date
   await until(() => comp.snapshot().c1.actions.length, 'actions');
   s = comp.snapshot().c1;
   assert.strictEqual(s.actions[0].id, 'say'); assert.strictEqual(s.actions[0].options[1].type, 'number');
-  assert.strictEqual(s.presets.length, 1); assert.deepStrictEqual(s.presets[0].acts, [{ actionId: 'say', options: { text: 'hello', n: 2 }, delay: 100 }]);
+  assert.strictEqual(s.presets.length, 3); assert.deepStrictEqual(s.presets[0].acts, [{ actionId: 'say', options: { text: 'hello', n: 2 }, delay: 100 }]);
+  assert.deepStrictEqual(s.presets[1].acts, [{ actionId: 'say', options: { text: 'late', n: 1 }, delay: 500 }]);      // actions held under a delay number
+  assert.deepStrictEqual(s.presets[2].acts, []);                                                                       // release-only preset: nothing to run on press
   assert.strictEqual(s.presets[0].category, 'Greetings');
   assert.strictEqual(s.status.status, 'bad_config');
   assert.deepStrictEqual(s.config, { out: '', label: 'one' });                                  // defaults the module made on its first start

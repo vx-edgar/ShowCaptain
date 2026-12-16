@@ -61,6 +61,19 @@ function install(src, destRoot) {
   });
 }
 
+// The actions a preset runs when its button is pressed: the first step that has any, its "down" actions, then the actions the step
+// holds under a delay number (step[500] = { actions: [...] } or an array) with that delay added. Release, rotate and feedback are not used.
+function pressActions(p) {
+  const out = [], add = (a, extra) => { if (a && typeof a.actionId === 'string') out.push({ actionId: a.actionId, options: a.options && typeof a.options === 'object' ? a.options : {}, delay: Math.max(0, (Number(a.delay) || 0) + extra) }); };
+  for (const st of Array.isArray(p.steps) ? p.steps : []) {
+    if (!st || typeof st !== 'object') continue;
+    (Array.isArray(st.down) ? st.down : []).forEach((a) => add(a, 0));
+    Object.keys(st).filter((k) => /^\d+$/.test(k)).sort((a, b) => a - b).forEach((k) => { const g = st[k], arr = Array.isArray(g) ? g : g && Array.isArray(g.actions) ? g.actions : []; arr.forEach((a) => add(a, Number(k))); });
+    if (out.length) break;
+  }
+  return out;
+}
+
 // ---- the IPC wire format (same as @companion-module/base 1.x host-api/ipc-wrapper.js; payloads are EJSON, plain JSON + $binary / $date) ----
 const dec = (s) => (s ? JSON.parse(s, (_k, v) => (v && typeof v === 'object' ? (typeof v.$binary === 'string' ? Buffer.from(v.$binary, 'base64') : (typeof v.$date === 'number' ? new Date(v.$date) : v)) : v)) : undefined);
 class Ipc {
@@ -149,10 +162,9 @@ class Conn {
         ev('actions', { actions: this.actions });
       },
       setPresetDefinitions: async (m) => {
-        this.presets = ((m && m.presets) || []).slice(0, 3000).map((p) => {
-          const st = Array.isArray(p.steps) && p.steps[0] ? p.steps[0] : {};
-          return { id: String(p.id), category: String(p.category || ''), name: String(p.name || p.id), acts: (Array.isArray(st.down) ? st.down : []).map((a) => ({ actionId: String(a.actionId), options: a.options && typeof a.options === 'object' ? a.options : {}, delay: Math.max(0, Number(a.delay) || 0) })) };
-        });
+        const list = ((m && m.presets) || []);
+        this.presets = list.slice(0, 3000).map((p) => ({ id: String(p.id), category: String(p.category || ''), name: String(p.name || p.id), acts: pressActions(p) }));
+        this.note('info', `${list.length} presets received, ${this.presets.filter((p) => p.acts.length).length} with press actions`);
         ev('presets', { presets: this.presets });
       },
       setFeedbackDefinitions: async () => undefined,

@@ -18,6 +18,8 @@ class TestInstance extends InstanceBase {
     });
     this.setPresetDefinitions({
       hello: { type: 'button', category: 'Greetings', name: 'Say hello', style: { text: 'Hello', size: 'auto', color: 0xffffff, bgcolor: 0 }, steps: [{ down: [{ actionId: 'say', options: { text: 'hello', n: 2 }, delay: 100 }], up: [] }], feedbacks: [] }
+      , timed: { type: 'button', category: 'Greetings', name: 'Say later', style: { text: 'Later', size: 'auto', color: 0xffffff, bgcolor: 0 }, steps: [{ down: [], up: [], 500: { actions: [{ actionId: 'say', options: { text: 'late', n: 1 } }] } }], feedbacks: [] },
+      empty: { type: 'button', category: 'Greetings', name: 'Does nothing on press', style: { text: 'x', size: 'auto', color: 0xffffff, bgcolor: 0 }, steps: [{ down: [], up: [{ actionId: 'say', options: { text: 'up', n: 1 } }] }], feedbacks: [] }
     });
   }
   getConfigFields() { return [{ type: 'textinput', id: 'out', label: 'Output file', width: 12, default: '' }, { type: 'textinput', id: 'label', label: 'Tag', width: 6, default: 'one' }]; }
