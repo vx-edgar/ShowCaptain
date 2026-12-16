@@ -2154,6 +2154,7 @@
   //  NovaStar COEX MX series: HTTP JSON API on port 8001, firmware 1.5+ (NovaStar's @novastar-dev/coex library); runs in commands.js
   //  NovaStar NovaPro UHD Jr / VX / J6: binary 55 AA frames on TCP 5200 (companion-module-novastar-controller)
   //  Lightware MX2 matrix: LW3 text commands + CR LF on TCP 6107, e.g. CALL /MEDIA/XP/VIDEO:switch(I1:O1) (MX2 user manual, LW3 chapter)
+  //  WyreStorm MX-0404-SCL 4x4 seamless matrix: text commands + LF on Telnet TCP 23, e.g. SET SW in1 out1 (WyreStorm "MX-0404-SCL API" v1.0, Nov 2023)
   const SW_MODELS = {
     lp: { name: 'Analog Way LivePremier (Aquilon)', short: 'LivePremier', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
     zenith: { name: 'Analog Way Zenith', short: 'Zenith', fam: 'awj', port: 10606, via: 'AWJ · TCP' },
@@ -2162,6 +2163,7 @@
     idk: { name: 'IDK digital switcher (MSD series)', short: 'IDK', fam: 'idk', port: 1100, via: 'IDK · TCP' },
     fdxs: { name: 'IDK FDX-S series matrix', short: 'IDK FDX-S', fam: 'fdxs', port: 1100, via: 'IDK · TCP' },
     lwmx2: { name: 'Lightware MX2 matrix', short: 'Lightware MX2', fam: 'lw3', port: 6107, via: 'LW3 · TCP' },
+    wyre: { name: 'WyreStorm MX-0404-SCL matrix', short: 'WyreStorm', fam: 'wyre', port: 23, via: 'WyreStorm · Telnet' },
     nsh: { name: 'NovaStar H series (H2 / H5 / H9 / H15 / H20)', short: 'NovaStar H', fam: 'nsh', port: 6000, via: 'NovaStar H · UDP' },
     nsmx: { name: 'NovaStar COEX MX series (MX20 / MX30 / MX40 Pro / CX80 Pro / KU20)', short: 'NovaStar MX', fam: 'coex', port: 8001, via: 'COEX API · HTTP' },
     nsvx: { name: 'NovaStar NovaPro UHD Jr / VX series (VX400 / VX600 / VX1000 / VX16s / VX Pro) / J6', short: 'NovaStar Jr / VX', fam: 'nsvx', port: 5200, via: 'NovaStar · TCP' }
@@ -2174,6 +2176,7 @@
     fdxs: { sw: 'Switch input → output', ssc: 'Straight (IN n → OUT n)', rcm: 'Recall crosspoint memory', scm: 'Save crosspoint memory', custom: 'Custom IDK command' },
     lw3: { sw: 'Switch video input → output', swa: 'Switch audio input → output', mute: 'Mute output', unmute: 'Unmute output', lock: 'Lock output', unlock: 'Unlock output',
       pload: 'Load preset', psave: 'Save preset (store current routing)', status: 'Get status (input on each output)', custom: 'Custom LW3 command' },
+    wyre: { sw: 'Switch input → output', pload: 'Recall scene (preset 1–3)', psave: 'Save scene (preset 1–3)', mute: 'Mute audio zone', unmute: 'Unmute audio zone', cecon: 'Display power ON (CEC)', cecoff: 'Display power OFF (CEC)', standby: 'Standby (low power)', wake: 'Wake from standby', custom: 'Custom WyreStorm command' },
     nsh: { preset: 'Load preset (on a screen)', pgroup: 'Load preset group', bright: 'Screen brightness', ftb: 'Fade to black (FTB)', freeze: 'Freeze screen', tpat: 'Test pattern on / off', take: 'TAKE (preview → program)', custom: 'Custom H-series command (JSON)' },
     coex: { preset: 'Load preset', input: 'Switch input source (by name)', bright: 'Brightness (all screens)', mode: 'Display: normal / blackout / freeze', ctemp: 'Colour temperature', tpat: 'Test pattern on', tpoff: 'Test pattern off', custom: 'Custom COEX API call' },
     nsvx: { preset: 'Load preset', bright: 'Brightness', mode: 'Display: normal / freeze / black', tpat: 'Test pattern', custom: 'Custom command (hex bytes)' }
@@ -2246,6 +2249,21 @@
       case 'rcm': return `@RCM,${swNum(s.num, 1, 32, 'Memory')}`;
       case 'scm': return `@SCM,${swNum(s.num, 1, 32, 'Memory')}`;
       case 'custom': { const c = String(s.cmd || '').trim(); if (!/^@[A-Za-z]{3}/.test(c)) throw new Error('IDK commands look like @SSW,1,2'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
+  const WY_OUT_ACTS = { mute: 1, unmute: 1, cecon: 1, cecoff: 1 };
+  function wyreLine(s) {              // WyreStorm MX-0404-SCL: one API line (LF is added in commands.js)
+    const out = (lo, what) => { const o = swNum(s.out, lo, 4, what); return o ? `out${o}` : 'all'; };
+    switch (s.act) {
+      case 'sw': { const i = swNum(s.inp, 0, 4, 'Input (0 = off)'); return `SET SW in${i} ${out(0, 'Output (0 = all)')}`; }
+      case 'pload': return `RESTORE PRESET ${swNum(s.num, 1, 3, 'Scene')}`;
+      case 'psave': return `SAVE PRESET ${swNum(s.num, 1, 3, 'Scene')}`;
+      case 'mute': case 'unmute': return `SET AUDIO_MUTE zone${swNum(s.out, 1, 2, 'Audio zone')} ${s.act === 'mute' ? 'on' : 'off'}`;
+      case 'cecon': case 'cecoff': return `SET CEC_PWR ${out(0, 'Output (0 = all)')} ${s.act === 'cecon' ? 'on' : 'off'}`;
+      case 'standby': return 'STANDBY';
+      case 'wake': return 'WAKE';
+      case 'custom': { const c = String(s.cmd || '').trim(); if (!/^(SET|GET|SAVE|RESTORE|STANDBY|WAKE|REBOOT|RESET)\b/i.test(c)) throw new Error('WyreStorm commands look like SET SW in1 out1 or GET VER'); return c; }
       default: throw new Error('Choose an action');
     }
   }
@@ -2325,6 +2343,7 @@
       if (s.act === 'input' && !String(s.name || '').trim()) throw new Error('Enter the input name (as shown in VMP)');
       make = (d) => [{ type: 'coex', host: d.ip, port: d.port, act: s.act, num: s.num, screen: s.scrname, name: s.name, lvl: s.lvl, dmode: s.dmode, pat: nsPat(s), kelvin: s.kelvin, verb: s.verb, path: s.path, params: s.params }];
     }
+    else if (f === 'wyre') { const line = wyreLine(s); make = (d) => [{ type: 'tcp', wyre: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'lf', readMs: 500, timeout: 2500 }]; }
     else if (f === 'lw3') { const line = lw3Line(s); make = (d) => [{ type: 'tcp', lw3: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 800, timeout: 2500 }]; }
     else { const line = idkLine(s); make = (d) => [{ type: 'tcp', idk: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'crlf', readMs: 400, timeout: 2500 }]; }
     return swTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
@@ -2335,11 +2354,13 @@
   //  grandMA3: command line over OSC: /cmd "Go+ Sequence 1" (Menu ▸ In & Out ▸ OSC: Receive + Receive Command on)
   //  ChamSys MagicQ: OSC /pb/1/go, /pb/1 50, /dbo 1, /exec/1/1 0.5, /rpc … (Setup ▸ View Settings ▸ Network ▸ OSC RX port)
   //  Avolites Titan: WebAPI, HTTP GET http://IP:4430/titan/script/2/CueLists/Play?handle_userNumber=1 (Titan v14+, T2 key or desk)
+  //  Obsidian NX2 / ONYX: Telnet commands (GQL 14, GTQ 14,3 …), the maker's "Telnet and UDP commands" page. Port 2323 is only that page's example: set the real port in ONYX.
   const LX_MODELS = {
     ma2: { name: 'MA Lighting grandMA2 (console / onPC)', short: 'grandMA2', fam: 'ma2', port: 30000, via: 'Telnet · TCP' },
     ma3: { name: 'MA Lighting grandMA3 (console / onPC)', short: 'grandMA3', fam: 'ma3', port: 8000, via: 'OSC · UDP' },
     mq: { name: 'ChamSys MagicQ (console / PC)', short: 'ChamSys', fam: 'mq', port: 8000, via: 'OSC · UDP' },
-    titan: { name: 'Avolites Titan (console / Titan PC)', short: 'Avolites', fam: 'titan', port: 4430, via: 'Titan WebAPI · HTTP' }
+    titan: { name: 'Avolites Titan (console / Titan PC)', short: 'Avolites', fam: 'titan', port: 4430, via: 'Titan WebAPI · HTTP' },
+    onyx: { name: 'Obsidian NX2 / ONYX (console / ONYX PC)', short: 'Obsidian', fam: 'onyx', port: 2323, via: 'Telnet · TCP' }
   };
   const LX_ACTS = {
     ma2: { go: 'GO (executor)', back: 'GO BACK (executor)', pause: 'Pause (executor)', off: 'Release / off (executor)', gotocue: 'Go to cue (executor)', fader: 'Executor fader level',
@@ -2349,7 +2370,9 @@
     mq: { go: 'GO (playback)', pause: 'Pause (playback)', off: 'Release (playback)', gotocue: 'Jump to cue (playback)', fader: 'Playback fader level', flash: 'Flash on / off (playback)',
       exec: 'Execute item level', dbo: 'Desk blackout (DBO)', custom: 'Custom OSC / remote command' },
     titan: { go: 'GO (cue list)', back: 'GO BACK (cue list)', pause: 'Pause (cue list)', off: 'Release playback', offall: 'Release all playbacks', gotocue: 'Go to cue (cue list)',
-      fader: 'Fire playback at level', macro: 'Run macro', dbo: 'Desk blackout on / off', gm: 'Grand master level', custom: 'Custom WebAPI call' }
+      fader: 'Fire playback at level', macro: 'Run macro', dbo: 'Desk blackout on / off', gm: 'Grand master level', custom: 'Custom WebAPI call' },
+    onyx: { go: 'GO (cue list)', pause: 'Pause (cue list)', off: 'Release (cue list)', gotocue: 'Go to cue (cue list)', fader: 'Cue list fader level', clear: 'Clear programmer (Clear Clear)',
+      reldf: 'Release all cue lists, dimmer first', relall: 'Release all cue lists', relallo: 'Release all cue lists and overrides', relov: 'Release all overrides', custom: 'Custom Telnet command' }
   };
   const lxFam = (s) => (LX_MODELS[s.model] || LX_MODELS.ma3).fam;
   const lxActs = (s) => LX_ACTS[lxFam(s)];
@@ -2421,8 +2444,27 @@
       default: throw new Error('Choose an action');
     }
   }
+  // Obsidian ONYX: one Telnet line (CR at the end). Cue lists by their number; fader level is 0–255 in ONYX, shown here as 0–100 %.
+  function onyxLine(s) {
+    const n = () => swNum(s.num, 1, 99999, 'Cue list number');
+    switch (s.act) {
+      case 'go': return `GQL ${n()}`;
+      case 'pause': return `PQL ${n()}`;
+      case 'off': return `RQL ${n()}`;
+      case 'gotocue': return `GTQ ${n()},${lxCueNo(s.cue)}`;
+      case 'fader': return `SQL ${n()},${Math.round(lxPct(s.lvl) * 255 / 100)}`;
+      case 'clear': return 'CLRCLR';
+      case 'reldf': return 'RAQLDF';
+      case 'relall': return 'RAQL';
+      case 'relallo': return 'RAQLO';
+      case 'relov': return 'RAO';
+      case 'custom': { const c = String(s.cmd || '').replace(/[\r\n]+/g, ' ').trim(); if (!c) throw new Error('Type the Telnet command, e.g. GQL 1'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
   function lxLine(s) {               // what the step sends, as text (used in the step summary)
     const f = lxFam(s);
+    if (f === 'onyx') return onyxLine(s);
     if (f === 'mq') { const [a, g, str] = mqMsg(s); return `${a}${str !== undefined ? ' "' + str + '"' : g ? ' ' + g.replace(/^[if]:/, '') : ''}`; }
     if (f === 'titan') return '/titan/' + titanPaths(s).join(' + ').replace(/script\/2\//g, '');
     return maLine(s);
@@ -2433,6 +2475,7 @@
     let make;
     if (f === 'ma2') { const line = maLine(s); make = (d) => [{ type: 'tcp', ma2: true, host: d.ip, port: d.port, payload: line, user: d.user, pass: d.pass, readMs: 600, timeout: 6000 }]; }
     else if (f === 'ma3') { const line = maLine(s); make = (d) => [{ type: 'osc', host: d.ip, port: d.port, address: (d.prefix ? '/' + d.prefix : '') + '/cmd', args: '', str: line }]; }
+    else if (f === 'onyx') { const line = onyxLine(s); make = (d) => [{ type: 'tcp', host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'cr', readMs: 300 }]; }
     else if (f === 'mq') { const [address, args, str] = mqMsg(s); make = (d) => [Object.assign({ type: 'osc', host: d.ip, port: d.port, address, args }, str !== undefined ? { str } : {})]; }
     else { const paths = titanPaths(s); make = (d) => paths.map((pth) => ({ type: 'http', method: 'GET', url: `http://${d.ip}:${d.port}/titan/${pth}`, headers: '', body: '' })); }
     return lxTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
@@ -2861,7 +2904,7 @@
       <section>
         ${swRows}
         <div class="devacts"><button class="btn small" data-dva="add" data-kind="sw">＋ Add switcher</button><button class="btn small" data-dva="test" data-kind="sw">Test connection</button></div>
-        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107), NovaStar H series (UDP 6000), NovaStar MX / COEX (HTTP 8001), NovaStar NovaPro UHD Jr / VX / J6 (TCP 5200). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
+        <p class="hint">Analog Way LivePremier / Zenith (AWJ, TCP 10606), Barco Event Master (JSON-RPC, port 9999), PixelHue P10 / P20 / P80 / Q8 (Unico API, port 19998), IDK MSD and FDX-S (TCP 1100), Lightware MX2 (LW3, TCP 6107), WyreStorm MX-0404-SCL (Telnet, TCP 23), NovaStar H series (UDP 6000), NovaStar MX / COEX (HTTP 8001), NovaStar NovaPro UHD Jr / VX / J6 (TCP 5200). Built from the makers' public protocol docs; <b>not tried on real hardware yet</b>. Event Master: send to the master unit. LivePremier: the TCP port must be allowed in the web RCS security settings.</p>
         <div class="devres muted" data-res="sw"></div>
       </section>`)
       + grp('lighting', 'Lighting consoles', count(D.lx.length, 'console', 'consoles'), `
@@ -3213,7 +3256,7 @@
     switcher: [['model', 'Switcher type', 'sel', () => Object.fromEntries(Object.entries(SW_MODELS).map(([k, m]) => [k, m.name]))],
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(SW_MODELS[s.model] || {}).short || ''} switchers (${liveHosts(swOf(s.model)).length})` }, Object.fromEntries(swOf(s.model).map((d) => [d.id, d.name || d.ip || 'Switcher'])))],
       ['act', 'Action', 'sel', (s) => swActs(s)],
-      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : s.act === 'pgroup' ? 'Preset group number (1 = first)' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : NS_FAM(s) ? 'Preset number (1 = first)' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze', 'pload', 'psave', 'pgroup'].includes(s.act) && !((swFam(s) === 'phue' || NS_FAM(s)) && s.act === 'freeze')],
+      ['num', (s) => (swFam(s) === 'awj' || /^idk|fdxs/.test(swFam(s)) ? 'Memory number' : swFam(s) === 'wyre' ? 'Scene number (1–3)' : s.act === 'pgroup' ? 'Preset group number (1 = first)' : s.act === 'cue' ? 'Cue ID' : s.act === 'freeze' ? 'Source / destination ID' : NS_FAM(s) ? 'Preset number (1 = first)' : 'Preset number'), 'number', null, (s) => ['preset', 'master', 'mv', 'rcm', 'scm', 'cue', 'freeze', 'pload', 'psave', 'pgroup'].includes(s.act) && !((swFam(s) === 'phue' || NS_FAM(s)) && s.act === 'freeze')],
       ['scr', 'Screen number (1 = first screen)', 'number', null, (s) => swFam(s) === 'nsh' && !['pgroup', 'custom'].includes(s.act)],
       ['scrname', 'Screen (empty = first screen, or its name in VMP)', 'text', null, (s) => swFam(s) === 'coex' && s.act === 'preset'],
       ['lvl', 'Brightness (0–100 %)', 'number', null, (s) => NS_FAM(s) && s.act === 'bright'],
@@ -3222,7 +3265,7 @@
       ['kelvin', 'Colour temperature (1700–15000 K)', 'number', null, (s) => swFam(s) === 'coex' && s.act === 'ctemp'],
       ['region', 'Load to', 'sel', { pvw: 'Preview (PVW)', pgm: 'Program (PGM)' }, (s) => ['preset', 'master', 'presetname'].includes(s.act) && !NS_FAM(s)],
       ['screen', 'Screen(s)  (S1, S2 … A1 for aux; several: S1,S2)', 'text', null, (s) => swFam(s) === 'awj' && (s.act === 'preset' || s.act === 'take' || s.act === 'cut')],
-      ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : LW3_OUT_ACTS[s.act] ? 'Output' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act) || (swFam(s) === 'lw3' && !!LW3_OUT_ACTS[s.act])],
+      ['out', (s) => (swFam(s) === 'awj' ? 'Multiviewer output' : s.act === 'aux' ? 'Aux destination ID' : LW3_OUT_ACTS[s.act] ? 'Output' : swFam(s) === 'wyre' && (s.act === 'mute' || s.act === 'unmute') ? 'Audio zone (1–2)' : 'Output (0 = all outputs)'), 'number', null, (s) => s.act === 'mv' || s.act === 'aux' || /^sw/.test(s.act) || (swFam(s) === 'lw3' && !!LW3_OUT_ACTS[s.act]) || (swFam(s) === 'wyre' && !!WY_OUT_ACTS[s.act])],
       ['inp', (s) => (s.act === 'aux' ? 'Source index (-1 = none)' : swFam(s) === 'lw3' ? 'Input (0 = none, disconnects)' : 'Input (0 = off)'), 'number', null, (s) => s.act === 'aux' || /^sw/.test(s.act)],
       ['name', (s) => (s.act === 'input' ? 'Input name (as shown in VMP, e.g. HDMI 1)' : 'Preset name'), 'text', null, (s) => s.act === 'presetname' || (swFam(s) === 'coex' && s.act === 'input')],
       ['screens', 'Screens (empty = the ones selected on the PixelHue; * = all; or names / numbers: 1,2)', 'text', null, (s) => swFam(s) === 'phue' && s.act !== 'preset'],
@@ -3235,16 +3278,16 @@
       ['value', 'Value (JSON: true, 3, "LIVE_2")', 'text', null, (s) => swFam(s) === 'awj' && s.act === 'custom'],
       ['method', 'Method (e.g. listPresets)', 'text', null, (s) => swFam(s) === 'em' && s.act === 'custom'],
       ['params', (s) => (swFam(s) === 'coex' ? 'Body (JSON, e.g. {"value":0,"screenIdList":[]})' : 'Params (JSON, e.g. {"id":0})'), 'area', null, (s) => (swFam(s) === 'em' || (swFam(s) === 'coex' && s.verb !== 'GET')) && s.act === 'custom'],
-      ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : swFam(s) === 'nsh' ? 'JSON command (screens / presets count from 0 here)' : swFam(s) === 'nsvx' ? 'Hex bytes, whole frame with checksum (55 AA …)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3|nsh|nsvx/.test(swFam(s)) && s.act === 'custom']],
+      ['cmd', (s) => (swFam(s) === 'lw3' ? 'LW3 command (e.g. GET /.ProductName)' : swFam(s) === 'wyre' ? 'Command (e.g. GET VER)' : swFam(s) === 'nsh' ? 'JSON command (screens / presets count from 0 here)' : swFam(s) === 'nsvx' ? 'Hex bytes, whole frame with checksum (55 AA …)' : 'Command (e.g. @SSW,1,2)'), 'text', null, (s) => /idk|fdxs|lw3|wyre|nsh|nsvx/.test(swFam(s)) && s.act === 'custom']],
     console: [['model', 'Console type', 'sel', () => Object.fromEntries(Object.entries(LX_MODELS).map(([k, m]) => [k, m.name]))],
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(LX_MODELS[s.model] || {}).short || ''} consoles (${liveHosts(lxOf(s.model)).length})` }, Object.fromEntries(lxOf(s.model).map((d) => [d.id, d.name || d.ip || 'Console'])))],
       ['act', 'Action', 'sel', (s) => lxActs(s)],
       ['page', (s) => (lxFam(s) === 'mq' ? 'Execute page (1–10)' : 'Executor page'), 'number', null, (s) => (lxFam(s) === 'ma2' && ['go', 'back', 'pause', 'off', 'gotocue', 'fader'].includes(s.act)) || (lxFam(s) === 'ma3' && s.act === 'fader') || (lxFam(s) === 'mq' && s.act === 'exec')],
-      ['num', (s) => (s.act === 'macro' ? (lxFam(s) === 'titan' ? 'Macro user number' : 'Macro number') : lxFam(s) === 'titan' ? 'Playback user number (shown on the playback)' : lxFam(s) === 'mq' ? (s.act === 'exec' ? 'Execute item' : 'Playback (1–10)') : lxFam(s) === 'ma3' && s.act !== 'fader' ? 'Sequence number' : 'Executor number (e.g. 1, or 201 on grandMA3)'), 'number', null, (s) => !['gm', 'clear', 'custom', 'dbo', 'offall'].includes(s.act)],
+      ['num', (s) => (s.act === 'macro' ? (lxFam(s) === 'titan' ? 'Macro user number' : 'Macro number') : lxFam(s) === 'titan' ? 'Playback user number (shown on the playback)' : lxFam(s) === 'onyx' ? 'Cue list number' : lxFam(s) === 'mq' ? (s.act === 'exec' ? 'Execute item' : 'Playback (1–10)') : lxFam(s) === 'ma3' && s.act !== 'fader' ? 'Sequence number' : 'Executor number (e.g. 1, or 201 on grandMA3)'), 'number', null, (s) => !['gm', 'clear', 'custom', 'dbo', 'offall', 'reldf', 'relall', 'relallo', 'relov'].includes(s.act)],
       ['cue', 'Cue number', 'text', null, (s) => s.act === 'gotocue'],
       ['lvl', 'Level (0–100 %)', 'number', null, (s) => ['fader', 'gm', 'exec'].includes(s.act)],
       ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'flash' || s.act === 'dbo'],
-      ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
+      ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : lxFam(s) === 'onyx' ? 'Telnet command (e.g. GQL 14, GTQ 14,3)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -3271,7 +3314,7 @@
     p('Multiviewer 1 · memory 1', { act: 'mv', num: 1, out: 1 }),
     { name: 'Memory 1 → Preview, wait 0.5 s, TAKE (screen 1)', steps: [{ type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'preset', num: 1, screen: 'S1', region: 'pvw' }, { type: 'wait', ms: 500 }, { type: 'switcher', ...STEP_DEFAULTS.switcher, model, act: 'take', screen: 'S1' }] },
     p('Custom AWJ command (layer 1 source on screen 1, preset A)', { act: 'custom', path: 'DeviceObject/$screen/@items/S1/$preset/@items/A/$layer/@items/1/source/@props/inputNum', value: '"LIVE_1"' }) ]; };
-  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs'), lw = swp('lwmx2'), nh = swp('nsh'), nm = swp('nsmx'), nv = swp('nsvx');
+  const em = swp('em'), ph = swp('phue'), idk = swp('idk'), fdx = swp('fdxs'), lw = swp('lwmx2'), wy = swp('wyre'), nh = swp('nsh'), nm = swp('nsmx'), nv = swp('nsvx');
   const UNTESTED = 'From the maker’s public protocol docs. Not tried on real hardware yet.';
   const pjSec = (sec, items) => items.map((it) => Object.assign(it, { sec }));
   const SWITCHER_PRESETS = [
@@ -3299,6 +3342,14 @@
       fdx('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), fdx('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }), fdx('Output 1 off', { act: 'sw', inp: 0, out: 1 }),
       fdx('Straight (IN n → OUT n)', { act: 'ssc' }), fdx('Recall crosspoint memory 1', { act: 'rcm', num: 1 }), fdx('Save crosspoint memory 1', { act: 'scm', num: 1 }),
       fdx('Custom command (@GSW query)', { act: 'custom', cmd: '@GSW' }) ] },
+    { group: 'WyreStorm MX-0404-SCL (uses Devices)', note: UNTESTED + ' WyreStorm API v1.0 on Telnet TCP 23 (no login in the document). Inputs and outputs 1–4; scenes 1–3; audio mute needs a model that supports it (not MK2).', items: [
+      wy('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), wy('Input 2 → output 1', { act: 'sw', inp: 2, out: 1 }), wy('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }),
+      wy('Output 1 off (no input)', { act: 'sw', inp: 0, out: 1 }),
+      wy('Recall scene 1', { act: 'pload', num: 1 }), wy('Recall scene 2', { act: 'pload', num: 2 }), wy('Save scene 1 (current routing)', { act: 'psave', num: 1 }),
+      wy('Mute audio zone 1', { act: 'mute', out: 1 }), wy('Unmute audio zone 1', { act: 'unmute', out: 1 }),
+      wy('Display power ON (CEC, all outputs)', { act: 'cecon', out: 0 }), wy('Display power OFF (CEC, all outputs)', { act: 'cecoff', out: 0 }),
+      wy('Standby (low power)', { act: 'standby' }), wy('Wake from standby', { act: 'wake' }),
+      wy('Custom command (GET VER, firmware version)', { act: 'custom', cmd: 'GET VER' }) ] },
     { group: 'Lightware MX2 (uses Devices)', note: UNTESTED + ' LW3 commands on TCP 6107. Change the input / output / preset numbers to fit your matrix size.', items: [
       ...pjSec('Switching', [lw('Input 1 → output 1', { act: 'sw', inp: 1, out: 1 }), lw('Input 2 → output 1', { act: 'sw', inp: 2, out: 1 }),
         lw('Input 1 → all outputs', { act: 'sw', inp: 1, out: 0 }), lw('Output 1 → no input (disconnect)', { act: 'sw', inp: 0, out: 1 }),
@@ -3342,7 +3393,7 @@
         p(m3 ? 'Custom command (Go+ Sequence 1 Cue 3)' : 'Custom command (Goto Cue 3 Executor 1.1)', { act: 'custom', cmd: m3 ? 'Go+ Sequence 1 Cue 3' : 'Goto Cue 3 Executor 1.1' }),
         ...(m3 ? [p('Custom command (release all sequences)', { act: 'custom', cmd: 'Off Sequence Thru' })] : [p('Custom command (release all executors on page 1)', { act: 'custom', cmd: 'Off Page 1' })])]) ];
   };
-  const mqp = lxp('mq'), tip = lxp('titan');
+  const mqp = lxp('mq'), tip = lxp('titan'), onp = lxp('onyx');
   const LIGHTING_PRESETS = [
     { group: 'grandMA2 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over Telnet (TCP 30000). “Executor 1.1” = page 1, executor 1. Change the numbers to fit your show.', items: maPresets('ma2') },
     { group: 'grandMA3 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over OSC (/cmd). Sequence numbers are the ones in the sequence pool; executor 1.201 = page 1, first fader. Change the numbers to fit your show.', items: maPresets('ma3') },
@@ -3361,7 +3412,13 @@
         tip('Release playback 1', { act: 'off', num: 1 }), tip('Release all playbacks', { act: 'offall' }), tip('Run macro 1', { act: 'macro', num: 1 })]),
       ...pjSec('Masters', [tip('Desk blackout ON', { act: 'dbo', toggle: '1' }), tip('Desk blackout OFF', { act: 'dbo', toggle: '0' }),
         tip('Grand master 100 %', { act: 'gm', lvl: 100 }), tip('Grand master 0 % (all dark)', { act: 'gm', lvl: 0 }),
-        tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] }
+        tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] },
+    { group: 'Obsidian NX2 / ONYX (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Telnet commands from the Obsidian ONYX manual (Telnet and UDP commands). Turn Telnet on in ONYX (Network Settings ▸ Interfaces) and type the same port in Devices. Cue lists are picked by their cue list number. ONYX has no documented GO BACK, grand master or blackout command.', items: [
+      ...pjSec('Cue lists', [onp('GO · cue list 1 (GQL 1)', { act: 'go', num: 1 }), onp('GO · cue list 2 (GQL 2)', { act: 'go', num: 2 }), onp('Pause · cue list 1 (PQL 1)', { act: 'pause', num: 1 }),
+        onp('Release · cue list 1 (RQL 1)', { act: 'off', num: 1 }), onp('Go to cue 1 · cue list 1 (GTQ 1,1)', { act: 'gotocue', num: 1, cue: '1' }), onp('Go to cue 5 · cue list 1 (GTQ 1,5)', { act: 'gotocue', num: 1, cue: '5' })]),
+      ...pjSec('Levels', [onp('Cue list 1 fader → 100 % (SQL 1,255)', { act: 'fader', num: 1, lvl: 100 }), onp('Cue list 1 fader → 50 %', { act: 'fader', num: 1, lvl: 50 }), onp('Cue list 1 fader → 0 %', { act: 'fader', num: 1, lvl: 0 })]),
+      ...pjSec('Release & clear', [onp('Clear programmer (CLRCLR)', { act: 'clear' }), onp('Release all cue lists (RAQL)', { act: 'relall' }), onp('Release all cue lists, dimmer first (RAQLDF)', { act: 'reldf' }),
+        onp('Release all cue lists and overrides (RAQLO)', { act: 'relallo' }), onp('Release all overrides (RAO)', { act: 'relov' }), onp('Custom Telnet command (GQL 1)', { act: 'custom', cmd: 'GQL 1' })]) ] }
   ];
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT 6 · WO6 commands (uses Devices)', note: 'WO6 protocol on the director, TCP 3040. Timelines and control cues by name. Works whatever is ticked in Devices.', items: [
@@ -3783,7 +3840,7 @@
   }
   // Insert preset categories, by hardware type (same names as the Devices sections where they exist). Grouping only: the presets themselves are unchanged.
   const PRESET_CATS = ['My presets', 'Companion modules', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Control and generic'];
-  const presetCat = (title) => (/^Companion · /.test(title) ? 'Companion modules' : /^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
+  const presetCat = (title) => (/^Companion · /.test(title) ? 'Companion modules' : /^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue|WyreStorm)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
   function presetPickHtml(ctx) {
     const fire = !!(ctx && ctx.fire), tog = !!(ctx && ctx.toggle);
     const group = (key, title, note, items) => items.length ? `
@@ -8410,7 +8467,7 @@
     ['Bitfocus Companion and its module authors', 'their free, open-source (MIT) modules showed how to talk to NovaStar, PixelHue, WATCHOUT 7, grandMA2, grandMA3, ChamSys MagicQ and Avolites Titan'],
     ['The novastar-coex library authors', 'details of the NovaStar COEX (MX series) API (MIT)'],
     ['Logitech', 'the free Haptic Web Plugin, used for MX Master 4 haptics (not included)'],
-    ['Device makers who publish their control protocols', 'Dataton, Resolume, Hive, StudioCoast (vMix), Anomes (Millumin), Analog Way, Barco, PixelHue, IDK, Lightware, NovaStar, MA Lighting, ChamSys, Avolites, and JBMIA for PJLink']
+    ['Device makers who publish their control protocols', 'Dataton, Resolume, Hive, StudioCoast (vMix), Anomes (Millumin), Analog Way, Barco, PixelHue, IDK, Lightware, WyreStorm, NovaStar, MA Lighting, ChamSys, Avolites, and JBMIA for PJLink']
   ];
   async function showAbout() {
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));

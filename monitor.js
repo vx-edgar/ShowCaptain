@@ -155,8 +155,8 @@ async function pjlink(d, ms) {
   return { probe: p, cmd: true, fb: true, detail: 'PJLink · ' + (PJ_POWER[body] || 'power ' + body), power: PJ_POWER[body] || body };
 }
 // Video switchers: the control port answering = ready. IDK switchers also get a "@GSW" query (feedback).
-const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S', lwmx2: 'Lightware MX2', nsh: 'NovaStar H', nsmx: 'NovaStar MX', nsvx: 'NovaStar' };
-const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100, lwmx2: 6107, nsh: 6000, nsmx: 8001, nsvx: 5200 };
+const SW_NAME = { lp: 'LivePremier', zenith: 'Zenith', em: 'Event Master', phue: 'PixelHue', idk: 'IDK', fdxs: 'IDK FDX-S', lwmx2: 'Lightware MX2', wyre: 'WyreStorm', nsh: 'NovaStar H', nsmx: 'NovaStar MX', nsvx: 'NovaStar' };
+const SW_PORT = { lp: 10606, zenith: 10606, em: 9999, phue: 19998, idk: 1100, fdxs: 1100, lwmx2: 6107, wyre: 23, nsh: 6000, nsmx: 8001, nsvx: 5200 };
 // NovaStar H series listens on UDP only: ask for the screen list and wait for the JSON answer.
 function nshProbe(host, port, ms) {
   return new Promise((resolve) => {
@@ -176,14 +176,20 @@ async function switcher(d, ms) {
     if (/"cmd"\s*:\s*"R0400"/.test(r)) { let n = ''; try { n = ` · ${JSON.parse(r)[0].screens.length} screen(s)`; } catch (_) { /* */ } return { probe: { state: 'open', reply: r }, cmd: true, fb: true, detail: `${name} answering (UDP ${port})${n}` }; }
     return { probe: { state: 'timeout', reply: '' }, cmd: null, fb: false, detail: `no answer from ${name} on UDP ${port}` };
   }
-  const idk = d.model === 'idk' || d.model === 'fdxs', lw3 = d.model === 'lwmx2';
+  const idk = d.model === 'idk' || d.model === 'fdxs', lw3 = d.model === 'lwmx2', wyre = d.model === 'wyre';
   const p = await tcpProbe(d.ip, port, ms, idk ? async (sock) => { sock.write('@GSW\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); }
+    : wyre ? async (sock) => { sock.write('GET VER\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /VER [^\n]*\n/.test(b)); }
     : lw3 ? async (sock) => { sock.write('GET /.ProductName\r\n'); return readUntil(sock, Math.min(ms, 1200), (b) => /\r?\n/.test(b)); } : null);
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `${name} control port ${port} is closed` : `no answer on ${name} port ${port}` };
   if (idk) {
     const r = p.reply.trim();
     if (/^@/.test(r)) return { probe: p, cmd: true, fb: true, detail: `${name} answering · ${r.slice(0, 60)}` };
     return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to @GSW` };
+  }
+  if (wyre) {         // WyreStorm: "VER <firmware>" (Telnet may add negotiation bytes first)
+    const m = /VER ([^\r\n]*)/.exec(p.reply || '');
+    if (m) return { probe: p, cmd: true, fb: true, detail: `${name} answering · firmware ${m[1].trim().slice(0, 40)}` };
+    return { probe: p, cmd: true, fb: false, detail: `${name} port ${port} open, no reply to GET VER` };
   }
   if (lw3) {          // Lightware LW3: "pr /.ProductName=MX2-8x8-HDMI20"
     const m = /ProductName=(.*)/.exec(p.reply || '');
@@ -204,6 +210,11 @@ async function lighting(d, ms) {
       return { probe: { state: 'open' }, cmd: true, fb: true, detail: `Avolites Titan answering${v ? ' · v' + v : ''}` };
     }
     return { probe: { state: p.state || 'timeout' }, cmd: false, fb: false, detail: `no answer from the Titan WebAPI on port ${port}` };
+  }
+  if (d.model === 'onyx') {          // ONYX's Telnet gives no greeting that is documented: only the port can be checked
+    const port = d.port || 2323, p = await tcpProbe(d.ip, port, ms);
+    return p.state === 'open' ? { probe: p, cmd: true, fb: null, detail: `Obsidian ONYX Telnet port ${port} open` }
+      : { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `ONYX Telnet port ${port} closed (Telnet off in Network Settings ▸ Interfaces?)` : `no answer on ONYX Telnet port ${port}` };
   }
   const port = d.port || 30000;
   const p = await tcpProbe(d.ip, port, ms, async (sock) => {

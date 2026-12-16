@@ -20,7 +20,9 @@ let failed = false;
 const check = (name, ok, extra) => { console.log((ok ? '  ok  ' : 'FAIL  ') + name + (!ok && extra !== undefined ? '  ' + JSON.stringify(extra) : '')); if (!ok) failed = true; };
 const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
 
-const got = { ma2: [], osc: [], titan: [] };
+const got = { ma2: [], osc: [], titan: [], onyx: [] };
+// Obsidian ONYX Telnet: collects command lines ended by CR
+const onyx = net.createServer((sock) => { let b = ''; sock.on('data', (d) => { b += d.toString('latin1'); let i; while ((i = b.indexOf('\r')) >= 0) { got.onyx.push(b.slice(0, i)); b = b.slice(i + 1); } }); });
 // grandMA2 Telnet: greeting, "Login user pass", then command lines; unknown words give "Error #72"
 const ma2 = net.createServer((sock) => {
   let buf = '', user = null;
@@ -53,7 +55,7 @@ const titan = http.createServer((req, res) => {
 });
 
 app.whenReady().then(async () => {
-  const P = { ma2: await listen(ma2), titan: await listen(titan) };
+  const P = { ma2: await listen(ma2), titan: await listen(titan), onyx: await listen(onyx) };
   await new Promise((r) => osc.bind(0, '127.0.0.1', r)); P.osc = osc.address().port;
   await sleep(1500);
   const win = BrowserWindow.getAllWindows().find((w) => /renderer\/index\.html\?view=panel&test=1/.test(w.webContents.getURL())) || BrowserWindow.getAllWindows()[0];
@@ -122,16 +124,22 @@ app.whenReady().then(async () => {
   r = await ex({ model: 'titan', act: 'go' }); check('a console switched off in Devices gets nothing', !r.ok && /No Avolites console set/.test(r.info), r);
   await run(`__sc.S.devices.lx[3].on = true`);
 
+  // ---- Obsidian ONYX (Telnet)
+  await run(`__sc.S.devices.lx.push({ id: 'onyx1', name: 'NX2', ip: '127.0.0.1', port: ${P.onyx}, on: true, model: 'onyx', user: '', pass: '', prefix: '' })`);
+  for (const o of [{ act: 'go', num: 14 }, { act: 'pause', num: 4 }, { act: 'off', num: 14 }, { act: 'gotocue', num: 14, cue: '4.1' }, { act: 'fader', num: 12, lvl: 100 }, { act: 'fader', num: 12, lvl: 50 }, { act: 'clear' }, { act: 'relall' }, { act: 'reldf' }, { act: 'relallo' }, { act: 'relov' }, { act: 'custom', cmd: 'GQL 2' }]) { r = await ex(Object.assign({ model: 'onyx' }, o)); if (!r.ok) check('onyx step ok', false, r); }
+  await sleep(200);
+  check('ONYX Telnet commands', got.onyx.join('|') === 'GQL 14|PQL 4|RQL 14|GTQ 14,4.1|SQL 12,255|SQL 12,128|CLRCLR|RAQL|RAQLDF|RAQLO|RAO|GQL 2', got.onyx);
+  r = await ex({ model: 'onyx', act: 'go', num: 0 }); check('ONYX cue list 0 refused', !r.ok, r);
   // ---- Insert preset groups on a Surface button
   await run(`document.querySelector('#devClose').click()`);
   await run(`(() => { __sc.addFireItem('button'); __sc.renderFire(); })()`);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
   const groups = await run(`[...document.querySelectorAll('.pwback .pgrp summary span')].map((x) => x.textContent)`);
-  for (const g of ['grandMA2', 'grandMA3', 'ChamSys MagicQ', 'Avolites Titan']) check(`preset group “${g}”`, groups.some((x) => x.startsWith(g)), groups);
+  for (const g of ['grandMA2', 'grandMA3', 'ChamSys MagicQ', 'Avolites Titan', 'Obsidian NX2']) check(`preset group “${g}”`, groups.some((x) => x.startsWith(g)), groups);
   check('lighting groups come after the video switchers', groups.findIndex((x) => /^grandMA2/.test(x)) > groups.findIndex((x) => /^NovaStar/.test(x)) && groups.findIndex((x) => /^Avolites/.test(x)) < groups.findIndex((x) => /^PJLink/.test(x)), groups);
-  check('lighting groups say they are untested', await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => /grandMA|ChamSys|Avolites/.test(d.querySelector('summary').textContent)).every((d) => /Not tried on a real console/.test(d.querySelector('.pnote').textContent))`));
+  check('lighting groups say they are untested', await run(`[...document.querySelectorAll('.pwback .pgrp')].filter((d) => /grandMA|ChamSys|Avolites|Obsidian/.test(d.querySelector('summary').textContent)).every((d) => /Not tried on a real console/.test(d.querySelector('.pnote').textContent))`));
   // every lighting preset turns into a step that expands without error
-  const bad = await run(`(() => { const out = []; for (const b of [...document.querySelectorAll('.pwback .pgrp')].filter((d) => /grandMA|ChamSys|Avolites/.test(d.querySelector('summary').textContent))) for (const it of b.querySelectorAll('.pitem')) out.push(it.textContent); return out.length; })()`);
+  const bad = await run(`(() => { const out = []; for (const b of [...document.querySelectorAll('.pwback .pgrp')].filter((d) => /grandMA|ChamSys|Avolites|Obsidian/.test(d.querySelector('summary').textContent))) for (const it of b.querySelectorAll('.pitem')) out.push(it.textContent); return out.length; })()`);
   check('lighting presets listed (50+)', bad >= 50, bad);
   const pfails = await run(`__sc.lightingPresetErrors()`);
   check('every lighting preset makes a valid command', pfails.length === 0, pfails);

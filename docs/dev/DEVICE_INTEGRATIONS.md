@@ -23,6 +23,7 @@ WATCHOUT 7 API links in `wo7.js`. Every TCP / UDP / HTTP command has a timeout a
 | PixelHue P10 / P20 / P80 / Q8 | Unico HTTP API (token from device), 19998 | Companion pixelhue module | No | `switchers.js` |
 | IDK MSD / FDX-S | `@` commands, TCP 1100 | IDK protocol docs | No | `switchers.js` |
 | Lightware MX2 | LW3, TCP 6107 | Lightware LW3 docs (preset store guessed) | No | `switchers.js` |
+| WyreStorm MX-0404-SCL | Text lines + LF, Telnet TCP 23 | WyreStorm "MX-0404-SCL API" v1.0 (Nov 2023). Doc has typos (examples `SETSW`, `SETEDID`); we send the syntax lines `SET SW in1 out1`. No login described. EDID, scaler and IR commands not added (use Custom). | No | `switchers.js` |
 | NovaStar H series | JSON, UDP 6000 | NovaStar docs; screen / preset numbers sent minus 1 (guess) | No (Edgar has no NovaStar gear) | `novastar.js` |
 | NovaStar MX / COEX | HTTP 8001 (firmware 1.5+), close VMP | COEX API | No | `novastar.js` |
 | NovaStar NovaPro UHD Jr / VX | hex, TCP 5200 | NovaStar protocol | No | `novastar.js` |
@@ -30,6 +31,7 @@ WATCHOUT 7 API links in `wo7.js`. Every TCP / UDP / HTTP command has a timeout a
 | grandMA3 | OSC `/cmd` 8000 | MA docs, Companion module; some forms unverified | No | `lighting.js` |
 | ChamSys MagicQ | OSC 8000 | Companion module | No | `lighting.js` |
 | Avolites Titan (v14+) | HTTP 4430 `/titan/script/2/...` | Companion module | No | `lighting.js` |
+| Obsidian NX2 / ONYX | Telnet TCP (port 2323 is only the manual's example, set in ONYX), lines ended by CR: `GQL n`, `PQL n`, `RQL n`, `GTQ n,c`, `SQL n,0-255`, `CLRCLR`, `RAQL`, `RAQLDF`, `RAQLO`, `RAO` | Obsidian ONYX manual "Telnet and UDP commands". OSC mapping PDF (files.obsidiancontrol.com) could not be read, so OSC is not used. No GO BACK / GM / blackout documented. CR vs CRLF ending unverified | No | `lighting.js` |
 | PJLink projectors | TCP 4352, class 1 / 2, network scan | PJLink spec; scan password default `panasonic` | No | `test-monitor.js` |
 | Custom devices | TCP / UDP / OSC / HTTP, user's own commands | user | n/a | `switchers.js` |
 | Bitfocus Companion modules (run inside Show Captain) | Module = Node program, child process per connection, Node IPC ("nodejs-ipc", module API 1.x only); host side in `companion.js` | `@companion-module/base` 1.15 sources (host-api `api.d.ts`, `ipc-wrapper.js`, `entrypoint.js`, `module-api/base.js`); API 2.x modules refused with a message. Done: init, config fields, config changes, actions, presets (down actions), status, log, run action. NOT done: feedbacks, variables, `$(var)` text, Bonjour, HTTP handler, action recorder, shared UDP, OSC via host, upgrade scripts for old steps | No (test module only) | `companion.js`, `companion-app.js` |
