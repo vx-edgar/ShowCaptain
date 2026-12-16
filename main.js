@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard, shell, net, Tray, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -271,6 +271,8 @@ function createWindow(m) {
   me.__held = true;
   me.__waitUi = MODES[mode].dir === 'renderer';      // the Timeline / Surface page tells us when its first page is drawn (ui:ready)
   me.__showTimer = setTimeout(() => showHeld(me), 4000);      // safety: never stay hidden if the page fails to report its look
+  me.on('close', (e) => { if (trayOn() && !quitting) { e.preventDefault(); me.hide(); trayHint(); } });      // closing the window hides it: timecode, Show window and remote keep running (see "tray" below)
+  me.on('session-end', () => { quitting = true; });      // Windows log-off / shutdown must not be blocked by the hide above
   me.on('closed', () => { clearTimeout(me.__showTimer); if (win === me) { win = null; stopEngine(); closePop(); } closeMini('app'); });
   syncEngine();
 }
@@ -567,8 +569,50 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => allowed.has(perm));
   startUp();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) startUp(); });
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) startUp(); else showMain(); });
+  setupTray();
 });
+
+// ---------------------------------------------------------------- tray (Windows) / menu bar (Mac)
+// Closing the main window only hides it. The window's page keeps the clock, timecode, Surface logic and the remote running, so the
+// Show window and the iPad / web remote carry on. Quit is in the tray menu (Mac: also Cmd+Q). Tests (--sc-test) keep the old
+// "close = quit" unless SC_TRAY_TEST is set.
+let tray = null, quitting = false, trayHinted = false;
+const trayOn = () => !process.argv.includes('--sc-test') || !!process.env.SC_TRAY_TEST;
+app.on('before-quit', () => { quitting = true; });
+function showMain() {
+  const w = [win, launcher].find((x) => x && !x.isDestroyed());
+  if (!w) { startUp(); return; }
+  if (w.isMinimized()) w.restore();
+  w.show(); w.focus();
+}
+function trayHint() {
+  if (trayHinted || !tray || process.platform !== 'win32') return;
+  trayHinted = true;
+  try { tray.displayBalloon({ title: 'Show Captain is still running', content: 'Timecode, the Show window and the remote keep running. Click the tray icon to open the main window, or choose Quit there.' }); } catch (_) { /* older Windows */ }
+}
+async function trayQuit() {
+  if ([...runStates.values()].includes('running')) {
+    const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Quit', 'Keep running'], defaultId: 1, cancelId: 1, title: 'Show Captain', message: 'Timecode is running.', detail: 'Quit Show Captain and stop it?' });
+    if (r.response !== 0) return;
+  }
+  quitting = true; app.quit();
+}
+function setupTray() {
+  if (!trayOn() || tray) return;
+  try {
+    const sz = process.platform === 'darwin' ? 18 : 32;
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-256.png')).resize({ width: sz, height: sz }));
+  } catch (err) { logLine('tray', 'No tray icon: ' + err.message); return; }
+  tray.setToolTip('Show Captain');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open main window', click: showMain },
+    { label: 'Open Show window', click: () => { if (win && !win.isDestroyed()) openPop(); else showMain(); } },
+    { type: 'separator' },
+    { label: 'Quit Show Captain', click: trayQuit }
+  ]));
+  if (process.platform !== 'darwin') tray.on('click', showMain);
+}
 
 app.on('window-all-closed', () => {
   for (const s of sockets.values()) { try { s.sock.close(); } catch (_) { /* ignore */ } }
