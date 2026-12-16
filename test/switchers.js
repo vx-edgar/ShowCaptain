@@ -206,6 +206,7 @@ app.whenReady().then(async () => {
   for (let i = 0; i < models.length; i++) { await run(`document.querySelector('#devBody [data-dva=add][data-kind=sw]').click()`); await setSw(i + 1, models[i][0], models[i][1]); }
   check('seven switchers, one of each type', (await run(`__sc.S.devices.sw.map((d) => d.model).join()`)) === 'lp,em,phue,idk,fdxs,zenith,lwmx2');
   check('new switcher row uses the last type', true);
+  await run(`document.querySelector('#devBody [data-dva=add][data-kind=sw]').click()`); await setSw(7, 'wyre', P.tcp);
   await shot('devices-switchers.png');
 
   // ---- run switcher steps against the fakes
@@ -307,6 +308,35 @@ app.whenReady().then(async () => {
   r = await lwx({ act: 'mute', out: 0 });
   check('MX2: mute needs a real output number', !r.ok && /Output must be 1/.test(r.info), r);
 
+  // ---- WyreStorm MX-0404-SCL (Telnet text, LF line end)
+  const wyx = async (o) => { got.tcp.length = 0; const res = await ex(Object.assign({ model: 'wyre' }, o)); return [res, got.tcp.slice()]; };
+  let wy = await wyx({ act: 'sw', inp: 3, out: 2 });
+  check('WyreStorm: SET SW in3 out2 + LF', wy[0].ok && wy[1][0] === 'SET SW in3 out2\n', wy);
+  wy = await wyx({ act: 'sw', inp: 1, out: 0 });
+  check('WyreStorm: output 0 = all', wy[0].ok && wy[1][0] === 'SET SW in1 all\n', wy);
+  wy = await wyx({ act: 'sw', inp: 0, out: 4 });
+  check('WyreStorm: input 0 = in0 (output off)', wy[0].ok && wy[1][0] === 'SET SW in0 out4\n', wy);
+  wy = await wyx({ act: 'pload', num: 2 });
+  check('WyreStorm: recall scene 2', wy[0].ok && wy[1][0] === 'RESTORE PRESET 2\n', wy);
+  wy = await wyx({ act: 'psave', num: 3 });
+  check('WyreStorm: save scene 3', wy[0].ok && wy[1][0] === 'SAVE PRESET 3\n', wy);
+  wy = await wyx({ act: 'mute', out: 2 });
+  check('WyreStorm: mute audio zone 2', wy[0].ok && wy[1][0] === 'SET AUDIO_MUTE zone2 on\n', wy);
+  wy = await wyx({ act: 'unmute', out: 1 });
+  check('WyreStorm: unmute audio zone 1', wy[0].ok && wy[1][0] === 'SET AUDIO_MUTE zone1 off\n', wy);
+  wy = await wyx({ act: 'cecoff', out: 0 });
+  check('WyreStorm: CEC power off, all outputs', wy[0].ok && wy[1][0] === 'SET CEC_PWR all off\n', wy);
+  wy = await wyx({ act: 'standby' });
+  check('WyreStorm: STANDBY', wy[0].ok && wy[1][0] === 'STANDBY\n', wy);
+  wy = await wyx({ act: 'custom', cmd: 'GET VER' });
+  check('WyreStorm: custom command', wy[0].ok && wy[1][0] === 'GET VER\n', wy);
+  wy = await wyx({ act: 'custom', cmd: 'hello' });
+  check('WyreStorm: a non-API custom command is caught before sending', !wy[0].ok && !wy[1].length, wy);
+  wy = await wyx({ act: 'pload', num: 4 });
+  check('WyreStorm: scene 4 is refused (1–3 only)', !wy[0].ok && /Scene must be 1–3/.test(wy[0].info), wy);
+  wy = await wyx({ act: 'mute', out: 3 });
+  check('WyreStorm: audio zone 3 is refused (1–2 only)', !wy[0].ok && /Audio zone must be 1–2/.test(wy[0].info), wy);
+
   // one switcher switched off -> "All" skips it; a named target still works
   await run(`(() => { const b = document.querySelectorAll('#devBody .devrow[data-kind=sw]:not(.sub) [data-dv=on]')[3]; b.checked = false; b.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   r = await ex({ model: 'idk', act: 'sw' });
@@ -318,7 +348,7 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('#devBody [data-dva=test][data-kind=sw]').click()`);
   await sleep(2500);
   const tres = await run(`document.querySelector('#devBody .devres[data-res=sw]').textContent`);
-  check('Test connection reports each switcher', (tres.match(/✓/g) || []).length === 6 && /IDK FDX-S answering/.test(tres) && /MX2-8x8-HDMI20 answering/.test(tres), tres);
+  check('Test connection reports each switcher', (tres.match(/✓/g) || []).length === 7 && /WyreStorm port \d+ open, no reply to GET VER/.test(tres) && /IDK FDX-S answering/.test(tres) && /MX2-8x8-HDMI20 answering/.test(tres), tres);
 
   // ---- custom devices
   await run(`document.querySelector('#devBody [data-cda=add]').click()`);

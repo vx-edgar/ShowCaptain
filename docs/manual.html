@@ -69,6 +69,10 @@ ol li,ul li{margin:3px 0}
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
+<h2>What's new in 1.7.21</h2>
+<ul>
+<li><b>WyreStorm MX-0404-SCL matrix</b> (Windows and Mac): add it in <b>Devices ▸ Video switchers</b> (type <i>WyreStorm MX-0404-SCL matrix</i>, its IP address, port 23). The step <b>Video switcher command</b> and <b>Insert preset ▸ Video switchers and scalers ▸ WyreStorm MX-0404-SCL</b> can switch an input to an output (output 0 = all, input 0 = output off), recall or save scene 1–3, mute or unmute an audio zone (not on MK2 models), turn displays on or off over CEC, standby / wake, or send a custom command. Built from WyreStorm's own API document; <b>not tried on a real matrix yet</b>. The matrix's own manual does not mention a login; if yours asks for one, tell us.</li>
+</ul>
 <h2>What's new in 1.7.20</h2>
 <ul>
 <li><b>Companion modules in Devices</b> (Windows and Mac): Show Captain can now run a <b>Bitfocus Companion module</b> and use it like a built-in device. In <b>Devices ▸ Companion modules</b> add the module (its folder, or its <b>.tgz</b> package), then add a <b>connection</b> from it. The connection shows the module's own <b>settings</b> (IP address, port, password…) and a status line. The module's <b>actions</b> appear when you add a step (<b>Companion module action</b>) with the module's own option fields, and the module's <b>presets</b> appear in <b>Insert preset</b> under <b>Companion modules</b>. Buttons made this way also work from the iPad / browser remote, like any other button. Works with modules for Companion's module API 1.x. <b>Not supported yet:</b> API 2.x modules (listed, not run), feedbacks and variables, $(variable) text in options, network search (Bonjour), and settings that only appear under a condition (all settings are always shown). <b>Not tried with real devices yet.</b></li>
@@ -463,7 +467,7 @@ ol li,ul li{margin:3px 0}
 <div class="tbl"><table>
 <tr><th>Section</th><th>Machines</th></tr>
 <tr><td>Media servers</td><td>WATCHOUT 7 (directors and nodes), Resolume (one or more PCs), Hive (one or more queens), vMix (one or more PCs), Millumin (one or more computers), Kommander (one or more computers)</td></tr>
-<tr><td>Video switchers</td><td>Analog Way LivePremier / Zenith, Barco Event Master, PixelHue, IDK MSD / FDX-S, Lightware MX2, NovaStar H series, MX / COEX, NovaPro / VX</td></tr>
+<tr><td>Video switchers</td><td>Analog Way LivePremier / Zenith, Barco Event Master, PixelHue, IDK MSD / FDX-S, Lightware MX2, WyreStorm MX-0404-SCL, NovaStar H series, MX / COEX, NovaPro / VX</td></tr>
 <tr><td>Projectors</td><td>Any PJLink projector (name, IP, password). <b>Scan</b> finds projectors on the network.</td></tr>
 <tr><td>Custom</td><td>Any device you control with text or hex over TCP, UDP, OSC or HTTP, with named commands</td></tr>
 </table></div>
