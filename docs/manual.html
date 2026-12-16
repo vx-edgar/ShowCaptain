@@ -65,10 +65,14 @@ ol li,ul li{margin:3px 0}
 </nav>
 <main>
 <h1>Show Captain Manual</h1>
-<p class="ver">For version <b>1.7.20</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
+<p class="ver">For version <b>1.7.21</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
+<h2>What's new in 1.7.21</h2>
+<ul>
+<li><b>Keeps running in the tray / menu bar</b> (Windows and Mac): closing the main window (the X, or Ctrl+W / Cmd+W) now only <b>hides</b> it. Show Captain stays in the Windows <b>system tray</b> (near the clock; you may need to open the little arrow) or the Mac <b>menu bar</b>, and keeps working in the background: timecode, the Show window and the iPad / web remote do not stop. Click the tray icon to bring the main window back, or right-click it for <b>Open main window</b>, <b>Open Show window</b> and <b>Quit Show Captain</b>. If timecode is running, Quit asks first. On a Mac, clicking the Dock icon also brings the window back and Cmd+Q still quits. To really quit, always use Quit in the tray menu.</li>
+</ul>
 <h2>What's new in 1.7.20</h2>
 <ul>
 <li><b>Companion modules in Devices</b> (Windows and Mac): Show Captain can now run a <b>Bitfocus Companion module</b> and use it like a built-in device. In <b>Devices ▸ Companion modules</b> add the module (its folder, or its <b>.tgz</b> package), then add a <b>connection</b> from it. The connection shows the module's own <b>settings</b> (IP address, port, password…) and a status line. The module's <b>actions</b> appear when you add a step (<b>Companion module action</b>) with the module's own option fields, and the module's <b>presets</b> appear in <b>Insert preset</b> under <b>Companion modules</b>. Buttons made this way also work from the iPad / browser remote, like any other button. Works with modules for Companion's module API 1.x. <b>Not supported yet:</b> API 2.x modules (listed, not run), feedbacks and variables, $(variable) text in options, network search (Bonjour), and settings that only appear under a condition (all settings are always shown). <b>Not tried with real devices yet.</b></li>
@@ -565,7 +569,8 @@ ol li,ul li{margin:3px 0}
 <li>A project is one <b>.edg</b> file: cues, markers, Surface pages, pictures, Devices, schedule. Copy it to another PC and everything comes with it.</li>
 <li>A dot in the title means there are unsaved changes.</li>
 <li><b>Backup and AutoSave:</b> saving keeps the version it replaces as <code>&lt;name&gt; (backup).edg</code>. While there are unsaved changes, <code>AutoSave_&lt;name&gt;.edg</code> is written next to the project every 3 minutes and removed when you save. Both open like any project.</li>
-<li>Only one Show Captain runs at a time. Starting it again brings the running one to the front.</li>
+<li>Only one Show Captain runs at a time. Starting it again brings the running one to the front (also when it is hidden in the tray).</li>
+<li>Closing the main window only hides it (1.7.21). Use <b>Quit Show Captain</b> in the tray / menu bar menu to quit.</li>
 <li>Something went wrong? The log is at <code>%APPDATA%\Show Captain\logs\show-captain.log</code>. Send it with a bug report.</li>
 </ul>
 </section>
