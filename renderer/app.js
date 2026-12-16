@@ -2353,11 +2353,13 @@
   //  grandMA3: command line over OSC: /cmd "Go+ Sequence 1" (Menu ▸ In & Out ▸ OSC: Receive + Receive Command on)
   //  ChamSys MagicQ: OSC /pb/1/go, /pb/1 50, /dbo 1, /exec/1/1 0.5, /rpc … (Setup ▸ View Settings ▸ Network ▸ OSC RX port)
   //  Avolites Titan: WebAPI, HTTP GET http://IP:4430/titan/script/2/CueLists/Play?handle_userNumber=1 (Titan v14+, T2 key or desk)
+  //  Obsidian NX2 / ONYX: Telnet commands (GQL 14, GTQ 14,3 …), the maker's "Telnet and UDP commands" page. Port 2323 is only that page's example: set the real port in ONYX.
   const LX_MODELS = {
     ma2: { name: 'MA Lighting grandMA2 (console / onPC)', short: 'grandMA2', fam: 'ma2', port: 30000, via: 'Telnet · TCP' },
     ma3: { name: 'MA Lighting grandMA3 (console / onPC)', short: 'grandMA3', fam: 'ma3', port: 8000, via: 'OSC · UDP' },
     mq: { name: 'ChamSys MagicQ (console / PC)', short: 'ChamSys', fam: 'mq', port: 8000, via: 'OSC · UDP' },
-    titan: { name: 'Avolites Titan (console / Titan PC)', short: 'Avolites', fam: 'titan', port: 4430, via: 'Titan WebAPI · HTTP' }
+    titan: { name: 'Avolites Titan (console / Titan PC)', short: 'Avolites', fam: 'titan', port: 4430, via: 'Titan WebAPI · HTTP' },
+    onyx: { name: 'Obsidian NX2 / ONYX (console / ONYX PC)', short: 'Obsidian', fam: 'onyx', port: 2323, via: 'Telnet · TCP' }
   };
   const LX_ACTS = {
     ma2: { go: 'GO (executor)', back: 'GO BACK (executor)', pause: 'Pause (executor)', off: 'Release / off (executor)', gotocue: 'Go to cue (executor)', fader: 'Executor fader level',
@@ -2367,7 +2369,9 @@
     mq: { go: 'GO (playback)', pause: 'Pause (playback)', off: 'Release (playback)', gotocue: 'Jump to cue (playback)', fader: 'Playback fader level', flash: 'Flash on / off (playback)',
       exec: 'Execute item level', dbo: 'Desk blackout (DBO)', custom: 'Custom OSC / remote command' },
     titan: { go: 'GO (cue list)', back: 'GO BACK (cue list)', pause: 'Pause (cue list)', off: 'Release playback', offall: 'Release all playbacks', gotocue: 'Go to cue (cue list)',
-      fader: 'Fire playback at level', macro: 'Run macro', dbo: 'Desk blackout on / off', gm: 'Grand master level', custom: 'Custom WebAPI call' }
+      fader: 'Fire playback at level', macro: 'Run macro', dbo: 'Desk blackout on / off', gm: 'Grand master level', custom: 'Custom WebAPI call' },
+    onyx: { go: 'GO (cue list)', pause: 'Pause (cue list)', off: 'Release (cue list)', gotocue: 'Go to cue (cue list)', fader: 'Cue list fader level', clear: 'Clear programmer (Clear Clear)',
+      reldf: 'Release all cue lists, dimmer first', relall: 'Release all cue lists', relallo: 'Release all cue lists and overrides', relov: 'Release all overrides', custom: 'Custom Telnet command' }
   };
   const lxFam = (s) => (LX_MODELS[s.model] || LX_MODELS.ma3).fam;
   const lxActs = (s) => LX_ACTS[lxFam(s)];
@@ -2439,8 +2443,27 @@
       default: throw new Error('Choose an action');
     }
   }
+  // Obsidian ONYX: one Telnet line (CR at the end). Cue lists by their number; fader level is 0–255 in ONYX, shown here as 0–100 %.
+  function onyxLine(s) {
+    const n = () => swNum(s.num, 1, 99999, 'Cue list number');
+    switch (s.act) {
+      case 'go': return `GQL ${n()}`;
+      case 'pause': return `PQL ${n()}`;
+      case 'off': return `RQL ${n()}`;
+      case 'gotocue': return `GTQ ${n()},${lxCueNo(s.cue)}`;
+      case 'fader': return `SQL ${n()},${Math.round(lxPct(s.lvl) * 255 / 100)}`;
+      case 'clear': return 'CLRCLR';
+      case 'reldf': return 'RAQLDF';
+      case 'relall': return 'RAQL';
+      case 'relallo': return 'RAQLO';
+      case 'relov': return 'RAO';
+      case 'custom': { const c = String(s.cmd || '').replace(/[\r\n]+/g, ' ').trim(); if (!c) throw new Error('Type the Telnet command, e.g. GQL 1'); return c; }
+      default: throw new Error('Choose an action');
+    }
+  }
   function lxLine(s) {               // what the step sends, as text (used in the step summary)
     const f = lxFam(s);
+    if (f === 'onyx') return onyxLine(s);
     if (f === 'mq') { const [a, g, str] = mqMsg(s); return `${a}${str !== undefined ? ' "' + str + '"' : g ? ' ' + g.replace(/^[if]:/, '') : ''}`; }
     if (f === 'titan') return '/titan/' + titanPaths(s).join(' + ').replace(/script\/2\//g, '');
     return maLine(s);
@@ -2451,6 +2474,7 @@
     let make;
     if (f === 'ma2') { const line = maLine(s); make = (d) => [{ type: 'tcp', ma2: true, host: d.ip, port: d.port, payload: line, user: d.user, pass: d.pass, readMs: 600, timeout: 6000 }]; }
     else if (f === 'ma3') { const line = maLine(s); make = (d) => [{ type: 'osc', host: d.ip, port: d.port, address: (d.prefix ? '/' + d.prefix : '') + '/cmd', args: '', str: line }]; }
+    else if (f === 'onyx') { const line = onyxLine(s); make = (d) => [{ type: 'tcp', host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'cr', readMs: 300 }]; }
     else if (f === 'mq') { const [address, args, str] = mqMsg(s); make = (d) => [Object.assign({ type: 'osc', host: d.ip, port: d.port, address, args }, str !== undefined ? { str } : {})]; }
     else { const paths = titanPaths(s); make = (d) => paths.map((pth) => ({ type: 'http', method: 'GET', url: `http://${d.ip}:${d.port}/titan/${pth}`, headers: '', body: '' })); }
     return lxTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
@@ -3258,11 +3282,11 @@
       ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(LX_MODELS[s.model] || {}).short || ''} consoles (${liveHosts(lxOf(s.model)).length})` }, Object.fromEntries(lxOf(s.model).map((d) => [d.id, d.name || d.ip || 'Console'])))],
       ['act', 'Action', 'sel', (s) => lxActs(s)],
       ['page', (s) => (lxFam(s) === 'mq' ? 'Execute page (1–10)' : 'Executor page'), 'number', null, (s) => (lxFam(s) === 'ma2' && ['go', 'back', 'pause', 'off', 'gotocue', 'fader'].includes(s.act)) || (lxFam(s) === 'ma3' && s.act === 'fader') || (lxFam(s) === 'mq' && s.act === 'exec')],
-      ['num', (s) => (s.act === 'macro' ? (lxFam(s) === 'titan' ? 'Macro user number' : 'Macro number') : lxFam(s) === 'titan' ? 'Playback user number (shown on the playback)' : lxFam(s) === 'mq' ? (s.act === 'exec' ? 'Execute item' : 'Playback (1–10)') : lxFam(s) === 'ma3' && s.act !== 'fader' ? 'Sequence number' : 'Executor number (e.g. 1, or 201 on grandMA3)'), 'number', null, (s) => !['gm', 'clear', 'custom', 'dbo', 'offall'].includes(s.act)],
+      ['num', (s) => (s.act === 'macro' ? (lxFam(s) === 'titan' ? 'Macro user number' : 'Macro number') : lxFam(s) === 'titan' ? 'Playback user number (shown on the playback)' : lxFam(s) === 'onyx' ? 'Cue list number' : lxFam(s) === 'mq' ? (s.act === 'exec' ? 'Execute item' : 'Playback (1–10)') : lxFam(s) === 'ma3' && s.act !== 'fader' ? 'Sequence number' : 'Executor number (e.g. 1, or 201 on grandMA3)'), 'number', null, (s) => !['gm', 'clear', 'custom', 'dbo', 'offall', 'reldf', 'relall', 'relallo', 'relov'].includes(s.act)],
       ['cue', 'Cue number', 'text', null, (s) => s.act === 'gotocue'],
       ['lvl', 'Level (0–100 %)', 'number', null, (s) => ['fader', 'gm', 'exec'].includes(s.act)],
       ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'flash' || s.act === 'dbo'],
-      ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
+      ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : lxFam(s) === 'onyx' ? 'Telnet command (e.g. GQL 14, GTQ 14,3)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -3368,7 +3392,7 @@
         p(m3 ? 'Custom command (Go+ Sequence 1 Cue 3)' : 'Custom command (Goto Cue 3 Executor 1.1)', { act: 'custom', cmd: m3 ? 'Go+ Sequence 1 Cue 3' : 'Goto Cue 3 Executor 1.1' }),
         ...(m3 ? [p('Custom command (release all sequences)', { act: 'custom', cmd: 'Off Sequence Thru' })] : [p('Custom command (release all executors on page 1)', { act: 'custom', cmd: 'Off Page 1' })])]) ];
   };
-  const mqp = lxp('mq'), tip = lxp('titan');
+  const mqp = lxp('mq'), tip = lxp('titan'), onp = lxp('onyx');
   const LIGHTING_PRESETS = [
     { group: 'grandMA2 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over Telnet (TCP 30000). “Executor 1.1” = page 1, executor 1. Change the numbers to fit your show.', items: maPresets('ma2') },
     { group: 'grandMA3 (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Command lines over OSC (/cmd). Sequence numbers are the ones in the sequence pool; executor 1.201 = page 1, first fader. Change the numbers to fit your show.', items: maPresets('ma3') },
@@ -3387,7 +3411,13 @@
         tip('Release playback 1', { act: 'off', num: 1 }), tip('Release all playbacks', { act: 'offall' }), tip('Run macro 1', { act: 'macro', num: 1 })]),
       ...pjSec('Masters', [tip('Desk blackout ON', { act: 'dbo', toggle: '1' }), tip('Desk blackout OFF', { act: 'dbo', toggle: '0' }),
         tip('Grand master 100 %', { act: 'gm', lvl: 100 }), tip('Grand master 0 % (all dark)', { act: 'gm', lvl: 0 }),
-        tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] }
+        tip('Custom WebAPI call (tap tempo, playback 1)', { act: 'custom', cmd: 'script/2/Playbacks/TapTempo?handle_userNumber=1&panelTimeStamp=' })]) ] },
+    { group: 'Obsidian NX2 / ONYX (uses Devices ▸ Lighting consoles)', note: LX_UNTESTED + ' Telnet commands from the Obsidian ONYX manual (Telnet and UDP commands). Turn Telnet on in ONYX (Network Settings ▸ Interfaces) and type the same port in Devices. Cue lists are picked by their cue list number. ONYX has no documented GO BACK, grand master or blackout command.', items: [
+      ...pjSec('Cue lists', [onp('GO · cue list 1 (GQL 1)', { act: 'go', num: 1 }), onp('GO · cue list 2 (GQL 2)', { act: 'go', num: 2 }), onp('Pause · cue list 1 (PQL 1)', { act: 'pause', num: 1 }),
+        onp('Release · cue list 1 (RQL 1)', { act: 'off', num: 1 }), onp('Go to cue 1 · cue list 1 (GTQ 1,1)', { act: 'gotocue', num: 1, cue: '1' }), onp('Go to cue 5 · cue list 1 (GTQ 1,5)', { act: 'gotocue', num: 1, cue: '5' })]),
+      ...pjSec('Levels', [onp('Cue list 1 fader → 100 % (SQL 1,255)', { act: 'fader', num: 1, lvl: 100 }), onp('Cue list 1 fader → 50 %', { act: 'fader', num: 1, lvl: 50 }), onp('Cue list 1 fader → 0 %', { act: 'fader', num: 1, lvl: 0 })]),
+      ...pjSec('Release & clear', [onp('Clear programmer (CLRCLR)', { act: 'clear' }), onp('Release all cue lists (RAQL)', { act: 'relall' }), onp('Release all cue lists, dimmer first (RAQLDF)', { act: 'reldf' }),
+        onp('Release all cue lists and overrides (RAQLO)', { act: 'relallo' }), onp('Release all overrides (RAO)', { act: 'relov' }), onp('Custom Telnet command (GQL 1)', { act: 'custom', cmd: 'GQL 1' })]) ] }
   ];
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT 6 · WO6 commands (uses Devices)', note: 'WO6 protocol on the director, TCP 3040. Timelines and control cues by name. Works whatever is ticked in Devices.', items: [

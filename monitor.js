@@ -211,6 +211,11 @@ async function lighting(d, ms) {
     }
     return { probe: { state: p.state || 'timeout' }, cmd: false, fb: false, detail: `no answer from the Titan WebAPI on port ${port}` };
   }
+  if (d.model === 'onyx') {          // ONYX's Telnet gives no greeting that is documented: only the port can be checked
+    const port = d.port || 2323, p = await tcpProbe(d.ip, port, ms);
+    return p.state === 'open' ? { probe: p, cmd: true, fb: null, detail: `Obsidian ONYX Telnet port ${port} open` }
+      : { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `ONYX Telnet port ${port} closed (Telnet off in Network Settings ▸ Interfaces?)` : `no answer on ONYX Telnet port ${port}` };
+  }
   const port = d.port || 30000;
   const p = await tcpProbe(d.ip, port, ms, async (sock) => {
     const hi = await readUntil(sock, Math.min(ms, 1200), (b) => /login/i.test(b));
