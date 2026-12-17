@@ -1,0 +1,62 @@
+'use strict';
+// Surface page transitions (Page tools): None / Slide / Crossfade / Wipe (angle + feather), in Show mode on the PC and on the remote.
+//   xvfb-run -a npx electron --no-sandbox test/page-trans.js
+const { app, BrowserWindow } = require('electron');
+const path = require('path'), fs = require('fs'), os = require('os');
+const PORT = 18795;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-ptr-')); app.setPath('userData', tmp);
+fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ rateKey: '25', remote: { on: true, port: PORT, pin: '' } }));
+process.argv.push('--panel', '--sc-test');
+require('../main.js');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = false;
+const check = (n, ok, x) => { console.log((ok ? '  ok  ' : 'FAIL  ') + n + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!ok) failed = true; };
+app.on('web-contents-created', (_e, wc) => wc.on('console-message', (_e2, l, m, line, src) => { if (l >= 2) console.log('early: ' + m + ' @' + src + ':' + line); }));
+app.whenReady().then(async () => {
+  await sleep(3000);
+  const win = BrowserWindow.getAllWindows().find((w) => w.isVisible()) || BrowserWindow.getAllWindows()[0], run = (js) => win.webContents.executeJavaScript(js);
+  win.setSize(1300, 850);
+  const errs = []; win.webContents.on('console-message', (_e, l, m, line, src) => { if (l >= 2) { errs.push(m); console.log('console: ' + m + ' @' + src + ':' + line); } });
+  await run(`__sc.setPage('fire'); __sc.S.ui.fireEdit = true; __sc.addFireItem('button'); __sc.firePageAct('add'); 0`); await sleep(300);
+  await run(`__sc.addFireItem('button'); __sc.renderFire(); 0`); await sleep(200);
+  const P = await run(`__sc.S.fire.pages.map((p) => p.id)`);
+  const set = (k, v) => run(`(() => { const ed = __sc.S.ui.fireEdit; if (!ed) { __sc.S.ui.fireEdit = true; __sc.renderFire(); } const c = document.querySelector('#firePages [data-pa=${k}]'); c.value = '${v}'; c.dispatchEvent(new Event('change', { bubbles: true })); if (!ed) { __sc.S.ui.fireEdit = false; __sc.renderFire(); } 0 })()`);
+  check('Page tools has a Transition choice (default Slide)', await run(`document.querySelector('#firePages [data-pa=ptype]').value`) === 'slide');
+  await set('ptype', 'wipe'); await sleep(150);
+  check('Wipe shows Angle and Feather', await run(`!!document.querySelector('#firePages [data-pa=pangle]') && !!document.querySelector('#firePages [data-pa=pfeather]')`));
+  await set('pangle', '45'); await set('pfeather', '30'); await set('pms', '1200'); await sleep(150);
+  check('saved in the project', JSON.stringify(await run(`__sc.S.fire.ptrans`)) === JSON.stringify({ type: 'wipe', ms: 1200, angle: 45, feather: 30 }), await run(`__sc.S.fire.ptrans`));
+  // PC, Show mode
+  await run(`__sc.S.ui.fireEdit = false; __sc.renderFire(); __sc.goPage('${P[0]}'); 0`); await sleep(300);
+  await run(`__sc.goPage('${P[1]}'); 0`); await sleep(400);
+  const w = await run(`(() => { const g = document.querySelector('.pgghost'); return g && { mask: g.style.maskImage || g.style.webkitMaskImage, page: __sc.curPage() }; })()`);
+  check('PC Show mode: a wipe at 45° with a soft edge sweeps over the new page', !!w && /linear-gradient\(135deg, transparent [\d.-]+%, (#000|rgb\(0, 0, 0\)) [\d.-]+%\)/.test(w.mask) && w.page === P[1], w);
+  await sleep(1100);
+  check('the copy is gone at the end', await run(`!document.querySelector('.pgghost')`));
+  await set('ptype', 'crossfade'); await sleep(100);
+  await run(`__sc.goPage('${P[0]}'); 0`); await sleep(150);
+  check('Crossfade: the old page fades over the new one', await run(`(() => { const g = document.querySelector('.pgghost'); return !!g && g.getAnimations().length === 1 && Number(getComputedStyle(g).opacity) < 1; })()`));
+  await sleep(1300);
+  await set('ptype', 'none'); await sleep(100);
+  await run(`__sc.goPage('${P[1]}'); 0`); await sleep(50);
+  check('None: straight to the new page', await run(`!document.querySelector('.pgghost') && __sc.curPage() === '${P[1]}'`));
+  await run(`__sc.S.ui.fireEdit = true; __sc.renderFire(); 0`);
+  await set('ptype', 'slide'); await set('pms', '1000'); await run(`__sc.S.ui.fireEdit = false; __sc.renderFire(); 0`); await sleep(200);
+  await run(`__sc.goPage('${P[0]}'); 0`); await sleep(200);
+  check('Slide: old page goes out, new comes in', await run(`(() => { const g = document.querySelector('.pgghost'), sc = document.querySelector('#fireScroll'); return !!g && g.getAnimations().length === 1 && sc.getAnimations().length === 1; })()`));
+  await sleep(1100);
+  await run(`__sc.S.ui.fireEdit = true; __sc.renderFire(); 0`);
+  check('Edit mode: no transition', await run(`(() => { __sc.goPage('${P[1]}'); return !document.querySelector('.pgghost'); })()`));
+  // remote
+  await set('ptype', 'wipe'); await set('pms', '1500'); await sleep(800);
+  const rw = new BrowserWindow({ show: true, width: 1024, height: 768 });
+  await rw.loadURL(`http://127.0.0.1:${PORT}/`); await sleep(2500);
+  const rr = (js) => rw.webContents.executeJavaScript(js);
+  await rr(`document.querySelector('#pages [data-step="1"]').click(); 0`); await sleep(300);
+  const R = await rr(`(() => { const g = document.querySelector('.pgghost'); return g && { mask: g.style.maskImage || g.style.webkitMaskImage, z: getComputedStyle(g).zIndex, full: g.offsetWidth === innerWidth && g.offsetHeight === innerHeight }; })()`);
+  check('remote: the same wipe, over the whole screen', !!R && /135deg/.test(R.mask) && R.full, R);
+  await sleep(1500);
+  check('remote: the copy is gone at the end', await rr(`!document.querySelector('.pgghost')`));
+  check('no console errors', errs.length === 0, errs);
+  console.log(failed ? 'FAILED' : 'PASS page-trans'); app.exit(failed ? 1 : 0);
+}).catch((e) => { console.log('FAIL  error: ' + (e && e.stack || e)); app.exit(1); });

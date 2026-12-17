@@ -4301,10 +4301,13 @@
     if (!S.fire.pages.some((p) => p.id === id)) return false;
     if (from !== 'remote' && id !== S.ui.firePage) remoteEvt('page', { id });   // a "Go to page" action: remotes follow
     if (id === curPage()) { S.ui.firePage = id; return true; }
+    const P = S.fire.pages, fromI = P.findIndex((p) => p.id === curPage()), sc = $('#fireScroll');
+    const tr = !S.ui.fireEdit && S.ui.page === 'fire' && sc && sc.offsetWidth && SCPageTrans.clean(S.fire.ptrans).type !== 'none' ? SCPageTrans.snap([sc], sc, getComputedStyle(sc).backgroundColor) : null;     // Show mode: page transition
     S.ui.firePage = id;
     const top = fireSel && S.fire.items.find((i) => i.id === fireSel.split(SUBSEP)[0]);
     if (top && top.page !== id) fireSel = null;
     renderFire(); saveUiSoon();
+    if (tr) SCPageTrans.play(tr, S.fire.ptrans, P.findIndex((p) => p.id === id) >= fromI ? 1 : -1, [sc]);
     return true;
   }
   function stepPage(d, from) {
@@ -4532,7 +4535,8 @@
     }
     out.nav = src.nav !== false;             // page bar shown in Show mode (always shown while editing)
     out.tcbar = src.tcbar !== false;
-    out.lockfs = src.lockfs !== false;       // Lock button shown when the Show window / remote is full screen         // timecode status (name, timecode, STOPPED, status text) at the top of the Show window and the remote
+    out.lockfs = src.lockfs !== false;
+    out.ptrans = SCPageTrans.clean(src.ptrans);   // page change transition in Show mode, the Show window and on the remote       // Lock button shown when the Show window / remote is full screen         // timecode status (name, timecode, STOPPED, status text) at the top of the Show window and the remote
     out.schedule = SCSched.clean(src.schedule);   // Schedule: times that press Surface buttons, play cues or run their own commands
     out.schedule.items.forEach((e) => { e.actions = e.actions.map(cleanStep).filter(Boolean).slice(0, 100); });
     if (isObj(src.frame)) out.frame = cleanFrame(src.frame, g);     // a file from before per-page frames: one frame for the whole Surface (copied to every page below)
@@ -4960,6 +4964,7 @@
         <label class="check" title="Show this page bar in Show mode and on the remote. Off: switch pages with buttons (Go to a Surface page) or Page Up / Page Down."><input type="checkbox" data-pa="nav"${S.fire.nav ? ' checked' : ''}> Page bar in Show mode</label>
         <label class="check" title="Show the timecode, its state and status text at the top of the Show window and the iPad / web remote"><input type="checkbox" data-pa="tcbar"${S.fire.tcbar !== false ? ' checked' : ''}> Timecode in Show window and remote</label>
         <label class="check" title="Show the Lock button when the Show window, the iPad home-screen app or a browser is full screen. Off: no Lock button there (a locked screen still unlocks with the slider)"><input type="checkbox" data-pa="lockfs"${S.fire.lockfs !== false ? ' checked' : ''}> Lock button in full screen</label>
+        ${(() => { const t = SCPageTrans.clean(S.fire.ptrans); return `<span class="fpg-trans"><label class="fpg-frame" title="How the Surface changes page in Show mode, in the Show window and on the iPad / web remote">Transition <select data-pa="ptype">${Object.keys(SCPageTrans.TYPES).map((k) => `<option value="${k}"${k === t.type ? ' selected' : ''}>${SCPageTrans.TYPES[k]}</option>`).join('')}</select></label>${t.type !== 'none' ? `<label class="fpg-frame" title="How long the change takes, in milliseconds">Time <input type="number" min="100" max="3000" step="50" data-pa="pms" value="${t.ms}"> ms</label>` : ''}${t.type === 'wipe' ? `<label class="fpg-frame" title="Direction the wipe travels: 0° = left to right, 90° = top to bottom, 180° = right to left, 270° = bottom to top">Angle <input type="number" min="0" max="359" step="15" data-pa="pangle" value="${t.angle}">°</label><label class="fpg-frame" title="Soft edge of the wipe: 0 = hard line, 100 = very soft (as wide as the screen)">Feather <input type="number" min="0" max="100" step="5" data-pa="pfeather" value="${t.feather}"> %</label>` : ''}</span>`; })()}
       </div>` : '');
   }
   async function firePageAct(a) {
@@ -5455,8 +5460,9 @@
     let el = $('#devMapPage');
     if (el) return el;
     el = document.createElement('main');
-    el.id = 'devMapPage'; el.className = 'dmpage hidden';
-    el.innerHTML = '<div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
+    el.id = 'devMapPage'; el.className = 'dmpage dmfloat hidden';        // a floating panel over the current view, not a mode (Edgar 2026-12-17)
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Device map');
+    el.innerHTML = '<div class="dmfhead"><b>Device map</b><button class="dmfx" data-dm="hide" title="Close (Esc)" aria-label="Close the Device map">✕</button></div><div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
     const foot = $('footer.statusbar');
     if (foot) foot.before(el); else document.body.appendChild(el);
     let dmRaf = 0;
@@ -5466,6 +5472,7 @@
       const a = b.dataset.dm;
       if (a === 'sel') { DMAP.sel = b.dataset.key; DMAP.tab = 'status'; dmPane(); dmPaint(); }
       else if (a === 'close') { DMAP.sel = ''; dmPane(); dmPaint(); }
+      else if (a === 'hide') closeDevMap();
       else if (a === 'filter') { DMAP.filter = b.dataset.v; dmPaint(); }
       else if (a === 'testall') monCheckNow();
       else if (a === 'tab') { DMAP.tab = b.dataset.v; dmPane(); }
@@ -5545,14 +5552,14 @@
     if (!d && !dmIn(DMAP.sel)) { DMAP.sel = ''; dmPane(); dmPaint(); return; }
     if (d && DMAP.tab === 'settings') dmSettings(d);
   }
+  function closeDevMap() { E.devMap = false; const el = $('#devMapPage'); if (el) el.classList.add('hidden'); }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && E.devMap && !document.querySelector('.modal')) { e.stopPropagation(); closeDevMap(); } }, true);
   function openDevMap() {
     const el = devMapPageEl();
     closeDevices();
     E.schedView = false; { const sp = $('#schedPanel'); if (sp) sp.classList.add('hidden'); markSchedTab(false); }
     E.devMap = true;
-    $('#pageMain').classList.add('hidden'); $('#pageFire').classList.add('hidden'); el.classList.remove('hidden');
-    document.body.dataset.page = 'map'; applyTcVis();
-    $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === 'devmap'));
+    el.classList.remove('hidden');
     dmPane(); dmPaint(); monRun();
     requestAnimationFrame(() => { W11.refresh(); dmPaint(); });
   }
@@ -7051,7 +7058,7 @@
   let remTimer = 0, remRunKey = '', remRunAt = 0;
   function remoteLayoutPayload() {
     return {
-      layout: { rpx: cleanDefaults(S.defaults).rpx, pages: S.fire.pages, nav: S.fire.nav, tcbar: S.fire.tcbar !== false, lockfs: S.fire.lockfs !== false, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
+      layout: { rpx: cleanDefaults(S.defaults).rpx, pages: S.fire.pages, nav: S.fire.nav, tcbar: S.fire.tcbar !== false, trans: SCPageTrans.clean(S.fire.ptrans), lockfs: S.fire.lockfs !== false, grid: gridN(), org: ORGC(gridN()), frame: S.fire.frame.ratio === 'off' ? null : S.fire.frame,
         media: Object.fromEntries(Object.entries(S.fire.media).map(([k, m]) => [k, { w: m.w, h: m.h, type: m.type }])),     // picture sizes; the pictures themselves come from /media/<id>
         items: S.fire.items.filter((it) => !it.hidden).map((it) => Object.assign({ page: it.page }, it.kind === 'deck'
         ? { id: it.id, kind: 'deck', x: it.x, y: it.y, w: it.w, h: it.h, color: it.color, html: deckHtml(it, '', false, '') }      // a picture of the Stream Deck (labels, colours, knobs) for the Show window / remote
@@ -7372,6 +7379,12 @@
       const a = e.target.dataset.pa;
       if (a === 'frame') setFrameRatio(e.target.value);
       else if (a === 'grid') setGrid(e.target.value);
+      else if (a === 'ptype' || a === 'pms' || a === 'pangle' || a === 'pfeather') {
+        const t = SCPageTrans.clean(S.fire.ptrans), k = { ptype: 'type', pms: 'ms', pangle: 'angle', pfeather: 'feather' }[a];
+        t[k] = a === 'ptype' ? e.target.value : Number(e.target.value); S.fire.ptrans = SCPageTrans.clean(t);
+        if (a === 'ptype') renderFire(); queueRemoteLayout(); scheduleSave();
+        setStatus(`Page transition: ${SCPageTrans.TYPES[S.fire.ptrans.type]}${S.fire.ptrans.type === 'wipe' ? ` at ${S.fire.ptrans.angle}°, feather ${S.fire.ptrans.feather} %` : ''}`);
+      }
       else if (a === 'lockfs') { S.fire.lockfs = e.target.checked; queueRemoteLayout(); scheduleSave(); setStatus(S.fire.lockfs ? 'Lock button shown in full screen' : 'Lock button hidden in full screen (Show window, iPad and browser)'); }
       else if (a === 'tcbar') { S.fire.tcbar = e.target.checked; queueRemoteLayout(); scheduleSave(); setStatus(S.fire.tcbar ? 'Timecode shown at the top of the Show window and remote' : 'Timecode hidden in the Show window and remote'); }
       else if (a === 'nav') { S.fire.nav = e.target.checked; renderFire(); scheduleSave(); setStatus(S.fire.nav ? 'Page bar shown in Show mode' : 'Page bar hidden in Show mode (Page Up / Page Down or “Go to a Surface page” buttons still switch pages)'); }

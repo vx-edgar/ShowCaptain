@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   check('three pages in the remote', pgs.length === 3, pgs);
   await rrun(`${go(pgs[1])}`);
   await sleep(120);
-  const mid = await rrun(`(() => { const gh = document.querySelector('.pgghost'), g = document.querySelector('#grid'); return { ghost: !!gh, gx: gh && Math.round(gh.getBoundingClientRect().left), nx: Math.round(g.getBoundingClientRect().left), anims: g.getAnimations().length, ease: g.getAnimations()[0] && g.getAnimations()[0].effect.getTiming().easing }; })()`);
+  const mid = await rrun(`(() => { const gh = document.querySelector('.pgghost'), g = document.querySelector('#main'); return { ghost: !!gh, gx: gh && Math.round(gh.getBoundingClientRect().left), nx: Math.round(g.getBoundingClientRect().left), anims: g.getAnimations().length, ease: g.getAnimations()[0] && g.getAnimations()[0].effect.getTiming().easing }; })()`);
   check('mid-slide: the old page is going left while the new one comes from the right', mid.ghost && mid.gx < 0 && mid.nx > 0 && mid.anims === 1, mid);
   check('ease in-out curve', /cubic-bezier\(0\.65, 0, 0\.35, 1\)/.test(mid.ease), mid.ease);
   await sleep(500);
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
   await rrun(`${go(pgs[1])}; ${go(pgs[2])}; ${go(pgs[0])};`); await sleep(80);
   check('fast taps leave one copy only', (await rrun(`document.querySelectorAll('.pgghost').length`)) === 1);
   await sleep(600);
-  const fin = await rrun(`({ ghost: document.querySelectorAll('.pgghost').length, anims: document.querySelector('#grid').getAnimations().length, page: document.querySelector('#pages button.on').dataset.pg, items: document.querySelectorAll('#grid .fitem').length })`);
+  const fin = await rrun(`({ ghost: document.querySelectorAll('.pgghost').length, anims: document.querySelector('#main').getAnimations().length, page: document.querySelector('#pages button.on').dataset.pg, items: document.querySelectorAll('#grid .fitem').length })`);
   check('and it settles on the last page, nothing left over', fin.ghost === 0 && fin.anims === 0 && fin.page === pgs[0], fin);
   console.log(failed ? '\nFAILED' : '\nall remote-slide checks passed');
   app.exit(failed ? 1 : 0);

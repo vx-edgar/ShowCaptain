@@ -303,6 +303,8 @@ html body #pages, html body.hasbg #pages, html body #pages.show { background:tra
 #dmClose { position:absolute; top:.5rem; right:.7rem; }
 #dmOv .dmmain, #dmOv .dmpane { -webkit-user-select:text; user-select:text; touch-action:pan-y; }
 #dmOv .dmq { font-size:16px; }
+/* page transition: the copy of the old page sits over the Surface but under the top bar, page bar and overlays */
+header { z-index:3; }
 /* Top bar (Edgar 2026-12-13): no grey bar, no Devices button; the timecode status can be switched off on the PC (Page tools) */
 html:root body header { background:transparent; border-bottom:0; -webkit-backdrop-filter:none; backdrop-filter:none; }
 #dmBtn { display:none !important; }
@@ -338,6 +340,7 @@ body.nolockfs.kiosk #kLock, body.nolockfs.fs #lockBtn { display:none !important;
 <div id="pin"><form id="pinForm"><b>Enter PIN</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off"><div class="err" id="pinErr"></div><button type="submit">Unlock</button></form></div>
 <div id="glow"></div>
 <script src="/wo-tl.js"></script>
+<script src="/ptrans.js"></script>
 <script src="/devmap.js"></script>
 <script src="/lock.js"></script>
 <script src="/icons.js"></script>
@@ -462,6 +465,7 @@ body.nolockfs.kiosk #kLock, body.nolockfs.fs #lockBtn { display:none !important;
     S.rpx = Number.isFinite(Number(L.rpx)) ? Math.max(0, Math.min(60, Number(L.rpx))) : 10;
     document.body.classList.toggle('notc', L.tcbar === false);
     document.body.classList.toggle('nolockfs', L.lockfs === false);    // "Lock button in full screen" off on the PC       // "Timecode in Show window and remote" off on the PC
+    S.trans = L.trans || null;                                              // page transition (Page tools on the PC)
     S.nav = L.nav !== false; S.legacyFrame = L.frame || null; S.org = Number(L.org) > 0 ? Number(L.org) : 0; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
     S.media = L.media && typeof L.media === 'object' ? L.media : {};
     pickItems();
@@ -479,23 +483,15 @@ body.nolockfs.kiosk #kLock, body.nolockfs.fs #lockBtn { display:none !important;
     if (!on) { nav.innerHTML = ''; return; }
     nav.innerHTML = '<button class="arr" data-step="-1" aria-label="Previous page">‹</button>' + S.pages.map((p) => `<button data-pg="${esc(p.id)}" class="${p.id === S.page ? 'on' : ''}">${esc(p.name)}</button>`).join('') + '<button class="arr" data-step="1" aria-label="Next page">›</button>';
   }
-  // Page change slides (ease in-out): the old page is copied, sent out to one side while the new one comes in from the other, in page order.
-  // A new tap while sliding drops the old copy and starts again from the page now on screen.
-  const SLIDE_MS = 340, SLIDE_EASE = 'cubic-bezier(.65,0,.35,1)';
+  // Page change transition, set on the PC in Page tools (None / Slide / Crossfade / Wipe, renderer/ptrans.js): the old page (background
+  // and elements) is copied over the screen, the new one is drawn under it, then the copy moves away. A new tap starts again from the page on screen.
   function slidePages(from, to, drawNew) {
-    const g = $('#grid'), still = !g.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    document.querySelectorAll('.pgghost').forEach((n) => n.remove());
-    g.getAnimations && g.getAnimations().forEach((an) => an.cancel());
-    if (still || !from || !g.offsetWidth) { drawNew(); return; }
-    const r = g.getBoundingClientRect(), ghost = g.cloneNode(true);
-    ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id')); ghost.removeAttribute('id');
-    ghost.classList.add('pgghost');
-    Object.assign(ghost.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', zIndex: '2' });
-    document.body.appendChild(ghost);
+    const parts = [$('#bgl'), $('#bgvl'), $('#main')];
+    if (!from || !window.SCPageTrans || !$('#main').offsetWidth || (S.trans && S.trans.type === 'none')) { if (window.SCPageTrans) SCPageTrans.stop(); drawNew(); return; }
+    const ghost = SCPageTrans.snap(parts, null, getComputedStyle(document.body).backgroundColor);
     drawNew();
-    const dir = S.pages.findIndex((p) => p.id === to) >= S.pages.findIndex((p) => p.id === from) ? 1 : -1, d = innerWidth * dir, o = { duration: SLIDE_MS, easing: SLIDE_EASE };
-    ghost.animate([{ transform: 'none' }, { transform: `translateX(${-d}px)` }], o).onfinish = () => ghost.remove();
-    $('#grid').animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], o);
+    const dir = S.pages.findIndex((p) => p.id === to) >= S.pages.findIndex((p) => p.id === from) ? 1 : -1;
+    SCPageTrans.play(ghost, S.trans, dir, parts);
   }
   function goPage(id) { if (!S.pages.some((p) => p.id === id) || id === S.page) return; const from = S.page; S.page = id; slidePages(from, id, () => { pickItems(); render(); paintRun(); }); }
   $('#pages').addEventListener('click', (e) => {
