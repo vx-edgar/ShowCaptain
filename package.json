@@ -31,6 +31,8 @@
       "main.js",
       "preload.js",
       "pop-preload.js",
+      "tray-preload.js",
+      "tray-menu.html",
       "tc.js",
       "sheet.js",
       "commands.js",

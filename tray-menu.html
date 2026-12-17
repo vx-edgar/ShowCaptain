@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Show Captain</title>
+<style>
+:root{--bg:#2b2d31;--fg:#f2f3f5;--hov:#3a3d43;--bd:#4a4d54;--sep:#4a4d54;--rad:8px;font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+.light{--bg:#f6f6f7;--fg:#1b1c1f;--hov:#e4e5e8;--bd:#cfd1d6;--sep:#d6d8dc}
+.mac{--rad:10px;font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+html,body{margin:0;background:transparent;overflow:hidden;user-select:none;-webkit-user-select:none}
+#m{margin:0;padding:4px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:var(--rad);box-sizing:border-box;height:100vh}
+button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0 12px;height:32px;border-radius:calc(var(--rad) - 3px);cursor:default}
+button:hover,button:focus{background:var(--hov);outline:0}
+button.on{font-weight:700}
+hr{border:0;border-top:1px solid var(--sep);margin:4px 8px}
+</style>
+<div id="m"></div>
+<script>
+const q=new URLSearchParams(location.search),cur=q.get('cur');
+document.documentElement.className=(q.get('light')==='1'?'light ':'')+(q.get('mac')==='1'?'mac':'');
+const items=[['cue','TC Cue'],['timeline','TC Timeline'],['panel','Surface'],['schedule','Schedule'],null,['exit',q.get('mac')==='1'?'Quit Show Captain':'Exit']];
+const m=document.getElementById('m');
+for(const it of items){ if(!it){m.appendChild(document.createElement('hr'));continue;}
+  const b=document.createElement('button');b.textContent=it[1];if(it[0]===cur)b.className='on';
+  b.onclick=()=>window.trayMenu.pick(it[0]);m.appendChild(b);}
+addEventListener('keydown',e=>{if(e.key==='Escape')window.trayMenu.pick('');
+  const bs=[...m.querySelectorAll('button')],i=bs.indexOf(document.activeElement);
+  if(e.key==='ArrowDown')bs[(i+1)%bs.length].focus();else if(e.key==='ArrowUp')bs[(i<=0?bs.length:i)-1].focus();});
+</script>
