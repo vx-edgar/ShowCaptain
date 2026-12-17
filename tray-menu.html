@@ -8,16 +8,18 @@ html,body{margin:0;background:transparent;overflow:hidden;user-select:none;-webk
 button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0 12px;height:32px;border-radius:calc(var(--rad) - 3px);cursor:default}
 button:hover,button:focus{background:var(--hov);outline:0}
 button.on{font-weight:700}
+.tick{float:right;opacity:.65}
 hr{border:0;border-top:1px solid var(--sep);margin:4px 8px}
 </style>
 <div id="m"></div>
 <script>
 const q=new URLSearchParams(location.search),cur=q.get('cur');
 document.documentElement.className=(q.get('light')==='1'?'light ':'')+(q.get('mac')==='1'?'mac':'');
-const items=[['cue','TC Cue'],['timeline','TC Timeline'],['panel','Surface'],['schedule','Schedule'],null,['exit','Exit']];
+const items=[['cue','TC Cue'],['timeline','TC Timeline'],['panel','Surface'],['schedule','Schedule'],['devmap','Device map'],null,['remote','Remote (iPad / web)'],null,['exit','Exit']];
 const m=document.getElementById('m');
 for(const it of items){ if(!it){m.appendChild(document.createElement('hr'));continue;}
   const b=document.createElement('button');b.textContent=it[1];if(it[0]===cur)b.className='on';
+  if(it[0]==='remote'){b.setAttribute('role','menuitemcheckbox');b.setAttribute('aria-checked',q.get('remote')==='1');const t=document.createElement('span');t.className='tick';t.textContent=q.get('remote')==='1'?'On':'Off';b.appendChild(t);}
   b.onclick=()=>window.trayMenu.pick(it[0]);m.appendChild(b);}
 addEventListener('keydown',e=>{if(e.key==='Escape')window.trayMenu.pick('');
   const bs=[...m.querySelectorAll('button')],i=bs.indexOf(document.activeElement);

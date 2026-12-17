@@ -101,13 +101,15 @@ app.whenReady().then(async () => {
   got.length = 0; await press('b1');
   check('Timeline again: remote button fires', got.includes('HIT'));
 
-  // closing TC Cue must quit the app (the hidden engine must not keep it alive)
+  // closing TC Cue only hides it (tray, 1.7.21); Exit (app.quit) must quit the app (the hidden engine must not keep it alive)
   await run('document.querySelector(\'#viewSw [data-v="cue"]\').click()'); await sleep(3500);
   check('engine up again in TC Cue', hidden().length === 1);
   const quit = new Promise((r) => app.once('will-quit', () => r(true)));
-  mainWin().close();
+  const mw = mainWin(); mw.close(); await sleep(400);
+  check('closing TC Cue hides it (still in the tray)', !mw.isDestroyed() && !mw.isVisible());
+  app.quit();
   const q = await Promise.race([quit, sleep(4000).then(() => false)]);
-  check('closing TC Cue quits the app', q);
+  check('Exit quits the app', q);
   console.log(failed ? '\nFAILED' : '\nall remote-view checks passed');
   sock.close();
   app.exit(failed ? 1 : 0);

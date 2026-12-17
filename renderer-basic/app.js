@@ -1986,6 +1986,7 @@
   function initMini() {
     $$('#viewSw [data-v]').forEach((b) => b.addEventListener('click', () => goView(b.dataset.v)));
     window.native.onModeSave(() => saveNow());
+    window.native.onTray((c) => { if ('remote' in c) { E.remoteOn = !!c.remote; if (E.remoteOn) pushRemoteRun(true); } });      // remote switched from the tray (main starts / stops it)
     const btn = $('#miniBtn');
     btn.addEventListener('click', () => {
       if (E.miniOpen) { S.ui.miniKeep = false; window.native.miniClose(); }

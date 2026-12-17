@@ -9447,6 +9447,10 @@
     $$('#viewSw [data-v]').forEach((b) => b.addEventListener('click', () => goView(b.dataset.v)));
     window.native.onModeView((v) => { if (v === 'schedule') openSchedule(); else setPage(v === 'panel' ? 'fire' : 'main'); });
     window.native.onModeSave(() => saveNow());
+    window.native.onTray((c) => {
+      if (c.devmap) goView('devmap');
+      if ('remote' in c && !!c.remote !== !!S.remote.on) { S.remote.on = !!c.remote; saveUiSoon(); applyRemote(); }
+    });
     const tbTc = $('#tbTc');      // small timecode readout in the toolbar (visible in Surface, where the big clock is hidden)
     new MutationObserver(() => { tbTc.textContent = $('#tcDisplay').textContent; }).observe($('#tcDisplay'), { childList: true, characterData: true, subtree: true });
     for (const b of $$('.mbtn[data-menu]')) {
