@@ -1382,3 +1382,11 @@ html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height
 .req { color: var(--danger); }
 .complog { max-height: 11rem; overflow: auto; font-size: .78rem; white-space: pre-wrap; margin: .4rem 0 0; padding: .4rem; border: 1px solid var(--line); border-radius: 6px; }
 .complog.hidden { display: none; }
+/* Device map: a floating panel over the current view (not a mode), close button top right (Edgar 2026-12-17, Windows + Mac) */
+#devMapPage.dmfloat { position: fixed; z-index: 70; top: 7vh; bottom: 7vh; left: 5vw; right: 5vw; flex: none; display: flex; flex-direction: column; background: var(--bar, var(--panel)); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 60px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .25); overflow: hidden; }
+#devMapPage.dmfloat.hidden { display: none; }
+#devMapPage .dmfhead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+#devMapPage .dmfhead b { font-size: 1rem; font-weight: 600; }
+#devMapPage .dmfx { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; }
+#devMapPage .dmfx:hover { background: var(--hover, var(--panel-2)); color: var(--text); }
+#devMapPage .dmwrap { min-height: 0; }

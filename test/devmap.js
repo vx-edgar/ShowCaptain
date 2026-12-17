@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
   const run = (js) => win.webContents.executeJavaScript(js);
   check('no Device map tab in the title bar (it opens from Devices and the View menu)', await run(`!document.querySelector('#viewSw [data-v="devmap"]')`));
   await run(`document.querySelector('#viewMenu [data-cmd="devmap"]').click()`); await sleep(1800);
-  check('page is shown, Surface and timeline are hidden', await run(`(() => { const p = document.querySelector('#devMapPage'); return !!p && !p.classList.contains('hidden') && document.querySelector('#pageMain').classList.contains('hidden') && document.querySelector('#pageFire').classList.contains('hidden') && document.body.dataset.page === 'map'; })()`));
+  check('it floats over the current view (not a mode), with a close button top right', await run(`(() => { const p = document.querySelector('#devMapPage'), cs = getComputedStyle(p), r = p.getBoundingClientRect(), x = p.querySelector('.dmfx').getBoundingClientRect(); const view = document.body.dataset.page; return !p.classList.contains('hidden') && cs.position === 'fixed' && (view === 'main' || view === 'fire') && !document.querySelector(view === 'main' ? '#pageMain' : '#pageFire').classList.contains('hidden') && x.right > r.right - 60 && x.top < r.top + 50; })()`));
   const nOut = await run(`document.querySelectorAll('#dmMain .dml.out').length`);
   check('every device from Devices is on the map (4)', nOut === 4, nOut);
   check('the list has a row per device plus the inputs', (await run(`document.querySelectorAll('#dmMain .dmrow:not(.dmh)').length`)) >= 5);
@@ -70,6 +70,9 @@ app.whenReady().then(async () => {
   // filter
   await run(`document.querySelector('#dmMain [data-dm="filter"][data-v="problems"]').click()`); await sleep(200);
   check('Problems filter shows only faults', await run(`[...document.querySelectorAll('#dmMain .dmrow:not(.dmh) .dmst')].every((e) => !e.classList.contains('ok'))`));
+  await run(`document.querySelector('#devMapPage .dmfx').click()`); await sleep(300);
+  check('the close button hides it', await run(`document.querySelector('#devMapPage').classList.contains('hidden') && !__sc.E.devMap`));
+  await run(`document.querySelector('#viewMenu [data-cmd="devmap"]').click()`); await sleep(800);
   // leaving the page
   await run(`document.querySelector('#viewSw [data-v="timeline"]').click()`); await sleep(500);
   check('leaving hides the map page', await run(`document.querySelector('#devMapPage').classList.contains('hidden') && !__sc.E.devMap`));

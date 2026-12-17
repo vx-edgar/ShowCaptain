@@ -5455,8 +5455,9 @@
     let el = $('#devMapPage');
     if (el) return el;
     el = document.createElement('main');
-    el.id = 'devMapPage'; el.className = 'dmpage hidden';
-    el.innerHTML = '<div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
+    el.id = 'devMapPage'; el.className = 'dmpage dmfloat hidden';        // a floating panel over the current view, not a mode (Edgar 2026-12-17)
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Device map');
+    el.innerHTML = '<div class="dmfhead"><b>Device map</b><button class="dmfx" data-dm="hide" title="Close (Esc)" aria-label="Close the Device map">✕</button></div><div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
     const foot = $('footer.statusbar');
     if (foot) foot.before(el); else document.body.appendChild(el);
     let dmRaf = 0;
@@ -5466,6 +5467,7 @@
       const a = b.dataset.dm;
       if (a === 'sel') { DMAP.sel = b.dataset.key; DMAP.tab = 'status'; dmPane(); dmPaint(); }
       else if (a === 'close') { DMAP.sel = ''; dmPane(); dmPaint(); }
+      else if (a === 'hide') closeDevMap();
       else if (a === 'filter') { DMAP.filter = b.dataset.v; dmPaint(); }
       else if (a === 'testall') monCheckNow();
       else if (a === 'tab') { DMAP.tab = b.dataset.v; dmPane(); }
@@ -5545,14 +5547,14 @@
     if (!d && !dmIn(DMAP.sel)) { DMAP.sel = ''; dmPane(); dmPaint(); return; }
     if (d && DMAP.tab === 'settings') dmSettings(d);
   }
+  function closeDevMap() { E.devMap = false; const el = $('#devMapPage'); if (el) el.classList.add('hidden'); }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && E.devMap && !document.querySelector('.modal')) { e.stopPropagation(); closeDevMap(); } }, true);
   function openDevMap() {
     const el = devMapPageEl();
     closeDevices();
     E.schedView = false; { const sp = $('#schedPanel'); if (sp) sp.classList.add('hidden'); markSchedTab(false); }
     E.devMap = true;
-    $('#pageMain').classList.add('hidden'); $('#pageFire').classList.add('hidden'); el.classList.remove('hidden');
-    document.body.dataset.page = 'map'; applyTcVis();
-    $$('#viewSw [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === 'devmap'));
+    el.classList.remove('hidden');
     dmPane(); dmPaint(); monRun();
     requestAnimationFrame(() => { W11.refresh(); dmPaint(); });
   }
