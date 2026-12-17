@@ -15,6 +15,8 @@ app.whenReady().then(async () => {
   await sleep(1500);
   const win = BrowserWindow.getAllWindows()[0]; win.setSize(1500, 1100);
   const run = (js) => win.webContents.executeJavaScript(js);
+  for (let i = 0; i < 40 && !(await run(`!!window.__sc`).catch(() => false)); i++) await sleep(500);
+  await run(`__sc.presetAll = true; 0`);      // list every preset group, whatever is added in Devices
   await run(`(() => { const sc = __sc; sc.S.ui.fireEdit = true; sc.addFireItem('button'); const it = sc.S.fire.items[sc.S.fire.items.length - 1]; window.BID = it.id; sc.fireSel = it.id; sc.renderFire(); })()`);
   await sleep(300);
   const count = () => run(`[...document.querySelectorAll('#fireInsp .pitem')].map((b) => b.textContent)`);

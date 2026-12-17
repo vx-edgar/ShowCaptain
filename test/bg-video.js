@@ -15,8 +15,9 @@ let failed = false;
 const check = (n, ok, x) => { console.log((ok ? '  ok  ' : 'FAIL  ') + n + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!ok) failed = true; };
 const get = (p, h) => new Promise((resolve) => { http.get({ host: '127.0.0.1', port: PORT, path: p, headers: h || {} }, (res) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => resolve({ code: res.statusCode, type: res.headers['content-type'], range: res.headers['content-range'], len: Buffer.concat(b).length })); }).on('error', () => resolve({ code: 0 })); });
 app.whenReady().then(async () => {
-  await sleep(3500);
-  const win = BrowserWindow.getAllWindows().find((w) => w.isVisible()), run = (js) => win.webContents.executeJavaScript(js);
+  let win; for (let i = 0; i < 60 && !(win = BrowserWindow.getAllWindows().find((w) => w.isVisible())); i++) await sleep(500);
+  await sleep(3000);
+  const run = (js) => win.webContents.executeJavaScript(js);
   win.setSize(1400, 860); win.webContents.on('console-message', (e, lv, msg, line, src) => { if (lv >= 2) console.log('console: ' + msg + ' @' + src + ':' + line); });
   await run(`__sc.setPage('fire'); 0`); await sleep(200);
   await run(`HTMLInputElement.prototype.click = function () { if (this.type !== 'file') return; const dt = new DataTransfer(); dt.items.add(window.__nextFile); this.files = dt.files; this.dispatchEvent(new Event('change')); }; 0`);
