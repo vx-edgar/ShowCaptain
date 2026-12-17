@@ -61,6 +61,7 @@ app.whenReady().then(async () => {
   const shot = async (name) => { if (process.env.SHOTS) { await sleep(300); fs.writeFileSync(path.join(process.env.SHOTS, name), (await win.webContents.capturePage()).toPNG()); } };
 
   // ---- Insert preset groups
+  await run(`__sc.presetAll = true; 0`);      // these checks look at every preset group, whatever is in Devices
   await run(`(() => { __sc.addFireItem('button'); __sc.renderFire(); })()`);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`);
   const groups = await run(`[...document.querySelectorAll('.pwback .pgrp summary span')].map((x) => x.textContent)`);

@@ -24,6 +24,7 @@ app.whenReady().then(async () => {
   const errs = [];
   win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) { errs.push(msg); console.log('CONSOLE', msg); } });
   const run = (js) => win.webContents.executeJavaScript(js);
+  await run(`__sc.presetAll = true; 0`);      // these checks look at every preset group, whatever is in Devices
   await run(`(() => { __sc.addFireItem('button'); const b = __sc.S.fire.items[0]; __sc.S.ui.fireEdit = true; __sc.fireSel = b.id; __sc.renderFire(); })()`); await sleep(400);
   await run(`document.querySelector('#fireInsp [data-ma=presetmenu]').click()`); await sleep(300);
   check('a window opens in the middle', await run(`(() => { const w = document.querySelector('.pwback .pwin'); const r = w.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 4 && Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < 40; })()`));

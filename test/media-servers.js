@@ -57,6 +57,7 @@ app.whenReady().then(async () => {
   const shot = async (name) => { if (process.env.SHOTS) { await sleep(300); fs.writeFileSync(path.join(process.env.SHOTS, name), (await win.webContents.capturePage()).toPNG()); } };
 
   // ---- Devices ▸ Media servers
+  await run(`__sc.presetAll = true; 0`);      // these checks look at every preset group, whatever is in Devices
   await run(`__sc.openDevices()`);
   const addM = (k) => run(`(() => { document.querySelector('#devBody .devgrp[data-grp=media] [data-dva=add]').click(); const s = [...document.querySelectorAll('#devBody .devgrp[data-grp=media] select[data-dv=model]')].pop(); if (s.value !== '${k}') { s.value = '${k}'; s.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
   const heads = await run(`document.querySelector('#devBody .devgrp[data-grp=media]').textContent`);

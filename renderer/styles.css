@@ -1399,3 +1399,7 @@ html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height
 #devMapPage .dmnote { display: grid; gap: 4px; margin: 10px 0 4px; }
 #devMapPage .dmnote span { font-size: .8rem; color: var(--muted); }
 #devMapPage .dmnote input { width: 100%; }
+
+/* Insert preset window: groups sit at the top when only a few are listed (presets follow Devices, 1.7.21) */
+.pwback .ppick-list { align-content: start; }
+.ppick .pgearnote { margin: 2px 0 6px; }

@@ -66,6 +66,7 @@ app.whenReady().then(async () => {
   const shot = async (name) => { if (process.env.SHOTS) { await sleep(300); fs.writeFileSync(path.join(process.env.SHOTS, name), (await win.webContents.capturePage()).toPNG()); } };
 
   // ---- Devices ▸ Lighting consoles
+  await run(`__sc.presetAll = true; 0`);      // these checks look at every preset group, whatever is in Devices
   await run(`__sc.openDevices()`);
   check('Devices has a “Lighting consoles” section', await run(`[...document.querySelectorAll('#devBody .devgrp summary span')].map((x) => x.textContent).includes('Lighting consoles')`));
   check('it sits between Video switchers and Projectors', /,switchers,lighting,projectors,/.test(',' + (await run(`[...document.querySelectorAll('#devBody .devgrp')].map((d) => d.dataset.grp).join()`)) + ','));   // other groups (e.g. Find devices) may come before or after
