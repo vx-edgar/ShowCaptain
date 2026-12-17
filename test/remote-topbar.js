@@ -33,6 +33,10 @@ app.whenReady().then(async () => {
   const t2 = await top();
   check('"Timecode in Show window and remote" off: name, timecode, state and status hide; Lock stays', !t2.tc && !t2.pill && !t2.lbl && !t2.brand && t2.lock, t2);
   check('the setting is saved with the project', await mrun(`__sc.S.fire.tcbar === false`));
+  await mrun(`(() => { const c = document.querySelector('#firePages [data-pa=lockfs]'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); 0 })()`); await sleep(1200);
+  const lk = await rrun(`(() => { const v = (q) => getComputedStyle(document.querySelector(q)).display !== 'none', b = document.body, o = {}; o.win = v('#lockBtn'); b.classList.add('fs'); o.fs = v('#lockBtn'); b.classList.remove('fs'); b.classList.add('kiosk'); o.kiosk = v('#kLock'); b.classList.remove('kiosk'); return o; })()`);
+  check('"Lock button in full screen" off: Lock hides in full screen (browser / Show window), stays in a normal window', lk.win && !lk.fs && !lk.kiosk, lk);
+  check('that setting is saved with the project', await mrun(`__sc.S.fire.lockfs === false`));
   console.log(failed ? '\nFAILED' : '\nall remote-topbar checks passed');
   app.exit(failed ? 1 : 0);
 });

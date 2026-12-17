@@ -308,6 +308,9 @@ html:root body header { background:transparent; border-bottom:0; -webkit-backdro
 #dmBtn { display:none !important; }
 body.notc header .brand, body.notc header .tc, body.notc header .pill, body.notc header .lbl { display:none; }
 body.notc header { justify-content:flex-end; }
+/* "Lock button in full screen" off: no Lock in the full-screen Show window, the iPad home-screen app or a full-screen browser */
+body.nolockfs.kiosk #kLock, body.nolockfs.fs #lockBtn { display:none !important; }
+@media (display-mode: standalone), (display-mode: fullscreen) { body.nolockfs #lockBtn { display:none !important; } }
 </style>
 </head>
 <body data-state="stopped">
@@ -457,7 +460,8 @@ body.notc header { justify-content:flex-end; }
   function setLayout(L) {
     S.all = L.items || []; S.pages = Array.isArray(L.pages) && L.pages.length ? L.pages : [{ id: '', name: '' }];
     S.rpx = Number.isFinite(Number(L.rpx)) ? Math.max(0, Math.min(60, Number(L.rpx))) : 10;
-    document.body.classList.toggle('notc', L.tcbar === false);       // "Timecode in Show window and remote" off on the PC
+    document.body.classList.toggle('notc', L.tcbar === false);
+    document.body.classList.toggle('nolockfs', L.lockfs === false);    // "Lock button in full screen" off on the PC       // "Timecode in Show window and remote" off on the PC
     S.nav = L.nav !== false; S.legacyFrame = L.frame || null; S.org = Number(L.org) > 0 ? Number(L.org) : 0; S.grid = [1, 2, 3, 4].includes(L.grid) ? L.grid : 1;
     S.media = L.media && typeof L.media === 'object' ? L.media : {};
     pickItems();
@@ -741,6 +745,9 @@ body.notc header { justify-content:flex-end; }
   $('#lockBtn').addEventListener('click', () => { if (typeof SCLock === 'object') SCLock.ask(doLock); });
   if (!POP) try { const l = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); if (l) doLock(String(l.msg || '')); } catch (_) { /* */ }
 
+  // browser full screen (Fullscreen API): "Lock button in full screen" can hide Lock
+  const fsOn = () => document.body.classList.toggle('fs', !!(document.fullscreenElement || document.webkitFullscreenElement));
+  document.addEventListener('fullscreenchange', fsOn); document.addEventListener('webkitfullscreenchange', fsOn);
   // ---------------------------------------------------------------- pop-out Show window: Always on top
   if (POP) {
     document.body.classList.add('pop');
