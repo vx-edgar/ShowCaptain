@@ -1195,6 +1195,32 @@ ipcMain.handle('project:open', async (_e, p) => {
   return { path: target, name: stripExt(target), json: fs.readFileSync(target, 'utf8') };
 });
 
+// Device map Print / Save PDF: the renderer builds a whole HTML page (renderer/devprint.js); a hidden window prints it.
+// Footer (time stamp, show name, page numbers) goes in the page margin through the print options.
+ipcMain.handle('print:html', async (_e, { html, pdf, name, footer, title }) => {
+  const tmp = path.join(os.tmpdir(), `sc-print-${process.pid}.html`);
+  fs.writeFileSync(tmp, html, 'utf8');
+  const pw = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { sandbox: true, javascript: false } });
+  try {
+    await pw.loadFile(tmp);
+    if (pdf) {
+      const clean = (t) => String(t || '').replace(/[&<>]/g, '');
+      const foot = `<div style="font:8px Segoe UI, -apple-system, sans-serif;color:#5f6368;width:100%;padding:0 12mm;display:flex;justify-content:space-between"><b style="color:#1b1b1b">${clean(footer)}</b><span>${clean(title)}</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`;
+      const buf = await pw.webContents.printToPDF({ pageSize: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true, displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: foot });
+      let target = process.argv.includes('--sc-test') && process.env.SC_PRINT_OUT;     // tests: no Save dialog
+      if (!target) {
+        const r = await dialog.showSaveDialog(win, { title: 'Save Device map as PDF', defaultPath: (name || 'Device map') + ' - Device map.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+        if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+        target = r.filePath;
+      }
+      fs.writeFileSync(target, buf);
+      return { ok: true, path: target };
+    }
+    return await new Promise((resolve) => pw.webContents.print({ printBackground: true, landscape: true, header: String(title || ''), footer: String(footer || '') }, (ok, why) => resolve({ ok, canceled: !ok && why === 'cancelled', error: ok ? '' : why })));
+  } catch (err) { return { ok: false, error: err.message }; }
+  finally { if (!pw.isDestroyed()) pw.destroy(); fs.rm(tmp, { force: true }, () => {}); }
+});
+
 ipcMain.handle('json:save', async (_e, { title, defaultName, json }) => {
   const r = await dialog.showSaveDialog(win, { title, defaultPath: defaultName, filters: [{ name: 'JSON', extensions: ['json'] }] });
   if (r.canceled || !r.filePath) return false;

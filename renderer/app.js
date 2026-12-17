@@ -1553,7 +1553,7 @@
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
     if (!isObj(d)) return out;
-    const host = (r) => ({ id: typeof (r && r.id) === 'string' && r.id ? r.id.slice(0, 24) : mkid(), name: String((r && r.name) ?? '').slice(0, 40), ip: String((r && r.ip) ?? '').trim().slice(0, 120), on: !(r && r.on === false) });      // id: lets the Monitor pane remember its picks
+    const host = (r) => ({ id: typeof (r && r.id) === 'string' && r.id ? r.id.slice(0, 24) : mkid(), name: String((r && r.name) ?? '').slice(0, 40), ip: String((r && r.ip) ?? '').trim().slice(0, 120), on: !(r && r.on === false), ...(r && r.note ? { note: String(r.note).slice(0, 200) } : {}) });      // id: lets the Monitor pane remember its picks
     if (isObj(d.wo)) {
       const p0 = d.wo.proto === 'http' ? 'http' : 'wo6';                 // older projects: one protocol
       out.wo.wo6 = typeof d.wo.wo6 === 'boolean' ? d.wo.wo6 : p0 === 'wo6';
@@ -5446,7 +5446,7 @@
     el = document.createElement('main');
     el.id = 'devMapPage'; el.className = 'dmpage dmfloat hidden';        // a floating panel over the current view, not a mode (Edgar 2026-12-17)
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Device map');
-    el.innerHTML = '<div class="dmfhead"><b>Device map</b><button class="dmfx" data-dm="hide" title="Close (Esc)" aria-label="Close the Device map">✕</button></div><div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
+    el.innerHTML = '<div class="dmfhead"><b>Device map</b><span class="dmfacts"><button class="btn small" data-dm="print" title="Print the device list and the map">Print…</button><button class="btn small" data-dm="pdf" title="Save the device list and the map as a PDF">Save PDF…</button><button class="dmfx" data-dm="hide" title="Close (Esc)" aria-label="Close the Device map">✕</button></span></div><div class="dmwrap"><div class="dmmain" id="dmMain"></div><aside class="dmpane" id="dmPane" aria-label="Device"></aside></div>';
     const foot = $('footer.statusbar');
     if (foot) foot.before(el); else document.body.appendChild(el);
     let dmRaf = 0;
@@ -5457,13 +5457,17 @@
       if (a === 'sel') { DMAP.sel = b.dataset.key; DMAP.tab = 'status'; dmPane(); dmPaint(); }
       else if (a === 'close') { DMAP.sel = ''; dmPane(); dmPaint(); }
       else if (a === 'hide') closeDevMap();
+      else if (a === 'print' || a === 'pdf') dmPrint(a === 'pdf');
       else if (a === 'filter') { DMAP.filter = b.dataset.v; dmPaint(); }
       else if (a === 'testall') monCheckNow();
       else if (a === 'tab') { DMAP.tab = b.dataset.v; dmPane(); }
       else if (a === 'test') dmTest(b.dataset.key || DMAP.sel);
       else if (a === 'devices') openDevices();
     });
-    el.addEventListener('input', (e) => { if (e.target.dataset.dm === 'q') { DMAP.q = e.target.value; dmPaint(); } });
+    el.addEventListener('input', (e) => {
+      if (e.target.dataset.dm === 'q') { DMAP.q = e.target.value; dmPaint(); }
+      if (e.target.dataset.dm === 'note') { const h = dmHost(dmFind(DMAP.sel)); if (h) { if (e.target.value.trim()) h.note = e.target.value.slice(0, 200); else delete h.note; scheduleSave(); } }
+    });
     return el;
   }
   function dmPaint() {
@@ -5477,6 +5481,7 @@
     if (DMAP.sel && DMAP.tab === 'status') dmPane();
   }
   const dmFind = (key) => monDevices().find((d) => d.key === key);
+  const dmHost = (d) => { const L = d && DM_LIST[d.kind], id = d ? d.key.slice(d.key.indexOf(':') + 1) : ''; return L ? L[1]().find((h) => h.id === id) || null : null; };
   const dmIn = (key) => dmModel().devs.find((d) => d.key === key);
   function dmPane() {                       // the side pane: header + tabs, then Status or Settings
     const pane = $('#dmPane'); if (!pane) return;
@@ -5502,11 +5507,14 @@
     const m = monState(d), r = m.r, at = r && r.at ? new Date(r.at).toLocaleTimeString() : '—';
     const yn = (v) => (v === true ? 'yes' : v === false ? 'no' : 'can’t tell');
     const chk = (v, name, txt) => `<div class="dmchk"><i class="dmp ${v === true ? 'y' : v === false ? 'n' : 'q'}"></i><b>${name}</b><span>${esc(txt)}</span></div>`;
+    const nf = document.activeElement && document.activeElement.dataset.dm === 'note' ? document.activeElement : null, caret = nf ? nf.selectionStart : 0;
     body.innerHTML = `<div class="dmkv"><span>Address</span><span class="mono">${esc(d.ip || 'no IP')}${d.port ? ' · ' + d.port : ''}</span><span>Protocol</span><span>${esc(dmProto(d))}</span><span>Last check</span><span>${at}${r && r.ms ? ' · ' + r.ms + ' ms' : ''}</span></div>
       ${r ? chk(r.net, 'Network', yn(r.net)) + chk(r.cmd, 'Commands', yn(r.cmd)) + chk(r.fb, 'Feedback', yn(r.fb)) : '<p class="dmhint">Checking…</p>'}
       ${r && r.detail ? `<p class="dmhint">${esc(r.detail)}</p>` : ''}
       <div class="dmacts"><button class="btn primary" data-dm="test" data-key="${esc(d.key)}">${DMAP.msg[d.key] === 'busy' ? 'Testing…' : 'Test connection'}</button><button class="btn" data-dm="tab" data-v="settings">Open settings</button></div>
       ${DMAP.msg[d.key] && DMAP.msg[d.key] !== 'busy' ? `<p class="dmhint">${esc(DMAP.msg[d.key])}</p>` : ''}`;
+    body.querySelector('.dmkv').insertAdjacentHTML('afterend', `<label class="dmnote"><span>Notes</span><input type="text" data-dm="note" maxlength="200" spellcheck="false" placeholder="Shown on the printout, e.g. LED wall left" value="${esc((dmHost(d) || {}).note || '')}"></label>`);
+    if (nf) { const n = body.querySelector('[data-dm="note"]'); n.focus(); try { n.setSelectionRange(caret, caret); } catch (_) { /* */ } }
   }
   async function dmTest(key) {
     const d = dmFind(key); if (!d) return;
@@ -5535,6 +5543,40 @@
     const d = dmFind(DMAP.sel);
     if (!d && !dmIn(DMAP.sel)) { DMAP.sel = ''; dmPane(); dmPaint(); return; }
     if (d && DMAP.tab === 'settings') dmSettings(d);
+  }
+  // Print / Save PDF (Edgar 2026-12-18): landscape IP patch sheet with the show details, then the map diagram (renderer/devprint.js)
+  const DM_SECT = { wodir: 'Media servers', wonode: 'Media servers', respc: 'Media servers', hive: 'Media servers', vmix: 'Media servers', mil: 'Media servers', kom: 'Media servers', sw: 'Video switchers', lx: 'Lighting consoles', pj: 'Projectors', custom: 'Custom' };
+  const DM_TYPE = { wodir: 'WATCHOUT director', wonode: 'WATCHOUT node', respc: 'Resolume Arena / Avenue', hive: 'Hive queen', vmix: 'vMix', mil: 'Millumin', kom: 'Kommander', pj: 'Projector (PJLink)', custom: 'Custom device' };
+  const dmPrintS = (c) => ({ ok: 'ok', warn: 'warn', off: 'err', na: 'na' })[c] || 'na';
+  async function dmPrintData(pdf) {
+    const m = dmModel(), byKey = Object.fromEntries(m.devs.map((d) => [d.key, d]));
+    const pt = (v) => ({ s: dmPrintS(v.cls), x: v.text, net: v.net, cmd: v.cmd, fb: v.fb });
+    const groups = [['Timecode and control in', m.devs.filter((d) => d.side === 'in').map((d) => Object.assign({ n: d.name, t: d.proto, ip: d.ip, p: '' }, pt(d)))]];
+    for (const d of monDevices()) {
+      const g = DM_SECT[d.kind]; let grp = groups.find((x) => x[0] === g); if (!grp) groups.push(grp = [g, []]);
+      const port = d.kind === 'wodir' ? (S.devices.wo.proto === 'wo6' ? 3040 : 3019) : d.kind === 'wonode' ? 3017 : d.port;
+      grp[1].push(Object.assign({ n: d.name, t: DM_TYPE[d.kind] || d.group, sub: dmProto(d), ip: d.ip, p: port ? String(port) : '', note: (dmHost(d) || {}).note || '' }, pt(byKey[d.key] || { cls: 'wait', text: 'Not checked' })));
+    }
+    const order = ['Timecode and control in', 'Media servers', 'Video switchers', 'Lighting consoles', 'Projectors', 'Custom'];
+    groups.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
+    const url = E.remote && E.remote.ok && E.remote.urls && E.remote.urls[0] ? E.remote.urls[0].url.replace(/\/$/, '') : '';
+    const cues = S.timelines.reduce((n, t) => n + (t.id === S.tlActive ? S.cues.length : (t.cues || []).length), 0);
+    const now = new Date(), off = -now.getTimezoneOffset(), tz = 'UTC' + (off >= 0 ? '+' : '−') + Math.floor(Math.abs(off) / 60) + (off % 60 ? ':' + String(Math.abs(off) % 60).padStart(2, '0') : '');
+    const stamp = `${pdf ? 'Exported' : 'Printed'} ${now.toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`;
+    const tc = `${(($('#metaSource') || {}).textContent || '').trim()} · ${E.rate.label}`;
+    return { stamp, data: { stamp, groups, show: { name: S.project.name, ver: String(info.version || '').split(' · ')[0], tc, pc: url ? url.replace(/^https?:\/\//, '').replace(/:\d+$/, '') : '', details: [
+      ['Show file', S.project.path || 'Not saved yet', true], ['Saved', S.project.dirty ? 'Has unsaved changes' : 'Yes'], ['Timecode', tc],
+      ['Remote', url || 'Off', !!url], ['Content', `${cues} TC cues · ${S.timelines.length} timeline${S.timelines.length === 1 ? '' : 's'} · ${S.fire.pages.length} Surface page${S.fire.pages.length === 1 ? '' : 's'}`]] } } };
+  }
+  async function dmPrint(pdf) {
+    if (!window.native.printHtml) return;
+    const { stamp, data } = await dmPrintData(pdf);
+    setStatus(pdf ? 'Making the PDF…' : 'Opening the print dialog…');
+    const r = await window.native.printHtml({ html: SCDevPrint.html(data), pdf, name: S.project.name, footer: stamp, title: S.project.name + ' · Device map' }).catch((err) => ({ ok: false, error: err.message }));
+    if (r.ok) setStatus(pdf ? 'Saved ' + r.path : 'Sent to the printer', 'ok');
+    else if (r.canceled) setStatus('');
+    else setStatus((pdf ? 'Could not save the PDF: ' : 'Could not print: ') + (r.error || 'unknown error'), 'err');
   }
   function closeDevMap() { E.devMap = false; const el = $('#devMapPage'); if (el) el.classList.add('hidden'); }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && E.devMap && !document.querySelector('.modal')) { e.stopPropagation(); closeDevMap(); } }, true);
@@ -10616,7 +10658,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults, compSyncNow, compPresetGroups, stepFieldsHtml, cleanStep, get COMP() { return COMP; } };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults, compSyncNow, compPresetGroups, stepFieldsHtml, cleanStep, get COMP() { return COMP; }, dmPrintData };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

@@ -1393,3 +1393,9 @@ html[data-flavor="mac"] .addrow.ppick-wrap > [data-ma="presetmenu"] { min-height
 /* Page tools: page transition settings sit on one row (Edgar 2026-12-17) */
 .fire-pages .fpg-trans { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 .fire-pages .fpg-trans input[type=number] { width: 5.2em; }
+
+/* Device map: Print / Save PDF next to the close button, Notes box in the side pane (1.7.21) */
+#devMapPage .dmfacts { display: inline-flex; align-items: center; gap: 6px; }
+#devMapPage .dmnote { display: grid; gap: 4px; margin: 10px 0 4px; }
+#devMapPage .dmnote span { font-size: .8rem; color: var(--muted); }
+#devMapPage .dmnote input { width: 100%; }

@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld('native', {
   onAccent: (cb) => ipcRenderer.on('look:accent', (_e, c) => cb(c)),
   // pop-out Show window
   about: () => ipcRenderer.invoke('app:about'),
+  printHtml: (o) => ipcRenderer.invoke('print:html', o),
   openGithub: () => ipcRenderer.send('app:github'),
   openMail: () => ipcRenderer.send('app:mail'),
   openManual: () => ipcRenderer.send('app:manual'),
