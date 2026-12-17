@@ -50,7 +50,9 @@ function entry(name, dir, note) {
   const pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
   const lic = typeof pj.license === 'string' ? pj.license : (pj.license && pj.license.type) || (Array.isArray(pj.licenses) ? pj.licenses.map((l) => l.type).join(' OR ') : '');
   const files = PICK[name] || licenceFiles(dir);
-  const text = files.map((f) => readIf(path.join(dir, f))).filter(Boolean).join('\n\n');
+  let text = files.map((f) => readIf(path.join(dir, f))).filter(Boolean).join('\n\n');
+  // some packages ship no licence file: use the MIT text we keep in licenses/<name> (the package declares MIT in its package.json)
+  if (!text) text = readIf(path.join(ROOT, 'licenses', name.replace(/^@/, '').replace('/', '-'), 'LICENSE')) || '';
   const home = typeof pj.repository === 'string' ? pj.repository : (pj.repository && pj.repository.url) || pj.homepage || '';
   return { name, version: pj.version, license: lic, text, home: home.replace(/^git\+/, '').replace(/\.git$/, ''), note };
 }
