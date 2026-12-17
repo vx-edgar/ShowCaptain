@@ -58,17 +58,17 @@ app.whenReady().then(async () => {
 
   // ---- Devices ▸ Media servers
   await run(`__sc.openDevices()`);
-  const heads = await run(`[...document.querySelectorAll('#devBody .g-media h4')].map((x) => x.textContent)`);
-  check('Media servers has vMix and Millumin', heads.includes('vMix') && heads.includes('Millumin'), heads);
-  await run(`document.querySelector('#devBody [data-dva=add][data-kind=vmixpc]').click()`);
-  await run(`document.querySelector('#devBody [data-dva=add][data-kind=milpc]').click()`);
+  const addM = (k) => run(`(() => { document.querySelector('#devBody .devgrp[data-grp=media] [data-dva=add]').click(); const s = [...document.querySelectorAll('#devBody .devgrp[data-grp=media] select[data-dv=model]')].pop(); if (s.value !== '${k}') { s.value = '${k}'; s.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
+  const heads = await run(`document.querySelector('#devBody .devgrp[data-grp=media]').textContent`);
+  check('Media servers has vMix and Millumin', /vMix/.test(heads) && /Millumin/.test(heads), heads);
+  await addM('vmixpc'); await sleep(150); await addM('milpc'); await sleep(150);
   check('＋ Add names the first one Main', (await run(`__sc.S.devices.vmix.pcs[0].name + ',' + __sc.S.devices.mil.pcs[0].name`)) === 'Main,Main');
   const typeIn = (kind, k, v) => run(`(() => { const i = document.querySelector('#devBody .devrow[data-kind=${kind}] [data-dv=${k}]'); i.value = ${JSON.stringify(String(v))}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const typePort = (k, v) => run(`(() => { const i = document.querySelector('#devBody [data-dvs="${k}"]'); i.value = ${JSON.stringify(String(v))}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await typeIn('vmixpc', 'name', 'vMix A'); await typeIn('vmixpc', 'ip', '127.0.0.1'); await typePort('vmix.port', P.vmix);
   await typeIn('milpc', 'name', 'Millumin Mac'); await typeIn('milpc', 'ip', '127.0.0.1'); await typePort('mil.port', P.osc);
   check('ports saved', (await run(`__sc.S.devices.vmix.port + ',' + __sc.S.devices.mil.port`)) === `${P.vmix},${P.osc}`);
-  check('both hints say not tried on real gear', await run(`[...document.querySelectorAll('#devBody .g-media section')].filter((x) => /^(vMix|Millumin)$/.test(x.querySelector('h4').textContent)).every((x) => /not tried on a real/.test(x.querySelector('.hint').textContent))`));
+  check('both hints say not tried on real gear', await run(`((h) => /not tried on a real vMix/.test(h) && /not tried on a real Millumin/.test(h))([...document.querySelectorAll('#devBody .devgrp[data-grp=media] .hint')].map((x) => x.textContent).join(' '))`));
   await shot('media-devices.png');
   await run(`document.querySelector('#devBody [data-dva=test][data-kind=vmix]').click()`);
   await sleep(3000);

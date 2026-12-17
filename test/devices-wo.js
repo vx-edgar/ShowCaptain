@@ -29,8 +29,10 @@ app.whenReady().then(async () => {
   const shot = async (name) => { if (process.env.SHOTS) { await sleep(250); fs.writeFileSync(path.join(process.env.SHOTS, name), (await win.webContents.capturePage()).toPNG()); } };
 
   await run(`__sc.openDevices()`); await sleep(400);
+  const addM = (k) => run(`(() => { document.querySelector('#devBody .devgrp[data-grp=media] [data-dva=add]').click(); const s = [...document.querySelectorAll('#devBody .devgrp[data-grp=media] select[data-dv=model]')].pop(); if (s.value !== '${k}') { s.value = '${k}'; s.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
   const q = (s) => run(`!!document.querySelector(${JSON.stringify(s)})`);
-  check('section is called WATCHOUT', await run(`[...document.querySelectorAll('#devBody h4')].some((h) => h.textContent.trim() === 'WATCHOUT')`));
+  await addM('wodir'); await sleep(200);
+  check('a media server card can be a WATCHOUT director', await run(`document.querySelector('#devBody .devrow.sub[data-kind=wodir] select[data-dv=model]').value === 'wodir'`));
   check('no protocol drop-down any more', !(await q('select[data-dvs="wo.proto"]')));
   check('two check boxes', (await q('input[data-dvs="wo.wo6"]')) && (await q('input[data-dvs="wo.http"]')));
   const st = () => run(`(() => { const w = __sc.S.devices.wo; return [w.wo6, w.http, w.proto].join(); })()`);

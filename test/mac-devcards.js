@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
   check('Edit shows them under "SELECTED"', await run(`(() => { const r = document.querySelector('#devBody .devrow[data-kind="wodir"]'); return getComputedStyle(r).display !== 'none' && /SELECTED/.test(r.dataset.mdsel); })()`));
   await run(`(() => { const i = document.querySelector('#devBody .devrow[data-kind="wodir"] [data-dv="ip"]'); i.value = '10.0.0.9'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(400);
   check('editing still changes the device', await run(`__sc.S.devices.wo.directors[0].ip`) === '10.0.0.9', await run(`__sc.S.devices.wo.directors[0].ip`));
-  check('product settings fold into "Settings and help"', await run(`!!document.querySelector('#devBody details.msettings [data-dvs="wo.wo6"]')`));
+  check('WATCHOUT protocol ticks sit in the director card', await run(`!!document.querySelector('#devBody .devrow.sub[data-kind="wodir"] [data-dvs="wo.wo6"]')`));
   // a switcher / console has two rows of fields but is one device: one card, and its SELECTED panel shows both rows
   await run(`(() => { const D = __sc.S.devices; D.sw.push({ id: 's1', name: 'Switcher 1', ip: '', on: true, model: 'barco', port: 9999 }); D.lx.push({ id: 'l1', name: 'Console 1', ip: '', on: true }); Object.assign(D, __sc.cleanDevices(D)); __sc.openDevices(); })()`); await sleep(500);
   check('one switcher = one card', await run(`document.querySelectorAll('#devBody .mdcard[data-mk^="sw:"]').length`) === 1);

@@ -57,16 +57,17 @@ app.whenReady().then(async () => {
   const run = (js) => win.webContents.executeJavaScript(js);
 
   await run(`__sc.openDevices()`);
-  const heads = await run(`[...document.querySelectorAll('#devBody .g-media h4')].map((x) => x.textContent)`);
-  check('Media servers has Kommander', heads.includes('Kommander'), heads);
+  const addM = (k) => run(`(() => { document.querySelector('#devBody .devgrp[data-grp=media] [data-dva=add]').click(); const s = [...document.querySelectorAll('#devBody .devgrp[data-grp=media] select[data-dv=model]')].pop(); if (s.value !== '${k}') { s.value = '${k}'; s.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
+  const heads = await run(`document.querySelector('#devBody .devgrp[data-grp=media]').textContent`);
+  check('Media servers has Kommander', /Kommander/.test(heads), heads);
   check('default port is 1702', (await run(`__sc.S.devices.kom.port`)) === 1702);
-  await run(`document.querySelector('#devBody [data-dva=add][data-kind=kompc]').click()`);
+  await addM('kompc'); await sleep(150);
   check('＋ Add names the first one Main', (await run(`__sc.S.devices.kom.pcs[0].name`)) === 'Main');
   const typeIn = (k, v) => run(`(() => { const i = document.querySelector('#devBody .devrow[data-kind=kompc] [data-dv=${k}]'); i.value = ${JSON.stringify(String(v))}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await typeIn('name', 'Kommander A'); await typeIn('ip', '127.0.0.1');
   await run(`(() => { const i = document.querySelector('#devBody [data-dvs="kom.port"]'); i.value = '${port}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('port saved', (await run(`__sc.S.devices.kom.port`)) === port);
-  check('hint says not tried on real gear', await run(`[...document.querySelectorAll('#devBody .g-media section')].filter((x) => x.querySelector('h4').textContent === 'Kommander').every((x) => /not tried on a real/.test(x.querySelector('.hint').textContent))`));
+  check('hint says not tried on real gear', await run(`/Kommander[^.]*\.[^<]*not tried on a real Kommander/.test([...document.querySelectorAll('#devBody .devgrp[data-grp=media] .hint')].map((x) => x.textContent).join(' '))`));
   await run(`document.querySelector('#devBody [data-dva=test][data-kind=kom]').click()`);
   await sleep(2500);
   const tres = await run(`document.querySelector('#devBody .devres[data-res=kom]').textContent`);

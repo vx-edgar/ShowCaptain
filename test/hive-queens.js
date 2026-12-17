@@ -48,10 +48,10 @@ app.whenReady().then(async () => {
   check('an older project with no queen has an empty list', (await run(`__sc.cleanDevices({ hive: { queen: '' } }).hive.queens.length`)) === 0);
 
   await run(`__sc.openDevices()`);
-  check('Hive section has ＋ Add queen', await run(`!!document.querySelector('#devBody [data-dva=add][data-kind=hivepc]')`));
+  const addM = (k) => run(`(() => { document.querySelector('#devBody .devgrp[data-grp=media] [data-dva=add]').click(); const s = [...document.querySelectorAll('#devBody .devgrp[data-grp=media] select[data-dv=model]')].pop(); if (s.value !== '${k}') { s.value = '${k}'; s.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
+  check('Hive queen is a media server type', await run(`!!document.querySelector('#devBody .devgrp[data-grp=media] [data-dva=add]')`));
   check('the old single “Queen IP” box is gone', !(await run(`!!document.querySelector('#devBody [data-dvs="hive.queen"]')`)));
-  await run(`document.querySelector('#devBody [data-dva=add][data-kind=hivepc]').click()`);
-  await run(`document.querySelector('#devBody [data-dva=add][data-kind=hivepc]').click()`);
+  await addM('hivepc'); await sleep(100); await addM('hivepc'); await sleep(100);
   const typeIn = (n, k, v) => run(`(() => { const i = document.querySelectorAll('#devBody .devrow[data-kind=hivepc] [data-dv=${k}]')[${n}]; i.value = ${JSON.stringify(String(v))}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await typeIn(0, 'name', 'Stage queen'); await typeIn(0, 'ip', '127.0.0.2');
   await typeIn(1, 'name', 'Foyer queen'); await typeIn(1, 'ip', '127.0.0.3');

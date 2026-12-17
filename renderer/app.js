@@ -2832,73 +2832,47 @@
         <p class="hint">${CUSTOM_HINT[d.proto].hint}</p>
         <div class="devres muted" data-cres="${n}"></div>
       </div>`).join('') || '<div class="muted small pad0">None yet. Add any device that Show Captain does not have built in: give it an IP, port and protocol, then add its commands. Steps and buttons can then send them with “Custom device command”.</div>';
-    el.innerHTML = grp('media', 'Media servers', count(nMedia, 'machine', 'machines'), `      <section>
-        <h4>WATCHOUT</h4>
-        <div class="devsub">Protocol</div>
-        <label class="check"><input type="checkbox" data-dvs="wo.wo6"${D.wo.wo6 ? ' checked' : ''}> WATCHOUT 6 · WO6 commands · TCP 3040 · timelines by name</label>
-        <label class="check"><input type="checkbox" data-dvs="wo.http"${D.wo.http ? ' checked' : ''}> WATCHOUT 7 · HTTP API · port 3019 · timelines by ID number</label>
-        <div class="devsub">Directors <span class="muted">· every command goes to all ticked directors at the same time</span></div>
-        ${rows('wodir', D.wo.directors)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="wodir">＋ Add director</button><button class="btn small" data-dva="test" data-kind="wo">Test connection</button></div>
-        <div class="devsub">Other nodes <span class="muted">· also get “Restart WATCHOUT services” (port 3017)</span></div>
-        ${rows('wonode', D.wo.nodes)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="wonode">＋ Add node</button></div>
-        <p class="hint">${[D.wo.wo6 ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : '', D.wo.http ? 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.' : '', D.wo.wo6 && D.wo.http ? 'With both ticked, commands that have no protocol of their own use WO6 (timelines by name); the timeline monitor and “Set cue set variant” use the HTTP API. Test connection checks both.' : '', 'The WATCHOUT 6 and WATCHOUT 7 presets (Insert preset) each carry their own protocol, so they work whatever is ticked here, as long as that protocol is switched on at the director.'].filter(Boolean).join(' ')}</p>
-        <div class="devres muted" data-res="wo"></div>
-      </section>
+    // Media servers: one card per machine like the lighting consoles (Edgar 2026-12-17). The second row picks what it is (moving it to that
+    // product's list) and holds that product's shared settings (ports, WATCHOUT protocol: the same for every machine of that product).
+    const MHINT = {
+      wo: `${[D.wo.wo6 ? 'Turn on the <b>WATCHOUT 6 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols).' : '', D.wo.http ? 'Turn on the <b>WATCHOUT 7 protocol</b> on the director (Nodes window ▸ Node Info ▸ Protocols). Timeline and cue IDs: right-click ▸ Copy ID in Producer.' : '', D.wo.wo6 && D.wo.http ? 'With both ticked, commands that have no protocol of their own use WO6 (timelines by name); the timeline monitor and “Set cue set variant” use the HTTP API. Test connection checks both.' : '', 'The WATCHOUT 6 and WATCHOUT 7 presets (Insert preset) each carry their own protocol, so they work whatever is ticked here, as long as that protocol is switched on at the director.'].filter(Boolean).join(' ')}`,
+      res: `In Resolume: Preferences ▸ OSC ▸ turn on OSC Input (port 7000 unless you changed it). For the Monitor pane to show whether Resolume is running, also turn on Preferences ▸ Webserver (port 8080).`,
+      hive: `Add one line per Hive queen (for example one per screen or show area). In queen / worker mode each queen keeps its own workers in step.`,
+      vmix: `Uses the vMix TCP API (port 8099). It is always on in vMix, so there is nothing to switch on; just allow vMix through the Windows firewall on that PC. Inputs can be picked by their number, their name or their key. Built from vMix's function reference; <b>not tried on a real vMix PC yet</b>.`,
+      mil: `In Millumin: Interactions ▸ Manage devices ▸ OSC ▸ turn on OSC input (port 5000 unless you changed it). Layer commands go to the layer you name, or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got it. Built from Millumin's official OSC documentation; <b>not tried on a real Millumin computer yet</b>.`,
+      kom: `Talks to Kommander over its WebSocket (port 1702 unless you changed it) and logs in the same way as the Bitfocus Companion module for Kommander T3 does. Built from that module; <b>not tried on a real Kommander yet</b>.`
+    };
+    const mport = (key, label, title) => `<input type="number" min="1" max="65535" data-dvs="${key}" value="${D[key.split('.')[0]][key.split('.')[1]]}" title="${title}" aria-label="${label}" class="dv-port">`;
+    const MKIND = {
+      wodir: { prod: 'wo', extra: () => `<label class="check inl" title="WATCHOUT 6: WO6 commands, TCP 3040, timelines by name"><input type="checkbox" data-dvs="wo.wo6"${D.wo.wo6 ? ' checked' : ''}> WO6 · TCP 3040</label><label class="check inl" title="WATCHOUT 7: HTTP API, port 3019, timelines by ID number"><input type="checkbox" data-dvs="wo.http"${D.wo.http ? ' checked' : ''}> WO7 · HTTP 3019</label>`, test: 'wo' },
+      wonode: { prod: 'wo', extra: () => '<span class="muted small">Gets “Restart WATCHOUT services” (port 3017)</span>' },
+      respc: { prod: 'res', port: () => mport('res.port', 'OSC input port', 'OSC input port (the same for every Resolume PC)'), extra: () => `<label class="inl small" title="Web server port: used only to see whether Resolume is running">Web ${mport('res.webPort', 'Web server port', 'Web server port')}</label>` },
+      hivepc: { prod: 'hive', port: () => mport('hive.port', 'OSC port', 'OSC port (the same for every Hive queen)'), test: 'hive' },
+      vmixpc: { prod: 'vmix', port: () => mport('vmix.port', 'TCP API port', 'TCP API port (the same for every vMix PC)'), test: 'vmix' },
+      milpc: { prod: 'mil', port: () => mport('mil.port', 'OSC input port', 'OSC input port (the same for every Millumin computer)') },
+      kompc: { prod: 'kom', port: () => mport('kom.port', 'WebSocket port', 'WebSocket port (the same for every Kommander computer)'), test: 'kom' },
+    };
+    const mList = Object.keys(MKIND).flatMap((k) => devList(k).map((h, n) => ({ k, h, n })));
+    const mRows = mList.map(({ k, h, n }) => { const K = MKIND[k]; return `
+      <div class="devrow" data-kind="${k}" data-n="${n}">
+        <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
+        <input type="text" data-dv="name" value="${esc(h.name)}" placeholder="Name" spellcheck="false" class="dv-name">
+        <input type="text" data-dv="ip" value="${esc(h.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+        ${K.port ? K.port() : ''}
+        <button class="ibtn" data-dva="del" title="Remove">✕</button>
+      </div>
+      <div class="devrow sub" data-kind="${k}" data-n="${n}">
+        <select data-dv="model" aria-label="Media server type">${Object.keys(MKIND).map((t) => `<option value="${t}"${t === k ? ' selected' : ''}>${esc(MEDIA_KIND_NAMES[t])}</option>`).join('')}</select>
+        ${K.extra ? K.extra() : ''}
+        ${K.test ? `<button class="btn small" data-dva="test" data-kind="${K.test}">Test</button>` : ''}
+      </div>`; }).join('') || '<div class="muted small pad0">None yet. Add a WATCHOUT, Resolume, Hive, vMix, Millumin or Kommander machine, then pick its type.</div>';
+    const mProds = [...new Set((mList.length ? mList : [{ k: 'wodir' }]).map((x) => MKIND[x.k].prod))];
+    el.innerHTML = grp('media', 'Media servers', count(nMedia, 'machine', 'machines'), `
       <section>
-        <h4>Resolume Arena / Avenue</h4>
-        <div class="grid2">
-          <label>OSC input port <input type="number" min="1" max="65535" data-dvs="res.port" value="${D.res.port}"></label>
-          <label title="Used only by the Surface's Monitor pane to see if Resolume is running">Web server port <input type="number" min="1" max="65535" data-dvs="res.webPort" value="${D.res.webPort}"></label>
-        </div>
-        <div class="devsub">PCs <span class="muted">· main and backup get the same command at the same time</span></div>
-        ${rows('respc', D.res.pcs)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="respc">＋ Add PC</button></div>
-        <p class="hint">In Resolume: Preferences ▸ OSC ▸ turn on OSC Input (port 7000 unless you changed it). For the Monitor pane to show whether Resolume is running, also turn on Preferences ▸ Webserver (port 8080).</p>
-      </section>
-      <section>
-        <h4>Hive media players</h4>
-        <div class="grid2">
-          <label>OSC port <input type="number" min="1" max="65535" data-dvs="hive.port" value="${D.hive.port}"></label>
-        </div>
-        <div class="devsub">Queens <span class="muted">· each step, fader or knob goes to all ticked queens, or to the one you pick in it</span></div>
-        ${rows('hivepc', D.hive.queens)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="hivepc">＋ Add queen</button><button class="btn small" data-dva="test" data-kind="hive">Test connection</button></div>
-        <p class="hint">Add one line per Hive queen (for example one per screen or show area). In queen / worker mode each queen keeps its own workers in step.</p>
-        <div class="devres muted" data-res="hive"></div>
-      </section>
-      <section>
-        <h4>vMix</h4>
-        <div class="grid2">
-          <label>TCP API port <input type="number" min="1" max="65535" data-dvs="vmix.port" value="${D.vmix.port}"></label>
-        </div>
-        <div class="devsub">PCs <span class="muted">· main and backup get the same command at the same time</span></div>
-        ${rows('vmixpc', D.vmix.pcs)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="vmixpc">＋ Add PC</button><button class="btn small" data-dva="test" data-kind="vmix">Test connection</button></div>
-        <p class="hint">Uses the vMix TCP API (port 8099). It is always on in vMix, so there is nothing to switch on; just allow vMix through the Windows firewall on that PC. Inputs can be picked by their number, their name or their key. Built from vMix's function reference; <b>not tried on a real vMix PC yet</b>.</p>
-        <div class="devres muted" data-res="vmix"></div>
-      </section>
-      <section>
-        <h4>Millumin</h4>
-        <div class="grid2">
-          <label>OSC input port <input type="number" min="1" max="65535" data-dvs="mil.port" value="${D.mil.port}"></label>
-        </div>
-        <div class="devsub">Computers <span class="muted">· main and backup get the same command at the same time</span></div>
-        ${rows('milpc', D.mil.pcs)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="milpc">＋ Add computer</button></div>
-        <p class="hint">In Millumin: Interactions ▸ Manage devices ▸ OSC ▸ turn on OSC input (port 5000 unless you changed it). Layer commands go to the layer you name, or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got it. Built from Millumin's official OSC documentation; <b>not tried on a real Millumin computer yet</b>.</p>
-      </section>
-      <section>
-        <h4>Kommander</h4>
-        <div class="grid2">
-          <label>WebSocket port <input type="number" min="1" max="65535" data-dvs="kom.port" value="${D.kom.port}"></label>
-        </div>
-        <div class="devsub">Computers <span class="muted">· main and backup get the same command at the same time</span></div>
-        ${rows('kompc', D.kom.pcs)}
-        <div class="devacts"><button class="btn small" data-dva="add" data-kind="kompc">＋ Add computer</button><button class="btn small" data-dva="test" data-kind="kom">Test connection</button></div>
-        <p class="hint">Talks to Kommander over its WebSocket (port 1702 unless you changed it) and logs in the same way as the Bitfocus Companion module for Kommander T3 does. Built from that module; <b>not tried on a real Kommander yet</b>.</p>
-        <div class="devres muted" data-res="kom"></div>
+        ${mRows}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="${mList.length ? mList[mList.length - 1].k : 'wodir'}">＋ Add media server</button></div>
+        <p class="hint">${mProds.map((k) => MHINT[k]).join(' ')}</p>
+        ${['wo', 'hive', 'vmix', 'kom'].filter((k) => mProds.includes(k)).map((k) => `<div class="devres muted" data-res="${k}"></div>`).join('')}
       </section>`)
       + grp('switchers', 'Video switchers', count(D.sw.length, 'switcher', 'switchers'), `
       <section>
@@ -2951,6 +2925,8 @@
       </section>`)
       + grp('companion', 'Companion modules', count(D.comp.conns.length, 'connection', 'connections'), compDevHtml());
   }
+  const MEDIA_KIND_NAMES = { wodir: 'WATCHOUT director', wonode: 'WATCHOUT node', respc: 'Resolume Arena / Avenue', hivepc: 'Hive queen', vmixpc: 'vMix', milpc: 'Millumin', kompc: 'Kommander' };
+  const devDefaultName = (kind, n) => kind === 'wodir' ? (n ? `Director ${n + 1}` : 'Director') : kind === 'wonode' ? `Node ${n + 1}` : ['respc', 'vmixpc', 'milpc', 'kompc'].includes(kind) ? (['Main', 'Backup'][n] || `${kind === 'milpc' || kind === 'kompc' ? 'Computer' : 'PC'} ${n + 1}`) : kind === 'hivepc' ? (n ? `Queen ${n + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${n + 1}` : kind === 'lx' ? `Console ${n + 1}` : `Projector ${n + 1}`;
   const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, kompc: S.devices.kom.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
@@ -3032,6 +3008,7 @@
       } else if (t.dataset.dvs && t.tagName === 'INPUT') {
         const [a, b] = t.dataset.dvs.split('.');
         S.devices[a][b] = t.type === 'number' ? clamp(Math.round(Number(t.value) || 0), 1, 65535) : t.value.trim();
+        body.querySelectorAll(`[data-dvs="${t.dataset.dvs}"]`).forEach((x) => { if (x !== t) x.value = t.value; });   // a product port shows in every card of that product
         devChanged();
       }
     });
@@ -3043,6 +3020,14 @@
         W[k] = t.checked;
         if (!W.wo6 && !W.http) W[k] = true;                       // at least one protocol stays ticked
         W.proto = W.wo6 ? 'wo6' : 'http';
+        renderDevices(); devChanged();
+      }
+      else if (t.dataset.dv === 'model' && MEDIA_KIND_NAMES[t.closest('.devrow').dataset.kind]) {      // a media server becomes another product: move it to that list
+        const row = t.closest('.devrow'); if (!MEDIA_KIND_NAMES[t.value] || t.value === row.dataset.kind) return;
+        const h = devList(row.dataset.kind).splice(Number(row.dataset.n), 1)[0];
+        if (h && h.name === devDefaultName(row.dataset.kind, Number(row.dataset.n))) h.name = devDefaultName(t.value, devList(t.value).length);   // an untouched default name follows the type
+        if (h) devList(t.value).push(h);
+        if (typeof devMacSel === 'string' && devMacSel === row.dataset.kind + ':' + row.dataset.n) devMacSel = h ? t.value + ':' + (devList(t.value).length - 1) : '';
         renderDevices(); devChanged();
       }
       else if (t.dataset.dv === 'model') {          // switcher / console type: keep a port the user typed, else use the new type's port
@@ -3149,8 +3134,7 @@
       }
       if (act === 'add') {
         const kind = b.dataset.kind, list = devList(kind);
-        const name = kind === 'wodir' ? (list.length ? `Director ${list.length + 1}` : 'Director') : kind === 'wonode' ? `Node ${list.length + 1}` : ['respc', 'vmixpc', 'milpc', 'kompc'].includes(kind) ? (['Main', 'Backup'][list.length] || `${kind === 'milpc' || kind === 'kompc' ? 'Computer' : 'PC'} ${list.length + 1}`) : kind === 'hivepc' ? (list.length ? `Queen ${list.length + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${list.length + 1}` : kind === 'lx' ? `Console ${list.length + 1}` : `Projector ${list.length + 1}`;
-        const h = { id: mkid(), name, ip: '', on: true };
+        const h = { id: mkid(), name: devDefaultName(kind, list.length), ip: '', on: true };
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
         if (kind === 'lx') { const last = list[list.length - 1], model = last ? last.model : 'ma3'; Object.assign(h, { model, port: LX_MODELS[model].port, user: 'administrator', pass: 'admin', prefix: '' }); }
