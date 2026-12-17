@@ -4,7 +4,9 @@
 // A Companion module is a Node program that talks to its host over Node's child-process IPC ("nodejs-ipc").
 // Show Captain starts each connection as its own child process (the app's own Node, ELECTRON_RUN_AS_NODE) and speaks the
 // host side of that protocol, written from the public @companion-module/base 1.x sources (host-api/api.d.ts, ipc-wrapper.js,
-// entrypoint.js, module-api/base.js). Supported: module API 1.x. Module API 2.x is recognised and refused with a clear message.
+// entrypoint.js, module-api/base.js). Supported: module API 1.x and 2.x. A 2.x module exports its instance class instead of
+// talking IPC itself, so for those the child process is companion2-host.mjs, which loads the module with the official
+// @companion-module/host library and speaks the same IPC as a 1.x module.
 //
 // What is done: start / stop, init with the saved config, config fields, config changes, the module's action list,
 // the module's presets (button "down" actions), status, log, run one action.
@@ -35,7 +37,7 @@ function readManifest(dir) {
     id: String(m.id || path.basename(dir)), name: String(m.name || m.id || path.basename(dir)), manufacturer: String(m.manufacturer || ''),
     products: Array.isArray(m.products) ? m.products.map(String).slice(0, 20) : [], version: String(m.version || ''), description: String(m.description || '').slice(0, 400),
     dir, entry, manifestPath, apiVersion: String(rt.apiVersion || ''),
-    supported: major === 1, why: major === 1 ? '' : `This module uses Companion module API ${rt.apiVersion || '?'}; Show Captain supports API 1.x so far`
+    supported: major === 1 || major === 2, api2: major === 2, why: major === 1 || major === 2 ? '' : `This module uses Companion module API ${rt.apiVersion || '?'}; Show Captain supports API 1.x and 2.x`
   };
 }
 function findRoot(dir) {          // the folder that holds companion/manifest.json: the folder itself, or one folder inside it (packages unpack to "pkg/")
@@ -124,7 +126,9 @@ class Conn {
     const mod = this.spec.mod;
     let child;
     try {
-      child = cp.fork(mod.entry, [], {
+      // API 2.x: our own wrapper program (unpacked from the app archive in a built app), which then loads the module
+      const prog = mod.api2 ? path.join(__dirname, 'companion2-host.mjs').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1') : mod.entry;
+      child = cp.fork(prog, [], {
         cwd: mod.dir, execPath: process.execPath, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1', MODULE_MANIFEST: mod.manifestPath, CONNECTION_ID: this.id, VERIFICATION_TOKEN: this.token })
       });

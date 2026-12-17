@@ -9,7 +9,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js && node test/test-autostart.js && node test/devscan.js && node test/companion.js && node test/popkeys.js && node test/mac-package.js",
+    "test": "node test/test-core.js && node test/test-monitor.js && node test/test-undo.js && node test/ltc-in.js && node test/cue-export.js && node test/test-safefile.js && node test/test-autostart.js && node test/devscan.js && node test/companion.js && node test/companion2.js && node test/popkeys.js && node test/mac-package.js",
     "dist": "electron-builder --win portable --x64",
     "dist:panel": "electron-builder --config build-panel.js --win portable --x64",
     "dist:cue": "electron-builder --config build-cue.js --win portable --x64",
@@ -38,6 +38,7 @@
       "commands.js",
       "kommander.js",
       "companion.js",
+      "companion2-host.mjs",
       "monitor.js",
       "wo7.js",
       "pjscan.js",
@@ -112,7 +113,21 @@
         "NSLocalNetworkUsageDescription": "Show Captain sends timecode and show-control commands (Art-Net, OSC, TCP/UDP) to devices on your network and serves the Fire page to tablets."
       },
       "artifactName": "Show-Captain-${version}-mac-${arch}.${ext}"
-    }
+    },
+    "asarUnpack": [
+      "companion.js",
+      "companion2-host.mjs",
+      "node_modules/@companion-module/host/**",
+      "node_modules/colord/**",
+      "node_modules/debounce-fn/**",
+      "node_modules/eventemitter3/**",
+      "node_modules/fast-deep-equal/**",
+      "node_modules/mimic-function/**",
+      "node_modules/p-queue/**",
+      "node_modules/p-timeout/**",
+      "node_modules/semver/**",
+      "node_modules/zod/**"
+    ]
   },
   "devDependencies": {
     "@companion-module/base": "1.15.1",
@@ -121,6 +136,7 @@
     "rcedit": "^5.0.2"
   },
   "dependencies": {
+    "@companion-module/host": "1.2.1",
     "@elgato-stream-deck/core": "7.8.0",
     "@elgato-stream-deck/node": "7.8.0"
   }

@@ -1,0 +1,2 @@
+{ "id": "test-module-2", "name": "Test module 2", "shortname": "test2", "type": "connection", "version": "1.0.0",
+  "runtime": { "type": "node22", "api": "nodejs-ipc", "apiVersion": "2.2.0", "entrypoint": "../main.js" } }

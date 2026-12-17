@@ -2044,7 +2044,7 @@
   }
 
   // ---- Companion modules (companion.js in the main process runs each module as its own program). A connection = a module + its settings.
-  // Its actions become a step type ("Companion action") and its presets appear in Insert preset. Module API 1.x only.
+  // Its actions become a step type ("Companion action") and its presets appear in Insert preset. Module API 1.x and 2.x (2.x through companion2-host.mjs).
   const COMP = { st: {}, pushT: 0, sig: {} };      // st[connId] = { state, status:{status,message}, fields, actions, presets } as last reported by the module
   const compConn = (id) => S.devices.comp.conns.find((c) => c.id === id);
   const compModOf = (c) => S.devices.comp.mods.find((m) => m.id === c.mod);
@@ -2774,7 +2774,7 @@
         <div class="compmods">${mods}</div>
         <div class="devacts"><button class="btn small" data-ca="addmod" data-kind="folder">＋ Add module folder…</button><button class="btn small" data-ca="addmod" data-kind="file">＋ Add module package (.tgz)…</button></div>
         <div class="devres muted" data-res="compmod"></div>
-        <p class="hint">A Companion module is the program Bitfocus Companion uses to control one kind of device. Add its folder (the one that holds <b>companion/manifest.json</b>, with its program files already built) or its <b>.tgz</b> package. Works with modules for Companion's module API 1.x; newer API 2.x modules are listed but not run yet.</p>
+        <p class="hint">A Companion module is the program Bitfocus Companion uses to control one kind of device. Add its folder (the one that holds <b>companion/manifest.json</b>, with its program files already built) or its <b>.tgz</b> package. Works with modules for Companion's module API 1.x and 2.x.</p>
       </section>
       <section>
         <h4>Connections</h4>

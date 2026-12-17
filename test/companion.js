@@ -26,8 +26,8 @@ const until = async (fn, what, ms = 8000) => { const t = Date.now(); while (Date
   const empty = path.join(tmp, 'empty'); fs.mkdirSync(empty);
   await assert.rejects(comp.install(empty, tmp), /not a Companion module/);
   const v2 = path.join(tmp, 'v2'); fs.mkdirSync(path.join(v2, 'companion'), { recursive: true }); fs.writeFileSync(path.join(v2, 'main.js'), '');
-  fs.writeFileSync(path.join(v2, 'companion', 'manifest.json'), JSON.stringify({ id: 'x', name: 'X', runtime: { api: 'nodejs-ipc', apiVersion: '2.0.0', entrypoint: '../main.js' } }));
-  const i2 = comp.readManifest(v2); assert.strictEqual(i2.supported, false); assert.ok(/2\.0\.0/.test(i2.why));
+  fs.writeFileSync(path.join(v2, 'companion', 'manifest.json'), JSON.stringify({ id: 'x', name: 'X', runtime: { api: 'nodejs-ipc', apiVersion: '3.0.0', entrypoint: '../main.js' } }));
+  const i2 = comp.readManifest(v2); assert.strictEqual(i2.supported, false); assert.ok(/3\.0\.0/.test(i2.why));
 
   // start with no config: module defaults come back, status asks for config
   const spec = { id: 'c1', label: 'Test 1', on: true, mod: info, config: {}, secrets: {}, upIdx: undefined };
