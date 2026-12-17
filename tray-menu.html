@@ -14,7 +14,7 @@ hr{border:0;border-top:1px solid var(--sep);margin:4px 8px}
 <script>
 const q=new URLSearchParams(location.search),cur=q.get('cur');
 document.documentElement.className=(q.get('light')==='1'?'light ':'')+(q.get('mac')==='1'?'mac':'');
-const items=[['cue','TC Cue'],['timeline','TC Timeline'],['panel','Surface'],['schedule','Schedule'],null,['exit',q.get('mac')==='1'?'Quit Show Captain':'Exit']];
+const items=[['cue','TC Cue'],['timeline','TC Timeline'],['panel','Surface'],['schedule','Schedule'],null,['exit','Exit']];
 const m=document.getElementById('m');
 for(const it of items){ if(!it){m.appendChild(document.createElement('hr'));continue;}
   const b=document.createElement('button');b.textContent=it[1];if(it[0]===cur)b.className='on';

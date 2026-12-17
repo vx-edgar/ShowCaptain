@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
     const m = T.openTrayMenu({ mac, light, cur: 'panel', bounds: mac ? { x: 1100, y: 0, width: 24, height: 24 } : bounds });
     await sleep(900);
     const txt = await m.webContents.executeJavaScript(`[...document.querySelectorAll('button')].map(b => b.textContent + (getComputedStyle(b).fontWeight >= 600 ? '*' : ''))`);
-    check('menu ' + (mac ? 'mac ' : 'win ') + (light ? 'light' : 'dark'), JSON.stringify(txt) === JSON.stringify(['TC Cue', 'TC Timeline', 'Surface*', 'Schedule', mac ? 'Quit Show Captain' : 'Exit']), txt);
+    check('menu ' + (mac ? 'mac ' : 'win ') + (light ? 'light' : 'dark'), JSON.stringify(txt) === JSON.stringify(['TC Cue', 'TC Timeline', 'Surface*', 'Schedule', 'Exit']), txt);
     if (shot) { fs.mkdirSync(shot, { recursive: true }); const img = await m.webContents.capturePage(); fs.writeFileSync(path.join(shot, `tray-menu-${mac ? 'mac' : 'win'}-${light ? 'light' : 'dark'}.png`), img.toPNG()); }
     m.close(); await sleep(200);
   }
