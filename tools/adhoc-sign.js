@@ -18,5 +18,11 @@ exports.default = async function (ctx) {
 async function setWinIcon(ctx) {
   const { rcedit } = await import('rcedit');
   const exe = path.join(ctx.appOutDir, ctx.packager.appInfo.productFilename + '.exe');
-  await rcedit(exe, { icon: path.join(ctx.packager.projectDir, 'build', 'icon.ico') });
+  const v = ctx.packager.appInfo.version;
+  // The version strings are what Task Manager shows as the app name (FileDescription) instead of "Electron".
+  await rcedit(exe, {
+    icon: path.join(ctx.packager.projectDir, 'build', 'icon.ico'),
+    'version-string': { FileDescription: 'Show Captain', ProductName: 'Show Captain', InternalName: 'Show Captain', OriginalFilename: 'Show Captain.exe', CompanyName: 'Edgar Pulido', LegalCopyright: 'Edgar Pulido' },
+    'file-version': v, 'product-version': v
+  });
 }
