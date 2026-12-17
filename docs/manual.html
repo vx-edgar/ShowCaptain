@@ -72,7 +72,7 @@ ol li,ul li{margin:3px 0}
 <h2>What's new in 1.7.21</h2>
 <ul>
 <li><b>WyreStorm MX-0404-SCL matrix</b> (Windows and Mac): add it in <b>Devices ▸ Video switchers</b> (type <i>WyreStorm MX-0404-SCL matrix</i>, its IP address, port 23). The step <b>Video switcher command</b> and <b>Insert preset ▸ Video switchers and scalers ▸ WyreStorm MX-0404-SCL</b> can switch an input to an output (output 0 = all, input 0 = output off), recall or save scene 1–3, mute or unmute an audio zone (not on MK2 models), turn displays on or off over CEC, standby / wake, or send a custom command. Built from WyreStorm's own API document; <b>not tried on a real matrix yet</b>. The matrix's own manual does not mention a login; if yours asks for one, tell us.</li>
-<li><b>Keeps running in the tray / menu bar</b> (Windows and Mac): closing the main window (the X, or Ctrl+W / Cmd+W) now only <b>hides</b> it. Show Captain stays in the Windows <b>system tray</b> (near the clock; you may need to open the little arrow) or the Mac <b>menu bar</b>, and keeps working in the background: timecode, the Show window and the iPad / web remote do not stop. Click the tray icon to bring the main window back, or right-click it for <b>Open main window</b>, <b>Open Show window</b> and <b>Quit Show Captain</b>. If timecode is running, Quit asks first. On a Mac, clicking the Dock icon also brings the window back and Cmd+Q still quits. To really quit, always use Quit in the tray menu.</li>
+<li><b>Keeps running in the tray / menu bar</b> (Windows and Mac): closing the main window (the X, or Ctrl+W / Cmd+W) now only <b>hides</b> it. Show Captain stays in the Windows <b>system tray</b> (near the clock; you may need to open the little arrow) or the Mac <b>menu bar</b>, and keeps working in the background: timecode, the Show window and the iPad / web remote do not stop. Right-click the tray icon (Mac: click the menu bar icon) for a small menu: <b>TC Cue</b>, <b>TC Timeline</b>, <b>Surface</b>, <b>Schedule</b> (the mode you are in is shown in <b>bold</b>), <b>Device map</b> (opens the Device map panel; from TC Cue it switches to Surface first), <b>Remote (iPad / web)</b> to switch the iPad / web remote on or off (it shows On or Off; it uses the port and PIN set in the Remote panel), and <b>Exit</b> at the bottom. Picking a mode brings the main window back in that mode. On Windows, a left-click on the icon also brings the main window back. If timecode is running, Exit asks first. On a Mac, clicking the Dock icon also brings the window back and Cmd+Q still quits. To really quit, always use Exit in the tray menu.</li>
 </ul>
 <h2>What's new in 1.7.20</h2>
 <ul>
@@ -571,7 +571,7 @@ ol li,ul li{margin:3px 0}
 <li>A dot in the title means there are unsaved changes.</li>
 <li><b>Backup and AutoSave:</b> saving keeps the version it replaces as <code>&lt;name&gt; (backup).edg</code>. While there are unsaved changes, <code>AutoSave_&lt;name&gt;.edg</code> is written next to the project every 3 minutes and removed when you save. Both open like any project.</li>
 <li>Only one Show Captain runs at a time. Starting it again brings the running one to the front (also when it is hidden in the tray).</li>
-<li>Closing the main window only hides it (1.7.21). Use <b>Quit Show Captain</b> in the tray / menu bar menu to quit.</li>
+<li>Closing the main window only hides it (1.7.21). Use <b>Exit</b> in the tray / menu bar menu to quit.</li>
 <li>Something went wrong? The log is at <code>%APPDATA%\Show Captain\logs\show-captain.log</code>. Send it with a bug report.</li>
 </ul>
 </section>

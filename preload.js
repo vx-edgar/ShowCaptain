@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('native', {
   clipRead: () => ipcRenderer.invoke('clip:read'),
   modeGo: (m) => ipcRenderer.send('mode:go', m),
   onModeView: (cb) => ipcRenderer.on('mode:view', (_e, v) => cb(v)),
+  onTray: (cb) => ipcRenderer.on('tray:cmd', (_e, c) => cb(c || {})),      // tray menu: { devmap: true } or { remote: on }
   onModeSave: (cb) => ipcRenderer.on('mode:save', () => cb()),
   onMenuKey: (cb) => ipcRenderer.on('menu:key', (_e, k) => cb(k)),      // Mac: Cmd+F from the app menu, handled like the key press
   modeInfo: () => ipcRenderer.invoke('mode:info'),

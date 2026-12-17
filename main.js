@@ -598,6 +598,61 @@ async function trayQuit() {
   }
   quitting = true; app.quit();
 }
+// Right-click (Mac: click) on the tray icon: our own small menu, because native menus cannot show the active mode in bold.
+// Four modes (the active one bold), a line, then Exit.
+let trayMenu = null;
+function closeTrayMenu() { if (trayMenu && !trayMenu.isDestroyed()) trayMenu.close(); trayMenu = null; }
+function openTrayMenu(over) {
+  closeTrayMenu();
+  const o = Object.assign({ mac: process.platform === 'darwin', light: !nativeTheme.shouldUseDarkColors, cur: mode, remote: !!(remote && remote.server) }, over || {});
+  const W = 220, H = 7 * 32 + 8 + 2 * 9 + 2;
+  const tb = o.bounds || (tray ? tray.getBounds() : { x: 0, y: 0, width: 16, height: 16 });
+  const wa = screen.getDisplayNearestPoint({ x: tb.x, y: tb.y }).workArea;
+  const below = tb.y < wa.y + wa.height / 2;                    // Mac menu bar: menu drops down; Windows taskbar: it opens upwards
+  const x = Math.round(Math.min(Math.max(tb.x + tb.width / 2 - W / 2, wa.x + 4), wa.x + wa.width - W - 4));
+  const y = Math.round(below ? tb.y + tb.height + 2 : tb.y - H - 2);
+  const me = trayMenu = new BrowserWindow({ x, y, width: W, height: H, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true, show: false, hasShadow: true, focusable: true,
+    webPreferences: { preload: path.join(__dirname, 'tray-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  me.setAlwaysOnTop(true, 'pop-up-menu');
+  me.loadFile(path.join(__dirname, 'tray-menu.html'), { query: { cur: o.cur, remote: o.remote ? '1' : '0', mac: o.mac ? '1' : '0', light: o.light ? '1' : '0' } });
+  me.once('ready-to-show', () => { if (!me.isDestroyed()) { me.show(); me.focus(); } });
+  me.on('blur', () => { if (!process.env.SC_TRAY_KEEP && !me.isDestroyed()) me.close(); });
+  me.on('closed', () => { if (trayMenu === me) trayMenu = null; });
+  return me;
+}
+function switchMode(m) {
+  m = normMode(m); if (!m) return;
+  const old = win && !win.isDestroyed() ? win : null;
+  showMain();
+  if (!old || mode === m) return;
+  writeModePref({ last: m, remember: readModePref().remember });
+  if (MODES[mode].dir !== MODES[m].dir) { old.webContents.send('mode:save'); setTimeout(() => { goMode(m); if (win && !win.isDestroyed()) win.focus(); }, 250); }      // the page saves its session first
+  else goMode(m);
+}
+// Device map: a floating panel of the Surface page (TC Timeline / Surface / Schedule). From TC Cue: switch to Surface first, then open it.
+let trayDevmap = false;
+function trayDeviceMap() {
+  if (!win || win.isDestroyed()) { showMain(); return; }
+  if (MODES[mode].dir === 'renderer') { showMain(); win.webContents.send('tray:cmd', { devmap: true }); return; }
+  trayDevmap = true; switchMode('panel');
+}
+// Remote on / off: the Surface page owns the setting (port, PIN, its panel); in TC Cue main keeps it in the session and starts it itself.
+async function trayRemote(on) {
+  if (!win || win.isDestroyed()) return;
+  if (MODES[mode].dir === 'renderer') { win.webContents.send('tray:cmd', { remote: on }); return; }
+  const s = getSession() || {};
+  storeSession(Object.assign({}, s, { remote: Object.assign({ port: 8088, pin: '' }, s.remote, { on }) }));
+  await syncEngine(); updateSleepBlock();
+  if (win && !win.isDestroyed()) win.webContents.send('tray:cmd', { remote: on && !!remote.server });
+}
+ipcMain.on('tray:pick', (e, id) => {
+  if (!trayMenu || trayMenu.isDestroyed() || e.sender !== trayMenu.webContents) return;
+  closeTrayMenu();
+  if (id === 'exit') trayQuit();
+  else if (id === 'devmap') trayDeviceMap();
+  else if (id === 'remote') trayRemote(!remote.server);
+  else if (id) switchMode(id);
+});
 function setupTray() {
   if (!trayOn() || tray) return;
   try {
@@ -605,13 +660,10 @@ function setupTray() {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon-256.png')).resize({ width: sz, height: sz }));
   } catch (err) { logLine('tray', 'No tray icon: ' + err.message); return; }
   tray.setToolTip('Show Captain');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open main window', click: showMain },
-    { label: 'Open Show window', click: () => { if (win && !win.isDestroyed()) openPop(); else showMain(); } },
-    { type: 'separator' },
-    { label: 'Quit Show Captain', click: trayQuit }
-  ]));
-  if (process.platform !== 'darwin') tray.on('click', showMain);
+  tray.on('right-click', (_e, bounds) => openTrayMenu({ bounds }));
+  if (process.platform === 'darwin') tray.on('click', (_e, bounds) => openTrayMenu({ bounds }));
+  else tray.on('click', showMain);
+  if (process.env.SC_TRAY_TEST) app.__scTray = { openTrayMenu, switchMode, get menu() { return trayMenu; } };      // tests only
 }
 
 app.on('window-all-closed', () => {
@@ -711,7 +763,7 @@ ipcMain.handle('look:accent', () => hexAccent());
 if (process.platform === 'win32' || process.platform === 'darwin') {
   systemPreferences.on('accent-color-changed', () => { const c = hexAccent(); for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('look:accent', c); });
 }
-ipcMain.on('ui:ready', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w && w.__held) setTimeout(() => showHeld(w), 60); });
+ipcMain.on('ui:ready', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w && w.__held) setTimeout(() => showHeld(w), 60); if (w && w === win && trayDevmap) { trayDevmap = false; setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('tray:cmd', { devmap: true }); }, 300); } });
 ipcMain.handle('look:set', (e, o) => {
   const w = BrowserWindow.fromWebContents(e.sender);
   if (!w || w.isDestroyed() || !o) return { mica: false };
