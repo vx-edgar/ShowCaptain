@@ -30,7 +30,7 @@ const until = async (fn, what, ms = 8000) => { const t = Date.now(); while (Date
   const i2 = comp.readManifest(v2); assert.strictEqual(i2.supported, false); assert.ok(/3\.0\.0/.test(i2.why));
 
   // "0.0.0" (a module used from its source folder): the version comes from the module library inside it
-  const dev = path.join(tmp, 'dev'); fs.cpSync(mod, dev, { recursive: true, dereference: false }); const mf = path.join(dev, 'companion', 'manifest.json');
+  const dev = path.join(tmp, 'dev'); fs.cpSync(mod, dev, { recursive: true, filter: (f) => path.basename(f) !== 'node_modules' }); fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dev, 'node_modules'), 'junction'); const mf = path.join(dev, 'companion', 'manifest.json');
   fs.writeFileSync(mf, fs.readFileSync(mf, 'utf8').replace('"1.15.1"', '"0.0.0"'));
   const d0 = comp.readManifest(dev); assert.strictEqual(d0.supported, true); assert.strictEqual(d0.apiVersion, '1.15.1');
   const nm = path.join(dev, 'node_modules'); try { fs.unlinkSync(nm); } catch (_) { fs.rmdirSync(nm); }      // a symlink on Linux/Mac, a junction on Windows
