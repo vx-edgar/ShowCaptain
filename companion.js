@@ -28,7 +28,11 @@ function readManifest(dir) {
   if (!m || typeof m !== 'object' || (m.type && m.type !== 'connection')) throw new Error('This is not a Companion connection module');
   const rt = m.runtime || {};
   if (rt.api !== 'nodejs-ipc') throw new Error('This module does not use the Node.js module API');
-  const major = Number(String(rt.apiVersion || '').split('.')[0]);
+  let apiVersion = String(rt.apiVersion || ''), major = Number(apiVersion.split('.')[0]);
+  if (major === 0 || !apiVersion) {          // "0.0.0" = a module used straight from its source folder ("dev mode"): the real version is the module library it carries
+    try { apiVersion = JSON.parse(fs.readFileSync(path.join(dir, 'node_modules', '@companion-module', 'base', 'package.json'), 'utf8')).version || ''; major = Number(apiVersion.split('.')[0]); }
+    catch (_) { apiVersion = ''; major = NaN; }
+  }
   const entry = path.resolve(path.dirname(manifestPath), String(rt.entrypoint || '../main.js'));
   const rel = path.relative(dir, entry);
   if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('The module entry file is outside its folder');
@@ -36,8 +40,8 @@ function readManifest(dir) {
   return {
     id: String(m.id || path.basename(dir)), name: String(m.name || m.id || path.basename(dir)), manufacturer: String(m.manufacturer || ''),
     products: Array.isArray(m.products) ? m.products.map(String).slice(0, 20) : [], version: String(m.version || ''), description: String(m.description || '').slice(0, 400),
-    dir, entry, manifestPath, apiVersion: String(rt.apiVersion || ''),
-    supported: major === 1 || major === 2, api2: major === 2, why: major === 1 || major === 2 ? '' : `This module uses Companion module API ${rt.apiVersion || '?'}; Show Captain supports API 1.x and 2.x`
+    dir, entry, manifestPath, apiVersion,
+    supported: major === 1 || major === 2, api2: major === 2, why: major === 1 || major === 2 ? '' : (apiVersion ? `This module uses Companion module API ${apiVersion}; Show Captain supports API 1.x and 2.x` : 'The module says its API version is 0.0.0 (a source copy) and has no node_modules folder to tell which one: run yarn install in the module folder first')
   };
 }
 function findRoot(dir) {          // the folder that holds companion/manifest.json: the folder itself, or one folder inside it (packages unpack to "pkg/")

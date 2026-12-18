@@ -29,6 +29,12 @@ const until = async (fn, what, ms = 8000) => { const t = Date.now(); while (Date
   fs.writeFileSync(path.join(v2, 'companion', 'manifest.json'), JSON.stringify({ id: 'x', name: 'X', runtime: { api: 'nodejs-ipc', apiVersion: '3.0.0', entrypoint: '../main.js' } }));
   const i2 = comp.readManifest(v2); assert.strictEqual(i2.supported, false); assert.ok(/3\.0\.0/.test(i2.why));
 
+  // "0.0.0" (a module used from its source folder): the version comes from the module library inside it
+  const dev = path.join(tmp, 'dev'); fs.cpSync(mod, dev, { recursive: true, dereference: false }); const mf = path.join(dev, 'companion', 'manifest.json');
+  fs.writeFileSync(mf, fs.readFileSync(mf, 'utf8').replace('"1.15.1"', '"0.0.0"'));
+  const d0 = comp.readManifest(dev); assert.strictEqual(d0.supported, true); assert.strictEqual(d0.apiVersion, '1.15.1');
+  fs.rmSync(path.join(dev, 'node_modules'), { force: true }); assert.strictEqual(comp.readManifest(dev).supported, false); assert.ok(/yarn install/.test(comp.readManifest(dev).why));
+
   // start with no config: module defaults come back, status asks for config
   const spec = { id: 'c1', label: 'Test 1', on: true, mod: info, config: {}, secrets: {}, upIdx: undefined };
   await comp.sync([spec]);
