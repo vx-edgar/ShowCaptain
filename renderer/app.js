@@ -1935,9 +1935,15 @@
       ['Layer 1 opacity', { target: 'res', resAct: 'layopacity', resLayer: 1 }], ['Layer 1 master', { target: 'res', resAct: 'laymaster', resLayer: 1 }], ['Layer 1 volume', { target: 'res', resAct: 'layvolume', resLayer: 1 }], ['Group 1 master', { target: 'res', resAct: 'grpmaster', resGroup: 1 }]]],
     ['Hive', [['Master brightness', { target: 'hive', hiveAct: 'master' }], ['Layer 1 intensity', { target: 'hive', hiveAct: 'intensity', hiveLayer: 1 }], ['Layer 2 intensity', { target: 'hive', hiveAct: 'intensity', hiveLayer: 2 }], ['Mix layer 1 ↔ layer 2', { target: 'hive', hiveAct: 'mix' }], ['Volume', { target: 'hive', hiveAct: 'volume', hiveLayer: 1 }], ['Play speed', { target: 'hive', hiveAct: 'speed', hiveLayer: 1 }]]],
     ['vMix', [['Master volume', { target: 'vmix', vmixAct: 'mastervol' }], ['Input 1 volume', { target: 'vmix', vmixAct: 'volume', vmixInput: '1' }], ['T-bar', { target: 'vmix', vmixAct: 'tbar' }]]],
-    ['Millumin', [['Master video', { target: 'mil', milAct: 'mvideo' }], ['Master audio', { target: 'mil', milAct: 'maudio' }], ['Master DMX', { target: 'mil', milAct: 'mdmx' }], ['Layer opacity (selected layer)', { target: 'mil', milAct: 'opacity', milLayer: '' }], ['Layer media speed (selected layer)', { target: 'mil', milAct: 'mspeed', milLayer: '' }]]]
+    ['Millumin', [['Master video', { target: 'mil', milAct: 'mvideo' }], ['Master audio', { target: 'mil', milAct: 'maudio' }], ['Master DMX', { target: 'mil', milAct: 'mdmx' }], ['Layer opacity (selected layer)', { target: 'mil', milAct: 'opacity', milLayer: '' }], ['Layer media speed (selected layer)', { target: 'mil', milAct: 'mspeed', milLayer: '' }]]],
+    // lighting consoles: only the level commands Devices ▸ Lighting consoles already sends (LX_FADER), page / number are a starting point
+    ['grandMA2', [['Executor 1.1 fader', { target: 'lx', lxModel: 'ma2', lxAct: 'fader', lxPage: 1, lxNum: 1 }], ['Grand master', { target: 'lx', lxModel: 'ma2', lxAct: 'gm' }]]],
+    ['grandMA3', [['Executor 1.201 fader', { target: 'lx', lxModel: 'ma3', lxAct: 'fader', lxPage: 1, lxNum: 201 }], ['Grand master', { target: 'lx', lxModel: 'ma3', lxAct: 'gm' }]]],
+    ['ChamSys', [['Playback 1 fader', { target: 'lx', lxModel: 'mq', lxAct: 'fader', lxNum: 1 }], ['Execute item 1.1 level', { target: 'lx', lxModel: 'mq', lxAct: 'exec', lxPage: 1, lxNum: 1 }]]],
+    ['Avolites', [['Playback 1 level', { target: 'lx', lxModel: 'titan', lxAct: 'fader', lxNum: 1 }], ['Grand master', { target: 'lx', lxModel: 'titan', lxAct: 'gm' }]]],
+    ['Obsidian', [['Cue list 1 fader', { target: 'lx', lxModel: 'onyx', lxAct: 'fader', lxNum: 1 }]]]
   ];
-  const faderPresetHas = (g) => { const D = S.devices; return ({ WATCHOUT: D.wo.directors, Resolume: D.res.pcs, Hive: D.hive.queens, vMix: D.vmix.pcs, Millumin: D.mil.pcs }[g] || []).length > 0; };      // only offer presets for gear that is in Devices (Edgar 2026-12-18)
+  const faderPresetHas = (g) => { const D = S.devices, lx = { grandMA2: 'ma2', grandMA3: 'ma3', ChamSys: 'mq', Avolites: 'titan', Obsidian: 'onyx' }[g]; return (lx ? D.lx.filter((d) => d.model === lx) : { WATCHOUT: D.wo.directors, Resolume: D.res.pcs, Hive: D.hive.queens, vMix: D.vmix.pcs, Millumin: D.mil.pcs }[g] || []).length > 0; };      // only offer presets for gear that is in Devices (Edgar 2026-12-18)
   const MIL_FADER = { opacity: 'Layer opacity (0–1)', mvideo: 'Master video (0–1)', maudio: 'Master audio (0–1)', mdmx: 'Master DMX (0–1)', mspeed: 'Layer media speed (1 = 100 %)' };
   // Companion actions a fader / knob can drive: one number setting with a minimum and maximum (the rest keep their defaults).
   // Found automatically from what the module says about its actions, so they are not hand-checked.
@@ -1950,8 +1956,8 @@
     }).filter(Boolean);
   }
   const compFaderAct = (it) => compFaderActs(it.compConn).find((a) => a.id === it.compAct) || null;
-  const faderRange = (it) => (it.target === 'comp' ? ((a) => (a ? [a.min, a.max] : null))(compFaderAct(it)) : it.target === 'hive' && it.hiveAct === 'volume' ? [0, 100] : it.target === 'vmix' ? (it.vmixAct === 'tbar' ? [0, 255] : [0, 100]) : it.target === 'mil' && it.milAct === 'mspeed' ? [0, 2] : it.target === 'osc' ? null : [0, 1]);
-  const faderAutoLabel = (it) => (it.target === 'wo' ? 'WATCHOUT variable' : it.target === 'res' ? RES_FADER[it.resAct].replace(/^.* · /, 'Resolume ') : it.target === 'hive' ? 'Hive ' + HIVE_FADER[it.hiveAct].replace(/ \(.*$/, '').toLowerCase()
+  const faderRange = (it) => (it.target === 'lx' ? [0, 100] : it.target === 'comp' ? ((a) => (a ? [a.min, a.max] : null))(compFaderAct(it)) : it.target === 'hive' && it.hiveAct === 'volume' ? [0, 100] : it.target === 'vmix' ? (it.vmixAct === 'tbar' ? [0, 255] : [0, 100]) : it.target === 'mil' && it.milAct === 'mspeed' ? [0, 2] : it.target === 'osc' ? null : [0, 1]);
+  const faderAutoLabel = (it) => (it.target === 'lx' ? `${(LX_MODELS[it.lxModel] || LX_MODELS.ma3).short} ${((LX_FADER[(LX_MODELS[it.lxModel] || LX_MODELS.ma3).fam] || {})[it.lxAct] || '').replace(/ \(.*$/, '').toLowerCase()}` : it.target === 'wo' ? 'WATCHOUT variable' : it.target === 'res' ? RES_FADER[it.resAct].replace(/^.* · /, 'Resolume ') : it.target === 'hive' ? 'Hive ' + HIVE_FADER[it.hiveAct].replace(/ \(.*$/, '').toLowerCase()
     : it.target === 'comp' ? ((a) => (a ? a.name : ''))(compFaderAct(it)) : it.target === 'vmix' ? 'vMix ' + VMIX_FADER[it.vmixAct].replace(/ \(.*$/, '').toLowerCase().replace('t-bar', 'T-bar') : it.target === 'mil' ? 'Millumin ' + MIL_FADER[it.milAct].replace(/ \(.*$/, '').toLowerCase() : '');      // the name a fader gets from what it drives
   const MIL_LAYER_ACTS = ['mstart', 'mpause', 'mstartpause', 'mstop', 'mtime', 'mspeed', 'opacity', 'laysel'];
   const MIL_SIMPLE = { colstop: '/action/stopColumn', colnext: '/action/launchNextColumn', colprev: '/action/launchPreviousColumn', play: '/action/play', pause: '/action/pause', playpause: '/action/playOrPause',
@@ -2395,6 +2401,9 @@
     onyx: { go: 'GO (cue list)', pause: 'Pause (cue list)', off: 'Release (cue list)', gotocue: 'Go to cue (cue list)', fader: 'Cue list fader level', clear: 'Clear programmer (Clear Clear)',
       reldf: 'Release all cue lists, dimmer first', relall: 'Release all cue lists', relallo: 'Release all cue lists and overrides', relov: 'Release all overrides', custom: 'Custom Telnet command' }
   };
+  // the level commands of each console a fader / knob can drive (0–100 %, the same commands as the Level actions above)
+  const LX_FADER = { ma2: { fader: 'Executor fader', gm: 'Grand master' }, ma3: { fader: 'Executor fader', gm: 'Grand master' }, mq: { fader: 'Playback fader (1–10)', exec: 'Execute item level' },
+    titan: { fader: 'Playback level', gm: 'Grand master' }, onyx: { fader: 'Cue list fader' } };
   const lxFam = (s) => (LX_MODELS[s.model] || LX_MODELS.ma3).fam;
   const lxActs = (s) => LX_ACTS[lxFam(s)];
   const lxOf = (model) => S.devices.lx.filter((d) => d.model === model);
@@ -4669,7 +4678,10 @@
           address: String(it.address ?? '/fader/1').slice(0, 200), min: Math.min(mn, mx), max: Math.max(mn, mx),
           type: it.type === 'i' ? 'i' : 'f', orient: ['h', 'v'].includes(it.orient) ? it.orient : (it.vertical === true ? 'v' : 'auto'), onRelease: !!it.onRelease, showValue: it.showValue !== false,
           // what the fader drives: custom OSC, a WATCHOUT variable, a Resolume parameter or a Hive parameter (connections come from Devices)
-          target: ['osc', 'wo', 'res', 'hive', 'vmix', 'mil', 'comp'].includes(it.target) ? it.target : 'osc',
+          target: ['osc', 'wo', 'res', 'hive', 'vmix', 'mil', 'comp', 'lx'].includes(it.target) ? it.target : 'osc',
+          lxModel: LX_MODELS[it.lxModel] ? it.lxModel : 'ma3', lxDev: typeof it.lxDev === 'string' && it.lxDev ? it.lxDev.slice(0, 24) : '*',
+          lxPage: clamp(Math.round(fnum(it.lxPage, 1)), 1, 9999), lxNum: clamp(Math.round(fnum(it.lxNum, 1)), 1, 99999),
+          lxAct: (LX_FADER[(LX_MODELS[it.lxModel] || LX_MODELS.ma3).fam] || {})[it.lxAct] ? it.lxAct : 'fader',
           compConn: String(it.compConn ?? '').slice(0, 40), compAct: String(it.compAct ?? '').slice(0, 120),
           vmixAct: VMIX_FADER[it.vmixAct] ? it.vmixAct : 'mastervol', vmixInput: String(it.vmixInput ?? '').slice(0, 80),
           milAct: MIL_FADER[it.milAct] ? it.milAct : 'opacity', milLayer: String(it.milLayer ?? '').slice(0, 80),
@@ -6251,11 +6263,19 @@
           if (T === 'hive') return { ok: true, text: `→ ${hiveHosts(it.hiveDev).map(hostName).join(', ')} · OSC ${S.devices.hive.port}` };
           if (T === 'vmix') return { ok: true, text: `→ ${vmixHosts().map(hostName).join(', ')} · TCP ${S.devices.vmix.port}` };
           if (T === 'mil') return { ok: true, text: `→ ${milHosts().map(hostName).join(', ')} · OSC ${S.devices.mil.port}` };
+          if (T === 'lx') { const M = LX_MODELS[it.lxModel]; return { ok: true, text: `→ ${lxTargets({ model: it.lxModel, dev: it.lxDev }).map(hostName).join(', ')} · ${M.via}` }; }
           if (T === 'comp') { const c = compConn(it.compConn); if (!c) throw new Error('Choose a Companion connection'); if (!c.on) throw new Error(`${c.label || 'That connection'} is switched off in Devices`); const a = compFaderAct(it); return { ok: !!a, text: a ? `→ ${c.label || 'Companion'} · ${a.name} · ${a.label} ${a.min}–${a.max}` : 'Choose an action' }; }
         } catch (err) { return { ok: false, text: err.message }; }
         return null;
       })();
-      const targetHtml = T === 'comp' ? `
+      const lxF = LX_FADER[(LX_MODELS[it.lxModel] || LX_MODELS.ma3).fam] || {}, lxPaged = it.lxAct === 'exec' || (it.lxAct === 'fader' && /^ma[23]$/.test(it.lxModel));
+      const targetHtml = T === 'lx' ? `
+        <label>Console <select data-ff="lxModel">${opt(Object.fromEntries(Object.entries(LX_MODELS).map(([k, m]) => [k, m.name])), it.lxModel)}</select></label>
+        <label>Send to <select data-ff="lxDev">${opt(Object.assign({ '*': `All ${LX_MODELS[it.lxModel].short} consoles` }, ...lxOf(it.lxModel).map((d) => ({ [d.id]: hostName(d) }))), it.lxDev)}</select></label>
+        <label>Level <select data-ff="lxAct">${opt(lxF, it.lxAct)}</select></label>
+        ${it.lxAct === 'gm' ? '' : `<div class="grid2">${lxPaged ? `<label>${it.lxAct === 'exec' ? 'Execute page' : 'Page'} <input type="number" min="1" data-ff="lxPage" value="${it.lxPage}"></label>` : ''}<label>${{ ma2: 'Executor', ma3: 'Executor', mq: it.lxAct === 'exec' ? 'Item' : 'Playback', titan: 'Playback (user number)', onyx: 'Cue list' }[(LX_MODELS[it.lxModel] || LX_MODELS.ma3).fam]} <input type="number" min="1" data-ff="lxNum" value="${it.lxNum}"></label></div>`}
+        <p class="hint">Level in % (0–100), the same command as the console’s Level action in a button. While you move it, Show Captain sends the newest value as soon as the console has taken the last one, and always the final value.</p>`
+        : T === 'comp' ? `
         <label>Connection <select data-ff="compConn">${opt(Object.assign({ '': '— choose —' }, ...S.devices.comp.conns.map((c) => ({ [c.id]: c.label || 'Connection' }))), it.compConn)}</select></label>
         <label>Action <select data-ff="compAct">${opt(Object.assign({ '': compFaderActs(it.compConn).length ? '— choose —' : 'No action with a number range' }, ...compFaderActs(it.compConn).map((a) => ({ [a.id]: a.name }))), it.compAct)}</select></label>
         <p class="hint">Only actions with one number setting that has a minimum and maximum are listed; their other settings keep the module’s defaults. Found automatically from the module, <b>not hand-checked</b>: try it before the show. Up to 20 updates a second while moving, always the final value.</p>`
@@ -6289,8 +6309,8 @@
         <p class="hint">${it.hiveAct === 'mix' ? 'Crossfades layer 1 → layer 2 (0 = all layer 1, 1 = all layer 2).' : it.hiveAct === 'volume' ? 'Volume in % (0–100).' : 'Hive takes 0–1; many parameters sit at 0.5 when unchanged.'}</p>`;
       el.innerHTML = common + `<i class="isec-m" data-s="func"></i>
         <div class="mk-head"><h2>Sends to</h2></div>
-        <label title="Fills in the settings below for a common fader / knob job">Preset <select data-ff="fpreset"><option value="" selected>Choose a preset…</option>${S.devices.comp.conns.filter((c) => c.on).map((c) => [c, compFaderActs(c.id)]).filter(([, l]) => l.length).map(([c, l]) => `<optgroup label="From Companion · ${esc(c.label || 'Connection')} (found automatically)">${l.map((a) => `<option value="c|${encodeURIComponent(c.id)}|${encodeURIComponent(a.id)}">${esc((c.label || 'Companion') + ' · ' + a.name)}</option>`).join('')}</optgroup>`).join('')}${FADER_PRESETS.map(([g, l], gi) => (!faderPresetHas(g) ? '' : `<optgroup label="${esc(g)}">${l.map(([n], i) => `<option value="${gi}.${i}">${esc(g + ' · ' + n)}</option>`).join('')}</optgroup>`)).join('')}${FADER_PRESETS.some(([g]) => faderPresetHas(g)) || S.devices.comp.conns.some((c) => c.on && compFaderActs(c.id).length) ? '' : '<option value="" disabled>Add a media server in Devices to see presets</option>'}</select></label>
-        <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter', vmix: 'vMix (volume / T-bar)', mil: 'Millumin parameter', comp: 'Companion module action' }, T)}</select></label>
+        <label title="Fills in the settings below for a common fader / knob job">Preset <select data-ff="fpreset"><option value="" selected>Choose a preset…</option>${S.devices.comp.conns.filter((c) => c.on).map((c) => [c, compFaderActs(c.id)]).filter(([, l]) => l.length).map(([c, l]) => `<optgroup label="From Companion · ${esc(c.label || 'Connection')} (found automatically)">${l.map((a) => `<option value="c|${encodeURIComponent(c.id)}|${encodeURIComponent(a.id)}">${esc((c.label || 'Companion') + ' · ' + a.name)}</option>`).join('')}</optgroup>`).join('')}${FADER_PRESETS.map(([g, l], gi) => (!faderPresetHas(g) ? '' : `<optgroup label="${esc(g)}">${l.map(([n], i) => `<option value="${gi}.${i}">${esc(g + ' · ' + n)}</option>`).join('')}</optgroup>`)).join('')}${FADER_PRESETS.some(([g]) => faderPresetHas(g)) || S.devices.comp.conns.some((c) => c.on && compFaderActs(c.id).length) ? '' : '<option value="" disabled>Add a media server or lighting console in Devices to see presets</option>'}</select></label>
+        <label><select data-ff="target">${opt({ osc: 'OSC message (any device)', wo: 'WATCHOUT variable', res: 'Resolume parameter', hive: 'Hive parameter', vmix: 'vMix (volume / T-bar)', mil: 'Millumin parameter', lx: 'Lighting console level', comp: 'Companion module action' }, T)}</select></label>
         ${dest ? `<div class="sdev${dest.ok ? '' : ' bad'}"><span>${esc(dest.text)}</span><button class="linkbtn" data-fa="devices">Devices…</button></div>` : ''}
         ${targetHtml}
         ${it.kind === 'slider' ? `<label title="Two way: the fader rests in the middle at 0 and goes to minus on the left (or bottom) and plus on the right (or top)">Fader type <select data-ff="bipolar"><option value="0"${it.bipolar ? '' : ' selected'}>One way (minimum to maximum)</option><option value="1"${it.bipolar ? ' selected' : ''}>Two way (centre is 0)</option></select></label>` : ''}
@@ -6363,6 +6383,17 @@
     const since = performance.now() - (it._cpAt || 0);
     if (final || since >= 50) go(); else it._cpPend = setTimeout(go, 50 - since);
   }
+  // Lighting console level: one console command per value. While one is on its way only the newest value waits, so a slow
+  // console (grandMA2 Telnet) is never flooded and the last position always arrives.
+  function lxFaderSend(it, v) {
+    const lanes = expandConsole({ type: 'console', model: it.lxModel, dev: it.lxDev, act: it.lxAct, page: it.lxPage, num: it.lxNum, lvl: clamp(Math.round(v), 0, 100) });
+    if (it._lxBusy) { it._lxNext = v; return; }
+    it._lxBusy = true;
+    runLanes(lanes).then((r) => { if (!r.ok) sliderErr(it, r.info); }, (e) => sliderErr(it, e.message)).finally(() => {
+      it._lxBusy = false;
+      if (it._lxNext !== undefined) { const n = it._lxNext; it._lxNext = undefined; try { lxFaderSend(it, n); } catch (e) { sliderErr(it, e.message); } }
+    });
+  }
   function vmixFaderSend(it, v, final) {
     const hosts = vmixHosts();
     if (it.vmixAct === 'volume' && !String(it.vmixInput || '').trim()) return sliderErr(it, 'enter the vMix input');
@@ -6382,6 +6413,7 @@
       if (it.target === 'res') return oscOut(it, resHosts(), S.devices.res.port, resMsgs({ act: it.resAct, layer: it.resLayer, clip: it.resClip, group: it.resGroup, value: v }), final);
       if (it.target === 'vmix') return vmixFaderSend(it, v, final);
       if (it.target === 'comp') return compFaderSend(it, v, final);
+      if (it.target === 'lx') return lxFaderSend(it, v);
       if (it.target === 'mil') return oscOut(it, milHosts(), S.devices.mil.port, milMsgs({ act: it.milAct, layer: it.milLayer, value: v }), final);
       if (it.target === 'hive') { const p = HIVE_PARAMS[it.hiveAct]; return oscOut(it, hiveHosts(it.hiveDev), S.devices.hive.port, hiveMsgs(p ? { act: 'param', param: it.hiveAct, layer: it.hiveLayer, value: v } : { act: it.hiveAct, layer: it.hiveLayer, value: v }), final); }
     } catch (err) { return sliderErr(it, err.message + ' — open Devices'); }
@@ -7843,11 +7875,12 @@
       else if (f === 'showSub') { it.showSub = t.checked; renderFire(); }
       else if (f === 'wrap') { it.wrap = t.value === '1'; it.value = knobStep(it, it.value); }
       else if (f === 'centerBtn') it.centerBtn = t.checked;
-      else if (f === 'target' || f === 'resAct' || f === 'hiveAct' || f === 'vmixAct' || f === 'milAct' || f === 'fpreset' || f === 'compConn' || f === 'compAct') {
+      else if (f === 'target' || f === 'resAct' || f === 'hiveAct' || f === 'vmixAct' || f === 'milAct' || f === 'fpreset' || f === 'compConn' || f === 'compAct' || f === 'lxModel' || f === 'lxAct') {
         const autoWas = faderAutoLabel(it);
         if (f === 'fpreset' && t.value.startsWith('c|')) { const [, c, a] = t.value.split('|').map(decodeURIComponent); Object.assign(it, { target: 'comp', compConn: c, compAct: a }); }
         else if (f === 'fpreset') { const [gi, i] = t.value.split('.').map(Number), p = FADER_PRESETS[gi] && FADER_PRESETS[gi][1][i]; if (!p) return; Object.assign(it, p[1]); }
         else it[f] = t.value;
+        if (it.target === 'lx') { if (!LX_MODELS[it.lxModel]) it.lxModel = 'ma3'; if (!(LX_FADER[LX_MODELS[it.lxModel].fam] || {})[it.lxAct]) it.lxAct = 'fader'; if (f === 'lxModel' || f === 'fpreset') it.lxDev = '*'; }
         sliderWarned = false;
         const want = faderRange(it);      // sensible range for the new target
         if (want) { it.min = want[0]; it.max = want[1]; it.type = 'f'; it.def = clamp(it.def, it.min, it.max); it.value = clamp(it.value, it.min, it.max); }
@@ -7857,6 +7890,8 @@
       else if (f === 'resLayer' || f === 'resClip' || f === 'resGroup') it[f] = Math.max(1, Math.round(Number(t.value) || 1));
       else if (f === 'hiveLayer') it.hiveLayer = t.value === '2' ? 2 : 1;
       else if (f === 'hiveDev') { it.hiveDev = t.value || '*'; sliderWarned = false; }
+      else if (f === 'lxDev') { it.lxDev = t.value || '*'; sliderWarned = false; }
+      else if (f === 'lxPage' || f === 'lxNum') it[f] = Math.max(1, Math.round(Number(t.value) || 1));
       else if (f === 'link') it.link = t.value;                                       // Stream Deck key / knob
       else if (f === 'knav' && it.sub === 'key') { it.nav = NAV_KINDS.includes(t.value) ? t.value : ''; if (it.nav) { it.link = ''; it.actions = []; it.split = false; it.offActions = []; it.mode = 'momentary'; } }
       else if (f === 'knavTo' && it.sub === 'key') it.navTo = clamp(Math.round(Number(t.value) || 1), 1, DECK_MAX_PAGES);

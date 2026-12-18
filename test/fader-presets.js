@@ -16,7 +16,7 @@ app.whenReady().then(async () => {
   const errs = []; win.webContents.on('console-message', (_e, l, m) => { if (l >= 2) errs.push(m); });
   await run(`__sc.setPage('fire'); __sc.S.ui.fireEdit = true; __sc.addFireItem('slider'); __sc.addFireItem('knob'); 0`); await sleep(300);
   const [fid, kid] = await run(`__sc.S.fire.items.slice(-2).map((i) => i.id)`);
-  check('no devices: no presets, just a hint', await run(`(() => { __sc.fireSel = '${fid}'; __sc.renderFire(); const s = document.querySelector('#fireInsp [data-ff=fpreset]'); return !s.querySelector('optgroup') && /Add a media server in Devices/.test(s.textContent); })()`));
+  check('no devices: no presets, just a hint', await run(`(() => { __sc.fireSel = '${fid}'; __sc.renderFire(); const s = document.querySelector('#fireInsp [data-ff=fpreset]'); return !s.querySelector('optgroup') && /Add a media server or lighting console in Devices/.test(s.textContent); })()`));
   await run(`(() => { const D = __sc.S.devices; D.res.pcs.push({ id: 'r1', name: 'Main', ip: '127.0.0.1', on: true }); D.hive.queens.push({ id: 'h1', name: 'Queen', ip: '127.0.0.1', on: true }); D.vmix.pcs.push({ id: 'v1', name: 'Main', ip: '127.0.0.1', on: true }); D.mil.pcs.push({ id: 'm1', name: 'Main', ip: '127.0.0.1', on: true }); })(); 0`);
   check('only the products in Devices are offered (no WATCHOUT without a director)', await run(`(() => { __sc.renderFire(); const s = document.querySelector('#fireInsp [data-ff=fpreset]'); return !s.querySelector('optgroup[label="WATCHOUT"]') && !!s.querySelector('optgroup[label="Resolume"]'); })()`));
   await run(`__sc.S.devices.wo.directors.push({ id: 'd1', name: 'Main', ip: '127.0.0.1', on: true }); 0`);
