@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
   await run(`(() => { const D = __sc.S.devices; D.wo.directors.push({ name: 'WATCHOUT 7 · Main', ip: '192.168.1.20', on: true }); D.vmix.pcs.push({ name: 'vMix · Streaming', ip: '192.168.1.31', on: true }); D.pj.push({ name: 'Projector A', ip: '192.168.1.50', port: 4352, password: '', on: true }); D.custom.push({ id: 'c1', name: 'My device', ip: '10.0.0.5', port: 9000, proto: 'tcp', fmt: 'text', eol: 'none', readMs: 0, on: true, cmds: [{ id: 'k1', name: 'Hello', data: 'hi' }] }); })()`);
   await run(`document.querySelector('#devBtn').click()`); await sleep(500);
   const nav = await run(`[...document.querySelectorAll('.dvnav button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim())`);
-  check('left list of sections with counts', nav.length === 7 && /Media servers\s*2/.test(nav[0]) && /Projectors\s*1/.test(nav[3]) && /Custom\s*1/.test(nav[5]), nav);
+  check('left list of sections with counts', nav.length === 8 && /Media servers\s*2/.test(nav[0]) && /Projectors\s*1/.test(nav[4]) && /Custom\s*1/.test(nav[6]), nav);
   check('only the chosen section shows', await run(`[...document.querySelectorAll('#devBody > .devgrp')].filter((g) => g.offsetWidth).map((g) => g.dataset.grp).join() === 'media'`));
   for (const sec of ['switchers', 'lighting', 'projectors', 'find', 'custom', 'media']) {
     await run(`document.querySelector('[data-dvsec="${sec}"]').click()`); await sleep(150);
