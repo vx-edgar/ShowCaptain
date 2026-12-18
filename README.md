@@ -12,6 +12,25 @@ All three share one session and the same project files, so a cue made in TC Cue 
 Switch with the **Surface | TC Cue | TC Timeline** control in the top bar. TC Timeline ↔ Surface switch instantly in the same window and timecode keeps running; going to or from TC Cue reloads the window (it asks first if timecode is running). **⌂** opens the start screen, where *Remember my choice* skips it next time (the app then opens in the view you used last).
 Shortcut switches: `Show-Captain.exe --cue`, `--timeline`, `--panel`, or `--choose`.
 
+## Screenshots
+Taken from version 1.7.22 in the Windows 11 theme, with a made-up sample show and sample gear (the device checks in the Device map picture are simulated).
+
+**TC Cue**: the simple cue list.
+![TC Cue](docs/screenshots/tc-cue.png)
+
+**TC Timeline**: cues on a timeline with command markers.
+![TC Timeline](docs/screenshots/tc-timeline.png)
+
+**Surface**, Edit mode (programming) and Show mode (performing):
+![Surface in Edit mode](docs/screenshots/surface-edit.png)
+![Surface in Show mode](docs/screenshots/surface-show.png)
+
+**Schedule**: scheduled cues and commands.
+![Schedule](docs/screenshots/schedule.png)
+
+**Device map**: every device on one page, with its address and live state.
+![Device map](docs/screenshots/device-map.png)
+
 ## Surface: buttons, faders and knobs
 * **Buttons** have a mode: **Momentary** fires on press; **Release** fires when you let go (slide off to cancel); **Toggle** alternates an ON and an OFF value, sent in each command's value field (OSC arguments, WATCHOUT variable value, Resolume / Hive value or on/off, Hive play mode, PJLink parameter such as POWR 1 / 0, TCP / UDP text, or `{value}` in an HTTP URL or body).
 * **Knobs** drive the same targets as faders. **Min–max** stops at the ends; **Circular** wraps round past the maximum. Optional **centre button** shows ↻ circular / ↔ min–max and switches between them when pressed. Drag up / down or scroll to turn (Shift = fine), double-click to reset.
