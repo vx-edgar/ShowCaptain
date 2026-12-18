@@ -65,10 +65,14 @@ ol li,ul li{margin:3px 0}
 </nav>
 <main>
 <h1>Show Captain Manual</h1>
-<p class="ver">For version <b>1.7.21</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
+<p class="ver">For version <b>1.7.22</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
+<h2>What's new in 1.7.22</h2>
+<ul>
+<li><b>Audio consoles in Devices</b> (Windows and Mac): the series from <b>Yamaha</b> (CL, QL, RIVAGE PM, TF, DM3, DM7 / DM5), <b>DiGiCo</b> (SD, Quantum), <b>Allen &amp; Heath</b> (SQ, dLive, Avantis, Qu, CQ, GLD), <b>Midas</b> (M32 / M32R) and <b>Lawo</b> (mc², ruby, diamond, crystal, sapphire). Add them in <b>Devices ▸ Audio consoles</b>, then use the step <b>Audio console command</b> or <b>Insert preset ▸ Audio consoles</b> (the presets show only for consoles you added). See <a href="#audio">Audio consoles</a>. Not yet tried on a real console.</li>
+</ul>
 <h2>What's new in 1.7.21</h2>
 <ul>
 <li><b>Page transitions</b> (Surface ▸ Page tools ▸ Transition): None, Slide, Crossfade or Wipe (with Angle and Feather), and the time in ms. They play in Show mode, in the Show window and on the iPad / web remote, not while editing.</li>
@@ -620,6 +624,20 @@ ol li,ul li{margin:3px 0}
 <li>Gear marked "not yet tried on real hardware" above: test it in rehearsal first.</li>
 <li>Each build comes as an installer and a portable .exe. Keep the previous portable .exe until the new build is checked, so you can go back quickly. Your settings live in your Windows user profile, not next to the .exe, so the installed and the portable copy share them.</li>
 </ul>
+</section>
+<section id="audio">
+<h2>Audio consoles</h2>
+<p>Open <b>Devices ▸ Audio consoles</b>, press <b>＋ Add console</b>, type the IP address and pick the console type. The port is filled in for you; <b>Test connection</b> checks that the console can be reached (OSC consoles never answer, so for those it can only say the computer is on the network; a Midas M32 does answer). Then use the step <b>Audio console command</b> in a cue, marker or Surface button, or <b>Insert preset ▸ Audio consoles</b>. A <b>Mute</b> step paired with an <b>Unmute</b> step works as a Toggle button. Levels are in dB (−100 = off, −∞). <b>Everything here was built from the makers' public protocol documents and the Bitfocus Companion modules and has not been tried on a real console yet. Try one command first, and with the PA switched off.</b></p>
+<table>
+<tr><th>Console</th><th>How it is controlled</th><th>What the step can do</th></tr>
+<tr><td><b>Yamaha</b> CL, QL, RIVAGE PM, TF, DM3, DM7 / DM5</td><td>RCP text commands over TCP, port 49280 (nothing to switch on)</td><td>Recall scene (TF and DM: bank A or B; RIVAGE and DM7 scenes as text like 5.00), fader level, mute / unmute of channels, ST IN, mix buses, matrices, stereo master, DCA and mute groups, custom RCP line</td></tr>
+<tr><td><b>DiGiCo</b> SD, Quantum</td><td>OSC over UDP to the console's <b>Rcv</b> port. On the console: System ▸ External Control ▸ Enable, add a <b>DiGiCo Pad</b> device with this computer's IP, and load the Commands Allowed file for your console. 7001 is only the example in the module's help; type your port in Devices.</td><td>Fire next / previous snapshot, recall snapshot by its index, fader level, mute / unmute (inputs, auxes, groups, matrices, control groups, multis), press macro button, custom OSC</td></tr>
+<tr><td><b>Allen &amp; Heath</b> SQ, dLive</td><td>MIDI over TCP, port 51325 (dLive Surface: 51328). Set <b>MIDI channel</b> in Devices to the console's MIDI base channel.</td><td>Recall scene, mute / unmute (SQ: inputs, LR, aux mixes, groups, FX, matrices, DCAs, mute groups; dLive: mono inputs, groups, auxes, matrices, DCAs, mute groups), custom MIDI bytes</td></tr>
+<tr><td><b>Allen &amp; Heath</b> Avantis, Qu, CQ, GLD</td><td>MIDI over TCP, port 51325</td><td>Recall scene (Qu and CQ have 100 scenes), custom MIDI bytes (take them from the maker's MIDI protocol PDF)</td></tr>
+<tr><td><b>Midas</b> M32 / M32R</td><td>OSC over UDP 10023 (the same commands as the Behringer X32)</td><td>Load scene / snippet, go to cue, fader level, mute / unmute (inputs, aux in, FX returns, buses, matrices, main LR and mono, DCAs, mute groups), custom OSC</td></tr>
+<tr><td><b>Lawo</b> mc², ruby, diamond, crystal, sapphire</td><td>Ember+ over TCP. Type your console's Ember+ port in Devices (9000 is the usual one).</td><td>Set one parameter by its path and value. Read the path in an Ember+ viewer (a number path such as 1.2.3 or a name path). A fader level, for example, is the fader's parameter; its value range is the console's own.</td></tr>
+</table>
+<p>Not included: Midas Pro / Heritage / HD / Venice consoles (Midas has not published a control protocol for them; use <b>Custom</b> if you have one) and DiGiCo S-series. Faders and knobs on the Surface cannot drive audio consoles yet: use buttons.</p>
 </section>
 <section id="disclaimer">
 <h2>Disclaimer</h2>

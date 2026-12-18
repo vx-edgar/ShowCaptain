@@ -9,6 +9,7 @@ const https = require('https');
 const crypto = require('crypto');
 const TC = require('./tc.js');
 const kommander = require('./kommander.js');
+const ember = require('./ember.js');
 const companion = require('./companion.js');
 
 const IDK_ERR = { 1: 'wrong parameter format or value', 2: 'unknown command', 3: 'cannot be used right now', 4: 'EDID load failed' };
@@ -117,6 +118,8 @@ async function runTcp(s) {
   });
   // wo6: a WATCHOUT 6-protocol reply line starting with "Error" means the command was refused (e.g. unknown timeline)
   if (s.wo6 && /(^|\n)\s*(\[[^\]]*\]\s*)?Error/i.test(res || '')) return { ok: false, info: `${s.host}:${port} replied: ${res.trim().split(/\r?\n/).find((l) => /Error/i.test(l)).slice(0, 160)}` };
+  // yrcp: Yamaha RCP answers "OK …" or "ERROR …" to every line
+  if (s.yrcp) { const m = /(^|\n)ERROR[^\r\n]*/.exec(res || ''); if (m) return { ok: false, info: `${s.host}:${port} replied: ${m[0].trim().slice(0, 160)}` }; }
   // idk: IDK switchers answer a refused command with "@ERR,n"
   if (s.idk) { const m = /@ERR,(\d)/.exec(res || ''); if (m) return { ok: false, info: `${s.host}:${port} replied @ERR,${m[1]} (${IDK_ERR[m[1]] || 'error'})` }; }
   if (s.lw3) return lw3Result(s, port, sig, res);
@@ -540,6 +543,7 @@ async function runStep(step) {
       case 'coex': return await runCoex(step);
       case 'awj': return await runAwj(step);
       case 'kommander': return await kommander.send(step.host, needPort(step), step.msg, step.timeout);
+      case 'ember': return await ember.send(step.host, needPort(step), step.path, step.value, step.timeout);
       case 'companion': return await companion.run(step);
       default: return { ok: false, info: 'unknown step type' };
     }

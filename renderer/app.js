@@ -1548,7 +1548,7 @@
   // ================================================================== devices (WATCHOUT · Resolume · PJLink · Hive)
   // Connection details live here once, in the project; WATCHOUT / Resolume / Hive / PJLink steps and faders just pick an action.
   // A step is expanded into plain network steps (tcp / http / osc / pjlink), one lane per target machine, all sent at once.
-  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, kom: { port: 1702, pcs: [] }, sw: [], lx: [], custom: [], comp: { mods: [], conns: [] } }; }
+  function DEV_DEFAULTS() { return { wo: { proto: 'wo6', wo6: true, http: false, directors: [], nodes: [] }, res: { port: 7000, webPort: 8080, pcs: [] }, pj: [], hive: { port: 8084, queens: [] }, vmix: { port: 8099, pcs: [] }, mil: { port: 5000, pcs: [] }, kom: { port: 1702, pcs: [] }, sw: [], lx: [], au: [], custom: [], comp: { mods: [], conns: [] } }; }
   const ipOk = (s) => typeof s === 'string' && s.trim().length > 0;
   function cleanDevices(d) {
     const out = DEV_DEFAULTS();
@@ -1609,6 +1609,13 @@
         const model = LX_MODELS[x.model] ? x.model : 'ma3';
         return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, LX_MODELS[model].port)), 1, 65535),
           user: String(x.user ?? 'administrator').slice(0, 40), pass: String(x.pass ?? '').slice(0, 64), prefix: String(x.prefix ?? '').replace(/[^\w-]/g, '').slice(0, 30) });
+      });
+    }
+    if (Array.isArray(d.au)) {
+      const nid = uniq(new Set());
+      out.au = d.au.filter(isObj).slice(0, 32).map((x) => {
+        const model = AU_MODELS[x.model] ? x.model : 'ycl';
+        return Object.assign(host(x), { id: nid(x.id), model, port: clamp(Math.round(fnum(x.port, AU_MODELS[model].port)), 1, 65535), midiCh: clamp(Math.round(fnum(x.midiCh, 1)), 1, 16) });
       });
     }
     if (Array.isArray(d.custom)) {
@@ -2511,6 +2518,178 @@
     return lxTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
   }
 
+  // ---- Audio consoles (Yamaha · DiGiCo · Allen & Heath · Midas · Lawo). Built from the makers' public protocol documents and the Bitfocus
+  // Companion modules (MIT); none tried on a real console yet.
+  //  Yamaha CL / QL / RIVAGE PM / TF / DM3 / DM7: RCP text lines over TCP 49280: "set MIXER:Current/InCh/Fader/Level 0 0 -1000", "ssrecall_ex MIXER:Lib/Scene 5"
+  //  DiGiCo SD / Quantum: OSC over UDP to the console's "Rcv" port (System ▸ External Control ▸ DiGiCo Pad): /Input_Channels/1/fader, /Snapshots/Fire_Next_Snapshot
+  //  Allen & Heath SQ / dLive / Avantis / Qu / CQ / GLD: MIDI over TCP 51325 (scene = Bank Select + Program Change, SQ mute = NRPN, dLive mute = Note On)
+  //  Midas M32 (and Behringer X32): OSC over UDP 10023: /ch/01/mix/fader, /ch/01/mix/on, /-action/goscene
+  //  Lawo mc², ruby, diamond, crystal, sapphire: Ember+ over TCP (set one parameter by its path)
+  const AU_MODELS = {
+    ycl: { name: 'Yamaha CL series (CL1 / CL3 / CL5)', short: 'Yamaha CL / QL', brand: 'Yamaha', fam: 'ycl', sub: 'cl', port: 49280, via: 'Yamaha RCP · TCP' },
+    yql: { name: 'Yamaha QL series (QL1 / QL5)', short: 'Yamaha CL / QL', brand: 'Yamaha', fam: 'ycl', sub: 'cl', port: 49280, via: 'Yamaha RCP · TCP' },
+    ypm: { name: 'Yamaha RIVAGE PM series (PM3 / PM5 / PM7 / PM10)', short: 'Yamaha RIVAGE PM', brand: 'Yamaha', fam: 'ypm', sub: 'pm', port: 49280, via: 'Yamaha RCP · TCP' },
+    ytf: { name: 'Yamaha TF series (TF1 / TF3 / TF5 / TF-RACK)', short: 'Yamaha TF', brand: 'Yamaha', fam: 'ytf', sub: 'tf', port: 49280, via: 'Yamaha RCP · TCP' },
+    ydm3: { name: 'Yamaha DM3 series (DM3 / DM3-D)', short: 'Yamaha DM3', brand: 'Yamaha', fam: 'ydm3', sub: 'dm3', port: 49280, via: 'Yamaha RCP · TCP' },
+    ydm7: { name: 'Yamaha DM7 series (DM7 / DM7 Compact / DM5)', short: 'Yamaha DM7', brand: 'Yamaha', fam: 'ydm7', sub: 'dm7', port: 49280, via: 'Yamaha RCP · TCP' },
+    dsd: { name: 'DiGiCo SD series (SD5 / SD7 / SD8 / SD9 / SD10 / SD11 / SD12)', short: 'DiGiCo', brand: 'DiGiCo', fam: 'digico', port: 7001, via: 'OSC · UDP' },
+    dqu: { name: 'DiGiCo Quantum series (Quantum 5 / 7 / 225 / 326 / 338 / 852)', short: 'DiGiCo', brand: 'DiGiCo', fam: 'digico', port: 7001, via: 'OSC · UDP' },
+    asq: { name: 'Allen & Heath SQ series (SQ-5 / SQ-6 / SQ-7)', short: 'A&H SQ', brand: 'Allen & Heath', fam: 'ahsq', scenes: 300, port: 51325, via: 'MIDI · TCP' },
+    adl: { name: 'Allen & Heath dLive series (C / S / Classic, MixRack)', short: 'A&H dLive', brand: 'Allen & Heath', fam: 'ahdl', scenes: 500, port: 51325, via: 'MIDI · TCP' },
+    aav: { name: 'Allen & Heath Avantis', short: 'A&H Avantis / Qu / CQ / GLD', brand: 'Allen & Heath', fam: 'ahmin', scenes: 500, port: 51325, via: 'MIDI · TCP' },
+    aqu: { name: 'Allen & Heath Qu series (Qu-16 / 24 / 32 / Pac / SB)', short: 'A&H Avantis / Qu / CQ / GLD', brand: 'Allen & Heath', fam: 'ahmin', scenes: 100, port: 51325, via: 'MIDI · TCP' },
+    acq: { name: 'Allen & Heath CQ series (CQ-12T / CQ-18T / CQ-20B)', short: 'A&H Avantis / Qu / CQ / GLD', brand: 'Allen & Heath', fam: 'ahmin', scenes: 100, port: 51325, via: 'MIDI · TCP' },
+    agl: { name: 'Allen & Heath GLD series (GLD-80 / GLD-112 / Chrome / Rack)', short: 'A&H Avantis / Qu / CQ / GLD', brand: 'Allen & Heath', fam: 'ahmin', scenes: 500, port: 51325, via: 'MIDI · TCP' },
+    m32: { name: 'Midas M32 series (M32 / M32R LIVE)', short: 'Midas M32', brand: 'Midas', fam: 'x32', port: 10023, via: 'OSC · UDP' },
+    lmc: { name: 'Lawo mc² series (mc²36 / mc²56 / mc²66 / mc²96)', short: 'Lawo', brand: 'Lawo', fam: 'ember', port: 9000, via: 'Ember+ · TCP' },
+    lrb: { name: 'Lawo ruby / diamond / crystal / sapphire', short: 'Lawo', brand: 'Lawo', fam: 'ember', port: 9000, via: 'Ember+ · TCP' }
+  };
+  // what each family can do. "mute" / "unmute" are a pair (the Toggle picker swaps them); level is in dB, -100 or lower = off (−∞)
+  const AU_ACTS = {
+    yrcp: { scene: 'Recall scene', level: 'Fader level (dB)', mute: 'Mute (channel OFF)', unmute: 'Unmute (channel ON)', custom: 'Custom RCP line' },
+    digico: { snapnext: 'Fire next snapshot', snapprev: 'Fire previous snapshot', snaprecall: 'Recall snapshot (number)', level: 'Fader level (dB)', mute: 'Mute', unmute: 'Unmute', macro: 'Press macro button', custom: 'Custom OSC message' },
+    ahsq: { scene: 'Recall scene', mute: 'Mute', unmute: 'Unmute', custom: 'Custom MIDI bytes (hex)' },
+    ahdl: { scene: 'Recall scene', mute: 'Mute', unmute: 'Unmute', custom: 'Custom MIDI bytes (hex)' },
+    ahmin: { scene: 'Recall scene', custom: 'Custom MIDI bytes (hex)' },
+    x32: { scene: 'Load scene', snippet: 'Load snippet', cue: 'Go to cue', level: 'Fader level (dB)', mute: 'Mute', unmute: 'Unmute', custom: 'Custom OSC message' },
+    ember: { set: 'Set a parameter (path + value)' }
+  };
+  const auFam = (s) => (AU_MODELS[s.model] || AU_MODELS.ycl).fam;
+  const auYamFam = (s) => (auFam(s) === 'ycl' || auFam(s) === 'ypm' || auFam(s) === 'ytf' || auFam(s) === 'ydm3' || auFam(s) === 'ydm7' ? 'yrcp' : auFam(s));
+  const auActs = (s) => AU_ACTS[auYamFam(s)];
+  const auOf = (model) => S.devices.au.filter((d) => (AU_MODELS[d.model] || {}).fam === (AU_MODELS[model] || {}).fam);      // one console type = every model that takes the same commands
+  // strips each family can reach: id -> [label, how many]
+  const AU_STRIPS = {
+    ycl: { InCh: ['Input channel', 72], StInCh: ['ST IN channel', 16], Mix: ['Mix bus', 24], Mtrx: ['Matrix', 8], St: ['Stereo / Mono master (1 = ST L, 2 = ST R, 3 = MONO)', 3], DCA: ['DCA', 16], mg: ['Mute master', 8] },
+    ypm: { InCh: ['Input channel', 288], Mix: ['Mix bus', 72], Mtrx: ['Matrix', 36], St: ['Stereo master (1 = ST L, 2 = ST R …)', 4], DCA: ['DCA', 24], mg: ['Mute master', 12] },
+    ytf: { InCh: ['Input channel', 40], StInCh: ['ST IN channel', 4], Mix: ['Mix bus', 20], Mtrx: ['Matrix', 4], St: ['Stereo master (1 = ST L, 2 = ST R)', 2], DCA: ['DCA', 8], mg: ['Mute group', 6] },
+    ydm3: { InCh: ['Input channel', 16], StInCh: ['ST IN channel', 2], Mix: ['Mix bus', 6], Mtrx: ['Matrix', 2], St: ['Stereo master (1 = ST L, 2 = ST R)', 2], mg: ['Mute group', 6] },
+    ydm7: { InCh: ['Input channel', 120], Mix: ['Mix bus', 48], Mtrx: ['Matrix', 12], St: ['Stereo master (1 = ST L, 2 = ST R …)', 4], DCA: ['DCA', 24], mg: ['Mute group', 12] },
+    digico: { Input_Channels: ['Input channel', 384], Aux_Outputs: ['Aux output', 192], Group_Outputs: ['Group output', 192], Matrix_Outputs: ['Matrix output', 64], Control_Groups: ['Control group', 36], Multis: ['Multi', 256] },
+    ahsq: { inputChannel: ['Input channel', 48], lr: ['LR (main mix)', 1], mix: ['Aux mix', 12], group: ['Group', 12], fxSend: ['FX send', 4], fxReturn: ['FX return', 8], matrix: ['Matrix', 3], dca: ['DCA', 8], muteGroup: ['Mute group', 8] },
+    ahdl: { input: ['Input channel', 128], group: ['Mono group', 62], aux: ['Mono aux', 62], matrix: ['Mono matrix', 62], dca: ['DCA', 24], muteGroup: ['Mute group', 8] },
+    x32: { ch: ['Input channel', 32], auxin: ['Aux input', 8], fxrtn: ['FX return', 8], bus: ['Mix bus', 16], mtx: ['Matrix', 6], st: ['Main LR', 1], m: ['Main mono / centre', 1], dca: ['DCA', 8], mg: ['Mute group', 6] }
+  };
+  const auStrips = (s) => AU_STRIPS[(AU_MODELS[s.model] || AU_MODELS.ycl).fam] || {};
+  const auStrip = (s) => { const t = auStrips(s); if (!t[s.strip]) throw new Error('Choose what to control'); return t[s.strip]; };
+  const auNum = (s) => swNum(s.num, 1, auStrip(s)[1], auStrip(s)[0].replace(/ \(.*$/, '') + ' number');
+  const auDb = (v) => { const n = Number(v); if (!Number.isFinite(n) || n < -100 || n > 10) throw new Error('Level must be −100 (off) to +10 dB'); return n; };
+  const auText = (v, what) => { const t = String(v ?? '').replace(/[\r\n]+/g, ' ').trim(); if (!t) throw new Error(what); return t; };
+  // Yamaha RCP: one text line (a LF ends it). Levels are in 1/100 dB, -32768 = −∞. Channel numbers go out 0-based. The scene commands differ per console (see Yamaha's RCP parameter lists).
+  function yamLine(s) {
+    const sub = AU_MODELS[s.model].sub, st = () => auStrip(s), n = () => auNum(s) - 1;
+    switch (s.act) {
+      case 'scene': {
+        if (sub === 'cl') return `ssrecall_ex MIXER:Lib/Scene ${swNum(s.scene, 0, 300, 'Scene number')}`;
+        if (sub === 'tf' || sub === 'dm3') return `ssrecall_ex scene_${s.bank === 'b' ? 'b' : 'a'} ${swNum(s.scene, 0, 100, 'Scene number')}`;
+        const t = String(s.scene ?? '').trim();      // RIVAGE PM and DM7 take the scene as text, "5.00"
+        if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) throw new Error('Scene number like 5 or 5.00');
+        return `ssrecallt_ex ${sub === 'pm' ? 'MIXER:Lib/Scene' : 'scene_' + (s.bank === 'b' ? 'b' : 'a')} "${/\./.test(t) ? t : t + '.00'}"`;
+      }
+      case 'level': { st(); const db = auDb(s.lvl); return `set MIXER:Current/${s.strip}/Fader/Level ${n()} 0 ${db <= -100 ? -32768 : Math.round(db * 100)}`; }
+      case 'mute': case 'unmute': {
+        st();
+        if (s.strip === 'mg') return `set MIXER:Current/${sub === 'dm3' || sub === 'dm7' ? 'MuteGrpCtrl' : 'MuteMaster'}/On ${n()} 0 ${s.act === 'mute' ? 1 : 0}`;
+        return `set MIXER:Current/${s.strip}/Fader/On ${n()} 0 ${s.act === 'mute' ? 0 : 1}`;      // channel ON = not muted
+      }
+      case 'custom': return auText(s.cmd, 'Type the RCP line, e.g. set MIXER:Current/InCh/Fader/On 0 0 1');
+      default: throw new Error('Choose an action');
+    }
+  }
+  // OSC messages: [address, args] (args in the OSC step's text form). DiGiCo and Midas / X32.
+  function digiMsg(s) {
+    const n = () => auNum(s);
+    switch (s.act) {
+      case 'snapnext': return ['/Snapshots/Fire_Next_Snapshot', ''];
+      case 'snapprev': return ['/Snapshots/Fire_Prev_Snapshot', ''];
+      case 'snaprecall': return [`/Snapshots/Recall_Snapshot/${swNum(s.num, 0, 9999, 'Snapshot number')}`, ''];
+      case 'level': { auStrip(s); const db = auDb(s.lvl); return [`/${s.strip}/${n()}/fader`, `f:${db <= -100 ? -150 : db}`]; }
+      case 'mute': case 'unmute': { auStrip(s); return [`/${s.strip}/${n()}/mute`, `f:${s.act === 'mute' ? 1 : 0}`]; }
+      case 'macro': return ['/Macros/Buttons/press', `i:${swNum(s.num, 0, 255, 'Macro button')}`];
+      case 'custom': return oscCustom(s);
+      default: throw new Error('Choose an action');
+    }
+  }
+  function oscCustom(s) {
+    const c = String(s.cmd || '').trim();
+    if (c[0] !== '/') throw new Error('Type an OSC address that starts with /, e.g. /ch/01/mix/fader 0.75');
+    const m = /^(\S+)\s*([\s\S]*)$/.exec(c); return [m[1], m[2].trim()];
+  }
+  // Behringer's X32 faders go 0–1 in four steps; Midas M32 uses the same OSC. These are the module's formulas for dB -> 0..1.
+  const x32Float = (d) => (d < -60 ? (d + 90) / 480 : d < -30 ? (d + 70) / 160 : d < -10 ? (d + 50) / 80 : (d + 30) / 40);
+  function x32Msg(s) {
+    const pad = (n) => String(n).padStart(2, '0'), n = () => auNum(s);
+    const base = () => { auStrip(s); const k = s.strip, i = n(); return k === 'st' || k === 'm' ? `/main/${k}` : k === 'dca' ? `/dca/${i}` : k === 'mg' ? '' : `/${k}/${pad(i)}`; };
+    switch (s.act) {
+      case 'scene': return ['/-action/goscene', `i:${swNum(s.num, 0, 99, 'Scene number')}`];
+      case 'snippet': return ['/-action/gosnippet', `i:${swNum(s.num, 0, 99, 'Snippet number')}`];
+      case 'cue': return ['/-action/gocue', `i:${swNum(s.num, 0, 99, 'Cue number')}`];
+      case 'level': { const b = base(), db = auDb(s.lvl), f = db <= -90 ? 0 : Math.min(1, Math.max(0, x32Float(db))); if (s.strip === 'mg') throw new Error('A mute group has no fader'); return [s.strip === 'dca' ? `${b}/fader` : `${b}/mix/fader`, `f:${Math.round(f * 10000) / 10000}`]; }
+      case 'mute': case 'unmute': {
+        const mute = s.act === 'mute';
+        if (s.strip === 'mg') { auStrip(s); return [`/config/mute/${n()}`, `i:${mute ? 1 : 0}`]; }
+        const b = base(); return [s.strip === 'dca' ? `${b}/on` : `${b}/mix/on`, `i:${mute ? 0 : 1}`];      // "on" = not muted
+      }
+      case 'custom': return oscCustom(s);
+      default: throw new Error('Choose an action');
+    }
+  }
+  // Allen & Heath MIDI: bytes sent over TCP. N = the console's MIDI base channel (0-based in the status byte).
+  const AH_SQ_NRPN = { inputChannel: 0x0000, lr: 0x0044, mix: 0x0045, group: 0x0030, matrix: 0x0055, fxSend: 0x0051, fxReturn: 0x003c, dca: 0x0100, muteGroup: 0x0200 };      // MSB << 7 | LSB, then + strip index
+  const AH_DL = { input: [0, 0x00], group: [1, 0x00], aux: [2, 0x00], matrix: [3, 0x00], dca: [4, 0x36], muteGroup: [4, 0x4e] };      // [MIDI channel offset, first note]
+  function ahBytes(s, d) {
+    const ch = clamp(Math.round(Number(d && d.midiCh) || 1), 1, 16) - 1, M = AU_MODELS[s.model], hx = (a) => a.map((b) => b.toString(16).padStart(2, '0')).join(' ');
+    switch (s.act) {
+      case 'scene': {
+        const sc = swNum(s.scene, 1, M.scenes, 'Scene number') - 1;      // Bank Select (controller 0) = scene div 128, then Program Change = scene mod 128
+        return hx([0xb0 | ch, 0x00, sc >> 7, 0xc0 | ch, sc & 0x7f]);
+      }
+      case 'mute': case 'unmute': {
+        const mute = s.act === 'mute', i = auNum(s) - 1;
+        if (M.fam === 'ahsq') {      // SQ: NRPN (MSB, LSB), data MSB 0, data LSB 1 = mute on
+          const nrpn = AH_SQ_NRPN[s.strip] + i, B = 0xb0 | ch;
+          return hx([B, 0x63, (nrpn >> 7) & 0x7f, B, 0x62, nrpn & 0x7f, B, 0x06, 0x00, B, 0x26, mute ? 1 : 0]);
+        }
+        const [co, no] = AH_DL[s.strip]; const note = no + i;      // dLive: Note On, velocity 7F = mute on, 3F = mute off
+        return hx([0x90 | (ch + co), note, mute ? 0x7f : 0x3f, note, 0x00]);
+      }
+      case 'custom': {
+        const t = auText(s.cmd, 'Type the MIDI bytes in hex, e.g. B0 00 00 C0 04'), toks = t.replace(/0x/gi, ' ').split(/[^0-9a-fA-F]+/).filter(Boolean);
+        if (!toks.length || toks.some((x) => x.length !== 2)) throw new Error('MIDI bytes are pairs of hex digits, e.g. B0 00 00 C0 04');
+        return hx(toks.map((x) => parseInt(x, 16)));
+      }
+      default: throw new Error('Choose an action');
+    }
+  }
+  function auEmber(s) {
+    return { path: auText(s.path, 'Type the Ember+ path of the parameter (as shown in an Ember+ viewer, e.g. 1.2.3)'), value: auText(s.value, 'Type the value (a number, true / false, or text)') };
+  }
+  function auTargets(s) {
+    const M = AU_MODELS[s.model];
+    if (!M) throw new Error('Choose the console type');
+    const list = s.dev === '*' || !s.dev ? liveHosts(auOf(s.model)) : S.devices.au.filter((d) => d.id === s.dev && ipOk(d.ip));
+    if (!list.length) throw new Error(s.dev === '*' || !s.dev ? `No ${M.brand} console of this type set — open Devices ▸ Audio consoles` : 'That console was removed or has no IP — open Devices');
+    return list;
+  }
+  function auLine(s) {               // what the step sends, as text (step summary)
+    const f = auYamFam(s);
+    if (f === 'yrcp') return yamLine(s);
+    if (f === 'digico') { const [a, g] = digiMsg(s); return g ? `${a} ${g.replace(/^[if]:/, '')}` : a; }
+    if (f === 'x32') { const [a, g] = x32Msg(s); return g ? `${a} ${g.replace(/^[if]:/, '')}` : a; }
+    if (f === 'ember') { const e = auEmber(s); return `${e.path} = ${e.value}`; }
+    return ahBytes(s, null).toUpperCase();
+  }
+  function expandAudio(s) {
+    const f = auYamFam(s);
+    if (!auActs(s)[s.act]) throw new Error('Choose an action');
+    let make;
+    if (f === 'yrcp') { const line = yamLine(s); make = (d) => [{ type: 'tcp', yrcp: true, host: d.ip, port: d.port, payload: line, fmt: 'text', eol: 'lf', readMs: 300 }]; }
+    else if (f === 'digico' || f === 'x32') { const [address, args] = f === 'digico' ? digiMsg(s) : x32Msg(s); make = (d) => [{ type: 'osc', host: d.ip, port: d.port, address, args }]; }
+    else if (f === 'ember') { const e = auEmber(s); make = (d) => [{ type: 'ember', host: d.ip, port: d.port, path: e.path, value: e.value, timeout: 5000 }]; }
+    else make = (d) => [{ type: 'tcp', host: d.ip, port: d.port, payload: ahBytes(s, d), fmt: 'hex', eol: 'none', readMs: 0 }];
+    return auTargets(s).map((d) => ({ host: hostName(d), steps: make(d) }));
+  }
+
   // ---- Custom devices: anything not built in. The user gives IP, port, protocol and a list of named commands.
   const CUSTOM_PROTOS = { tcp: 'TCP', udp: 'UDP', osc: 'OSC (UDP)', http: 'HTTP' };
   const customCmd = (d, cmdId) => d && d.cmds.find((c) => c.id === cmdId);
@@ -2551,6 +2730,7 @@
     if (s.type === 'companion') { const c = compStepErr(s); return [{ host: c.label || 'Companion', steps: [{ type: 'companion', conn: c.id, act: s.act, opts: s.opts || {}, timeout: 5000 }] }]; }
     if (s.type === 'switcher') return expandSwitcher(s);
     if (s.type === 'console') return expandConsole(s);
+    if (s.type === 'audio') return expandAudio(s);
     if (s.type === 'custom') return expandCustom(s);
     if (s.type === 'pjlink' && s.dev) return pjTargets(s).map((p) => ({ host: hostName(p), steps: [{ type: 'pjlink', host: p.ip, port: p.port, password: p.password, cls: s.cls, command: s.command, timeout: s.timeout }] }));
     return null;
@@ -2582,6 +2762,7 @@
         : s.type === 'vmix' ? `TCP ${S.devices.vmix.port} · ${vmixLine(s)}` : s.type === 'millumin' ? `OSC ${S.devices.mil.port} · ${lanes[0].steps.find((x) => x.type === 'osc').address}` : s.type === 'kommander' ? `WebSocket ${S.devices.kom.port} · ${komMsg(s).KommanderMsg.replace(/^KommanderMsg_/, '')}` : s.type === 'companion' ? `Companion module · ${compActName(compStepErr(s), s.act)}`
         : s.type === 'switcher' ? SW_MODELS[s.model].via
         : s.type === 'console' ? `${LX_MODELS[s.model].via} · ${lxLine(s)}`
+        : s.type === 'audio' ? `${AU_MODELS[s.model].via} · ${auLine(s)}`
         : s.type === 'custom' ? (() => { const st = lanes[0].steps[0]; return st.type === 'http' ? `${st.method} ${st.url}` : st.type === 'osc' ? `OSC ${st.port} · ${st.address}${st.args ? ' ' + st.args : ''}` : `${st.type.toUpperCase()} ${st.port} · ${String(st.payload).slice(0, 40)}`; })()
         : 'PJLink';
       return { ok: true, text: `→ ${lanes.map((l) => l.host).join(', ')}  ·  ${via}` };
@@ -2836,6 +3017,19 @@
         ${h.model === 'ma2' ? `<input type="text" data-dv="user" value="${esc(h.user)}" placeholder="User" title="grandMA2 user name (Setup ▸ Console ▸ User Profiles)" spellcheck="false" class="dv-pw"><input type="text" data-dv="pass" value="${esc(h.pass)}" placeholder="Password" title="That user's password (empty if none)" spellcheck="false" class="dv-pw">` : ''}
         ${h.model === 'ma3' ? `<input type="text" data-dv="prefix" value="${esc(h.prefix)}" placeholder="Prefix (optional)" title="The OSC prefix set in grandMA3 In & Out ▸ OSC (leave empty if none)" spellcheck="false" class="dv-pw">` : ''}
       </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
+    const auRows = D.au.map((h, n) => `
+      <div class="devrow" data-kind="au" data-n="${n}">
+        <label class="check" title="Send to this one"><input type="checkbox" data-dv="on"${h.on ? ' checked' : ''}></label>
+        <input type="text" data-dv="name" value="${esc(h.name)}" placeholder="Name" spellcheck="false" class="dv-name">
+        <input type="text" data-dv="ip" value="${esc(h.ip)}" placeholder="IP address" spellcheck="false" class="dv-ip">
+        <input type="number" data-dv="port" value="${h.port}" min="1" max="65535" title="Port (${AU_MODELS[h.model].via})" class="dv-port">
+        <button class="ibtn" data-dva="del" title="Remove">✕</button>
+      </div>
+      <div class="devrow sub" data-kind="au" data-n="${n}">
+        <select data-dv="model" aria-label="Console type">${['Yamaha', 'DiGiCo', 'Allen & Heath', 'Midas', 'Lawo'].map((b) => `<optgroup label="${esc(b)}">${Object.entries(AU_MODELS).filter(([, m]) => m.brand === b).map(([k, m]) => `<option value="${k}"${h.model === k ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+        <span class="muted small">${esc(AU_MODELS[h.model].via)}</span>
+        ${AU_MODELS[h.model].brand === 'Allen & Heath' ? `<span class="muted small">MIDI channel</span><input type="number" data-dv="midiCh" value="${h.midiCh}" min="1" max="16" title="MIDI base channel set on the console (1–16, usually 1)" class="dv-port">` : ''}
+      </div>`).join('') || '<div class="muted small pad0">None yet.</div>';
     const customHtml = D.custom.map((d, n) => `
       <div class="cdev" data-cn="${n}">
         <div class="devrow">
@@ -2922,6 +3116,18 @@
           Built from the makers' manuals and the Bitfocus Companion modules; <b>not tried on a real console yet</b>.</p>
         <div class="devres muted" data-res="lx"></div>
       </section>`)
+      + grp('audio', 'Audio consoles', count(D.au.length, 'console', 'consoles'), `
+      <section>
+        ${auRows}
+        <div class="devacts"><button class="btn small" data-dva="add" data-kind="au">＋ Add console</button><button class="btn small" data-dva="test" data-kind="au">Test connection</button></div>
+        <p class="hint"><b>Yamaha</b> CL / QL, RIVAGE PM, TF, DM3, DM7 / DM5: RCP over TCP 49280 (nothing to switch on).
+          <b>DiGiCo</b> SD and Quantum: OSC. Set the port to the <b>Rcv</b> port of a <b>DiGiCo Pad</b> device in the console's System ▸ External Control (7001 is only the example from the module's help), with this computer's IP, and load the Commands Allowed file for your console.
+          <b>Allen &amp; Heath</b> SQ, dLive, Avantis, Qu, CQ, GLD: MIDI over TCP 51325 (dLive Surface: 51328); set the MIDI channel to the console's MIDI base channel. SQ and dLive have scenes and mutes, the others scenes (plus Custom MIDI bytes for anything else).
+          <b>Midas</b> M32 / M32R: OSC on UDP 10023. Midas has not published a control protocol for Pro / Heritage / HD / Venice, so those are not here (use Custom).
+          <b>Lawo</b> mc², ruby, diamond, crystal, sapphire: Ember+ over TCP. Type the Ember+ port of your console (9000 is the usual one); each command sets one parameter by its path, which you read in an Ember+ viewer.
+          Built from the makers' protocol documents and the Bitfocus Companion modules; <b>not tried on a real console yet</b>.</p>
+        <div class="devres muted" data-res="au"></div>
+      </section>`)
       + grp('projectors', 'Projectors', count(D.pj.length, 'projector', 'projectors'), `      <section>
         <h4>PJLink projectors / displays</h4>
         ${rows('pj', D.pj, (p) => `<input type="number" data-dv="port" value="${p.port}" min="1" max="65535" title="Port" class="dv-port"><input type="text" data-dv="password" value="${esc(p.password)}" placeholder="Password" spellcheck="false" class="dv-pw">`)}
@@ -2956,8 +3162,8 @@
       + grp('companion', 'Companion modules', count(D.comp.conns.length, 'connection', 'connections'), compDevHtml());
   }
   const MEDIA_KIND_NAMES = { wodir: 'WATCHOUT director', wonode: 'WATCHOUT node', respc: 'Resolume Arena / Avenue', hivepc: 'Hive queen', vmixpc: 'vMix', milpc: 'Millumin', kompc: 'Kommander' };
-  const devDefaultName = (kind, n) => kind === 'wodir' ? (n ? `Director ${n + 1}` : 'Director') : kind === 'wonode' ? `Node ${n + 1}` : ['respc', 'vmixpc', 'milpc', 'kompc'].includes(kind) ? (['Main', 'Backup'][n] || `${kind === 'milpc' || kind === 'kompc' ? 'Computer' : 'PC'} ${n + 1}`) : kind === 'hivepc' ? (n ? `Queen ${n + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${n + 1}` : kind === 'lx' ? `Console ${n + 1}` : `Projector ${n + 1}`;
-  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, kompc: S.devices.kom.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx }[kind]);
+  const devDefaultName = (kind, n) => kind === 'wodir' ? (n ? `Director ${n + 1}` : 'Director') : kind === 'wonode' ? `Node ${n + 1}` : ['respc', 'vmixpc', 'milpc', 'kompc'].includes(kind) ? (['Main', 'Backup'][n] || `${kind === 'milpc' || kind === 'kompc' ? 'Computer' : 'PC'} ${n + 1}`) : kind === 'hivepc' ? (n ? `Queen ${n + 1}` : 'Queen') : kind === 'sw' ? `Switcher ${n + 1}` : kind === 'lx' ? `Console ${n + 1}` : kind === 'au' ? `Mixer ${n + 1}` : `Projector ${n + 1}`;
+  const devList = (kind) => ({ wodir: S.devices.wo.directors, wonode: S.devices.wo.nodes, respc: S.devices.res.pcs, hivepc: S.devices.hive.queens, vmixpc: S.devices.vmix.pcs, milpc: S.devices.mil.pcs, kompc: S.devices.kom.pcs, pj: S.devices.pj, sw: S.devices.sw, lx: S.devices.lx, au: S.devices.au }[kind]);
   function devChanged() { scheduleSave(); refreshDeviceHints(); monDevicesChanged(); }
   let hintTimer = 0;
   function refreshDeviceHints() {      // re-draw open step editors so their "→ where it goes" lines follow the Devices settings
@@ -2978,9 +3184,9 @@
           ...(Wd.http ? [{ host: tag(h, 'WO7'), steps: [{ type: 'http', method: 'GET', url: `http://${h.ip}:3019/info`, headers: '', body: '' }] }] : [])]);
       } else if (kind === 'pj') {
         lanes = expandDeviceStep({ type: 'pjlink', dev: '*', cls: '1', command: 'POWR ?' });
-      } else if (kind === 'sw' || kind === 'lx' || kind === 'vmix' || kind === 'kom') {
-        const list = liveHosts(kind === 'lx' ? S.devices.lx : kind === 'vmix' ? S.devices.vmix.pcs : kind === 'kom' ? S.devices.kom.pcs : S.devices.sw);
-        if (!list.length) throw new Error(kind === 'lx' ? 'Add a console with an IP first' : kind === 'vmix' ? 'Add a vMix PC with an IP first' : kind === 'kom' ? 'Add a Kommander computer with an IP first' : 'Add a switcher with an IP first');
+      } else if (kind === 'sw' || kind === 'lx' || kind === 'au' || kind === 'vmix' || kind === 'kom') {
+        const list = liveHosts(kind === 'lx' ? S.devices.lx : kind === 'au' ? S.devices.au : kind === 'vmix' ? S.devices.vmix.pcs : kind === 'kom' ? S.devices.kom.pcs : S.devices.sw);
+        if (!list.length) throw new Error(kind === 'lx' || kind === 'au' ? 'Add a console with an IP first' : kind === 'vmix' ? 'Add a vMix PC with an IP first' : kind === 'kom' ? 'Add a Kommander computer with an IP first' : 'Add a switcher with an IP first');
         const res = await window.native.monCheck({ devices: list.map((d) => ({ key: d.id, kind, model: d.model, ip: d.ip, port: kind === 'vmix' ? S.devices.vmix.port : kind === 'kom' ? S.devices.kom.port : d.port, user: d.user, password: d.pass })), timeout: 2500 });
         const bad = res.filter((r) => !r.cmd);
         out.innerHTML = res.map((r) => { const d = list.find((x) => x.id === r.key); return `<div class="${r.cmd ? '' : 'bad'}">${r.cmd ? '✓' : '✗'} ${esc(hostName(d))}: ${esc(r.detail || '')}</div>`; }).join('');
@@ -3021,8 +3227,8 @@
       const t = e.target;
       if (t.dataset.dv && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
         const row = t.closest('.devrow'), h = devList(row.dataset.kind)[Number(row.dataset.n)];
-        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : row.dataset.kind === 'lx' ? LX_MODELS[h.model].port : 4352;
-        h[t.dataset.dv] = t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : t.dataset.dv === 'ip' ? t.value.trim() : t.dataset.dv === 'prefix' ? t.value.replace(/[^\w-]/g, '') : t.value;
+        const dport = row.dataset.kind === 'sw' ? SW_MODELS[h.model].port : row.dataset.kind === 'lx' ? LX_MODELS[h.model].port : row.dataset.kind === 'au' ? AU_MODELS[h.model].port : 4352;
+        h[t.dataset.dv] = t.dataset.dv === 'midiCh' ? clamp(Math.round(Number(t.value) || 1), 1, 16) : t.dataset.dv === 'port' ? clamp(Math.round(Number(t.value) || dport), 1, 65535) : t.dataset.dv === 'ip' ? t.value.trim() : t.dataset.dv === 'prefix' ? t.value.replace(/[^\w-]/g, '') : t.value;
         devChanged();
       } else if (t.dataset.role === 'pjscanpw') { PJSCAN.pw = t.value;
       } else if (t.dataset.cd && t.type !== 'checkbox' && t.tagName !== 'SELECT') {        // custom device fields
@@ -3061,7 +3267,7 @@
         renderDevices(); devChanged();
       }
       else if (t.dataset.dv === 'model') {          // switcher / console type: keep a port the user typed, else use the new type's port
-        const row = t.closest('.devrow'), MODELS = row.dataset.kind === 'lx' ? LX_MODELS : SW_MODELS, h = devList(row.dataset.kind)[Number(row.dataset.n)];
+        const row = t.closest('.devrow'), MODELS = row.dataset.kind === 'lx' ? LX_MODELS : row.dataset.kind === 'au' ? AU_MODELS : SW_MODELS, h = devList(row.dataset.kind)[Number(row.dataset.n)];
         if (!MODELS[t.value]) return;
         if (h.port === MODELS[h.model].port) h.port = MODELS[t.value].port;
         h.model = t.value; renderDevices(); devChanged();
@@ -3168,6 +3374,7 @@
         if (kind === 'pj') Object.assign(h, { port: 4352, password: '' });
         if (kind === 'sw') { const last = list[list.length - 1], model = last ? last.model : 'em'; Object.assign(h, { model, port: SW_MODELS[model].port }); }
         if (kind === 'lx') { const last = list[list.length - 1], model = last ? last.model : 'ma3'; Object.assign(h, { model, port: LX_MODELS[model].port, user: 'administrator', pass: 'admin', prefix: '' }); }
+        if (kind === 'au') { const last = list[list.length - 1], model = last ? last.model : 'ycl'; Object.assign(h, { model, port: AU_MODELS[model].port, midiCh: last ? last.midiCh : 1 }); }
         list.push(h);
       } else if (act === 'del') {
         const row = b.closest('.devrow'); devList(row.dataset.kind).splice(Number(row.dataset.n), 1);
@@ -3179,9 +3386,9 @@
   }
 
   // ================================================================== markers (command sequences)
-  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', kommander: 'Kommander', companion: 'Companion', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
-  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', kommander: 'Kommander media server command', companion: 'Companion module action', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
-  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'kommander', 'companion', 'switcher', 'console', 'custom'];
+  const TYPE_LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', kommander: 'Kommander', companion: 'Companion', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', audio: 'Audio', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', deckpage: 'Deck page', schedule: 'Schedule', freset: 'Reset faders' };
+  const STEP_MENU = { watchout: 'WATCHOUT command', resolume: 'Resolume command', hive: 'Hive media player command', vmix: 'vMix command', millumin: 'Millumin command', kommander: 'Kommander media server command', companion: 'Companion module action', pjlink: 'PJLink command', switcher: 'Video switcher command', console: 'Lighting console command', audio: 'Audio console command', custom: 'Custom device command', osc: 'OSC message', tcp: 'TCP command', udp: 'UDP command', http: 'HTTP request', wait: 'Wait / delay', cue: 'Go to a cue', transport: 'Transport (play / pause / stop)', page: 'Go to a Surface page', deckpage: 'Stream Deck page (next / previous / go to)', schedule: 'Pause / resume the schedule', freset: 'Reset faders / knobs to their default' };
+  const DEVICE_TYPES = ['watchout', 'resolume', 'hive', 'vmix', 'millumin', 'kommander', 'companion', 'switcher', 'console', 'audio', 'custom'];
   const STEP_DEFAULTS = {
     udp: { host: '127.0.0.1', port: 7000, payload: '', fmt: 'text', eol: 'none' },
     tcp: { host: '127.0.0.1', port: 5000, payload: '', fmt: 'text', eol: 'crlf', readMs: 0 },
@@ -3197,6 +3404,7 @@
     companion: { conn: '', act: '', opts: {} },
     switcher: { model: 'em', dev: '*', act: 'preset', num: 1, region: 'pvw', screen: 'S1', screens: '', name: '', inp: 1, out: 1, ms: 0, toggle: '1', cueop: '0', dtype: '0', path: '', value: '', method: '', params: '', cmd: '', scr: 1, lvl: 100, dmode: '0', pat: '', kelvin: 6500, verb: 'GET', scrname: '' },
     console: { model: 'ma3', dev: '*', act: 'go', page: 1, num: 1, cue: '1', lvl: 100, toggle: '1', cmd: '' },
+    audio: { model: 'ycl', dev: '*', act: 'scene', strip: 'InCh', num: 1, lvl: 0, scene: '1', bank: 'a', cmd: '', path: '', value: '' },
     custom: { dev: '', cmd: '' },
     wait: { ms: 1000 },
     cue: { cueId: '' },
@@ -3302,6 +3510,17 @@
       ['lvl', 'Level (0–100 %)', 'number', null, (s) => ['fader', 'gm', 'exec'].includes(s.act)],
       ['toggle', 'Set', 'sel', { 1: 'On', 0: 'Off' }, (s) => s.act === 'flash' || s.act === 'dbo'],
       ['cmd', (s) => (lxFam(s) === 'mq' ? 'OSC address + value (/pb/1/go, /pb/2 50) or a ChamSys remote command (1,50L)' : lxFam(s) === 'titan' ? 'WebAPI path (e.g. script/2/CueLists/Play?handle_userNumber=1)' : lxFam(s) === 'onyx' ? 'Telnet command (e.g. GQL 14, GTQ 14,3)' : 'Command line, as typed on the console (e.g. Go+ Sequence 1)'), 'text', null, (s) => s.act === 'custom']],
+    audio: [['model', 'Console type', 'sel', () => Object.fromEntries(Object.entries(AU_MODELS).map(([k, m]) => [k, m.name]))],
+      ['dev', 'Send to', 'sel', (s) => Object.assign({ '*': `All ${(AU_MODELS[s.model] || {}).short || ''} consoles (${liveHosts(auOf(s.model)).length})` }, Object.fromEntries(auOf(s.model).map((d) => [d.id, d.name || d.ip || 'Console'])))],
+      ['act', 'Action', 'sel', (s) => auActs(s)],
+      ['scene', (s) => (/^(ypm|ydm7)$/.test(auFam(s)) ? 'Scene number (e.g. 5 or 5.00)' : 'Scene number'), 'text', null, (s) => s.act === 'scene'],
+      ['bank', 'Scene bank', 'sel', { a: 'A', b: 'B' }, (s) => s.act === 'scene' && /^(ytf|ydm3|ydm7)$/.test(auFam(s))],
+      ['strip', 'Control', 'sel', (s) => Object.fromEntries(Object.entries(auStrips(s)).map(([k, v]) => [k, v[0]])), (s) => ['level', 'mute', 'unmute'].includes(s.act)],
+      ['num', (s) => (s.act === 'snaprecall' ? 'Snapshot number (the console\'s own index)' : s.act === 'macro' ? 'Macro button' : /^(scene|snippet|cue)$/.test(s.act) ? (s.act === 'scene' ? 'Scene number (0–99)' : s.act === 'snippet' ? 'Snippet number (0–99)' : 'Cue number (0–99)') : ((auStrips(s)[s.strip] || [])[0] || 'Number').replace(/ \(.*$/, '') + ' number'), 'number', null, (s) => ['level', 'mute', 'unmute', 'snaprecall', 'macro'].includes(s.act) || (auFam(s) === 'x32' && ['scene', 'snippet', 'cue'].includes(s.act))],
+      ['lvl', 'Level (dB, −100 = off)', 'number', null, (s) => s.act === 'level'],
+      ['cmd', (s) => (auFam(s) === 'digico' || auFam(s) === 'x32' ? 'OSC address + value (e.g. /ch/01/mix/fader 0.75; f:-20 sends a decimal, i:3 a whole number)' : /^ah/.test(auFam(s)) ? 'MIDI bytes in hex (e.g. B0 00 00 C0 04)' : 'RCP line (e.g. set MIXER:Current/InCh/Fader/On 0 0 1)'), 'text', null, (s) => s.act === 'custom'],
+      ['path', 'Ember+ path (e.g. 1.2.3, from an Ember+ viewer)', 'text', null, (s) => s.act === 'set'],
+      ['value', 'Value (a number, true / false, or text)', 'text', null, (s) => s.act === 'set']],
     custom: [['dev', 'Device', 'sel', () => Object.assign({ '': S.devices.custom.length ? '— choose a device —' : '— add one in Devices ▸ Custom —' }, Object.fromEntries(S.devices.custom.map((d) => [d.id, `${d.name || d.ip || 'Device'} · ${CUSTOM_PROTOS[d.proto]}`])))],
       ['cmd', 'Command', 'sel', (s) => { const d = S.devices.custom.find((x) => x.id === s.dev); return Object.assign({ '': d && d.cmds.length ? '— choose a command —' : '— no commands on this device yet —' }, Object.fromEntries((d ? d.cmds : []).map((c) => [c.id, c.name || c.data.slice(0, 30) || 'Command']))); }, (s) => !!s.dev]],
     wait: [['ms', 'Wait (ms)', 'number']],
@@ -3434,6 +3653,69 @@
       ...pjSec('Release & clear', [onp('Clear programmer (CLRCLR)', { act: 'clear' }), onp('Release all cue lists (RAQL)', { act: 'relall' }), onp('Release all cue lists, dimmer first (RAQLDF)', { act: 'reldf' }),
         onp('Release all cue lists and overrides (RAQLO)', { act: 'relallo' }), onp('Release all overrides (RAO)', { act: 'relov' }), onp('Custom Telnet command (GQL 1)', { act: 'custom', cmd: 'GQL 1' })]) ] }
   ];
+  // ---- Audio console presets (they only show for consoles added in Devices ▸ Audio consoles)
+  const AU_UNTESTED = 'From the maker’s protocol document and the Bitfocus Companion module. Not tried on a real console yet.';
+  const aup = (model, base) => (name, o) => ({ name, step: { type: 'audio', ...STEP_DEFAULTS.audio, model, dev: '*', ...(base || {}), ...o } });
+  const yamPresets = (model) => {
+    const p = aup(model), S0 = AU_STRIPS[AU_MODELS[model].fam], has = (k) => !!S0[k];
+    return [
+      ...pjSec('Scenes', [1, 2, 3, 5, 10].map((n) => p(`Recall scene ${n}`, { act: 'scene', scene: String(n) }))),
+      ...pjSec('Input channel 1', [p('Fader → 0 dB', { act: 'level', strip: 'InCh', num: 1, lvl: 0 }), p('Fader → −10 dB', { act: 'level', strip: 'InCh', num: 1, lvl: -10 }), p('Fader → off (−∞)', { act: 'level', strip: 'InCh', num: 1, lvl: -100 }),
+        p('Mute', { act: 'mute', strip: 'InCh', num: 1 }), p('Unmute', { act: 'unmute', strip: 'InCh', num: 1 })]),
+      ...pjSec('Mix 1', [p('Fader → 0 dB', { act: 'level', strip: 'Mix', num: 1, lvl: 0 }), p('Fader → off (−∞)', { act: 'level', strip: 'Mix', num: 1, lvl: -100 }), p('Mute', { act: 'mute', strip: 'Mix', num: 1 }), p('Unmute', { act: 'unmute', strip: 'Mix', num: 1 })]),
+      ...(has('DCA') ? pjSec('DCA 1', [p('Fader → 0 dB', { act: 'level', strip: 'DCA', num: 1, lvl: 0 }), p('Fader → off (−∞)', { act: 'level', strip: 'DCA', num: 1, lvl: -100 }), p('Mute', { act: 'mute', strip: 'DCA', num: 1 }), p('Unmute', { act: 'unmute', strip: 'DCA', num: 1 })]) : []),
+      ...pjSec('Mute groups', [p('Mute group 1 ON (muted)', { act: 'mute', strip: 'mg', num: 1 }), p('Mute group 1 OFF', { act: 'unmute', strip: 'mg', num: 1 }), p('Custom RCP line (channel 1 ON)', { act: 'custom', cmd: 'set MIXER:Current/InCh/Fader/On 0 0 1' })])];
+  };
+  const digiPresets = () => {
+    const p = aup('dsd', { strip: 'Input_Channels' });
+    return [
+      ...pjSec('Snapshots', [p('Fire next snapshot', { act: 'snapnext' }), p('Fire previous snapshot', { act: 'snapprev' }), p('Recall snapshot 1', { act: 'snaprecall', num: 1 })]),
+      ...pjSec('Input channel 1', [p('Fader → 0 dB', { act: 'level', num: 1, lvl: 0 }), p('Fader → −10 dB', { act: 'level', num: 1, lvl: -10 }), p('Fader → off (−∞)', { act: 'level', num: 1, lvl: -100 }), p('Mute', { act: 'mute', num: 1 }), p('Unmute', { act: 'unmute', num: 1 })]),
+      ...pjSec('Aux output 1', [p('Fader → 0 dB', { act: 'level', strip: 'Aux_Outputs', num: 1, lvl: 0 }), p('Mute', { act: 'mute', strip: 'Aux_Outputs', num: 1 }), p('Unmute', { act: 'unmute', strip: 'Aux_Outputs', num: 1 })]),
+      ...pjSec('Macros', [p('Press macro button 1', { act: 'macro', num: 1 }), p('Custom OSC (input 1 fader to −20 dB, f: = decimal)', { act: 'custom', cmd: '/Input_Channels/1/fader f:-20' })])];
+  };
+  const ahScenes = (p) => pjSec('Scenes', [1, 2, 3, 5, 10].map((n) => p(`Recall scene ${n}`, { act: 'scene', scene: String(n) })));
+  const sqPresets = () => {
+    const p = aup('asq', { strip: 'inputChannel' });
+    return [...ahScenes(p),
+      ...pjSec('Mutes', [p('Mute input channel 1', { act: 'mute', num: 1 }), p('Unmute input channel 1', { act: 'unmute', num: 1 }), p('Mute LR', { act: 'mute', strip: 'lr', num: 1 }), p('Unmute LR', { act: 'unmute', strip: 'lr', num: 1 }),
+        p('Mute aux mix 1', { act: 'mute', strip: 'mix', num: 1 }), p('Unmute aux mix 1', { act: 'unmute', strip: 'mix', num: 1 }), p('Mute DCA 1', { act: 'mute', strip: 'dca', num: 1 }), p('Unmute DCA 1', { act: 'unmute', strip: 'dca', num: 1 }),
+        p('Mute group 1 ON', { act: 'mute', strip: 'muteGroup', num: 1 }), p('Mute group 1 OFF', { act: 'unmute', strip: 'muteGroup', num: 1 })]),
+      ...pjSec('Other', [p('Custom MIDI bytes (recall scene 5)', { act: 'custom', cmd: 'B0 00 00 C0 04' })])];
+  };
+  const dlPresets = () => {
+    const p = aup('adl', { strip: 'input' });
+    return [...ahScenes(p),
+      ...pjSec('Mutes', [p('Mute input 1', { act: 'mute', num: 1 }), p('Unmute input 1', { act: 'unmute', num: 1 }), p('Mute group 1', { act: 'mute', strip: 'group', num: 1 }), p('Unmute group 1', { act: 'unmute', strip: 'group', num: 1 }),
+        p('Mute aux 1', { act: 'mute', strip: 'aux', num: 1 }), p('Unmute aux 1', { act: 'unmute', strip: 'aux', num: 1 }), p('Mute DCA 1', { act: 'mute', strip: 'dca', num: 1 }), p('Unmute DCA 1', { act: 'unmute', strip: 'dca', num: 1 }),
+        p('Mute group (mute master) 1 ON', { act: 'mute', strip: 'muteGroup', num: 1 }), p('Mute group 1 OFF', { act: 'unmute', strip: 'muteGroup', num: 1 })]),
+      ...pjSec('Other', [p('Custom MIDI bytes (recall scene 5)', { act: 'custom', cmd: 'B0 00 00 C0 04' })])];
+  };
+  const ahMinPresets = () => { const p = aup('aav'); return [...ahScenes(p), ...pjSec('Other', [p('Custom MIDI bytes (recall scene 5)', { act: 'custom', cmd: 'B0 00 00 C0 04' })])]; };
+  const x32Presets = () => {
+    const p = aup('m32', { strip: 'ch' });
+    return [
+      ...pjSec('Scenes and cues', [p('Load scene 1', { act: 'scene', num: 1 }), p('Load scene 2', { act: 'scene', num: 2 }), p('Load scene 3', { act: 'scene', num: 3 }), p('Load snippet 1', { act: 'snippet', num: 1 }), p('Go to cue 1', { act: 'cue', num: 1 })]),
+      ...pjSec('Input channel 1', [p('Fader → 0 dB', { act: 'level', num: 1, lvl: 0 }), p('Fader → −10 dB', { act: 'level', num: 1, lvl: -10 }), p('Fader → off (−∞)', { act: 'level', num: 1, lvl: -100 }), p('Mute', { act: 'mute', num: 1 }), p('Unmute', { act: 'unmute', num: 1 })]),
+      ...pjSec('Main LR, buses, DCAs', [p('Main LR fader → 0 dB', { act: 'level', strip: 'st', num: 1, lvl: 0 }), p('Main LR fader → off (−∞)', { act: 'level', strip: 'st', num: 1, lvl: -100 }), p('Mute main LR', { act: 'mute', strip: 'st', num: 1 }), p('Unmute main LR', { act: 'unmute', strip: 'st', num: 1 }),
+        p('Mute mix bus 1', { act: 'mute', strip: 'bus', num: 1 }), p('Unmute mix bus 1', { act: 'unmute', strip: 'bus', num: 1 }), p('Mute DCA 1', { act: 'mute', strip: 'dca', num: 1 }), p('Unmute DCA 1', { act: 'unmute', strip: 'dca', num: 1 }),
+        p('Mute group 1 ON', { act: 'mute', strip: 'mg', num: 1 }), p('Mute group 1 OFF', { act: 'unmute', strip: 'mg', num: 1 })]),
+      ...pjSec('Other', [p('Custom OSC (channel 1 fader to 0.75 = 0 dB)', { act: 'custom', cmd: '/ch/01/mix/fader 0.75' })])];
+  };
+  const AUDIO_PRESETS = [
+    { group: 'Yamaha CL / QL (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' RCP lines over TCP 49280. Numbers are the ones on the console (channel 1 = CH 1). Levels are in dB.', items: yamPresets('ycl') },
+    { group: 'Yamaha RIVAGE PM (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' RCP over TCP 49280. Scenes go out as text like 5.00.', items: yamPresets('ypm') },
+    { group: 'Yamaha TF (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' RCP over TCP 49280. TF scenes live in bank A or B (set Scene bank).', items: yamPresets('ytf') },
+    { group: 'Yamaha DM3 (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' RCP over TCP 49280. DM3 scenes live in bank A or B (set Scene bank).', items: yamPresets('ydm3') },
+    { group: 'Yamaha DM7 / DM5 (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' RCP over TCP 49280. Scenes go out as text like 5.00, bank A or B.', items: yamPresets('ydm7') },
+    { group: 'DiGiCo SD / Quantum (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' OSC to the console’s Rcv port (External Control ▸ DiGiCo Pad). The snapshot number is the console’s own index; check it on the first try.', items: digiPresets() },
+    { group: 'Allen & Heath SQ (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' MIDI over TCP 51325 (set the MIDI channel in Devices to the console’s base channel).', items: sqPresets() },
+    { group: 'Allen & Heath dLive (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' MIDI over TCP (MixRack 51325, Surface 51328). Mutes are mono channels only.', items: dlPresets() },
+    { group: 'Allen & Heath Avantis / Qu / CQ / GLD (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' Scenes only; use Custom MIDI bytes for anything else, from the maker’s MIDI protocol PDF. Qu and CQ have 100 scenes.', items: ahMinPresets() },
+    { group: 'Midas M32 (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' OSC on UDP 10023, the same commands as the Behringer X32.', items: x32Presets() },
+    { group: 'Lawo mc² / ruby / diamond / crystal / sapphire (uses Devices ▸ Audio consoles)', note: AU_UNTESTED + ' Ember+: type the path of the parameter (as shown in an Ember+ viewer) and the value. A new step stays empty until you do.',
+      items: [aup('lmc')('Set a parameter (type its path and value)', { act: 'set' })] }
+  ];
   const BUILTIN_PRESETS = [
     { group: 'WATCHOUT 6 · WO6 commands (uses Devices)', note: 'WO6 protocol on the director, TCP 3040. Timelines and control cues by name. Works whatever is ticked in Devices.', items: [
       wo6('Run Timeline', { act: 'run' }), wo6('Halt Timeline', { act: 'halt' }), wo6('Kill Timeline (stop + reset)', { act: 'kill' }),
@@ -3511,6 +3793,7 @@
       ...pjSec('Sequences', [{ name: 'Plan 1, wait 2 s, plan 2', steps: [{ type: 'kommander', ...STEP_DEFAULTS.kommander, act: 'plan', num: 1 }, { type: 'wait', ms: 2000 }, { type: 'kommander', ...STEP_DEFAULTS.kommander, act: 'plan', num: 2 }] }]) ] },
     ...SWITCHER_PRESETS,
     ...LIGHTING_PRESETS,
+    ...AUDIO_PRESETS,
     { group: 'PJLink projectors (uses Devices)', note: 'Every PJLink class 1 and class 2 command. Goes to every projector ticked in Devices ▸ Projectors (pick one projector in the step to send to just that one). Input numbers: 1x RGB, 2x Video, 3x Digital, 4x Storage, 5x Network; which socket is which depends on the projector. Class 2 needs a class 2 projector (“PJLink class?” tells you). Answers to “?” commands show in the step result and the log.', items: [
       ...pjSec('Power & shutter', [
       pj('Power on', 'POWR 1'), pj('Power off (standby)', 'POWR 0'),
@@ -3830,6 +4113,7 @@
     vmix: { recstart: 'recstop', recstop: 'recstart', strstart: 'strstop', strstop: 'strstart', extstart: 'extstop', extstop: 'extstart', mcstart: 'mcstop', mcstop: 'mcstart', plstart: 'plstop', plstop: 'plstart',
       ovin: 'ovout', ovout: 'ovin', audioon: 'audiooff', audiooff: 'audioon', masteron: 'masteroff', masteroff: 'masteron', play: 'pause', pause: 'play', cdstart: 'cdstop', cdstop: 'cdstart', scriptstart: 'scriptstop', scriptstop: 'scriptstart' },
     kommander: { outon: 'outoff', outoff: 'outon', play: 'pause', pause: 'play' },
+    audio: { mute: 'unmute', unmute: 'mute' },
     millumin: { col: 'colstop', colstop: 'col', play: 'pause', pause: 'play', mstart: 'mstop', mstop: 'mstart', fson: 'fsoff', fsoff: 'fson', tcon: 'tcoff', tcoff: 'tcon', wson: 'wsoff', wsoff: 'wson' } };
   const pairOn = (st) => ({ mute: 1, lock: 1, tpat: 1, run: 1, plplay: 1, recstart: 1, strstart: 1, extstart: 1, mcstart: 1, plstart: 1, ovin: 1, audioon: 1, masteron: 1, play: 1, cdstart: 1, scriptstart: 1, col: 1, mstart: 1, fson: 1, tcon: 1, wson: 1, outon: 1 })[st.act] === 1;      // the first of each pair is the ON side
   const isPair = (st) => !!(PAIR_ACTS[st.type] && PAIR_ACTS[st.type][st.act]) && (st.type !== 'switcher' || ((swFam(st) === 'lw3' && /mute|lock/.test(st.act)) || (swFam(st) === 'coex' && /^tpat|^tpoff/.test(st.act))));
@@ -3844,6 +4128,7 @@
       case 'watchout': return st.act === 'setinput' || isPair(st);
       case 'switcher': return hasSet(st) || isPair(st) || hasNormal(st);
       case 'console': return st.act === 'flash' || st.act === 'dbo' || hasLevel(st);
+      case 'audio': return isPair(st) || st.act === 'level';
       case 'resolume': return RES_VALUE_ACTS.includes(st.act) || /bypass|solo/.test(st.act);
       case 'hive': return ['intensity', 'speed', 'volume', 'mix', 'param', 'master', 'plseek', 'pluse', 'tcuse'].includes(st.act) || isPair(st);
       case 'vmix': return VMIX_VALUE_ACTS.includes(st.act) || isPair(st);
@@ -3853,8 +4138,8 @@
     }
   }
   // Insert preset categories, by hardware type (same names as the Devices sections where they exist). Grouping only: the presets themselves are unchanged.
-  const PRESET_CATS = ['My presets', 'Companion modules', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Control and generic'];
-  const presetCat = (title) => (/^Companion · /.test(title) ? 'Companion modules' : /^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue|WyreStorm)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : 'Control and generic');
+  const PRESET_CATS = ['My presets', 'Companion modules', 'Media servers', 'Video switchers and scalers', 'LED processors', 'Projectors', 'Lighting consoles', 'Audio consoles', 'Control and generic'];
+  const presetCat = (title) => (/^Companion · /.test(title) ? 'Companion modules' : /^WATCHOUT|^Resolume|^Hive|^vMix|^Millumin|^Kommander/.test(title) ? 'Media servers' : /^(Analog Way|Barco|IDK|Lightware|PixelHue|WyreStorm)/.test(title) ? 'Video switchers and scalers' : /^NovaStar/.test(title) ? 'LED processors' : /^PJLink/.test(title) ? 'Projectors' : /^(grandMA|ChamSys|Avolites)/.test(title) ? 'Lighting consoles' : /^(Yamaha|DiGiCo|Allen & Heath|Midas|Lawo)/.test(title) ? 'Audio consoles' : 'Control and generic');
   // Insert preset only offers device presets for gear that is added in Devices (Edgar 2026-12-18); others (OSC, cues, pages…) always show.
   // Switchers and consoles match by protocol family, so a LivePremier preset also shows for a Zenith.
   let presetAllGear = false;      // tests that check preset groups turn the filter off
@@ -3871,6 +4156,7 @@
       case 'pjlink': return D.pj.length > 0;
       case 'switcher': return D.sw.some((x) => fam(SW_MODELS, x.model) === fam(SW_MODELS, st.model));
       case 'console': return D.lx.some((x) => fam(LX_MODELS, x.model) === fam(LX_MODELS, st.model));
+      case 'audio': return D.au.some((x) => fam(AU_MODELS, x.model) === fam(AU_MODELS, st.model));
       default: return true;
     }
   }
@@ -3948,7 +4234,7 @@
       if (m) { const k = m[1].toUpperCase(), v = m[2]; if (/^(POWR|FREZ)$/.test(k) && v === '1') c.command = k + ' 0'; else if (k === 'AVMT' && /^[123]1$/.test(v)) c.command = k + ' ' + v[0] + '0'; }
       return c;
     }
-    if (['switcher', 'console', 'watchout', 'hive', 'resolume'].includes(st.type) && toggleSuited(st)) return Object.assign(withToggleValue([c], '0')[0], { of: c.of });
+    if (['switcher', 'console', 'audio', 'watchout', 'hive', 'resolume'].includes(st.type) && toggleSuited(st)) return Object.assign(withToggleValue([c], '0')[0], { of: c.of });
     return c;
   }
   function syncOff(it) {
@@ -4052,6 +4338,7 @@
         if (ctx.edited) ctx.edited(e, s);
         if (s.type === 'switcher' && t.dataset.sf === 'model') { s.dev = '*'; if (!swActs(s)[s.act]) s.act = Object.keys(swActs(s))[0]; }
         if (s.type === 'console' && t.dataset.sf === 'model') { s.dev = '*'; if (!lxActs(s)[s.act]) s.act = Object.keys(lxActs(s))[0]; }
+        if (s.type === 'audio' && t.dataset.sf === 'model') { s.dev = '*'; if (!auActs(s)[s.act]) s.act = Object.keys(auActs(s))[0]; if (!auStrips(s)[s.strip]) s.strip = Object.keys(auStrips(s))[0] || ''; }
         if (s.type === 'companion') {
           if (t.dataset.sf === 'conn') { s.act = ''; s.opts = {}; }
           else if (t.dataset.sf === 'act') { const st = COMP.st[s.conn], a = st && st.actions.find((x) => x.id === s.act); s.opts = a ? window.SCComp.defaults(a.options) : {}; }
@@ -5349,6 +5636,7 @@
     D.hive.queens.forEach((h) => out.push({ key: 'hive:' + h.id, kind: 'hive', group: 'Hive', name: h.name || 'Hive queen', ip: h.ip, port: D.hive.port }));
     D.sw.forEach((h) => out.push({ key: 'sw:' + h.id, kind: 'sw', group: SW_MODELS[h.model].short, model: h.model, name: h.name || SW_MODELS[h.model].short, ip: h.ip, port: h.port }));
     D.lx.forEach((h) => out.push({ key: 'lx:' + h.id, kind: 'lx', group: LX_MODELS[h.model].short, model: h.model, name: h.name || LX_MODELS[h.model].short, ip: h.ip, port: h.port, user: h.user, password: h.pass }));
+    D.au.forEach((h) => out.push({ key: 'au:' + h.id, kind: 'au', group: AU_MODELS[h.model].brand, model: h.model, name: h.name || AU_MODELS[h.model].short, ip: h.ip, port: h.port }));
     D.custom.forEach((h) => out.push({ key: 'cu:' + h.id, kind: 'custom', group: 'Custom', proto: h.proto, name: h.name || 'Custom device', ip: h.ip, port: h.port }));
     return out;
   }
@@ -5468,7 +5756,7 @@
   const DMAP = { sel: '', filter: 'all', q: '', tab: 'status', msg: {} };
   let dmSetNode = null;
   const dmSetEl = () => dmSetNode || (dmSetNode = Object.assign(document.createElement('div'), { className: 'dmset' }));
-  const DM_LIST = { wodir: ['wodir', () => S.devices.wo.directors], wonode: ['wonode', () => S.devices.wo.nodes], respc: ['respc', () => S.devices.res.pcs], hive: ['hivepc', () => S.devices.hive.queens], vmix: ['vmixpc', () => S.devices.vmix.pcs], mil: ['milpc', () => S.devices.mil.pcs], kom: ['kompc', () => S.devices.kom.pcs], pj: ['pj', () => S.devices.pj], sw: ['sw', () => S.devices.sw], lx: ['lx', () => S.devices.lx], custom: ['custom', () => S.devices.custom] };
+  const DM_LIST = { wodir: ['wodir', () => S.devices.wo.directors], wonode: ['wonode', () => S.devices.wo.nodes], respc: ['respc', () => S.devices.res.pcs], hive: ['hivepc', () => S.devices.hive.queens], vmix: ['vmixpc', () => S.devices.vmix.pcs], mil: ['milpc', () => S.devices.mil.pcs], kom: ['kompc', () => S.devices.kom.pcs], pj: ['pj', () => S.devices.pj], sw: ['sw', () => S.devices.sw], lx: ['lx', () => S.devices.lx], au: ['au', () => S.devices.au], custom: ['custom', () => S.devices.custom] };
   function dmProto(d) {
     const D = S.devices;
     switch (d.kind) {
@@ -5480,6 +5768,7 @@
       case 'pj': return 'PJLink';
       case 'sw': return SW_MODELS[d.model] ? SW_MODELS[d.model].short : 'Switcher';
       case 'lx': return LX_MODELS[d.model] ? LX_MODELS[d.model].short : 'Console';
+      case 'au': return AU_MODELS[d.model] ? AU_MODELS[d.model].short : 'Audio console';
       default: return (CUSTOM_PROTOS[d.proto] || 'Custom').toString();
     }
   }
@@ -5606,7 +5895,7 @@
     if (d && DMAP.tab === 'settings') dmSettings(d);
   }
   // Print / Save PDF (Edgar 2026-12-18): landscape IP patch sheet with the show details, then the map diagram (renderer/devprint.js)
-  const DM_SECT = { wodir: 'Media servers', wonode: 'Media servers', respc: 'Media servers', hive: 'Media servers', vmix: 'Media servers', mil: 'Media servers', kom: 'Media servers', sw: 'Video switchers', lx: 'Lighting consoles', pj: 'Projectors', custom: 'Custom' };
+  const DM_SECT = { wodir: 'Media servers', wonode: 'Media servers', respc: 'Media servers', hive: 'Media servers', vmix: 'Media servers', mil: 'Media servers', kom: 'Media servers', sw: 'Video switchers', lx: 'Lighting consoles', au: 'Audio consoles', pj: 'Projectors', custom: 'Custom' };
   const DM_TYPE = { wodir: 'WATCHOUT director', wonode: 'WATCHOUT node', respc: 'Resolume Arena / Avenue', hive: 'Hive queen', vmix: 'vMix', mil: 'Millumin', kom: 'Kommander', pj: 'Projector (PJLink)', custom: 'Custom device' };
   const dmPrintS = (c) => ({ ok: 'ok', warn: 'warn', off: 'err', na: 'na' })[c] || 'na';
   async function dmPrintData(pdf) {
@@ -5618,7 +5907,7 @@
       const port = d.kind === 'wodir' ? (S.devices.wo.proto === 'wo6' ? 3040 : 3019) : d.kind === 'wonode' ? 3017 : d.port;
       grp[1].push(Object.assign({ n: d.name, t: DM_TYPE[d.kind] || d.group, sub: dmProto(d), ip: d.ip, p: port ? String(port) : '', note: (dmHost(d) || {}).note || '' }, pt(byKey[d.key] || { cls: 'wait', text: 'Not checked' })));
     }
-    const order = ['Timecode and control in', 'Media servers', 'Video switchers', 'Lighting consoles', 'Projectors', 'Custom'];
+    const order = ['Timecode and control in', 'Media servers', 'Video switchers', 'Lighting consoles', 'Audio consoles', 'Projectors', 'Custom'];
     groups.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
     const info = await (window.native.about ? window.native.about() : Promise.resolve({})).catch(() => ({}));
     const url = E.remote && E.remote.ok && E.remote.urls && E.remote.urls[0] ? E.remote.urls[0].url.replace(/\/$/, '') : '';
@@ -6443,6 +6732,10 @@
           if (hasSet(st)) s2.toggle = onish(val) ? '1' : '0';
           else if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.switcher[st.act];
           else if (hasNormal(st) && !onish(val)) { if (st.act === 'mode') s2.dmode = '0'; else s2.pat = '00'; }
+          break;
+        case 'audio':
+          if (isPair(st)) s2.act = onish(val) === pairOn(st) ? st.act : PAIR_ACTS.audio[st.act];
+          else if (st.act === 'level' && !onish(val)) s2.lvl = -100;
           break;
         case 'console':
           if (st.act === 'flash' || st.act === 'dbo') s2.toggle = onish(val) ? '1' : '0';
@@ -10764,7 +11057,7 @@
       const place = () => { if (!tools || !dockHead || !right) return; if (mq.matches) right.insertBefore(tools, $('#tbTc')); else dockHead.appendChild(tools); };
       place(); mq.addEventListener('change', place);
     }
-    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults, compSyncNow, compPresetGroups, stepFieldsHtml, cleanStep, get COMP() { return COMP; }, dmPrintData, set presetAll(v) { presetAllGear = !!v; } };   // automated tests only (--sc-test)
+    if (new URLSearchParams(location.search).get('test') === '1') window.__sc = { tlOpen, tlAdd, tlDuplicate, tlDelete, tlMove, cueCopyTo, cueCopy, cuePaste, markerCopy, markerPaste, renderList, marquee, doUndo, get HIST() { return HIST; }, cueAction, addCue, deleteFireItem, devChanged, paintGuides, clearGuides, fireAlign, fireAlignUndo, get fireMulti() { return fireMulti; }, set fireMulti(v) { fireMulti = v; }, get fireSel() { return fireSel; }, set fireSel(v) { fireSel = v; }, fireZoomTo, fireFit, get fireZoom() { return fireZoom; }, syncListSel, LV, setListView, listView, layerEntries, get S() { return S; }, get selected() { return selected; }, get selMk() { return selMk; }, mkSet, chaseIn, chaseSpecAt, setMode, onMtcIn, selectMarkersRight, tlToPlayhead, deselectAll, fitMarkers, setTod, sendOff, outPos, execStep, expandDeviceStep, mediaPresetErrors: () => BUILTIN_PRESETS.filter((g) => /^(vMix|Millumin|Kommander)/.test(g.group)).flatMap((g) => g.items.flatMap((it) => (it.steps || [it.step]).filter((st) => st.type !== 'wait').map((st) => { try { if (st.type === 'vmix') vmixLine(st); else if (st.type === 'kommander') komMsg(st); else milMsgs(st); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } }))).filter(Boolean), vmixLine, milMsgs, komMsg, cleanDevices, audioPresetErrors: () => AUDIO_PRESETS.flatMap((g) => g.items.map((it) => { try { auLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), lightingPresetErrors: () => LIGHTING_PRESETS.flatMap((g) => g.items.map((it) => { try { lxLine(it.step); return null; } catch (e) { return `${g.group} · ${it.name}: ${e.message}`; } })).filter(Boolean), sliderSend, runMarker, addMarker, handleEnd, cueSpec, tlStatus, keyView, deckTlRefresh, get WO() { return WO; }, renderFire, openDevices, fireItem, fireButton, fireMacro, addFireItem, addDeckItem, goPage, firePageAct, setFrameRatio, setGrid, remoteLayoutPayload, curPage, addMedia, loadFonts, isSymbolFont, pageInspHtml, gcMedia, mediaUrl, setPage, miniAutoCfg, onDeckInput, deckBindings, deckPageOp, dpgOf, dkeys, deckKeyPress, cleanDeck, deckGoPage, queueRemoteLayout, get E() { return E; }, DECK_MODELS, get TL() { return TL; }, zoomAt, trackW, renderTimeline, tlRange, openSchedule, schedNew, schedZoom, schedGoNow, schedDelete, schedUndo, selIds, schedCopy, schedPaste, schedDuplicate, get SV() { return SV; }, schedTick, schedSetOn, renderSchedule, get schedLog() { return E.schedLog || []; }, SCSched, withToggleValue, toggleSuited, openDefaults, compSyncNow, compPresetGroups, stepFieldsHtml, cleanStep, get COMP() { return COMP; }, dmPrintData, set presetAll(v) { presetAllGear = !!v; } };   // automated tests only (--sc-test)
     initRemote();
     initDecks();
     initThemePanel();

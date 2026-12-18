@@ -229,6 +229,32 @@ async function lighting(d, ms) {
   if (u) return { probe: p, cmd: !/guest/i.test(u[1]), fb: true, detail: `grandMA2 · logged in as ${u[1].trim().slice(0, 30)}` };
   return { probe: p, cmd: true, fb: false, detail: `grandMA2 Telnet port ${port} open, no login reply` };
 }
+// Audio consoles. Yamaha RCP, Allen & Heath MIDI and Lawo Ember+ are TCP: the control port answering = ready. DiGiCo OSC never answers.
+// Midas M32 answers an OSC "/xinfo" with its name and version (the Companion X32 module uses the same query).
+function oscXinfo(host, port, ms) {
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket(net.isIPv6(host) ? 'udp6' : 'udp4');
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; clearTimeout(t); try { sock.close(); } catch (_) { /* */ } resolve(r); };
+    const t = setTimeout(() => finish(''), Math.min(ms, 1500));
+    sock.on('error', () => finish(''));
+    sock.on('message', (m) => finish(m.toString('latin1')));
+    sock.bind(0, () => sock.send(Buffer.concat([Buffer.from('/xinfo\0\0', 'latin1'), Buffer.from(',\0\0\0', 'latin1')]), port, host, (e) => { if (e) finish(''); }));
+  });
+}
+const AU_CHECK = { ycl: ['Yamaha RCP', 49280], ypm: ['Yamaha RCP', 49280], ytf: ['Yamaha RCP', 49280], ydm3: ['Yamaha RCP', 49280], ydm7: ['Yamaha RCP', 49280], asq: ['A&H MIDI', 51325], adl: ['A&H MIDI', 51325], aav: ['A&H MIDI', 51325], aqu: ['A&H MIDI', 51325],
+  acq: ['A&H MIDI', 51325], agl: ['A&H MIDI', 51325], lmc: ['Lawo Ember+', 9000], lrb: ['Lawo Ember+', 9000] };
+async function audio(d, ms) {
+  if (d.model === 'dsd' || d.model === 'dqu') return { probe: null, cmd: null, fb: null, detail: 'DiGiCo OSC can’t be confirmed (it doesn’t answer); check External Control on the console' };
+  if (d.model === 'm32') {
+    const port = d.port || 10023, r = await oscXinfo(d.ip, port, ms);
+    if (r.startsWith('/xinfo')) { const t = r.split('\0').filter((x) => x && x[0] !== ',' && x[0] !== '/'); return { probe: { state: 'open', reply: r }, cmd: true, fb: true, detail: `Midas / X32 answering${t.length ? ' · ' + t.slice(0, 3).join(' · ').slice(0, 60) : ''}` }; }
+    return { probe: { state: 'timeout', reply: '' }, cmd: null, fb: false, detail: `no answer to /xinfo on UDP ${port} (is the console on this network?)` };
+  }
+  const [name, dport] = AU_CHECK[d.model] || ['Audio console', 0], port = d.port || dport, p = await tcpProbe(d.ip, port, ms);
+  return p.state === 'open' ? { probe: p, cmd: true, fb: null, detail: `${name} port ${port} open` }
+    : { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `${name} port ${port} is closed` : `no answer on ${name} port ${port}` };
+}
 async function custom(d, ms) {
   if (d.proto === 'udp' || d.proto === 'osc') return { probe: null, cmd: null, fb: null, detail: `${d.proto === 'osc' ? 'OSC' : 'UDP'} can’t be confirmed (it never answers)` };
   const port = d.port || (d.proto === 'http' ? 80 : 5000);
@@ -236,7 +262,7 @@ async function custom(d, ms) {
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
   return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, kom: kommanderCheck, pj: pjlink, sw: switcher, lx: lighting, custom };
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, kom: kommanderCheck, pj: pjlink, sw: switcher, lx: lighting, au: audio, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {

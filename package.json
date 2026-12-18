@@ -1,8 +1,8 @@
 {
   "name": "show-captain",
   "productName": "Show Captain",
-  "version": "1.7.21",
-  "scLabel": "1.7.21",
+  "version": "1.7.22",
+  "scLabel": "1.7.22",
   "description": "Timecode generator: LTC, MIDI Timecode, Art-Net, OSC. Native or audio-file driven, with a cue list.",
   "main": "main.js",
   "author": "Edgar Pulido",
@@ -37,6 +37,7 @@
       "sheet.js",
       "commands.js",
       "kommander.js",
+      "ember.js",
       "companion.js",
       "companion2-host.mjs",
       "monitor.js",
@@ -138,6 +139,7 @@
   "dependencies": {
     "@companion-module/host": "1.2.1",
     "@elgato-stream-deck/core": "7.8.0",
-    "@elgato-stream-deck/node": "7.8.0"
+    "@elgato-stream-deck/node": "7.8.0",
+    "emberplus-connection": "0.3.2-0"
   }
 }

@@ -69,7 +69,7 @@ app.whenReady().then(async () => {
   await run(`__sc.presetAll = true; 0`);      // these checks look at every preset group, whatever is in Devices
   await run(`__sc.openDevices()`);
   check('Devices has a “Lighting consoles” section', await run(`[...document.querySelectorAll('#devBody .devgrp summary span')].map((x) => x.textContent).includes('Lighting consoles')`));
-  check('it sits between Video switchers and Projectors', /,switchers,lighting,projectors,/.test(',' + (await run(`[...document.querySelectorAll('#devBody .devgrp')].map((d) => d.dataset.grp).join()`)) + ','));   // other groups (e.g. Find devices) may come before or after
+  check('it sits between Video switchers and Projectors', /,switchers,lighting,(audio,)?projectors,/.test(',' + (await run(`[...document.querySelectorAll('#devBody .devgrp')].map((d) => d.dataset.grp).join()`)) + ','));   // other groups (e.g. Find devices) may come before or after
   for (let n = 0; n < 4; n++) await run(`document.querySelector('#devBody [data-dva=add][data-kind=lx]').click()`);
   check('＋ Add console adds a grandMA3 first', (await run(`__sc.S.devices.lx.map((d) => d.model + ':' + d.port).join()`)) === 'ma3:8000,ma3:8000,ma3:8000,ma3:8000');
   const setModel = (n, v) => run(`(() => { const s = document.querySelectorAll('#devBody .devrow.sub[data-kind=lx] select[data-dv=model]')[${n}]; s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);

@@ -791,7 +791,7 @@ details.companion code { display: block; font-size: .8rem; margin: .2rem 0; padd
 .devwin .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
 /* each section title gets its own colour (subtle): nothing else changes */
 .devgrp { --gc: var(--accent); }
-.devgrp.g-media { --gc: #4da3ff; } .devgrp.g-switchers { --gc: #b784ff; } .devgrp.g-lighting { --gc: #ffd84a; } .devgrp.g-projectors { --gc: #ffb04a; } .devgrp.g-custom { --gc: #4ed199; }
+.devgrp.g-media { --gc: #4da3ff; } .devgrp.g-switchers { --gc: #b784ff; } .devgrp.g-lighting { --gc: #ffd84a; } .devgrp.g-audio { --gc: #ff7a6b; } .devgrp.g-projectors { --gc: #ffb04a; } .devgrp.g-custom { --gc: #4ed199; }
 .devgrp > summary { padding: .75rem 1rem; }
 .devgrp > summary span { font-size: 1rem; letter-spacing: .08em; color: color-mix(in srgb, var(--gc) 62%, var(--text)); }
 .devgrp > summary::before { color: color-mix(in srgb, var(--gc) 62%, var(--muted)); }
