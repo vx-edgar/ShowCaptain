@@ -33,7 +33,8 @@ const until = async (fn, what, ms = 8000) => { const t = Date.now(); while (Date
   const dev = path.join(tmp, 'dev'); fs.cpSync(mod, dev, { recursive: true, dereference: false }); const mf = path.join(dev, 'companion', 'manifest.json');
   fs.writeFileSync(mf, fs.readFileSync(mf, 'utf8').replace('"1.15.1"', '"0.0.0"'));
   const d0 = comp.readManifest(dev); assert.strictEqual(d0.supported, true); assert.strictEqual(d0.apiVersion, '1.15.1');
-  fs.rmSync(path.join(dev, 'node_modules'), { force: true }); assert.strictEqual(comp.readManifest(dev).supported, false); assert.ok(/yarn install/.test(comp.readManifest(dev).why));
+  const nm = path.join(dev, 'node_modules'); try { fs.unlinkSync(nm); } catch (_) { fs.rmdirSync(nm); }      // a symlink on Linux/Mac, a junction on Windows
+   assert.strictEqual(comp.readManifest(dev).supported, false); assert.ok(/yarn install/.test(comp.readManifest(dev).why));
 
   // start with no config: module defaults come back, status asks for config
   const spec = { id: 'c1', label: 'Test 1', on: true, mod: info, config: {}, secrets: {}, upIdx: undefined };
