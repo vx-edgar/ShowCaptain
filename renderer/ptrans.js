@@ -26,8 +26,8 @@
     for (const el of els) {
       if (!el || !el.offsetWidth) continue;
       const r = el.getBoundingClientRect(), c = el.cloneNode(true);
-      const ids = el.querySelectorAll('[id]');        // ids go (no duplicates); what an id rule hid stays hidden
-      c.removeAttribute('id'); c.querySelectorAll('[id]').forEach((n, i) => { if (ids[i] && getComputedStyle(ids[i]).display === 'none') n.style.display = 'none'; n.removeAttribute('id'); });
+      // ids stay on the copy: the page's look comes from id rules (#bgl no-repeat / size, #main layout), and without them the
+      // background tiled and the elements moved. The ghost sits at the end of <body>, so a lookup by id still finds the real page first.
       // a playing video would restart (or show nothing) in the copy: put a still of its current frame there instead
       const vs = el.querySelectorAll('video'), cv = c.querySelectorAll('video');
       vs.forEach((v, i) => {
@@ -35,9 +35,10 @@
         try { k.getContext('2d').drawImage(v, 0, 0, k.width, k.height); } catch (e) { /* not ready yet: an empty still */ }
         if (cv[i]) cv[i].replaceWith(k);
       });
-      Object.assign(c.style, { position: 'absolute', left: (r.left - R.left) + 'px', top: (r.top - R.top) + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', transform: 'none', inset: 'auto', overflow: 'hidden' });
+      // inset first: it is the shorthand for left/top, so set after them it would undo them (the copy jumped to the top)
+      Object.assign(c.style, { inset: 'auto', position: 'absolute', left: (r.left - R.left) + 'px', top: (r.top - R.top) + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', boxSizing: 'border-box', transform: 'none', overflow: 'hidden' });
       ghost.appendChild(c);
-      if (el.scrollTop || el.scrollLeft) { requestAnimationFrame(() => { c.scrollTop = el.scrollTop; c.scrollLeft = el.scrollLeft; }); }
+      if (el.scrollTop || el.scrollLeft) (ghost._scroll = ghost._scroll || []).push([c, el.scrollTop, el.scrollLeft]);
     }
     return ghost;
   }
@@ -46,6 +47,7 @@
     const t = clean(cfg);
     if (t.type === 'none' || still() || !ghost.animate) return;
     (host || document.body).appendChild(ghost);
+    for (const [c, y, x] of ghost._scroll || []) { c.scrollTop = y; c.scrollLeft = x; }      // same scroll as the old page, before the first frame
     const o = { duration: t.ms, easing: 'cubic-bezier(.65,0,.35,1)' }, anims = [];
     let raf = 0;
     const end = () => { cancelAnimationFrame(raf); anims.forEach((a) => a.cancel()); ghost.remove(); if (live && live.ghost === ghost) live = null; };

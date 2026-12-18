@@ -4935,14 +4935,21 @@
   function setFrameRatio(ratio) {
     const f = S.fire.frame;
     if (!FRAME_NAMES[ratio]) return;
-    if (f.ratio === 'off' && ratio !== 'off') {      // turning it on: as big as fits in the visible Surface area
-      const sc = $('#fireScroll'), cell = fireCell(), r = FRAME_RATIOS[ratio] || 16 / 9;
-      const vw = sc ? sc.clientWidth / cell - 0.5 : 16, vh = sc ? sc.clientHeight / cell - 0.5 : 9;
-      f.w = Math.max(2, Math.floor(Math.min(vw, vh * r) * 2) / 2); f.h = f.w / r;
+    const on = f.ratio === 'off' && ratio !== 'off';
+    if (on) {      // turning it on: the same size as another page's frame, else as big as fits in the Surface area at 100 % zoom (not the zoom of the moment)
+      const like = S.fire.pages.map((p) => p.frame).find((q) => q && q !== f && q.ratio === ratio) || S.fire.pages.map((p) => p.frame).find((q) => q && q !== f && frameOn(q));
+      const r = FRAME_RATIOS[ratio] || (like ? like.w / like.h : 16 / 9);
+      if (like) { f.w = like.w; f.h = like.h; } else {
+        const sc = $('#fireScroll'), cell = fireCell() / (S.ui.fireEdit ? fireZoom : 1);
+        const vw = sc ? sc.clientWidth / cell - 0.5 : 16, vh = sc ? sc.clientHeight / cell - 0.5 : 9;
+        f.w = Math.max(2, Math.floor(Math.min(vw, vh * r) * 2) / 2); f.h = f.w / r;
+      }
     }
     f.ratio = ratio;
     if (FRAME_RATIOS[ratio]) f.h = f.w / FRAME_RATIOS[ratio];
     frameCentre(f);
+    // the first frame goes on every page that has none yet, the same on all; each page can be changed on its own after that
+    if (on) for (const p of S.fire.pages) if (!frameOn(p.frame)) p.frame = Object.assign({}, f);
     renderFire(); scheduleSave();
     setStatus(ratio === 'off' ? 'Screen frame off' : `Screen frame ${FRAME_NAMES[ratio]}: it sits on 0,0 (the centre), drag its corner to resize it`);
   }
@@ -5000,7 +5007,7 @@
     if (a === 'add') {
       if (P.length >= 50) { setStatus('50 pages is the most a Surface can have', 'warn'); return; }
       let k = P.length + 1; while (P.some((p) => p.name === `Page ${k}`)) k++;
-      const np = { id: mkid(), name: `Page ${k}` };
+      const np = { id: mkid(), name: `Page ${k}`, frame: Object.assign({}, S.fire.frame) };     // a new page starts with this page's screen frame
       P.splice(ix + 1, 0, np); scheduleSave(); goPage(np.id); renderFire();
       return;
     }
