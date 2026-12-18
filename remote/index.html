@@ -486,7 +486,7 @@ body.nolockfs.kiosk #kLock, body.nolockfs.fs #lockBtn { display:none !important;
   // Page change transition, set on the PC in Page tools (None / Slide / Crossfade / Wipe, renderer/ptrans.js): the old page (background
   // and elements) is copied over the screen, the new one is drawn under it, then the copy moves away. A new tap starts again from the page on screen.
   function slidePages(from, to, drawNew) {
-    const parts = [$('#bgl'), $('#bgvl'), $('#main')];
+    const parts = [$('#bgl'), $('#bgvl'), $('#bgblur'), $('#main')];      // #bgblur: the background's blur, so the copy stays blurred
     if (!from || !window.SCPageTrans || !$('#main').offsetWidth || (S.trans && S.trans.type === 'none')) { if (window.SCPageTrans) SCPageTrans.stop(); drawNew(); return; }
     const ghost = SCPageTrans.snap(parts, null, getComputedStyle(document.body).backgroundColor);
     drawNew();

@@ -22,6 +22,10 @@
     const ghost = document.createElement('div');
     ghost.className = 'pgghost'; ghost.setAttribute('aria-hidden', 'true');
     const R = box && box.getBoundingClientRect ? box.getBoundingClientRect() : box || { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    // no colour given (or a see-through one): the first solid colour behind the box, so gaps in the old page do not show the new one
+    const clear = (c) => !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+    if (clear(bg)) for (let e = (box && box.nodeType === 1 ? box : els.find((x) => x)) || null; e && clear(bg); e = e.parentElement) bg = getComputedStyle(e).backgroundColor;
+    if (clear(bg)) bg = getComputedStyle(document.body).backgroundColor;
     Object.assign(ghost.style, { position: 'fixed', left: R.left + 'px', top: R.top + 'px', width: R.width + 'px', height: R.height + 'px', overflow: 'hidden', pointerEvents: 'none', zIndex: '2', background: bg || '' });
     for (const el of els) {
       if (!el || !el.offsetWidth) continue;
@@ -29,10 +33,15 @@
       // ids stay on the copy: the page's look comes from id rules (#bgl no-repeat / size, #main layout), and without them the
       // background tiled and the elements moved. The ghost sits at the end of <body>, so a lookup by id still finds the real page first.
       // a playing video would restart (or show nothing) in the copy: put a still of its current frame there instead
+      // the canvas keeps copying the live video while the copy is on screen (a background video goes on playing through the change),
+      // and stops when that video is gone or plays something else (then the last frame stays)
       const vs = el.querySelectorAll('video'), cv = c.querySelectorAll('video');
       vs.forEach((v, i) => {
         const k = document.createElement('canvas'); k.width = v.videoWidth || 2; k.height = v.videoHeight || 2; k.className = v.className; k.style.cssText = v.style.cssText;
-        try { k.getContext('2d').drawImage(v, 0, 0, k.width, k.height); } catch (e) { /* not ready yet: an empty still */ }
+        const g2 = k.getContext('2d'), src = v.currentSrc;
+        const draw = () => { if (!v.isConnected || v.currentSrc !== src || v.readyState < 2) return false; try { g2.drawImage(v, 0, 0, k.width, k.height); } catch (e) { return false; } return true; };
+        draw();
+        (ghost._live = ghost._live || []).push(draw);
         if (cv[i]) cv[i].replaceWith(k);
       });
       // inset first: it is the shorthand for left/top, so set after them it would undo them (the copy jumped to the top)
@@ -50,7 +59,9 @@
     for (const [c, y, x] of ghost._scroll || []) { c.scrollTop = y; c.scrollLeft = x; }      // same scroll as the old page, before the first frame
     const o = { duration: t.ms, easing: 'cubic-bezier(.65,0,.35,1)' }, anims = [];
     let raf = 0;
-    const end = () => { cancelAnimationFrame(raf); anims.forEach((a) => a.cancel()); ghost.remove(); if (live && live.ghost === ghost) live = null; };
+    let vraf = 0;
+    const end = () => { cancelAnimationFrame(raf); cancelAnimationFrame(vraf); anims.forEach((a) => a.cancel()); ghost.remove(); if (live && live.ghost === ghost) live = null; };
+    if (ghost._live) { const tick = () => { ghost._live = ghost._live.filter((d) => d()); if (ghost._live.length) vraf = requestAnimationFrame(tick); }; vraf = requestAnimationFrame(tick); }
     live = { ghost, end };
     if (t.type === 'slide') {
       const d = (ghost.offsetWidth || innerWidth) * (dir < 0 ? -1 : 1);

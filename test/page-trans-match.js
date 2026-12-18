@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
   for (const fr of ['off', '16:9']) {
     await run(`__sc.S.fire.frame.ratio = '${fr}'; __sc.renderFire(); __sc.saveNow && __sc.saveNow(); 0`); await sleep(1500);
     const shot = await rw.webContents.capturePage();
-    await rr(GHOST(`[document.querySelector('#bgl'), document.querySelector('#bgvl'), document.querySelector('#main')]`, 'null')); await sleep(400);
+    await rr(GHOST(`[document.querySelector('#bgl'), document.querySelector('#bgvl'), document.querySelector('#bgblur'), document.querySelector('#main')]`, 'null')); await sleep(400);
     const d = await diff(rw.webContents, shot, 'remote-' + fr.replace(':', 'x'));
     check(`remote, frame ${fr}: the copy of the page matches the page`, d < 0.5, d + '% of pixels differ');
     await rr(`window.__g.remove(); 0`);
