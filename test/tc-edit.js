@@ -3,7 +3,7 @@
 // markers kept inside their cue, Esc deselect, Time of day toggle):
 //   xvfb-run -a npx electron --no-sandbox test/tc-edit.js --timeline --sc-test
 //   xvfb-run -a npx electron --no-sandbox test/tc-edit.js --cue --sc-test
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -13,7 +13,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tcs-'));
 app.setPath('userData', tmp);
 fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
   rateKey: '25',
-  out: { ltc: { on: false }, udp: { on: true, host: '127.0.0.1', port: 9, fmt: 'json' } },
+  out: { ltc: { on: false }, udp: { on: true, host: '127.0.0.1', port: 16631, fmt: 'json' } },
   cues: [
     { id: 'a', name: 'A', mode: 'native', start: '01:00:00:00', end: '01:01:00:00', onEnd: 'stop', markers: [
       { id: 'm1', name: 'M1', offset: 10, steps: [] }, { id: 'm2', name: 'M2', offset: 30, steps: [] }, { id: 'm3', name: 'M3', offset: 50, steps: [] }] },
@@ -21,7 +21,8 @@ fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({
   ]
 }));
 const sent = [];
-ipcMain.on('udp:send', (_e, m) => { if (m && m.kind === 'udp') { try { sent.push(JSON.parse(Buffer.from(m.data).toString())); } catch (_) { /* ignore */ } } });
+// timecode frames come from the sender worker (renderer/tcsend-worker.js), not through 'udp:send': listen on the network
+{ const sock = require('dgram').createSocket('udp4'); sock.on('message', (b) => { try { sent.push(JSON.parse(b.toString())); } catch (_) { /* ignore */ } }); sock.bind(16631, '127.0.0.1'); }
 
 require('../main.js');
 

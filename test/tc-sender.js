@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   t = Date.now();
   await run(`(() => { const e = performance.now() + 400; while (performance.now() < e) { /* busy */ } 0 })()`);
   await sleep(300);
-  const b = since('art', t);
+  const b = got.art.filter((x) => x[0] >= t - 100);      // from just before, so a hold-up at the start shows too
   check('while the window is busy for 0.4 s, frames still come on time', gaps(b) < 80 && b.every((x, i) => !i || x[1] - b[i - 1][1] === 1), { worstGapMs: gaps(b), frames: b.length });
   // pause: no frames
   await run(`document.getElementById('btnPause').click(); 0`); await sleep(150);

@@ -69,6 +69,11 @@ ol li,ul li{margin:3px 0}
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
+<h2>What's new in 1.7.23</h2>
+<ul>
+<li><b>Steadier timecode</b>: Art-Net, OSC and UDP timecode are sent from their own thread, so a busy screen (a background video, blur, page transitions, the iPad remote) no longer makes frames late or skips them. Even if the window freezes for a moment, timecode keeps coming. LTC and MTC already had their own timing.</li>
+<li><b>Less load with a video background</b>: the page background video pauses while nobody can see it (TC Timeline showing, the window hidden in the tray or minimised) and plays on when you come back. The thumbnail in Properties is now a still picture, so the video is no longer played twice.</li>
+</ul>
 <h2>What's new in 1.7.22</h2>
 <ul>
 <li><b>Audio consoles in Devices</b> (Windows and Mac): the series from <b>Yamaha</b> (CL, QL, RIVAGE PM, TF, DM3, DM7 / DM5), <b>DiGiCo</b> (SD, Quantum), <b>Allen &amp; Heath</b> (SQ, dLive, Avantis, Qu, CQ, GLD), <b>Midas</b> (M32 / M32R) and <b>Lawo</b> (mc², ruby, diamond, crystal, sapphire). Add them in <b>Devices ▸ Audio consoles</b>, then use the step <b>Audio console command</b> or <b>Insert preset ▸ Audio consoles</b> (the presets show only for consoles you added). See <a href="#audio">Audio consoles</a>. Not yet tried on a real console.</li>
