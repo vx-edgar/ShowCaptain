@@ -40,6 +40,7 @@ const until = async (fn, what, ms = 8000) => { const t = Date.now(); while (Date
   const spec = { id: 'c1', label: 'Test 1', on: true, mod: info, config: {}, secrets: {}, upIdx: undefined };
   await comp.sync([spec]);
   await until(() => comp.snapshot().c1 && comp.snapshot().c1.state === 'running', 'running');
+  await until(() => comp.snapshot().c1.fields.length, 'fields');      // the module's settings arrive a moment after it starts running
   let s = comp.snapshot().c1;
   assert.deepStrictEqual(s.fields.map((f) => f.id), ['out', 'label']);
   await until(() => comp.snapshot().c1.actions.length, 'actions');
