@@ -378,7 +378,7 @@
 
   // ------------------------------------------------------------------ clock
   const clockPos = (now = performance.now()) => (E.clock.running ? E.clock.p0 + (now - E.clock.t0) / 1000 : E.clock.p0);
-  function clockSet(pos, running) { E.clock.p0 = pos; E.clock.t0 = performance.now(); E.clock.running = running; }
+  function clockSet(pos, running) { E.clock.p0 = pos; E.clock.t0 = performance.now(); E.clock.running = running; tcsPush(); }
 
   const worker = new Worker(URL.createObjectURL(new Blob([
     'let id=null;onmessage=e=>{if(e.data==="start"&&id===null){id=setInterval(()=>postMessage(0),2);}else if(e.data==="stop"){clearInterval(id);id=null;}};'
@@ -544,30 +544,12 @@
   function ltcStop() { if (E.ltcNode) E.ltcNode.port.postMessage({ type: 'stop' }); }
 
   // ------------------------------------------------------------------ network outputs
-  const encoder = new TextEncoder();
-  function sendFrameOutputs(t, frame) {
-    const r = E.rate;
-    const o = S.out;
-    if (o.artnet.on) window.native.udpSend({ kind: 'artnet', local: o.artnet.local, host: o.artnet.host, port: o.artnet.port, data: TC.artTimeCode(t, r) });
-    if (o.osc.on) {
-      let args;
-      switch (o.osc.fmt) {
-        case 'ints': args = [{ t: 'i', v: t.h }, { t: 'i', v: t.m }, { t: 'i', v: t.s }, { t: 'i', v: t.f }]; break;
-        case 'frames': args = [{ t: 'i', v: frame }]; break;
-        case 'seconds': args = [{ t: 'f', v: frame / r.fps }]; break;
-        default: args = [{ t: 's', v: TC.formatTC(t, r) }];
-      }
-      const addr = o.osc.address.startsWith('/') ? o.osc.address : '/' + o.osc.address;
-      window.native.udpSend({ kind: 'osc', local: '', host: o.osc.host, port: o.osc.port, data: TC.oscMessage(addr, args) });
-    }
-    if (o.udp.on) {
-      const txt = TC.formatTC(t, r);
-      const body = o.udp.fmt === 'json'
-        ? JSON.stringify({ timecode: txt, h: t.h, m: t.m, s: t.s, f: t.f, frame, fps: r.fps, dropFrame: r.df }) + '\n'
-        : o.udp.fmt === 'textnl' ? txt + '\r\n' : txt;
-      window.native.udpSend({ kind: 'udp', local: '', host: o.udp.host, port: o.udp.port, data: encoder.encode(body) });
-    }
-  }
+  // the frames' packets come from TC.framePackets (tc.js), the same code the timecode sender worker uses (renderer/tcsend.js);
+  // the page sends them itself only until the worker has its line to the main process
+  function sendFrameOutputs(frame) { for (const p of TC.framePackets(SCTcSend.cfg(S), frame, E.rate)) window.native.udpSend(p); }
+  // tells the sender worker the clock line (or that no frames go out now)
+  function tcsPush() { SCTcSend.sync(E.clock.running && E.active ? { p0: E.clock.p0, t0: E.clock.t0, end: E.active.endPos, off: sendOff(), rate: E.rate, cfg: SCTcSend.cfg(S) } : null); }
+
 
   // ------------------------------------------------------------------ audio file playback
   function loadAudio(url) {
@@ -604,7 +586,7 @@
 
   // ------------------------------------------------------------------ transport
   function anchorOutputs() {
-    E.lastFrame = -1;
+    E.lastFrame = -1; SCTcSend.reset(); tcsPush();
     E.mtcNext = null;
     const pos = clockPos();
     ltcStart(pos);
@@ -714,6 +696,7 @@
     E.active = null;
     E.paused = false;
     E.lastFrame = -1;
+    tcsPush();
     refreshState();
     showIdle();
   }
@@ -835,19 +818,20 @@
 
   // ------------------------------------------------------------------ main tick
   function tick() {
-    if (E.busy) return;
+    if (E.busy) { SCTcSend.sync(null); return; }
     const now = performance.now();
     if (E.clock.running) {
       if (E.audio) syncToAudio(now);
       if (E.active && E.active.tod) syncToTod(now);
       const pos = clockPos(now);
-      if (E.active && pos >= E.active.endPos) { handleEnd(); return; }
+      if (E.active && pos >= E.active.endPos) { SCTcSend.sync(null); handleEnd(); return; }
       showTcFrame(pos);                                           // clock display follows every frame, not the 40 ms UI tick (that made it stutter)
       const frame = Math.floor(outPos(pos) * E.rate.fps + 1e-9);   // what is sent (send offset included)
       if (frame !== E.lastFrame) {
         E.lastFrame = frame;
-        sendFrameOutputs(TC.framesToTC(frame, E.rate), frame);
+        if (!SCTcSend.on) sendFrameOutputs(frame);
       }
+      tcsPush();
       scheduleMtc(now, outPos(pos));
       if (S.out.ltc.on && E.ltcNode && now - E.ltcLastSync > 1000 && E.ltcRep && E.ltcRep.running) {
         const est = E.ltcRep.pos + (now - E.ltcRep.at) / 1000 * E.rate.fps;
@@ -2057,7 +2041,7 @@
     bindAll();
     initCueTable();
     syncUiFromState();
-    worker.postMessage('start');
+    worker.postMessage('start'); SCTcSend.start();
     E.loading = false;
     setStatus('Ready');
     // AOT (always on top) next to Minimize: one setting for the window, shared with the Surface and TC Timeline

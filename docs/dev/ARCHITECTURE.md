@@ -22,15 +22,24 @@ Switching TC Timeline <-> Surface is instant (same window). Switching to or from
 ## The timing path (most sensitive part)
 
 1. A Worker posts a tick every 2 ms to the view's `tick()` (`renderer/app.js` "main tick"; `renderer-basic/app.js` has its own).
-2. `tick()` works out the frame from `performance.now()`, fires markers, and when the frame changes sends Art-Net / OSC / UDP
-   through `window.native.udpSend` -> main -> `dgram`.
-3. LTC is generated in an AudioWorklet (`renderer/ltc-worklet.js`), its own real-time thread. MTC is scheduled ahead through Web MIDI.
+2. `tick()` works out the position from `performance.now()` (the page is the master clock), fires markers, ends cues, follows
+   external TC / audio files, and tells the **timecode sender worker** the clock line (`tcsPush()` -> `SCTcSend.sync`, 1.7.23).
+3. Art-Net / OSC / UDP timecode frames are sent by that worker (`renderer/tcsend.js` page side, `renderer/tcsend-worker.js` with
+   `tc.js` in front), on its own thread, straight to main through a MessagePort (`udp:port` in `main.js` -> `udpSendMsg` -> `dgram`).
+   So drawing in the window (video background, page transitions, big redraws) no longer makes frames late. The packets come from
+   `TC.framePackets` (tc.js), used by the worker and by the page's own `sendFrameOutputs`, which sends only until the worker has
+   its line (`SCTcSend.on`). The worker stops sending when the page says so (pause, stop, cue end, external TC hold) or when it
+   has not heard from the page for 0.5 s. Both views (TC Timeline / Surface and TC Cue) use it. Test: `test/tc-sender.js`, `-cue.js`.
+4. LTC is generated in an AudioWorklet (`renderer/ltc-worklet.js`), its own real-time thread. MTC is scheduled ahead through Web MIDI.
 
 Rules:
 - Nothing slow may run on the main process or in the window's main thread while timecode runs. In particular never parse,
   stringify or write the whole session synchronously on every action (that paused timecode for up to 0.27 s before 1.7.14).
 - `test/timing-save.js` measures Art-Net frame spacing while the app saves a show with a 20 MB picture. Run it after touching
   saving, the clock, or anything called on every press.
+- Every place that changes the clock goes through `clockSet()` (or calls `tcsPush()`), so the worker hears about it at once.
+- The page background video plays only while it can be seen (`bgVidSeen()`: Surface showing, window not hidden / minimised
+  (`win:seen` from main), never in the hidden Surface engine). The Properties thumbnail is a still.
 
 ## Session and projects
 

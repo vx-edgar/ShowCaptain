@@ -60,7 +60,10 @@
     const o = { duration: t.ms, easing: 'cubic-bezier(.65,0,.35,1)' }, anims = [];
     let raf = 0;
     let vraf = 0;
-    const end = () => { cancelAnimationFrame(raf); cancelAnimationFrame(vraf); anims.forEach((a) => a.cancel()); ghost.remove(); if (live && live.ghost === ghost) live = null; };
+    const end = () => {
+      cancelAnimationFrame(raf); cancelAnimationFrame(vraf); anims.forEach((a) => a.cancel()); ghost.remove(); if (live && live.ghost === ghost) live = null;
+      ghost._live = null; ghost.querySelectorAll('canvas').forEach((k) => { k.width = 0; k.height = 0; });      // free the video stills now (a full-HD still is 8 MB; waiting for the garbage collector let memory pile up)
+    };
     if (ghost._live) { const tick = () => { ghost._live = ghost._live.filter((d) => d()); if (ghost._live.length) vraf = requestAnimationFrame(tick); }; vraf = requestAnimationFrame(tick); }
     live = { ghost, end };
     if (t.type === 'slide') {

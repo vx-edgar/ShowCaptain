@@ -1,5 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
+ipcRenderer.on('udp:port', (e) => { window.postMessage({ scTcPort: true }, '*', e.ports); });      // see tcPort below
 
 // Main window on Windows: no native title bar. Our top bar is the title bar (drag to move), and the min / max / close buttons
 // Windows draws on it follow its height and colours.
@@ -62,6 +63,8 @@ contextBridge.exposeInMainWorld('native', {
   modeCancel: () => ipcRenderer.send('mode:cancel'),
   listNets: () => ipcRenderer.invoke('net:list'),
   udpSend: (msg) => ipcRenderer.send('udp:send', msg),
+  tcPort: () => ipcRenderer.send('udp:port'),          // asks main for a direct line for the timecode sender worker (answer: window message { scTcPort } with the port)
+  onWinSeen: (cb) => ipcRenderer.on('win:seen', (_e, v) => cb(!!v)),      // the window was hidden / minimised (false) or shown again (true)
   udpReset: () => ipcRenderer.send('udp:reset'),
   onUdpError: (cb) => ipcRenderer.on('udp:error', (_e, m) => cb(m)),
   runState: (st) => ipcRenderer.send('app:runState', String(st)),          // running / paused / stopped: Windows stays awake while running

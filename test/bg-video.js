@@ -31,6 +31,16 @@ app.whenReady().then(async () => {
   await run(`window.__v = document.querySelector('#fireScroll video.fbgvid'); __sc.renderFire(); __sc.renderFire(); 0`); await sleep(300);
   check('a redraw keeps the same video playing', await run(`(() => { const v = document.querySelector('#fireScroll video.fbgvid'); return v === window.__v && !v.paused; })()`));
   check('the Properties thumbnail is the video', await run(`!!document.querySelector('#fireInsp .imgthumb video')`));
+  check('…shown as a still (it does not decode the video a second time)', await run(`document.querySelector('#fireInsp .imgthumb video').paused`));
+  // nobody sees it: TC Timeline showing, or the window hidden (tray) / minimised -> paused; back -> plays on
+  await run(`__sc.setPage('main'); 0`); await sleep(300);
+  check('TC Timeline showing: the background video is paused', await run(`window.__v.paused`));
+  await run(`__sc.setPage('fire'); 0`); await sleep(500);
+  check('back on the Surface it plays again (same video)', await run(`(() => { const v = document.querySelector('#fireScroll video.fbgvid'); return v === window.__v && !v.paused; })()`));
+  win.hide(); await sleep(400);
+  check('window hidden (tray): paused', await run(`window.__v.paused`));
+  win.show(); await sleep(500);
+  check('window shown again: plays', await run(`!window.__v.paused`));
   await run(`(() => { const r = document.querySelector('#fireInsp [data-pgbg=shade]'); r.value = '-60'; r.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('Lightness darkens it live', /rgba\(0, 0, 0, 0\.51/.test(await run(`document.querySelector('#fireScroll .fbgshade').style.background`)));
   await run(`(() => { const r = document.querySelector('#fireInsp [data-pgbg=blur]'); r.value = '10'; r.dispatchEvent(new Event('input', { bubbles: true })); })()`);

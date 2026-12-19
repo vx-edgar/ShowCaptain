@@ -186,8 +186,36 @@
     return Uint8Array.from(out);
   }
 
+  // ---------- network timecode: the packets for one frame ----------
+  // cfg = { art: {local, host, port} | null, osc: {host, port, fmt, address} | null, udp: {host, port, fmt} | null }
+  // (what is on, built by the page); used by the page and by the timecode sender worker, so both send the same bytes.
+  function framePackets(cfg, frame, r) {
+    const t = framesToTC(frame, r), out = [];
+    if (cfg.art) out.push({ kind: 'artnet', local: cfg.art.local, host: cfg.art.host, port: cfg.art.port, data: artTimeCode(t, r) });
+    if (cfg.osc) {
+      const o = cfg.osc;
+      let args;
+      switch (o.fmt) {
+        case 'ints': args = [{ t: 'i', v: t.h }, { t: 'i', v: t.m }, { t: 'i', v: t.s }, { t: 'i', v: t.f }]; break;
+        case 'frames': args = [{ t: 'i', v: frame }]; break;
+        case 'seconds': args = [{ t: 'f', v: frame / r.fps }]; break;
+        default: args = [{ t: 's', v: formatTC(t, r) }];
+      }
+      const addr = String(o.address || '').startsWith('/') ? o.address : '/' + (o.address || '');
+      out.push({ kind: 'osc', local: '', host: o.host, port: o.port, data: oscMessage(addr, args) });
+    }
+    if (cfg.udp) {
+      const u = cfg.udp, txt = formatTC(t, r);
+      const body = u.fmt === 'json'
+        ? JSON.stringify({ timecode: txt, h: t.h, m: t.m, s: t.s, f: t.f, frame, fps: r.fps, dropFrame: r.df }) + '\n'
+        : u.fmt === 'textnl' ? txt + '\r\n' : txt;
+      out.push({ kind: 'udp', local: '', host: u.host, port: u.port, data: new TextEncoder().encode(body) });
+    }
+    return out;
+  }
+
   return {
     RATES, framesPerDay, framesToTC, tcToFrames, formatTC, framesToString, parseToFrames, stepSegment,
-    ltcBits, ltcDecodeWord, mtcQuarterFrame, mtcFullFrame, artTimeCode, oscMessage
+    ltcBits, ltcDecodeWord, mtcQuarterFrame, mtcFullFrame, artTimeCode, oscMessage, framePackets
   };
 });

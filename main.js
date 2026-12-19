@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard, shell, net, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, MessageChannelMain, dialog, session, Menu, screen, nativeTheme, systemPreferences, clipboard, shell, net, Tray, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -264,6 +264,8 @@ function createWindow(m) {
   win.on('focus', restored);
   if (ws.max) win.maximize();
   const w0 = win; let wst = null;
+  const seen = () => { if (!w0.isDestroyed()) w0.webContents.send('win:seen', w0.isVisible() && !w0.isMinimized()); };      // the page pauses its background video while nobody can see it
+  for (const ev of ['hide', 'show', 'minimize', 'restore']) w0.on(ev, seen);
   const keepState = () => { clearTimeout(wst); wst = setTimeout(() => writeWinState(w0), 300); };
   w0.on('resize', keepState); w0.on('move', keepState); w0.on('maximize', keepState); w0.on('unmaximize', keepState);
   w0.on('close', () => { clearTimeout(wst); writeWinState(w0); });
@@ -944,7 +946,7 @@ function rawSend(entry, msg) {
     if (err && win && !win.isDestroyed()) win.webContents.send('udp:error', `${kind} → ${host}:${port}: ${err.message}`);
   });
 }
-ipcMain.on('udp:send', (_e, msg) => {
+function udpSendMsg(msg) {
   try {
     const { kind, local, host, port, data } = msg;
     const entry = getSocket(kind, local);
@@ -953,6 +955,17 @@ ipcMain.on('udp:send', (_e, msg) => {
   } catch (err) {
     if (win && !win.isDestroyed()) win.webContents.send('udp:error', String(err.message || err));
   }
+}
+ipcMain.on('udp:send', (_e, msg) => udpSendMsg(msg));
+// A direct line for the page's timecode sender worker (renderer/tcsend.js): Art-Net / OSC / UDP timecode frames come
+// through it from the worker's own thread, so drawing in the window never holds them up. One line per page load.
+ipcMain.on('udp:port', (e) => {
+  const { port1, port2 } = new MessageChannelMain();
+  port1.on('message', (m) => { if (m && m.data && typeof m.data === 'object') udpSendMsg(m.data); });
+  port1.start();
+  const wc = e.sender, close = () => { try { port1.close(); } catch (_) { /* closed */ } };
+  wc.once('destroyed', close); wc.once('did-navigate', close);
+  wc.postMessage('udp:port', null, [port2]);
 });
 
 // Drop cached sockets when the user changes interface so a stale bind isn't reused.
@@ -1010,7 +1023,7 @@ ipcMain.handle('file:info', (_e, p) => {
 });
 
 ipcMain.handle('src:read', (_e, rel) => {
-  const allowed = ['tc.js', 'renderer/ltc-worklet.js', 'renderer/ltc-in-worklet.js'];
+  const allowed = ['tc.js', 'renderer/ltc-worklet.js', 'renderer/ltc-in-worklet.js', 'renderer/tcsend-worker.js'];
   if (!allowed.includes(rel)) throw new Error('not allowed');
   return fs.readFileSync(path.join(__dirname, rel), 'utf8');
 });

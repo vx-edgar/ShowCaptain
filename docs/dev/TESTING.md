@@ -24,6 +24,7 @@ Important ones:
 |---|---|
 | `smoke.js` | TC Cue: Art-Net, OSC and UDP timecode on the wire, no skipped frames, pause / resume, cue GO |
 | `timing-save.js` | Art-Net frame spacing while saving a show with a 20 MB picture (fails if a frame is 2 frames late) |
+| `tc-sender.js`, `tc-sender-cue.js` | Art-Net / OSC / UDP timecode from the sender worker (TC Timeline, TC Cue): on time while the window is busy for 0.4 s, follows pause / stop / send offset, back after a reload |
 | `safe-save.js` | damaged session recovery, `(backup).edg`, AutoSave, save errors reported |
 | `autostart-ui.js` (+ `test-autostart.js` in `npm test`) | Start with Windows question, tick box, moved .exe repair (pretend Windows entry) |
 | `show-safety.js` | one copy only, Windows kept awake, crashed window reopens, errors logged |
