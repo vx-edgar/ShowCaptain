@@ -120,6 +120,15 @@ async function vmix(d, ms) {
 async function millumin(d) {
   return { probe: null, cmd: null, fb: null, detail: `OSC (UDP ${d.port || 5000}) can’t be confirmed (it never answers)` };
 }
+async function stagewall(d, ms) {
+  // StageWall Production answers GET /status (JSON) on its web port (default 47815); OSC (UDP) never answers
+  const port = d.webPort || 47815, p = await httpProbe(d.ip, port, '/status', ms);
+  if (p.state === 'open' && p.status < 400) {
+    const j = json(p.body);
+    return { probe: p, cmd: true, fb: true, detail: `StageWall Production answering${j && j.scenario != null ? ` · scenario ${j.scenario}${j.playing ? ' playing' : ' paused'}` : ''} · OSC port ${d.port || 47816}` };
+  }
+  return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `StageWall web port ${port} closed (Production not running?)` : `no answer on StageWall web port ${port}` };
+}
 async function kommanderCheck(d, ms) {
   // Kommander (WebSocket 1702): logging in is the check
   const port = d.port || 1702, t0 = Date.now();
@@ -262,7 +271,7 @@ async function custom(d, ms) {
   if (p.state !== 'open') return { probe: p, cmd: false, fb: false, detail: p.state === 'refused' ? `port ${port} is closed` : `no answer on port ${port}` };
   return { probe: p, cmd: true, fb: null, detail: `port ${port} open` };
 }
-const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, kom: kommanderCheck, pj: pjlink, sw: switcher, lx: lighting, au: audio, custom };
+const CHECKS = { wodir: woDirector, wonode: woNode, respc: resolume, hive, vmix, mil: millumin, stw: stagewall, kom: kommanderCheck, pj: pjlink, sw: switcher, lx: lighting, au: audio, custom };
 
 // d = { key, kind, ip, port?, password?, proto?, webPort? }
 async function checkOne(d, ms) {

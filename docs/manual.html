@@ -65,10 +65,14 @@ ol li,ul li{margin:3px 0}
 </nav>
 <main>
 <h1>Show Captain Manual</h1>
-<p class="ver">For version <b>1.7.23</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
+<p class="ver">For version <b>1.7.24</b> (Windows installer or portable .exe; Mac .dmg). This manual is updated with every build.</p>
 <p>Open this guide any time from <b>Help ▸ User guide</b> the <b>User guide</b> button on the start page, or the <b>?</b> in the status bar. A copy also comes next to the .exe as <code>Show Captain Manual.html</code>.</p>
 
 <section id="new">
+<h2>What's new in 1.7.24</h2>
+<ul>
+<li><b>StageWall Production in Devices ▸ Media servers</b> (Windows and Mac): add the computer that runs StageWall Production and pick the type <b>StageWall Production</b>. Ready-made presets: go to a scenario by number or name, next / previous scenario, play / pause, Production volume and a display computer's volume (with fades). Works on toggle buttons, and Surface faders and knobs can drive the volumes. The Monitor pane shows whether Production is running. <b>Not tried on a real StageWall yet</b>: the commands come from StageWall's own show-control list (OSC UDP 47816).</li>
+</ul>
 <h2>What's new in 1.7.23</h2>
 <ul>
 <li><b>Steadier timecode</b>: Art-Net, OSC and UDP timecode are sent from their own thread, so a busy screen (a background video, blur, page transitions, the iPad remote) no longer makes frames late or skips them. Even if the window freezes for a moment, timecode keeps coming. LTC and MTC already had their own timing.</li>
@@ -482,7 +486,7 @@ ol li,ul li{margin:3px 0}
 <p>Press <b>Devices</b> in the toolbar. Every machine is entered <b>once</b> and saved in the project; commands then just pick an action and go to all ticked machines at the same time. Devices is a pop-up window with four colour-coded sections:</p>
 <div class="tbl"><table>
 <tr><th>Section</th><th>Machines</th></tr>
-<tr><td>Media servers</td><td>WATCHOUT 7 (directors and nodes), Resolume (one or more PCs), Hive (one or more queens), vMix (one or more PCs), Millumin (one or more computers), Kommander (one or more computers)</td></tr>
+<tr><td>Media servers</td><td>WATCHOUT 7 (directors and nodes), Resolume (one or more PCs), Hive (one or more queens), vMix (one or more PCs), Millumin (one or more computers), StageWall Production (one or more computers), Kommander (one or more computers)</td></tr>
 <tr><td>Video switchers</td><td>Analog Way LivePremier / Zenith, Barco Event Master, PixelHue, IDK MSD / FDX-S, Lightware MX2, WyreStorm MX-0404-SCL, NovaStar H series, MX / COEX, NovaPro / VX</td></tr>
 <tr><td>Projectors</td><td>Any PJLink projector (name, IP, password). <b>Scan</b> finds projectors on the network.</td></tr>
 <tr><td>Custom</td><td>Any device you control with text or hex over TCP, UDP, OSC or HTTP, with named commands</td></tr>
@@ -490,6 +494,7 @@ ol li,ul li{margin:3px 0}
 <p>Tick the WATCHOUT protocol(s) you use; the Insert preset list has separate WATCHOUT 6 and WATCHOUT 7 presets that work whichever is ticked. For WATCHOUT choose the protocol: <b>WO6 commands</b> (TCP 3040, timelines by name; turn on the WATCHOUT 6 protocol on the director) or the <b>WO7 HTTP API</b> (port 3019).</p>
 <p><b>vMix</b>: add the PC's IP. Show Captain uses the vMix TCP API on port 8099, which is always on in vMix; allow vMix through the Windows firewall on that PC. Inputs are picked by number (1 = first), name or key. <b>Test connection</b> shows the vMix version when it answers.</p>
 <p><b>Millumin</b>: add the computer's IP. In Millumin open <b>Interactions ▸ Manage devices ▸ OSC</b> and turn on OSC input (port 5000). Layer commands go to the layer you name in the step (as named in Millumin), or to the layer selected in Millumin when the name is empty. OSC never answers, so Show Captain can't confirm Millumin got a command.</p>
+<p><b>StageWall Production</b>: add the computer that runs StageWall Production (not a display computer). It listens by itself for show control (OSC on UDP 47816, web on 47815), so there is nothing to switch on; allow it through the firewall and keep both computers on the same local network. Scenarios are picked by number (1 = first) or by name; display computers are numbered as in StageWall (Display 1, 2…). OSC never answers, so the Monitor pane checks the web port instead. Built from StageWall's own README; <b>not tried on a real StageWall yet</b>.</p>
 <p><b>Kommander</b> (1.7.19): add the computer's IP. Show Captain talks to Kommander over its WebSocket (port 1702 unless you changed it) and logs in with the same built-in login the Bitfocus Companion module uses. <b>Test connection</b> shows whether the login was accepted. Plans, plan groups and timelines are called by number (1 = first); “call by name” needs the group name and plan name exactly as in Kommander.</p>
 <p><b>Companion modules</b> (1.7.20): a Companion module is the program Bitfocus Companion uses to talk to one kind of device. Open <b>Devices ▸ Companion modules</b>. Under <b>Modules</b> press <b>Add module folder…</b> (the folder that holds <code>companion/manifest.json</code>, with its program files already built) or <b>Add module package (.tgz)…</b>. Under <b>Connections</b> press <b>Add connection</b>: give it a name, pick the module, and fill in the settings the module lists. The line under the name shows the module's status (OK, connecting, check the settings…); the <b>≡</b> button shows what the module has written to its log, which helps when it does not connect. Untick the box to stop a connection. The module's actions then appear in any step list as <b>Companion module action</b>, and its presets under <b>Insert preset ▸ Companion modules</b> (only what happens when the button is pressed is taken from a preset, not release, button looks or feedback). A module's files stay where you put them: a project opened on another PC needs the module added there again. Modules for Companion's module API 1.x and 2.x both run (2.x from 1.7.21).</p>
 <div class="warn">WATCHOUT, Resolume, Hive, vMix, Millumin, Kommander and the video switchers are built from the makers' documents and have <b>not yet been tried on real hardware</b>. Test before a show.</div>
@@ -501,6 +506,7 @@ ol li,ul li{margin:3px 0}
 <ul>
 <li><b>WATCHOUT</b>: run, halt, kill, go to time, go to control cue, set variable (with fade), cue set variant, reset, load show, restart services (buttons only).</li>
 <li><b>Resolume</b>: clips, columns, layers, groups, composition, decks, tempo, custom OSC.</li>
+<li><b>StageWall Production</b>: go to a scenario (number or name), next / previous, play / pause / toggle, Production volume, display computer volume, custom OSC.</li>
 <li><b>Hive</b>: play a file, play mode, intensity, speed, volume, blend, transitions, layer mix, playlist, timecode cue list, custom OSC.</li>
 <li><b>vMix</b>: Cut, Fade, Merge, Wipe, Zoom, Stinger and transition buttons, input to Preview / Output, Quick Play, overlays 1–8 in / out, play / pause / restart, playlist, start / stop recording, streaming, external output and MultiCorder, input and master volume (with fades) and mute, T-bar, title text and countdowns, scripts, snapshot, any other vMix function.</li>
 <li><b>Millumin</b>: launch / stop columns (by number or name), next / previous column, play / pause and go to time or segment on the timeline, start / pause / stop media on a layer, media time and speed, layer opacity, master video / audio / DMX (with fades), boards, full screen, test card, workspace, open / save project, custom OSC.</li>

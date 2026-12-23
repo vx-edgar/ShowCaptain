@@ -9,11 +9,11 @@
 })(typeof self !== 'undefined' ? self : this, function (TC) {
   const HEADER = ['Timeline', '#', 'Type', 'Name', 'Start TC', 'End TC', 'Length', 'At end', 'Source', 'On', 'Commands', 'Notes'];
   const WIDTHS = [16, 6, 8, 28, 13, 13, 13, 14, 22, 5, 60, 30];
-  const LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', kommander: 'Kommander', companion: 'Companion', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
+  const LABEL = { watchout: 'WATCHOUT', resolume: 'Resolume', hive: 'Hive', vmix: 'vMix', millumin: 'Millumin', stagewall: 'StageWall', kommander: 'Kommander', companion: 'Companion', pjlink: 'PJLink', switcher: 'Switcher', console: 'Lighting', custom: 'Custom', osc: 'OSC', tcp: 'TCP', udp: 'UDP', http: 'HTTP', wait: 'Wait', cue: 'Cue', transport: 'Transport', page: 'Page', schedule: 'Schedule' };
   // the fields worth showing for each device command (after its action)
   const KEYS = {
     watchout: ['tl', 'cue', 'time'], resolume: ['layer', 'clip', 'column'], hive: ['layer', 'folder', 'file'], vmix: ['input', 'name'],
-    millumin: ['target', 'layer'], kommander: ['num', 'group', 'plan', 'name'], companion: ['act'], switcher: ['num', 'inp', 'out', 'screen'], console: ['page', 'num', 'cue', 'cmd'], custom: ['cmd']
+    millumin: ['target', 'layer'], stagewall: ['target', 'display'], kommander: ['num', 'group', 'plan', 'name'], companion: ['act'], switcher: ['num', 'inp', 'out', 'screen'], console: ['page', 'num', 'cue', 'cmd'], custom: ['cmd']
   };
   const AT_END = { stop: 'Stop', next: 'Next cue', loop: 'Loop' };
   const str = (v) => (v == null ? '' : String(v)).trim();
