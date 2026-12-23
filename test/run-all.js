@@ -36,17 +36,21 @@ function runOne(file) {
     const cmd = useXvfb ? 'xvfb-run' : electron;
     const cargs = useXvfb ? ['-a', electron, ...args] : args;
     const t0 = Date.now();
-    const p = spawn(cmd, cargs, { cwd: path.join(DIR, '..'), env: Object.assign({}, process.env, { ELECTRON_ENABLE_LOGGING: '' }) });
+    const p = spawn(cmd, cargs, { cwd: path.join(DIR, '..'), env: Object.assign({}, process.env, { ELECTRON_ENABLE_LOGGING: '' }), detached: process.platform !== 'win32' });      // own process group, so a stuck test can be killed with everything it started
     let out = '';
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { out += d; });
-    const timer = setTimeout(() => { out += '\n(stopped: no result after ' + TIMEOUT_MS / 1000 + ' s)'; p.kill('SIGKILL'); }, TIMEOUT_MS);
-    p.on('close', (code) => {
+    let done = false;
+    const finish = (code) => {
+      if (done) return; done = true;
       clearTimeout(timer);
       const fails = out.split('\n').filter((l) => /^FAIL\b/.test(l));
       const ok = code === 0 && !fails.length;
       resolve({ file, ok, code, secs: Math.round((Date.now() - t0) / 1000), fails, out });
-    });
+    };
+    // a stuck test: kill the whole group (xvfb-run, Xvfb, electron) and do not wait for the pipes to close (an orphan holding them hung a whole build for 30 minutes)
+    const timer = setTimeout(() => { out += '\n(stopped: no result after ' + TIMEOUT_MS / 1000 + ' s)'; try { process.kill(process.platform === 'win32' ? p.pid : -p.pid, 'SIGKILL'); } catch (_) { try { p.kill('SIGKILL'); } catch (__) {} } setTimeout(() => finish(1), 3000); }, TIMEOUT_MS);
+    p.on('close', (code) => finish(code));
   });
 }
 
