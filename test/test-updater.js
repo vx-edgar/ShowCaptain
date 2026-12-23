@@ -33,3 +33,8 @@ console.log('updater tests ok');
   assert.ok(!fs.existsSync(path.join(dir, 'b.exe')) && !fs.existsSync(path.join(dir, 'b.exe.part')), 'bad download removed');
   srv.close(); console.log('download tests ok');
 })().catch((e) => { console.error(e); process.exit(1); });
+// renumbering back to 1.0.1: the run number decides when the copy knows its own run
+assert.strictEqual(pickNewer([rel('build-1.0.1-full-147')], { version: '1.7.23', run: 146 }).version, '1.0.1', '1.0.1 after 1.7.23 is offered by run number');
+assert.strictEqual(pickNewer([rel('build-1.7.23-full-146')], { version: '1.0.1', run: 147 }), null, 'older run is not offered to 1.0.1');
+assert.strictEqual(pickNewer([rel('build-1.0.1-full-147'), rel('build-1.0.2-full-150')], { version: '1.7.23', run: 146 }).run, 150, 'newest run wins');
+console.log('renumbering ok');

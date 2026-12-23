@@ -28,9 +28,11 @@ function pickNewer(releases, current) {
     if (!r || r.draft) continue;
     const t = parseTag(r.tag_name);
     if (!t || typeof r.html_url !== 'string' || !r.html_url.startsWith(PAGE_PREFIX)) continue;
-    const newer = cmp(t.v, cur.v) > 0 || (cmp(t.v, cur.v) === 0 && t.run > cur.run);
+    // The build run number only ever grows, also across the 2026-12 renumbering from 1.7.x back to 1.0.1, so it decides when this copy knows its own run.
+    // A copy without a run number (a dev copy) still compares version numbers.
+    const newer = cur.run ? t.run > cur.run : (cmp(t.v, cur.v) > 0 || (cmp(t.v, cur.v) === 0 && t.run > cur.run));
     if (!newer) continue;
-    if (best && (cmp(t.v, best.t.v) < 0 || (cmp(t.v, best.t.v) === 0 && t.run <= best.t.run))) continue;
+    if (best && (cur.run ? t.run <= best.t.run : (cmp(t.v, best.t.v) < 0 || (cmp(t.v, best.t.v) === 0 && t.run <= best.t.run)))) continue;
     best = { t, r };
   }
   if (!best) return null;
