@@ -42,8 +42,10 @@ app.whenReady().then(async () => {
   await pick('Remote'); await sleep(2500);
   const http = require('http'); const up = await new Promise((r) => http.get('http://127.0.0.1:8088/', (res) => { res.resume(); r(true); }).on('error', () => r(false)));
   check('Remote from the tray in TC Cue: server is on', up);
-  await pick('Device map'); await sleep(5000);
-  check('Device map from TC Cue: switches to Surface and opens it', await mainWin().webContents.executeJavaScript(`!!document.querySelector('#devMapPage:not(.hidden)')`));
+  await pick('Device map');
+  let open = false;      // the window is replaced while it switches to Surface, so ask again until the new one answers (slow build machines)
+  for (let i = 0; i < 40 && !open; i++) { await sleep(500); try { open = await mainWin().webContents.executeJavaScript(`!!document.querySelector('#devMapPage:not(.hidden)')`); } catch (_) { open = false; } }
+  check('Device map from TC Cue: switches to Surface and opens it', open);
   console.log(failed ? '\nFAILED' : '\nall tray-menu checks passed'); app.exit(failed ? 1 : 0);
 });
 setTimeout(() => { console.log('FAIL  timeout'); app.exit(1); }, 90000);
