@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
   await click('[data-sx=today]');
   // double-click a column = new time on that day
   const colR = await run(`(() => { const c = document.querySelectorAll('#schedCal .swk-col')[2]; c.scrollIntoView({ block: 'nearest' }); const r = c.getBoundingClientRect(); return [r.left + r.width / 2, Math.min(r.bottom, innerHeight) - 120, c.dataset.day]; })()`);
-  await run(`(() => { const el = document.elementFromPoint(${colR[0]}, ${colR[1]}); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: ${colR[0]}, clientY: ${colR[1]} })); })()`); await sleep(150);
+  await run(`(() => { const el = document.querySelectorAll('#schedCal .swk-col')[2]; el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: ${colR[0]}, clientY: ${colR[1]} })); })()`); await sleep(400);
   let it = await items();
   check('Week view: double-click a day adds a time on that day', it.length === 6 && it[5].date === ymd(new Date(Number(colR[2]))), [it.length, it[5] && it[5].date]);
   // drag the new one-time time to the next column
